@@ -213,6 +213,20 @@
   enlaza desde el README. Subido a GitHub el mismo día, a petición del propietario: `main`
   (9cfcfd8) y `012-ajustes-revision` (3adccc9). No cambia nada de la web, así que en la MV no
   hace falta reconstruir.
+- **README renovado** (2026-11-22, a petición del propietario, «para que se vea guay en GitHub»):
+  - Contenido:
+    - logotipo con su versión para el modo oscuro, insignias y portada con escritorio y móvil;
+    - tabla de pruebas con los datos de referencia de 2026;
+    - capturas de la web y del panel, y diagrama de arquitectura en Mermaid;
+    - arranque, despliegue, calidad, forma de trabajo y documentación.
+  - Imágenes en `docs/img/readme/`: 8 JPEG de 2000 px y entre 150 y 240 KB cada uno. Se generan
+    con `frontend/scripts/capturas-readme.mjs`, que captura la web local y el panel sin permitir
+    escrituras y monta cada captura en un marco de navegador o de móvil.
+  - Protección de datos: en las clasificaciones, los nombres y clubes se sustituyen por letras al
+    azar antes de difuminarlos, así que las imágenes no contienen ningún nombre real.
+  - Verificación: vista previa con el estilo de GitHub en modo claro y oscuro, con todas las
+    imágenes cargadas y el diagrama dibujado sin errores. Los datos de las pruebas y los textos
+    salen de la API y del código.
 - **Siguiente acción concreta**:
   1. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local.
