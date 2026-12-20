@@ -9,6 +9,7 @@ import Estado from './componentes/Estado';
 import Destinos from './componentes/Destinos';
 import { CabeceraArea, CuerpoArea } from './componentes/Pagina';
 import Registro from './pantallas/Registro';
+import Verificacion from './pantallas/Verificacion';
 import { consultarSesion, type EstadoSesion } from './lib/sesion';
 import { TEXTOS } from './lib/textos';
 
@@ -67,7 +68,7 @@ const PANTALLAS: Record<string, (sesion: EstadoSesion) => ReactNode> = {
   '': () => <Inicio />,
   acceso: () => <Provisional titulo={TEXTOS.acceder} miga={TEXTOS.acceder} />,
   registro: (sesion) => <Registro condicionesPendientes={sesion.condicionesPendientes} />,
-  verificacion: () => <Provisional titulo={TEXTOS.confirmaCorreo} miga="Verificación" />,
+  verificacion: (sesion) => <Verificacion sesion={sesion} />,
   recuperar: () => <Provisional titulo="Recuperar la contraseña" miga="Recuperar" />,
   perfil: () => <Provisional titulo="Mi perfil" miga="Mi perfil" />,
 };

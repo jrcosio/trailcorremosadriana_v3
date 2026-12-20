@@ -122,16 +122,16 @@ cuenta queda sin verificar.
 
 ### Tests for User Story 2
 
-- [ ] T041 [P] [US2] Escribir `backend/tests/test_area_tokens.py` (parte de verificación): un enlace vigente verifica una vez y la segunda dice «Este enlace ya se ha usado.»; uno de más de 48 h → «Este enlace ha caducado. Pide uno nuevo.»; uno manipulado, vacío o de más de 200 caracteres → «El enlace no es válido. Pide uno nuevo.» sin error interno; reenviar invalida el anterior; una cuenta suspendida o dada de baja no se verifica; un correo ya verificado responde `ya_verificado`; el reenvío sin sesión responde igual exista o no la cuenta; los límites `area:verificar:<ip>`, `area:envios:<correo>` y `area:envios-ip:<ip>` dan 429; 20 reenvíos sin sesión a correos existentes y 20 a inexistentes difieren en menos de 100 ms de media (SC-002)
-- [ ] T042 [P] [US2] Añadir a `frontend/tests/area-cuentas.test.tsx` el marcado de la pantalla de verificación en sus resultados (`verificado`, `ya_verificado`, usado, caducado, no válido) y del formulario de reenvío
+- [X] T041 [P] [US2] Escribir `backend/tests/test_area_tokens.py` (parte de verificación): un enlace vigente verifica una vez y la segunda dice «Este enlace ya se ha usado.»; uno de más de 48 h → «Este enlace ha caducado. Pide uno nuevo.»; uno manipulado, vacío o de más de 200 caracteres → «El enlace no es válido. Pide uno nuevo.» sin error interno; reenviar invalida el anterior; una cuenta suspendida o dada de baja no se verifica; un correo ya verificado responde `ya_verificado`; el reenvío sin sesión responde igual exista o no la cuenta; los límites `area:verificar:<ip>`, `area:envios:<correo>` y `area:envios-ip:<ip>` dan 429; 20 reenvíos sin sesión a correos existentes y 20 a inexistentes difieren en menos de 100 ms de media (SC-002)
+- [X] T042 [P] [US2] Añadir a `frontend/tests/area-cuentas.test.tsx` el marcado de la pantalla de verificación en sus resultados (`verificado`, `ya_verificado`, usado, caducado, no válido) y del formulario de reenvío
 
 ### Implementation for User Story 2
 
-- [ ] T043 [US2] Añadir a `backend/app/services/cuentas.py` `usar_token(db, token, propositos)` (R5: busca por huella, compara en tiempo constante y marca `data-model.md` `TokenCuenta.usado_en`) y `verificar_correo` (fija `data-model.md` `Cuenta.correo_verificado_en`; resuelve también `cambiar_correo`, que se completa en US6), y `reenviar_verificacion` (R6), con la auditoría correspondiente
-- [ ] T044 [US2] Añadir `POST /api/area/correo/verificar` (token en el cuerpo, resultado `verificado`, `correo_cambiado` o `ya_verificado`) y `POST /api/area/correo/reenviar` (con sesión o con correo, respuesta uniforme) a `backend/app/api/area_cuenta.py`, con sus límites (R23)
-- [ ] T045 [US2] Crear `frontend/src/area/pantallas/Verificacion.tsx`: lee `?token=`, lo retira con `history.replaceState` antes de enviarlo por POST, muestra el resultado y, sin token o con un enlace caducado, ofrece el formulario de reenvío
-- [ ] T046 [US2] Ampliar `verificar-area-cuentas.mjs`: abrir el enlace de Mailpit (la barra de direcciones queda sin token), abrirlo de nuevo, reenviar y comprobar que el primero ya no sirve
-- [ ] T047 [US2] Ejecutar pytest, ruff, vitest y `verificar-area-cuentas.mjs`; seguimiento en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(013): verificación y reenvío del correo (US2)`
+- [X] T043 [US2] Añadir a `backend/app/services/cuentas.py` `usar_token(db, token, propositos)` (R5: busca por huella, compara en tiempo constante y marca `data-model.md` `TokenCuenta.usado_en`) y `verificar_correo` (fija `data-model.md` `Cuenta.correo_verificado_en`; resuelve también `cambiar_correo`, que se completa en US6), y `reenviar_verificacion` (R6), con la auditoría correspondiente
+- [X] T044 [US2] Añadir `POST /api/area/correo/verificar` (token en el cuerpo, resultado `verificado`, `correo_cambiado` o `ya_verificado`) y `POST /api/area/correo/reenviar` (con sesión o con correo, respuesta uniforme) a `backend/app/api/area_cuenta.py`, con sus límites (R23)
+- [X] T045 [US2] Crear `frontend/src/area/pantallas/Verificacion.tsx`: lee `?token=`, lo retira con `history.replaceState` antes de enviarlo por POST, muestra el resultado y, sin token o con un enlace caducado, ofrece el formulario de reenvío
+- [X] T046 [US2] Ampliar `verificar-area-cuentas.mjs`: abrir el enlace de Mailpit (la barra de direcciones queda sin token), abrirlo de nuevo, reenviar y comprobar que el primero ya no sirve
+- [X] T047 [US2] Ejecutar pytest, ruff, vitest y `verificar-area-cuentas.mjs`; seguimiento en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(013): verificación y reenvío del correo (US2)`
 
 ---
 

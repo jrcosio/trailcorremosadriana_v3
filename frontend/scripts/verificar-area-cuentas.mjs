@@ -170,13 +170,65 @@ async function us1() {
   const recibidos = (await mensajesPara(correo)).map((m) => m.Subject).sort();
   if (recibidos.length !== 2) fallo(`US1 mensajes recibidos: ${JSON.stringify(recibidos)}`);
   else ok('US1 cada correo llega una sola vez');
-  return { correo };
+  return { correo, enlace: enlaceDe(verificacion, 'verificacion') };
+}
+
+// ── US2 · Confirmar el correo o reenviar el enlace ──────────────────────────────────────────
+
+async function tituloResultado() {
+  await page.waitForSelector('.area-enviado h2, .area-estado-error h2', { timeout: 10000 });
+  return (await page.textContent('.area-enviado h2, .area-estado-error h2'))?.trim();
+}
+
+async function us2({ correo, enlace }) {
+  // El enlace verifica una vez y desaparece de la barra de direcciones (FR-029).
+  await page.goto(enlace, { waitUntil: 'networkidle' });
+  const titulo = await tituloResultado();
+  const url = page.url();
+  if (titulo !== 'Correo confirmado') fallo(`US2 resultado inesperado: «${titulo}»`);
+  else if (url.includes('token')) fallo(`US2 el token sigue en la URL: ${url}`);
+  else if (!cuentaDe(correo)?.verificada) fallo('US2 la cuenta no queda verificada');
+  else ok('US2 el enlace verifica la cuenta y se retira de la barra de direcciones');
+
+  // Abierto de nuevo: «ya se ha usado» y la opción de pedir otro.
+  await page.goto(enlace, { waitUntil: 'networkidle' });
+  await tituloResultado();
+  const aviso = (await page.textContent('.area-estado-error'))?.trim() ?? '';
+  if (!aviso.includes('Este enlace ya se ha usado.') || !(await page.isVisible('form.area-reenvio'))) fallo(`US2 segundo uso: «${aviso}»`);
+  else ok('US2 segundo uso: «Este enlace ya se ha usado.» con el formulario de reenvío');
+
+  // Reenvío sin sesión: el enlace anterior deja de servir y el nuevo verifica.
+  const otro = correoDe('mario');
+  await rellenarRegistro({ correo: otro, nombre: 'Mario' });
+  await textoEnviado();
+  const asunto = 'Confirma tu correo del Área Peñasagra';
+  const primero = await esperarCorreo(otro, asunto);
+  await ir('/area-penasagra/verificacion');
+  const sinToken = (await page.textContent('main'))?.includes('Te hemos enviado un enlace') && (await page.isVisible('a[href="/area-penasagra/registro"]'));
+  await page.fill('#reenvio-correo', otro);
+  await page.click('form.area-reenvio button[type="submit"]');
+  await page.waitForSelector('form.area-reenvio .success-message[role="status"]');
+  const segundo = await esperarCorreo(otro, asunto, { excluir: new Set([primero?.ID]) });
+  if (!sinToken) fallo('US2 sin token no se ofrece «Te hemos enviado un enlace» y «Usar otro correo»');
+  if (!primero || !segundo) fallo('US2 no llegan los dos enlaces');
+  else {
+    await page.goto(enlaceDe(primero, 'verificacion'), { waitUntil: 'networkidle' });
+    await tituloResultado();
+    const anterior = (await page.textContent('.area-estado-error'))?.trim() ?? '';
+    await page.goto(enlaceDe(segundo, 'verificacion'), { waitUntil: 'networkidle' });
+    const nuevo = await tituloResultado();
+    if (!anterior.includes('El enlace no es válido. Pide uno nuevo.')) fallo(`US2 el enlace anterior: «${anterior}»`);
+    else if (nuevo !== 'Correo confirmado') fallo(`US2 el enlace nuevo: «${nuevo}»`);
+    else ok('US2 reenvío: el enlace anterior ya no sirve y el nuevo verifica');
+  }
+  return { correo: otro };
 }
 
 // ── Ejecución ───────────────────────────────────────────────────────────────────────────────
 
 try {
-  await us1();
+  const alta = await us1();
+  await us2(alta);
   if (externas.size) fallo(`Peticiones a otros orígenes: ${[...externas].join(', ')}`);
   else ok('Ninguna petición a otros orígenes (FR-029)');
 } catch (e) {

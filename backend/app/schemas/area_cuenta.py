@@ -26,6 +26,15 @@ class RegistroEntrada(BaseModel):
     acepta_condiciones: bool
 
 
+class TokenEntrada(BaseModel):
+    # Un token manipulado o demasiado largo lo rechaza el servicio con «El enlace no es válido…».
+    token: str = Field(max_length=_PASSWORD_MAX)
+
+
+class ReenvioEntrada(BaseModel):
+    correo: str | None = Field(default=None, max_length=_TEXTO_MAX)
+
+
 def _fecha(valor) -> str | None:
     return a_iso(valor) if valor else None
 

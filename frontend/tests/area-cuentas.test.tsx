@@ -15,6 +15,8 @@ import Campo from '@/area/componentes/Campo';
 import CampoPassword from '@/area/componentes/CampoPassword';
 import { siguienteFoco } from '@/area/componentes/Dialogo';
 import Registro, { RegistroEnviado } from '@/area/pantallas/Registro';
+import { PantallaVerificacion } from '@/area/pantallas/Verificacion';
+import { tokenDeUrl } from '@/area/lib/token';
 import AreaAdmin from '@/components/admin/area/AreaAdmin';
 import { consulta, rangoPagina } from '@/components/admin/area/lib/api';
 import { seccionArea } from '@/components/admin/area/secciones';
@@ -293,5 +295,60 @@ describe('US1 · Registro (FR-001–FR-006)', () => {
     expect(html).toContain('Revisa tu correo');
     expect(html).toContain('href="/area-penasagra/verificacion"');
     expect(html).not.toMatch(/ya tienes|ya existe/i);
+  });
+});
+
+describe('US2 · Verificación y reenvío (FR-007–FR-009)', () => {
+  const sinSesion = { autenticada: false };
+  const conSesion = { autenticada: true, cuenta: { nombre: 'Ana', verificada: false } };
+
+  it('lee el token de la URL', () => {
+    expect(tokenDeUrl('?token=abc_-1')).toBe('abc_-1');
+    expect(tokenDeUrl('?otra=1')).toBeNull();
+    expect(tokenDeUrl('?token=')).toBeNull();
+  });
+
+  it.each([
+    ['verificado', 'Correo confirmado'],
+    ['correo_cambiado', 'Correo cambiado'],
+    ['ya_verificado', 'Tu correo ya estaba confirmado'],
+  ] as const)('resultado %s', (resultado, titulo) => {
+    const html = renderToStaticMarkup(<PantallaVerificacion fase={{ tipo: 'resultado', resultado }} sesion={sinSesion} />);
+    expect(html).toContain(`<h2>${titulo}</h2>`);
+    expect(html).toContain('role="status"');
+    expect(html).toContain('href="/area-penasagra/acceso"');
+    expect(renderToStaticMarkup(<PantallaVerificacion fase={{ tipo: 'resultado', resultado }} sesion={conSesion} />)).toContain('Ir a mi área');
+  });
+
+  it.each(['Este enlace ya se ha usado.', 'Este enlace ha caducado. Pide uno nuevo.', 'El enlace no es válido. Pide uno nuevo.'])('enlace que no sirve: «%s» y formulario de reenvío', (mensaje) => {
+    const html = renderToStaticMarkup(<PantallaVerificacion fase={{ tipo: 'fallo', mensaje, reintentable: false }} sesion={sinSesion} />);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain(mensaje);
+    expect(html).not.toContain('Reintentar');
+    expect(html).toContain('<h2>Pide otro enlace</h2>');
+    expect(html).toContain('<label for="reenvio-correo">Correo</label>');
+  });
+
+  it('un fallo de red se puede reintentar', () => {
+    const html = renderToStaticMarkup(<PantallaVerificacion fase={{ tipo: 'fallo', mensaje: 'Sin conexión.', reintentable: true }} sesion={sinSesion} onReintentar={() => {}} />);
+    expect(html).toContain('>Reintentar</button>');
+    expect(html).not.toContain('Pide otro enlace');
+  });
+
+  it('sin token: «Te hemos enviado un enlace», reenvío y «Usar otro correo»', () => {
+    const anonimo = renderToStaticMarkup(<PantallaVerificacion fase={{ tipo: 'sin_token' }} sesion={sinSesion} />);
+    expect(anonimo).toContain('Te hemos enviado un enlace');
+    expect(anonimo).toContain('id="reenvio-correo"');
+    expect(anonimo).toContain('href="/area-penasagra/registro"');
+    const sesion = renderToStaticMarkup(<PantallaVerificacion fase={{ tipo: 'sin_token' }} sesion={conSesion} />);
+    expect(sesion).not.toContain('id="reenvio-correo"');
+    expect(sesion).toContain('>Reenviar el enlace</button>');
+    expect(sesion).toContain('href="/area-penasagra/perfil#correo"');
+  });
+
+  it('comprobando: estado de carga', () => {
+    const html = renderToStaticMarkup(<PantallaVerificacion fase={{ tipo: 'comprobando' }} sesion={sinSesion} />);
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain('Comprobando el enlace…');
   });
 });

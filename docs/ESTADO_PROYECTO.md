@@ -66,6 +66,12 @@
     `verificar-area-cuentas.mjs`. Se adelanta `GET /api/area/sesion` (T052), que el área necesita
     para saber que está encendida. Hallazgo corregido: el acceso correcto al panel limpiaba los
     contadores del área de 60 minutos con su ventana de 15 (R23).
+  - **US2 (verificación y reenvío) ✅** (T041–T047): `usar_token` (bloqueo de la fila, un solo
+    uso; un enlace caducado, sustituido o de una cuenta no activa se rechaza sin decir por qué),
+    `POST /api/area/correo/verificar` (límite de enlaces no válidos por IP) y `POST
+    /api/area/correo/reenviar` (con sesión y CSRF, o con correo; respuesta uniforme; límites por
+    correo y por IP). Pantalla `Verificacion.tsx`: lee el token una vez, lo retira de la URL antes
+    del POST y lo envía una sola vez, también con `StrictMode`.
 - **012-ajustes-revision** (rama `012-ajustes-revision`), en pausa mientras dura la 013. Recoge
   los ajustes que pide el propietario tras revisar la web.
   - Primero, **P6: las fotos se ven siempre completas**. Capturas del propietario en
@@ -310,8 +316,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Continuar el ciclo de la **013-area-cuentas**: `implement` de la US2 (verificación y
-     reenvío, T041–T047), después US3 hasta el punto de control del MVP (T056).
+  1. Continuar el ciclo de la **013-area-cuentas**: `implement` de la US3 (acceso, inicio y
+     cierre, T048–T055) y el punto de control del MVP (T056).
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local.
   3. Los ajustes de la web y del panel aprobados siguen entrando como historias de la 012; para
@@ -560,6 +566,9 @@
 | 2026-12-20 | 013 | US1: `test_area_registro.py` | **18 passed**: alta sin verificar con su enlace (48 h, solo la huella), correo existente con la misma respuesta y aviso, 9 validaciones en 400 con su campo, Origin y área apagada, 429 al undécimo intento, límite que sobrevive al acceso del panel, la cuenta no entra en `/api/login`, carrera con dos conexiones (una cuenta) y tiempos con diferencia media < 100 ms (SC-002) |
 | 2026-12-20 | 013 | US1: pytest completo, ruff, vitest, typecheck y build | **448 passed**; ruff correcto; **227 passed**; área 16,14 kB aparte, fragmento principal 298,67 kB |
 | 2026-12-20 | 013 | US1: `verificar-area-cuentas.mjs` | **7/7 OK**: errores por campo con foco en el primero, «Mostrar/Ocultar», alta con correo en Mailpit en 4,0 s (SC-001), alta repetida con la misma respuesta y aviso, cada correo una sola vez, sin peticiones a otros orígenes y datos como estaban (base y Mailpit a 0) |
+| 2026-12-20 | 013 | US2: `test_area_tokens.py` | **16 passed**: un solo uso, caducado, cuatro formas de enlace no válido sin error interno, campo «enlace», el reenvío invalida el anterior, cuenta suspendida o de baja, `ya_verificado`, reenvío uniforme (solo la cuenta pendiente recibe), correo obligatorio sin sesión, sesión con CSRF, límites (30 por IP; 5 por correo; 20 por IP) y tiempos con diferencia media < 100 ms (SC-002) |
+| 2026-12-20 | 013 | US2: pytest completo, ruff, vitest y build | **464 passed**; ruff correcto; **251 passed**; fragmento principal 298,67 kB (sin cambios) |
+| 2026-12-20 | 013 | US2: `verificar-area-cuentas.mjs` (US1 + US2) | **10/10 OK**: el enlace verifica y desaparece de la URL, segundo uso «ya se ha usado» con reenvío, el reenvío invalida el anterior y el nuevo verifica; datos como estaban |
 | 2026-12-20 | 013 | Base: Playwright en `/area-penasagra` | Carga el fragmento y su CSS bajo la CSP sin errores (solo el 404 esperado de `/api/area/sesion` hasta US3); `networkidle` alcanzado |
 
 ## Bloqueos

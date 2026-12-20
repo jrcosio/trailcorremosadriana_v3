@@ -13,7 +13,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.core.seguridad import hash_password, huella, nuevo_token
+from app.core.seguridad import hash_password, huella, huellas_iguales, nuevo_token
 from app.models import Cuenta, TokenCuenta
 from app.services import auditoria, correo
 from app.services.fechas import a_iso
@@ -35,11 +35,23 @@ CONSERVAR_TOKENS = timedelta(days=7)
 _PATRON_CORREO = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 MENSAJE_REGISTRO = "Revisa tu correo: te hemos enviado un enlace para confirmar la dirección."
+MENSAJE_REENVIO = (
+    "Si hay una cuenta pendiente de confirmar con esa dirección, te hemos enviado un enlace nuevo."
+)
 DEBES_ACEPTAR = "Debes aceptar las condiciones del área."
+
+ENLACE_NO_VALIDO = "El enlace no es válido. Pide uno nuevo."
+ENLACE_USADO = "Este enlace ya se ha usado."
+ENLACE_CADUCADO = "Este enlace ha caducado. Pide uno nuevo."
+TOKEN_MAX = 128
 
 
 class DatoInvalido(ValueError):
     """Entrada que no cumple las reglas del área: la ruta responde 400 con este mensaje."""
+
+
+class EnlaceNoValido(DatoInvalido):
+    """Enlace usado, caducado o no válido (R5): 400 sin cambiar nada; cuenta para el límite."""
 
 
 def _ahora() -> datetime:
@@ -116,6 +128,32 @@ def emitir_token(
     )
     db.flush()
     return token, expira
+
+
+def usar_token(db: Session, token: str, propositos: tuple[str, ...]) -> tuple[TokenCuenta, Cuenta]:
+    """Consume un enlace de un solo uso (R5): lo bloquea con su cuenta y marca `usado_en`.
+
+    Un token inexistente, sustituido por otro más reciente o de otro propósito no es válido, y
+    tampoco el de una cuenta suspendida o dada de baja, sin decir por qué.
+    """
+    if not token or len(token) > TOKEN_MAX:
+        raise EnlaceNoValido(ENLACE_NO_VALIDO)
+    buscada = huella(token)
+    fila = db.scalar(select(TokenCuenta).where(TokenCuenta.token_hash == buscada).with_for_update())
+    if fila is None or fila.proposito not in propositos:
+        raise EnlaceNoValido(ENLACE_NO_VALIDO)
+    if not huellas_iguales(fila.token_hash, buscada):  # comparación en tiempo constante
+        raise EnlaceNoValido(ENLACE_NO_VALIDO)
+    cuenta = db.scalar(select(Cuenta).where(Cuenta.id == fila.cuenta_id).with_for_update())
+    if fila.usado_en is not None:
+        raise EnlaceNoValido(ENLACE_USADO)
+    ahora = _ahora()
+    if fila.expira_en <= ahora:
+        raise EnlaceNoValido(ENLACE_CADUCADO)
+    if cuenta is None or cuenta.estado != "activa":
+        raise EnlaceNoValido(ENLACE_NO_VALIDO)
+    fila.usado_en = ahora
+    return fila, cuenta
 
 
 def encolar_verificacion(db: Session, s: Settings, cuenta: Cuenta) -> None:
@@ -208,3 +246,27 @@ def registrar(db: Session, s: Settings, datos: Registro) -> bool:
     if existente is not None and existente.estado != "baja":
         _encolar_ya_tienes_cuenta(db, s, existente)
     return False
+
+
+# ── Verificación del correo y reenvío (US2, R5 y R6) ─────────────────────────────────────
+
+
+def verificar_correo(db: Session, token: str) -> str:
+    """`verificado` o `ya_verificado`; la 013 · US6 añade `correo_cambiado` (R10)."""
+    _, cuenta = usar_token(db, token, ("verificar_correo",))
+    if cuenta.correo_verificado_en is not None:
+        return "ya_verificado"
+    cuenta.correo_verificado_en = _ahora()
+    return "verificado"
+
+
+def reenviar_verificacion(db: Session, s: Settings, cuenta: Cuenta | None) -> bool:
+    """Solo una cuenta activa y sin verificar recibe un enlace nuevo; el anterior deja de valer."""
+    if cuenta is None or cuenta.estado != "activa" or cuenta.correo_verificado_en is not None:
+        return False
+    encolar_verificacion(db, s, cuenta)
+    return True
+
+
+def buscar_por_correo(db: Session, correo_n: str) -> Cuenta | None:
+    return db.scalar(select(Cuenta).where(Cuenta.correo == correo_n))
