@@ -1,0 +1,293 @@
+# Roadmap del Área Peñasagra
+
+El Área Peñasagra es el sistema de socios de la web: cuentas de corredor, cuota anual con Stripe,
+carnet con QR, ventajas, Pasaporte deportivo, quedadas, artículos exclusivos y transparencia de
+la asociación. Se construye en **trece features** (013–025), cada una con su ciclo completo de
+Spec Kit en una sesión propia.
+
+Documentos:
+
+| Documento | Para qué |
+|---|---|
+| [Especificación funcional](Area_Penasagra.md) | Lo que pidió el propietario: personas, pantallas y recorridos. |
+| [Especificación técnica](Area_Penasagra_Especificacion_Tecnica_React_FastAPI.md) | Stripe, modelo de datos, contratos y pruebas, con nombres «lógicos». |
+| [Láminas](imagen_mockup/) | Doce composiciones de referencia. Ilustran el recorrido; no son el diseño. |
+| [BASE_COMUN.md](BASE_COMUN.md) | Lo que todas las features respetan: nombres, rutas, sesiones, servicios compartidos, definición de terminado. |
+| [features/](features/) | Una ficha por feature, lista para lanzar su ciclo. |
+
+Estado: ⏳ pendiente · 🔄 activa · ✅ terminada.
+
+## 1. Features
+
+| # | Feature | Entrega | Depende de | Láminas | Estado |
+|---|---|---|---|---|---|
+| 013 | [`area-cuentas`](features/013-area-cuentas.md) — Cuentas de corredor, acceso y armazón del área | 1 | 012 | 01, 02 | ⏳ |
+| 014 | [`membresia-carnet`](features/014-membresia-carnet.md) — Planes, anualidades, carnet y verificador | 1 | 013 | 02, 04, 09, 12 | ⏳ |
+| 015 | [`pagos-stripe`](features/015-pagos-stripe.md) — Cuota con pago único en Stripe | 1 | 014 | 03, 09 | ⏳ |
+| 016 | [`renovacion-automatica`](features/016-renovacion-automatica.md) — Suscripción anual, portal y conciliación | 1 | 015 | 03, 12 | ⏳ |
+| 017 | [`avisos-vencimiento`](features/017-avisos-vencimiento.md) — Recordatorios y proceso periódico | 1 | 016 | 09, 10 | ⏳ |
+| 018 | [`ventajas-colaboradores`](features/018-ventajas-colaboradores.md) — Empresas y ventajas para socios | 1 | 014 | 02, 10, 12 | ⏳ |
+| 019 | [`pasaporte`](features/019-pasaporte.md) — Vinculación revisada, historial y diploma | 2 | 013 | 05, 11 | ⏳ |
+| 020 | [`quedadas`](features/020-quedadas.md) — Entrenamientos, inscripción y archivos privados | 3 | 014 | 06, 11 | ⏳ |
+| 021 | [`rutas`](features/021-rutas.md) — Biblioteca de rutas (P17) | 3 | 020 | 06 | ⏳ |
+| 022 | [`articulos-exclusivos`](features/022-articulos-exclusivos.md) — Campañas, pedidos y entrega | 4 | 015 | 07, 11, 12 | ⏳ |
+| 023 | [`asociacion`](features/023-asociacion.md) — Boletín, documentos y transparencia | 5 | 014, 020 | 08, 11 | ⏳ |
+| 024 | [`comunicaciones`](features/024-comunicaciones.md) — Envíos masivos de correo (P17) | 5 | 013, 014, 017 | 10 | ⏳ |
+| 025 | [`cierre-area`](features/025-cierre-area.md) — Regresión, seguridad, operación y paso a cobros reales | Cierre | 013–024 | — | ⏳ |
+
+```mermaid
+flowchart LR
+    F013[013 cuentas] --> F014[014 membresía y carnet]
+    F013 --> F019[019 pasaporte]
+    F014 --> F015[015 pagos Stripe]
+    F014 --> F018[018 ventajas]
+    F014 --> F020[020 quedadas]
+    F015 --> F016[016 renovación automática]
+    F015 --> F022[022 artículos]
+    F016 --> F017[017 avisos]
+    F020 --> F021[021 rutas]
+    F020 --> F023[023 asociación]
+    F017 --> F024[024 comunicaciones]
+    F023 -.-> F024
+    F024 --> F025[025 cierre]
+```
+
+**Orden recomendado**: el numérico. Tres atajos posibles sin romper dependencias:
+
+- la **019 (Pasaporte)** solo necesita la 013: puede adelantarse para enseñar pronto algo que
+  sirve a cualquier corredor;
+- la **018 (ventajas)** y la **020 (quedadas)** solo necesitan la 014: no dependen de Stripe y
+  pueden hacerse mientras llegan las credenciales;
+- si un bloqueo externo detiene la validación con Stripe, la 015 y la 016 quedan «a falta de la
+  prueba en modo de pruebas» y se sigue con otra rama del grafo.
+
+Si se altera el orden, los números de las migraciones de las fichas (`0011`…`0022`) son
+orientativos: cada feature toma el siguiente sobre la cabeza vigente.
+
+Por qué trece y no las cinco entregas de la especificación: la entrega 1 reunía cuentas, correo,
+planes, Stripe, suscripciones, QR, verificador, avisos, panel y ventajas, demasiado para un
+solo ciclo revisable. Se parte en seis, cada una con un recorrido completo y comprobable. Las
+entregas 3 y 5 ganan una feature cada una por la decisión P17.
+
+## 2. Decisiones del propietario
+
+Registradas en [`docs/referencia/DISCREPANCIAS.md`](../referencia/DISCREPANCIAS.md).
+
+| # | Decisión |
+|---|---|
+| P14 | El Área Peñasagra entra en alcance (constitución 1.1.0): cuentas de corredor, pagos propios con Stripe, correo transaccional y proceso periódico. Inscripciones y Dorsal Solidario siguen en su circuito externo. |
+| P15 | Stripe + alta manual: el administrador registra anualidades cobradas fuera de Stripe o de cortesía, con origen propio, motivo y auditoría. |
+| P16 | Se empieza de cero: sin importación de socios; numeración desde 0001. |
+| P17 | De las láminas entran los envíos masivos de correo (024) y la biblioteca de rutas (021). No entran los planes de pago para empresas. |
+
+## 3. Cómo lanzar el ciclo de una feature
+
+Cada feature se trabaja en una **sesión nueva** (el propietario las lanza con Opus 5.5), con una
+sola feature activa cada vez (constitución VI).
+
+1. **Partir de `main` limpio**, con la feature anterior fusionada (`merge --no-ff`).
+2. **Mensaje de arranque** de la sesión:
+
+   ```text
+   Vamos a desarrollar la feature NNN del Área Peñasagra con el ciclo SDD de Spec Kit.
+   Lee, en este orden: CLAUDE.md, el punto de continuidad de docs/ESTADO_PROYECTO.md,
+   docs/socios/ROADMAP.md, docs/socios/BASE_COMUN.md y docs/socios/features/NNN-nombre.md
+   (más las fichas que esta cite como lectura obligatoria).
+   Sigue el ciclo completo: specify → clarify → plan → checklist → tasks → analyze → implement
+   → pruebas → converge. No preguntes «¿continúo?» entre fases.
+   ```
+
+3. **`/speckit-specify`** con el texto del apartado 14 de la ficha. Crea la rama `NNN-nombre`,
+   `specs/NNN-nombre/` y actualiza `.specify/feature.json`.
+4. **`/speckit-clarify`**: se resuelven las decisiones del apartado 13 de la ficha. Las que son
+   de producto se preguntan al propietario, con la recomendación de la ficha; las demás se
+   cierran con esa recomendación y se anotan como supuestos. En la 021 y la 024 es obligatorio.
+5. **`/speckit-plan`**: Constitution Check, `research.md`, `data-model.md` y `contracts/` a
+   partir de los apartados 5 a 9 de la ficha y de `BASE_COMUN.md`. Si el plan necesita desviarse
+   de la base común, se cambia la base común en el mismo commit y se justifica.
+6. **`/speckit-checklist`** (seguridad y privacidad en todas; pagos en 015, 016 y 022),
+   **`/speckit-tasks`** y **`/speckit-analyze`**.
+7. **`/speckit-implement`**, pruebas y **`/speckit-converge`**, hasta cumplir la definición de
+   terminado de `BASE_COMUN.md` §10 y el apartado 11 de la ficha.
+8. **Seguimiento en cada fase**: estado de la tabla de §1 y detalle de §7 de este documento,
+   `docs/ROADMAP.md` y el punto de continuidad de `docs/ESTADO_PROYECTO.md`, con las pruebas
+   ejecutadas y sus resultados. Decisiones nuevas del propietario → P# en `DISCREPANCIAS.md`.
+9. **Cierre**: commits `feat(NNN): …` en la rama y merge `--no-ff` a `main`. Sin push ni
+   despliegue hasta que el propietario lo pida.
+
+La feature 012 sigue siendo el cajón de ajustes de la web y del panel aprobados. Para volver a
+ella hay que restaurar `.specify/feature.json` a `specs/012-ajustes-revision`. Un ajuste del área
+ya construida se añade como historia nueva en la spec de **su** feature.
+
+Qué hacer si falta un dato de la asociación: detener solo el paso bloqueado, continuar con el
+resto y dejarlo escrito en «Bloqueos» de `docs/ESTADO_PROYECTO.md`. Nunca se inventa.
+
+## 4. Trazabilidad
+
+### 4.1. Especificación funcional → features
+
+| Apartado | Feature |
+|---|---|
+| §1 Entrada, identidad y acceso | 013 |
+| §1 Tabla de personas y permisos | BASE_COMUN §2; cada ficha §3 |
+| §1 Pasaporte gratuito | 019 |
+| §1 Audiencia de socios por defecto | 020, 023 |
+| §2 Pantallas y referencias visuales | Cada ficha §8 (divergencias resueltas) |
+| §2 Cinco destinos estables | 013 (armazón) |
+| §3 Mi perfil | 013 |
+| §3 Carnet y verificación en comercio | 014 |
+| §3 Ventajas | 018 |
+| §3 Alta, renovación y justificantes | 015 (pago único), 016 (automática, baja, reembolsos), 017 (avisos) |
+| §3 Pasaporte y diplomas | 019 |
+| §3 Entrenamientos y quedadas | 020 |
+| §3 Artículos exclusivos | 022 |
+| §3 Asociación y transparencia | 023 |
+| §4 Recorridos de entrega 1 a 5 | 013–018, 019, 020, 022, 023; repetidos en la 025 |
+| §4 Estados, teclado y 360 px | BASE_COMUN §8 y §10; 025 |
+| §4 Decisiones previas a abrir cada módulo | §5 de este documento |
+
+### 4.2. Especificación técnica → features
+
+| Apartado | Feature |
+|---|---|
+| §1 Integración con el repositorio | BASE_COMUN §8, §9 y §11; 013 |
+| §2 Alcance y reglas de negocio | 014–018 |
+| §3 Arquitectura (servicios, cola, frontend) | BASE_COMUN §7 y §8; 013, 015 |
+| §4.1 Usuarios y perfiles | 013 (la designación de organizador, 020) |
+| §4.2 Planes · §4.3 Membresías · §4.4 Periodos | 014 (campos de suscripción, 016) |
+| §4.5 Pagos · §4.6 Eventos de Stripe | 015 |
+| §4.7 Empresas y ofertas | 018 |
+| §4.8 Tokens del carnet | 014 |
+| §4.9 Notificaciones y auditoría | 017 (avisos), 013 (auditoría) |
+| §4.10 Participaciones y reimportación | 019 |
+| §4.11 Quedadas · Archivo privado | 020 |
+| §4.11 Campaña, pedido, confirmación, cierre | 022 |
+| §4.11 Contenido de asociación | 023 |
+| §5 Ciclo de vida de una membresía | 014 |
+| §6.1–§6.3 Stripe: configuración, Checkout, modalidad manual | 015 |
+| §6.4–§6.5 Modalidad automática y cambio de modo | 016 |
+| §7 Webhooks e idempotencia | 015 (pago único), 016 (facturas, suscripción, reembolsos) |
+| §7 Reconciliación | 016 (programación, 017) |
+| §8 Correos y tareas programadas | 013 (transporte y cola), 017 |
+| §9.1 Dashboard | 013 (base), 014, 015, 017, 018 |
+| §9.2 Usuarios y socios | 013 (cuentas), 014 (socios), 016 (resincronizar), 017 (reenviar aviso) |
+| §9.3 Cuotas y pagos | 015 |
+| §9.4 Planes y configuración | 014, 016 (Price recurrente), 017 (días de aviso) |
+| §9.5–§9.6 Empresas, ofertas y ventajas | 018 |
+| §9.7 Otras funcionalidades administrativas | 019, 020, 022, 023 |
+| §10.1 Rutas del frontend | BASE_COMUN §4.1 |
+| §10.2 Endpoints y contratos por recorrido | Apartado 7 de cada ficha |
+| §10.3 Comportamiento visual y verificador | 014 |
+| §11 Seguridad, integridad y permisos | BASE_COMUN §5; 025 |
+| §12 Pruebas y criterios de aceptación | §4.3 de este documento |
+| §13 Plan de ejecución | §1 de este documento; 025 |
+| §14 Decisiones y datos pendientes | §5 de este documento |
+| §15 Referencias oficiales | 015, 016 |
+
+### 4.3. Casos de aceptación de la técnica §12 → features
+
+| Caso | Feature |
+|---|---|
+| Usuario registrado sin pago | 014 (sin ventajas), 019 (historial deportivo) |
+| Primer pago manual confirmado | 015 |
+| Primer pago automático confirmado | 016 |
+| Checkout cancelado, pendiente o rechazado | 015 |
+| Retorno de éxito falsificado | 015 |
+| Webhook sin firma válida | 015 |
+| Duplicados y eventos desordenados | 015, 016 |
+| Importe o propietario no coincidente | 015 |
+| Renovación manual anticipada | 015 (regla de fechas en 014) |
+| Renovación automática pagada | 016 |
+| Cobro automático fallido | 016 (aviso programado en 017) |
+| Cancelación de renovación | 016 |
+| Cambio de modo | 016 |
+| Vencimiento exacto | 014 |
+| Recordatorios | 017 |
+| Renovación antes de aviso encolado | 017 |
+| Reembolso o disputa | 016 |
+| Oferta publicada | 018 |
+| Oferta desactivada o caducada, o empresa inactiva | 018 |
+| Acceso a otro pago o al panel por un socio | 015 (pago), 013 (panel) |
+| QR revocado, inválido o caducado | 014 |
+| Panel del administrador con totales reales | 014, 015, 017 |
+| Credenciales ausentes | 015 |
+| Sesiones simultáneas de administrador y socio | 013 |
+| Recuperación y enlaces | 013 |
+| Histórico, sustitución y retirada de CSV | 019 |
+| Dos solicitudes para la última plaza | 020 |
+| Pedido duplicado o confirmación tardía | 022 |
+| Archivo privado y audiencia | 020 (mecanismo y GPX), 023 (acta) |
+| Regresión de URLs y contenidos | 013, 025 |
+| Fin de mes y años bisiestos | 014 |
+| Concurrencia | 014, 015, 016, 019, 020, 022 |
+| Caída de Stripe | 015, 016 |
+| Reintentos tras un fallo del `worker` | 013, 017 |
+| Recuperación tras una caída del proceso periódico | 017 |
+| Extremo a extremo con Stripe en modo de pruebas | 015, 016, 022 |
+
+### 4.4. Láminas → features
+
+| Lámina | Feature |
+|---|---|
+| 01 · Cuenta | 013 |
+| 02 · Carnet | 013 (perfil), 014 (carnet), 018 (ventajas) |
+| 03 · Cuotas | 015, 016 |
+| 04 · Verificación | 014 |
+| 05 · Pasaporte | 019 |
+| 06 · Quedadas | 020, 021 |
+| 07 · Artículos exclusivos | 022 |
+| 08 · Asociación | 023 |
+| 09 · Gestión de socios | 014 (resumen, socios, ficha), 015 (cuotas y pagos), 017 (avisos y salud) |
+| 10 · Configuración | 014 (planes), 017 (avisos), 018 (empresas y ventajas), 024 (envíos) |
+| 11 · Operaciones | 019 (vinculaciones), 020 (participantes), 022 (campañas), 023 (publicaciones) |
+| 12 · Editores | 014 y 016 (plan), 018 (empresa), 022 (campaña y pedido) |
+
+## 5. Datos y decisiones pendientes de la asociación
+
+Ninguno bloquea el arranque. Cada uno detiene solo el paso indicado. No se piden secretos por el
+repositorio ni se escriben en ningún documento.
+
+| Dato o decisión | Lo necesita | Qué detiene |
+|---|---|---|
+| Textos legales: política de privacidad y condiciones del área | 013 | La apertura del registro en producción |
+| Remitente y servicio de correo de producción | 013, 017, 024 | Los correos reales (en desarrollo se usa un buzón local) |
+| Cuotas de Base y Colaborador, y qué diferencia a cada modalidad | 014, 015 | Que los planes sean contratables |
+| Identificadores de Price de pago único | 015 | La prueba real de Checkout |
+| Clave restringida y secreto del webhook de **pruebas** (por canal seguro) | 015 | La validación con Stripe en modo de pruebas |
+| Identificadores de Price recurrente | 016 | La prueba real de la suscripción |
+| Política de reembolso, fraude y revocación | 016 | Las revocaciones automáticas (quedan desactivadas) |
+| Cambios de plan y altas anticipadas automáticas | 016 | Esas combinaciones (no se habilitan) |
+| Condiciones de baja | 016 | El texto de la baja |
+| Días de aviso (propuesta: 30, 7 y 1, más el aviso al caducar) | 017 | Activar los envíos a socios |
+| Empresas y ventajas reales; requisitos de descuento por modalidad | 018 | Nada del desarrollo: son contenido |
+| Confirmar el Pasaporte gratuito; criterios de vinculación; quién revisa | 019 | La apertura del Pasaporte |
+| Plantilla oficial del diploma | 019 | Nada: se usa la institucional común |
+| Quiénes son organizadores; audiencia por defecto de las actividades | 020 | La apertura de las quedadas |
+| Por campaña: artículos, modalidad, variantes, límites, plazos, entrega, cancelación y devolución | 022 | Cada campaña concreta |
+| Responsable de revisar adjuntos e importes; audiencias de los documentos | 023 | La apertura de la sección Asociación |
+| Validación legal de los envíos y dominio de correo preparado para envíos numerosos | 024 | Los envíos reales |
+| Credenciales de **producción** y autorización para habilitar cobros | 025 | El paso a cobros reales |
+| Conservación y supresión de datos personales | 025 | El cierre |
+
+Ya decidido: renovación manual y automática, ambas (no se vuelve a preguntar); alta manual y de
+cortesía (P15); sin socios previos (P16).
+
+## 6. Ampliaciones aplazadas
+
+No están en ninguna feature. Requieren una decisión nueva del propietario:
+
+- incorporación del carnet a Wallet;
+- insignias;
+- calendario personal de quedadas y avisos generales de cambios;
+- aportaciones voluntarias independientes de la cuota;
+- planes de pago para empresas colaboradoras (descartado en P17);
+- varias cuentas de administrador con roles.
+
+## 7. Seguimiento
+
+Se rellena al avanzar cada feature, con sus historias, tareas, pruebas ejecutadas y resultados,
+como en `docs/ROADMAP.md`.
+
+| Feature | Historias | Evidencia |
+|---|---|---|
+| — | — | Aún no se ha iniciado ninguna. Siguiente acción: lanzar la 013. |

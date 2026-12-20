@@ -1,0 +1,377 @@
+# Área Peñasagra · Base común de todas las features
+
+Este documento fija lo que **todas** las features del área (013–025) deben respetar. Cada feature
+se desarrolla en una sesión distinta; sin estas reglas, trece sesiones inventarían trece
+convenciones. Se lee siempre junto con la ficha de la feature (`features/NNN-*.md`) y el
+[roadmap del área](ROADMAP.md).
+
+Orden de autoridad dentro del área: propietario (decisiones P#) > constitución > este documento >
+ficha de la feature > [especificación funcional](Area_Penasagra.md) y
+[técnica](Area_Penasagra_Especificacion_Tecnica_React_FastAPI.md) > láminas. Si una feature
+necesita cambiar algo de aquí, lo cambia **en este documento** en el mismo commit y lo anota en
+su `research.md`.
+
+## 1. Decisiones del propietario
+
+| # | Decisión | Efecto |
+|---|---|---|
+| P14 | El Área Peñasagra entra en alcance. | Constitución 1.1.0: pagos propios con Stripe alojado, correo transaccional, proceso periódico y cuentas de corredor. Inscripciones y Dorsal Solidario siguen en su circuito externo; el contacto sigue con `mailto`. |
+| P15 | Stripe + alta manual. | El administrador registra anualidades cobradas fuera de Stripe (efectivo, Bizum, transferencia) o de cortesía. Cada anualidad lleva su origen; nunca se presenta como pago confirmado por Stripe y se contabiliza aparte. |
+| P16 | Se empieza de cero. | No hay importación de socios. El primer socio recibe el número 0001; la numeración es correlativa y estable. |
+| P17 | Extras de las láminas. | Entran los envíos masivos de correo (024) y la biblioteca de rutas (021). **No** entran los planes de pago para empresas. |
+
+**Láminas frente a especificación.** Las doce láminas se generaron con GPT: ilustran el recorrido,
+no el diseño. Sus cabeceras, menús, colores, logotipos, nombres de pruebas, precios, fechas y
+personas son inventados. Mandan los campos, permisos y textos de la especificación y los estilos
+reales de la web. Cada ficha lista las divergencias de sus láminas ya resueltas.
+
+**No se inventan datos** (constitución VI): ni cuotas, ni identificadores de Price, ni empresas,
+ni ventajas, ni importes de transparencia, ni textos legales. Lo que falte se deja sin configurar
+y la pantalla lo dice.
+
+## 2. Personas y permisos
+
+La condición de socio **se deriva** de tener una anualidad vigente y no estar suspendido; no es
+un rol guardado. Se comprueba en el servidor en cada operación protegida.
+
+| Persona | Cómo se reconoce en el servidor | Puede |
+|---|---|---|
+| Visitante o comercio | Sin sesión | Web pública, crear cuenta, verificar un carnet. |
+| Cuenta sin verificar | Sesión de corredor, `correo_verificado_en` nulo | Ver su inicio, reenviar el enlace, cambiar el correo, cerrar sesión. |
+| Corredor verificado | Sesión de corredor con correo verificado | Perfil, Pasaporte, contratar la cuota, ver sus operaciones. |
+| Socio vigente | Lo anterior + anualidad vigente + no suspendido | Carnet, ventajas, quedadas, artículos y publicaciones de su audiencia. |
+| Antiguo socio | Fue socio y no tiene anualidad vigente | Conserva perfil, Pasaporte, recibos y pedidos propios; puede renovar y cancelar su plaza en una quedada. |
+| Organizador | Corredor con designación vigente (independiente de la cuota) | Crear quedadas y rutas y gestionar las suyas. |
+| Administración | Sesión del panel (`penasagra_admin`) | Todo el panel. Hay un único nivel de administrador; lo sensible queda en la auditoría. |
+
+Dependencias de FastAPI que crea la 013 y reutilizan las demás (en `backend/app/api/deps_area.py`):
+
+- `cuenta_actual` → sesión de corredor o `None`.
+- `requiere_cuenta` → 401 sin sesión.
+- `requiere_verificada` → 403 si el correo no está verificado.
+- `requiere_escritura_cuenta` → Origin (403) → sesión (401) → CSRF (403), en ese orden.
+- `requiere_socio` (la crea la 014) → 403 si no hay anualidad vigente o está suspendido.
+- `requiere_organizador` (la crea la 020) → 403 sin designación vigente.
+
+Una cookie de corredor **nunca** abre `/api/admin/...` y una de administrador nunca abre
+`/api/area/...`. Las dos sesiones pueden convivir en el mismo navegador; cerrar una no cierra la
+otra.
+
+## 3. Glosario: nombres de la especificación → nombres del repositorio
+
+El repositorio está entero en español. Los nombres en inglés de la especificación técnica son
+«lógicos» y se traducen así. El nombre definitivo de cada columna se cierra en el `data-model.md`
+de su feature, pero las tablas, los estados y los prefijos de esta sección no se cambian.
+
+| Especificación | Repositorio | Feature |
+|---|---|---|
+| users / profiles | `cuentas` | 013 |
+| sesiones y tokens de corredor | `sesiones_cuenta`, `tokens_cuenta` | 013 |
+| cola de correo / jobs | `correos`, `procesos` | 013 |
+| audit_log | `auditoria` | 013 |
+| membership_plans | `planes_socio` | 014 |
+| memberships | `socios` | 014 |
+| membership_periods | `anualidades` | 014 |
+| membership_card_tokens | `carnets` | 014 |
+| payments | `pagos` | 015 |
+| stripe_webhook_events | `eventos_stripe` | 015 |
+| incidencias de pago | `incidencias_pago` | 015 |
+| membership_notifications | `avisos` | 017 |
+| configuración del área | `ajustes_area` (fila única) | 017 |
+| partner_companies | `fichas_colaborador` (FK única a `entidades`) | 018 |
+| partner_offers | `ventajas` | 018 |
+| solicitud de participación | `solicitudes_vinculo` | 019 |
+| vínculo aprobado | `vinculos_resultado` | 019 |
+| archivo privado | `archivos_privados` | 020 |
+| quedada, inscripción | `quedadas`, `inscripciones_quedada` | 020 |
+| designación de organizador | `designaciones_organizador` | 020 |
+| ruta (P17) | `rutas` | 021 |
+| campaña, artículo, pedido | `campanas`, `articulos`, `pedidos` | 022 |
+| contenido de asociación | `publicaciones`, `partidas_ejercicio` | 023 |
+| envío masivo (P17) | `envios` | 024 |
+
+Estados (texto en minúsculas, con `CHECK` en la tabla):
+
+| Concepto | Valores |
+|---|---|
+| Cuenta | `activa`, `suspendida`, `baja` |
+| Membresía (estado efectivo, calculado) | `sin_membresia`, `pendiente`, `activa`, `caducada`, `suspendida` |
+| Modalidad | código del plan: `base`, `colaborador` |
+| Renovación | `manual`, `automatica` |
+| Origen de una anualidad | `stripe`, `manual`, `cortesia` |
+| Pago | `pendiente`, `procesando`, `pagado`, `fallido`, `expirado`, `cancelado`, `reembolsado_parcial`, `reembolsado`, `disputado` |
+| Finalidad de un pago | `cuota_alta`, `cuota_renovacion`, `pedido_articulo` (`aportacion` queda reservada, sin implementar) |
+| Aviso | `pendiente`, `enviado`, `fallido`, `omitido` |
+| Solicitud de vínculo | `pendiente`, `requiere_informacion`, `aprobada`, `rechazada` |
+| Vínculo | `vigente`, `en_revision` |
+| Quedada | `publicada`, `cancelada` (completa, plazo cerrado y realizada se derivan) |
+| Campaña | `borrador`, `abierta`, `cerrada` |
+| Pedido, estado económico | `pendiente_pago`, `confirmado`, `expirado`, `cancelado` |
+| Pedido, estado logístico | `reservado`, `en_produccion`, `disponible`, `entregado` |
+| Publicación | `borrador`, `publicada`, `retirada` |
+| Audiencia | `socios` (por defecto), `cuentas` |
+
+Textos visibles: el estado se muestra **en palabras** («Activa», «Caducada», «Pendiente de
+pago»), nunca con el código.
+
+## 4. Rutas
+
+### 4.1. Web
+
+Todo cuelga de `/area-penasagra`, más el verificador público. Las URLs públicas existentes no
+cambian (constitución I y IV).
+
+| Ruta | Pantalla | Feature |
+|---|---|---|
+| `/area-penasagra` | Inicio: Mi perfil y carnet (o invitación a acceder) | 013, 014 |
+| `/area-penasagra/acceso`, `/registro`, `/verificacion`, `/recuperar` | Cuenta | 013 |
+| `/area-penasagra/perfil` | Editar perfil, correo, contraseña y baja | 013 |
+| `/area-penasagra/membresia` | Contratar, renovar y gestionar la renovación | 015, 016 |
+| `/area-penasagra/pagos`, `/pagos/resultado` | Mis pagos y retorno de Stripe | 015 |
+| `/area-penasagra/pasaporte`, `/pasaporte/vincular` | Historial y solicitud | 019 |
+| `/area-penasagra/entrenamientos`, `/entrenamientos/{id}`, `/entrenamientos/nueva`, `/entrenamientos/{id}/editar` | Quedadas | 020 |
+| `/area-penasagra/entrenamientos/rutas`, `/rutas/{id}` | Biblioteca de rutas | 021 |
+| `/area-penasagra/articulos-exclusivos`, `/articulos-exclusivos/{id}`, `/pedidos` | Catálogo, ficha y Mis pedidos | 022 |
+| `/area-penasagra/asociacion`, `/asociacion/{id}` | Transparencia, boletín y documentos | 023 |
+| `/area-penasagra/comunicaciones/baja` | Baja de los envíos (con token) | 024 |
+| `/verificar/{token}` | Verificador público del carnet | 014 |
+| `/admin/area-penasagra/{sección}/{id}` | Panel | todas |
+
+Los cinco destinos estables del área, en este orden: **Mi perfil y carnet**, **Artículos
+exclusivos**, **Pasaporte**, **Quedadas**, **Asociación**. La 013 crea la navegación con los
+cinco; el destino cuya feature aún no existe muestra «Disponible próximamente», sin enlace roto.
+
+### 4.2. API
+
+- Corredor: `/api/area/...` (lo propio bajo `/api/area/yo/...`).
+- Panel: `/api/admin/area/...`, con `requiere_admin` en lectura y `requiere_escritura` en
+  escritura, como el resto de `admin_*`.
+- Stripe: `POST /api/stripe/webhook`, autenticado solo por la firma.
+- Público: `GET /api/area/verificar/{token}` y la baja de comunicaciones.
+
+Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Reglas comunes:
+
+- Errores `{"error": "…"}` en español y con el nombre del campo que ve el usuario. La validación
+  de entrada responde **400** (no 422): se registra la etiqueta de cada campo nuevo en
+  `ETIQUETAS_POR_RUTA` de `backend/app/main.py`.
+- 401 sin sesión, 403 sin permiso, **404 para un recurso privado ajeno** (no se revela que
+  existe), 409 por conflicto de versión, aforo o estado, 429 con `Retry-After` por límite.
+- Las fichas editables reciben `version` y la devuelven incrementada; ante conflicto, 409 sin
+  sobrescribir (`services/errores.py:Conflicto`).
+- Listados: `limite` (máximo 100), `desplazamiento`, respuesta con `total` y orden estable con
+  desempate por `id`. **Nunca** se envía un listado completo al navegador para filtrarlo allí.
+- Respuestas con esquemas Pydantic propios de cada audiencia: un esquema público, uno de
+  corredor y uno de panel. Nunca se devuelve la entidad completa.
+- `/api/*` ya lleva `Cache-Control: no-store` por el middleware de `main.py`.
+- `GET /api/content` **no cambia** y no recibe nada del área: ni ventajas, ni documentos, ni
+  quedadas.
+
+## 5. Sesiones y seguridad
+
+| | Panel (existe) | Corredor (013) |
+|---|---|---|
+| Cookie de sesión | `penasagra_admin` | `penasagra_socio` |
+| Cookie CSRF | `penasagra_csrf` | `penasagra_socio_csrf` |
+| Cabecera | `X-CSRF-Token` | `X-CSRF-Token` |
+| Tabla | `sesiones` | `sesiones_cuenta` |
+
+- Se reutiliza sin cambios `backend/app/core/seguridad.py`: `hash_password`,
+  `verificar_password`, `necesita_rehash`, `HASH_FICTICIO` (para igualar tiempos), `nuevo_token`,
+  `huella` y `huellas_iguales`. En base de datos solo se guarda la huella de cada token.
+- Se reutilizan `comprobar_origen` y `comprobar_csrf` de `backend/app/api/deps.py`. **No** se
+  reutilizan `sesion_actual`, `requiere_admin` ni `services/sesiones.py`: están atados a
+  `administradores`. El servicio de sesiones de corredor es nuevo y paralelo.
+- Cookies `HttpOnly` (la de sesión), `SameSite=Strict`, `Secure` en producción, `path=/`.
+  `SameSite=Strict` **no** rompe los retornos de Stripe ni los enlaces de los correos: el HTML de
+  entrada es estático y genérico, y la sesión se recupera con la primera llamada a la API desde
+  la página ya cargada. Se comprueba en las pruebas de la 013 y la 015.
+- Límites persistentes con `backend/app/services/limites.py`. La tabla `limites_login` no tiene
+  columna de ámbito: la clave lleva prefijo, por ejemplo `huella("area:acceso:" + ip)`,
+  `huella("area:registro:" + ip)`, `huella("area:reenvio:" + correo)`,
+  `huella("area:verificar:" + ip)`. La clave del panel (`huella(ip)`) no se toca.
+- Las respuestas de registro, reenvío y recuperación son **uniformes**: no revelan si un correo
+  existe.
+- Tokens de un solo uso (`tokens_cuenta`): por propósito (`verificar_correo`, `restablecer`,
+  `cambiar_correo`), con huella, caducidad y consumo único. Restablecer la contraseña invalida
+  todas las sesiones de la cuenta.
+- Nada de DNI. El correo nunca aparece en páginas públicas, tokens ni metadatos de Stripe.
+- Ningún secreto en Git, Markdown, registros, capturas ni respuestas. Las claves van en variables
+  de entorno (`.env` fuera de Git; `.env.example` sin valores).
+- La decisión de pago es **solo** del backend: ni la URL de retorno, ni un parámetro, ni un botón
+  activan nada.
+
+## 6. Datos
+
+- Claves primarias enteras con `Identity()` (`BigInteger` en tablas que crecen: sesiones,
+  correos, pagos, eventos, auditoría, pedidos, inscripciones). Convención de nombres de
+  `backend/app/models/base.py`. Modelos registrados en `backend/app/models/__init__.py`.
+- Fechas: `DateTime(timezone=True)`, columnas `*_en` (`creado_en`, `actualizado_en`). Se guardan
+  como instantes UTC y se muestran en Europe/Madrid (`Intl` en el frontend,
+  `services/fechas.py` en el backend).
+- Dinero: `importe_centimos` entero y `moneda` (`EUR`). Nunca coma flotante.
+- Recursos editables: `version` entera con `server_default="1"`.
+- Migraciones Alembic a mano, `NNNN_nombre.py`, sobre la cabeza vigente (hoy
+  `0010_reglamento_contacto`), con `downgrade` completo y nombres con `op.f(...)`. Solo aditivas:
+  ninguna migración del área modifica ni borra datos de las tablas existentes. Se prueban sobre
+  una base **poblada**.
+- No se borra historial: perfil, resultados vinculados, pagos, anualidades, pedidos y auditoría
+  se conservan al caducar o cancelar. La baja de cuenta anonimiza lo personal y conserva lo
+  económico (regla en la 013; revisión final en la 025).
+- Concurrencia: `SELECT … FOR UPDATE` sobre la fila que manda (el socio, la quedada, el artículo)
+  **antes** de comprobar el estado, y un único `commit`. Las pruebas de concurrencia usan
+  PostgreSQL real con dos conexiones.
+- Los handlers son `def` (síncronos) como en el resto del backend; si uno es `async`, la base de
+  datos, Stripe y el almacenamiento van por `run_in_threadpool`.
+
+## 7. Servicios transversales
+
+Cada uno lo crea una feature y los demás lo **reutilizan**; nadie crea un segundo.
+
+| Servicio | Lo crea | Contrato |
+|---|---|---|
+| Correo y cola | 013 | `services/correo.py:encolar(db, plantilla, destinatario, datos, clave_unica=None)` inserta una fila en `correos` **dentro de la transacción de negocio**. El servicio `worker` de Compose (`python -m app.cli procesar-correos --continuo`) reclama filas con `FOR UPDATE SKIP LOCKED` y plazo de posesión, envía tras el commit, reintenta con espera creciente y deja el último éxito en `procesos`. Transporte por adaptador: SMTP (producción), Mailpit (desarrollo), memoria (pruebas). No se usa `BackgroundTasks` para nada que deba sobrevivir a un reinicio. |
+| Plantillas de correo | 013 | Texto plano + HTML, identidad del Trail Peñasagra, nombre del destinatario, fechas en Europe/Madrid y enlace al área. Sin datos de tarjeta. Cada feature añade sus plantillas al mismo registro. |
+| Auditoría | 013 | `services/auditoria.py:registrar(db, actor, accion, entidad, entidad_id, motivo=None, datos=None)` en la misma transacción. Actor: administrador, cuenta o sistema. Datos mínimos, sin secretos. |
+| Membresía | 014 | `services/membresia.py:estado(db, cuenta_id, ahora)` y `conceder_anualidad(...)`: el único sitio que crea anualidades. Lo llaman el alta manual (014), el pago único (015) y la factura (016). |
+| Pasarela de pago | 015 | Interfaz `Pasarela` con implementación Stripe y doble de pruebas. Finalidades por `pagos.finalidad`. La 022 la reutiliza para `pedido_articulo`. |
+| Proceso periódico | 017 | Órdenes por lotes en `app.cli` lanzadas por una tarea programada del host que invoca Compose (la instala `deploy.sh`, como la copia diaria). Idempotentes y con último éxito en `procesos`. |
+| Archivos privados | 020 | Tabla `archivos_privados`, prefijo reservado en el almacenamiento, `GET /api/area/archivos/{id}` que **revalida el permiso del recurso padre** en cada descarga y responde `Cache-Control: private, no-store`. Nunca pasan por `/media` ni por `archivos`. Los reutilizan 021 y 023. |
+
+## 8. Frontend
+
+Hechos del código actual que condicionan todo:
+
+- No hay librería de rutas, formularios ni estado: solo `react` y `lucide-react`. El enrutado es
+  un `switch` sobre `path.split('/')` en `frontend/src/components/Site.tsx:41`, con enlaces `<a>`
+  que recargan la página. **No se añade un router**: el área usa el mismo patrón.
+- `Site.tsx` y `components/admin/Admin.tsx` son el código compacto de la propuesta (un
+  componente por línea). Se tocan lo mínimo: un `case` nuevo y el botón de la cabecera.
+- `globals.css` no se toca. Los arreglos de pantallas aprobadas van en `ajustes.css`, con su
+  referencia (el último es A-009).
+
+Estructura nueva:
+
+```text
+frontend/src/area/            código del área, legible y con tipos
+  Area.tsx                    entrada; despacha por ruta; se carga con import() dinámico
+  lib/api.ts                  cliente del ámbito corredor (cookie penasagra_socio_csrf)
+  lib/sesion.ts               recupera la sesión en cada entrada directa
+  componentes/                formularios, estados, diálogo, tabla paginada, carnet…
+  pantallas/                  una por ruta
+frontend/src/components/admin/area/
+  AreaAdmin.tsx               entrada del panel; despacha el resto de la ruta
+  lib/api.ts                  cliente del panel con paginación
+frontend/src/styles/area.css  estilos nuevos del área y de sus vistas de panel
+```
+
+Reglas:
+
+- El área se carga **bajo demanda** (`import()`): la web pública no crece.
+- `frontend/src/lib/api.ts` se generaliza para recibir el nombre de la cookie CSRF, sin cambiar
+  el comportamiento del panel (`tests/api.test.ts` sigue en verde).
+- Las guardas de ruta del cliente son de navegación, no de seguridad. Al abrir un enlace privado
+  sin sesión se va a `/area-penasagra/acceso?destino=…`; el destino se acepta solo si es una
+  ruta interna del área.
+- Estilos: variables y clases existentes (`--forest`, `--orange-dark`, `--muted`, `--line`,
+  `--paper`, `.container`, `.button`, `.page-head`, `.pill`, `.empty-state`,
+  `.success-message`, `.error-message`); tipografías locales Barlow Condensed y Manrope;
+  logotipo con `LogoImg` (`components/Logo.tsx`). Botón principal en `#b64b24` (decisión P4).
+  Iconos de `lucide-react`.
+- CSP: sin scripts ni estilos en línea y sin recursos externos. Los estilos dinámicos, por la
+  prop `style` de React. El QR y los gráficos son SVG propios o imágenes servidas por la API.
+- Cada pantalla resuelve cinco estados: vacío, carga, error recuperable (con Reintentar), sesión
+  caducada (permite volver a la misma operación) y acceso denegado.
+- Accesibilidad: orden de teclado igual al de lectura, foco visible, diálogos con foco atrapado
+  que lo devuelven al cerrar y se cierran con Esc, errores y cambios de estado anunciados
+  (`role="alert"`, `aria-live`), contraste AA.
+- A 360 px se lee el carnet entero, se muestra el QR y se confirma una plaza sin desplazamiento
+  horizontal.
+- Ortografía española completa; `frontend/tests/ortografia.test.tsx` se amplía con los textos
+  del área.
+
+Panel:
+
+- `Admin.tsx:17` solo lee dos segmentos tras `/admin`. Para `/admin/area-penasagra/...` delega
+  toda la ruta en `AreaAdmin`, que lee `sección` e `id`.
+- La barra lateral gana un grupo «ÁREA PEÑASAGRA» bajo «GESTIONA TU CARRERA», con una entrada
+  por sección a medida que cada feature la crea. `verificar-panel-aa.mjs` recoge las rutas de
+  `.admin-sidebar nav a`, así que las revisa solas.
+- Las vistas del área **no** usan `SiteData` ni `guardarCambios`: piden sus datos paginados a
+  `/api/admin/area/...` y guardan recurso a recurso. Patrón lista → ficha o editor, con las
+  clases `admin-card`, `admin-table`, `admin-editor`, `status-pill`, `confirm-modal`.
+- Las acciones sensibles (suspender, alta manual, regenerar carnet, exportar, cerrar campaña,
+  retirar publicación) piden confirmación y motivo.
+- En la vista de demostración (`/pantallas/admin`) las secciones del área muestran un aviso y no
+  llaman a la API.
+
+## 9. Infraestructura
+
+- **Caddy** (`infra/caddy/Caddyfile`): las rutas admitidas del área y del verificador se
+  reescriben a su entrada genérica **antes** de la regla `@plantilla`; una ruta del área que no
+  esté en la lista sigue dando 404 real. Cada feature que añade rutas amplía la lista y
+  `frontend/scripts/verificar-rutas.mjs`.
+- **Entradas HTML**: `/area-penasagra` y `/verificar` se añaden a `RUTAS_NOINDEX` de
+  `frontend/src/seo/rutas.ts`; el plugin `frontend/plugins/metadatos-rutas.ts` ya genera el HTML
+  `noindex` sin datos. `frontend/public/robots.txt` las excluye. `tests/metadatos.test.ts` exige
+  exactamente 11 rutas públicas: no se toca esa lista.
+- **Verificador**: además, `Referrer-Policy: no-referrer`, `Cache-Control: no-store` y
+  `X-Robots-Tag: noindex`, sin recursos externos, y el token fuera de registros y analítica.
+- **Compose**: servicio `worker` (misma imagen que `api`) en `compose.yaml`; Mailpit solo en
+  `compose.dev.yaml`. `compose.produccion.yaml` exige las variables nuevas cuando el área esté
+  activa.
+- **Variables** (nombres orientativos; se cierran en la feature que las crea): `AREA_ACTIVA`,
+  `CORREO_TRANSPORTE`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USUARIO`, `SMTP_PASSWORD`,
+  `SMTP_SEGURIDAD`, `CORREO_REMITENTE`, `PAGOS_ACTIVOS`, `STRIPE_SECRET_KEY`,
+  `STRIPE_WEBHOOK_SECRET`, `CARNET_SECRETO`. Los identificadores de Price **no** van en variables:
+  viven en `planes_socio` y se comprueban contra Stripe al guardarlos.
+- **`deploy.sh`** (bash 3.2) aprende a arrancar el `worker` y a instalar la tarea programada. No
+  se ejecuta nada en producción sin que el propietario lo pida.
+
+## 10. Pruebas y definición de terminado
+
+Una feature del área está terminada cuando, además de lo que pide su ficha:
+
+1. `pytest` contra PostgreSQL real pasa, con pruebas de migración (subir y bajar sobre una base
+   poblada), de restricciones y de concurrencia.
+2. `ruff check` y `ruff format --check` pasan.
+3. `npm run typecheck`, `npm test` y `npm run build` pasan.
+4. Hay un `frontend/scripts/verificar-area-<nombre>.mjs` con Playwright que recorre el camino de
+   la ficha por URL directa detrás de Caddy y **deja los datos como estaban**.
+5. axe con 0 incumplimientos AA y sin desbordamiento a 360, 768, 1024 y 1440 px (más 320 si toca
+   la cabecera), con capturas de antes y después donde cambie una pantalla existente.
+6. La regresión de la web pública y del panel sigue en verde (`verificar-rutas`,
+   `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-logo`).
+7. `/api/content` y las respuestas públicas no contienen nada privado (prueba explícita).
+8. `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y el punto de continuidad de
+   `docs/ESTADO_PROYECTO.md` están al día, con las pruebas ejecutadas y sus resultados.
+9. Commits `feat(NNN): …` o `fix(NNN): …` en la rama de la feature y merge `--no-ff` a `main`.
+   Sin push hasta que el propietario lo pida.
+
+Las pruebas con Stripe simulado **no** sustituyen a la validación con Stripe en modo de pruebas.
+Nunca se hace un cargo real como prueba.
+
+## 11. Trampas ya detectadas
+
+- **`resultados.id` cambia en cada sustitución de CSV** (`services/clasificaciones.py:_sustituir`
+  borra y reinserta) y una fila no identifica a una persona. El vínculo del Pasaporte guarda una
+  copia de los datos contrastados y se invalida en la misma transacción (019).
+- **`/media` sirve cualquier fila de `archivos` sin autenticación y con caché de un año.** Nada
+  privado puede guardarse ahí. `limpiar-archivos` considera huérfano lo que no aparece como
+  `/media/<clave>` en alguna tabla: los archivos privados viven en otra tabla y otro prefijo.
+- **`storage/local.py` solo acepta claves planas** (`^[0-9a-f]{32}\.(jpg|png|webp|pdf|gpx)$`):
+  el prefijo privado exige ampliar el adaptador, no saltarse la validación.
+- **`archivos.subido_por` e `importaciones_csv.sesion_id` apuntan a tablas del panel**: una
+  subida de un corredor no puede reutilizar `guardar_subida` tal cual.
+- **La cabecera está ajustada al píxel**: `verificar-logo.mjs` exige 0 px de diferencia en
+  `.nav-cta` y `.menu-toggle`. Añadir el botón «Área Peñasagra» obliga a una referencia nueva y a
+  capturas de antes y después (013).
+- **`api/contenido.py:25` lee la cookie del panel con un literal**, no con la constante.
+- **La validación responde 400, no 422**, y necesita la etiqueta del campo.
+- **Vitest corre en `node`, sin jsdom**: los componentes se prueban con `renderToStaticMarkup`,
+  que no ejecuta efectos; la lógica con efectos va en funciones puras o en Playwright.
+- **El modo demostración solo aísla `save`**: las vistas nuevas del panel no deben llamar a la
+  API cuando `previewOnly` está activo.
+- **No hay `sitemap`** y `robots.txt` no declara ninguno: nada que mantener, pero tampoco hay
+  que crearlo para el área.
+- **Tras 8 accesos fallidos al panel en local** hay que vaciar `limites_login`; con las claves
+  con prefijo, el área tiene su propio contador.

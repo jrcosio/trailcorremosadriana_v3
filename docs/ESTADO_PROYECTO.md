@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Última actualización: 2026-11-22
+Última actualización: 2026-12-20
 
 ## Punto de continuidad
 
@@ -227,10 +227,35 @@
   - Verificación: vista previa con el estilo de GitHub en modo claro y oscuro, con todas las
     imágenes cargadas y el diagrama dibujado sin errores. Los datos de las pruebas y los textos
     salen de la API y del código.
+- **Área Peñasagra planificada** (2026-12-20, decisión P14: «añadir a la web el sistema de
+  socios completo»):
+  - Origen: `docs/socios/Area_Penasagra.md` (funcional, con 12 láminas) y
+    `docs/socios/Area_Penasagra_Especificacion_Tecnica_React_FastAPI.md` (técnica).
+  - Resultado: solo documentación; no se ha tocado `frontend/`, `backend/` ni `infra/`.
+    - `docs/socios/ROADMAP.md`: trece features (013–025), dependencias, trazabilidad de los dos
+      documentos y de los casos de aceptación, datos pendientes de la asociación y protocolo
+      para lanzar cada ciclo.
+    - `docs/socios/BASE_COMUN.md`: nombres en español, rutas, sesiones por ámbito, servicios
+      compartidos, estructura del frontend, definición de terminado y trampas detectadas.
+    - `docs/socios/features/`: una ficha por feature, con el texto listo para
+      `/speckit-specify`.
+  - Constitución 1.1.0: excepción delimitada del área en el principio VI y principio VII nuevo
+    (cuentas de corredor, pagos y datos personales).
+  - Decisiones P14–P17 en `docs/referencia/DISCREPANCIAS.md`: el área entra en alcance; Stripe
+    más alta manual; numeración desde 0001 sin importar socios; entran los envíos masivos de
+    correo y la biblioteca de rutas, y no los planes de pago para empresas.
+  - Hallazgos del análisis del código: no hay cuentas de corredor, correo, cola, proceso
+    periódico, Stripe, PDF, QR ni archivos privados; `sesiones` y `requiere_admin` están atados a
+    `administradores`; `resultados.id` cambia en cada sustitución de CSV; todo `archivos` se
+    sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
+  - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
+  1. Lanzar el ciclo SDD de la **013-area-cuentas** en una sesión nueva, con el mensaje de
+     arranque de `docs/socios/ROADMAP.md` §3 y el texto del apartado 14 de su ficha.
+  2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local.
-  2. Seguir con los demás ajustes de la revisión como historias nuevas de la 012.
+  3. Los ajustes de la web y del panel aprobados siguen entrando como historias de la 012; para
+     volver a ella se restaura `.specify/feature.json`.
 - **Pendiente del propietario**: despliegue y datos de lanzamiento (ver «Bloqueos»). Los push
   siguientes, solo cuando el propietario los pida.
 
@@ -239,13 +264,18 @@
 | Estado | Features |
 |---|---|
 | Terminadas | 0 y 001–011 (todas) |
-| Activa | 012-ajustes-revision |
-| Pendientes | — (solo acciones del propietario; ver el punto de continuidad) |
+| Activa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
+| Pendientes | 013–025, Área Peñasagra (`docs/socios/ROADMAP.md`); la siguiente es la 013 |
 
 ## Decisiones tomadas
 
 | Fecha | Decisión | Origen |
 |---|---|---|
+| 2026-12-20 | El Área Peñasagra entra en alcance (constitución 1.1.0) y se divide en las features 013–025, con una base común y una ficha por feature | Propietario (P14), `docs/socios/ROADMAP.md` |
+| 2026-12-20 | Alta manual o de cortesía por el administrador, con origen propio y auditoría, además de Stripe | Propietario (P15) |
+| 2026-12-20 | Sin importación de socios previos; numeración desde 0001 | Propietario (P16) |
+| 2026-12-20 | Entran los envíos masivos de correo (024) y la biblioteca de rutas (021); no entran los planes de pago para empresas | Propietario (P17) |
+| 2026-12-20 | Identificadores, tablas y rutas del área en español; los nombres en inglés de la especificación técnica son orientativos | CLAUDE.md, `docs/socios/BASE_COMUN.md` §3 |
 | 2026-11-19 | Próxima edición: 2027 sin fecha | Propietario (P1 en DISCREPANCIAS) |
 | 2026-11-19 | Importar los CSV reales de 2026 como clasificaciones publicadas (feature 006) | Propietario (P2) |
 | 2026-11-19 | Estructura `frontend/`, `backend/` e `infra/` en la raíz; Dockerfile junto a cada componente | Prompt + `docs/arquitectura.md` |
@@ -456,6 +486,10 @@
 | 2026-11-20 | 009 | Revisión durante la verificación: el error de la web de una entidad decía «álbum externo» | Corregido (`logotipo`, `web de la entidad`) con prueba |
 | 2026-11-20 | 007 | Desbordamiento a 4 anchos en `/`, `/noticias` y el detalle; captura de la portada | 0 desbordamientos; cuadrícula aprobada para varias noticias |
 | 2026-11-20 | 007 | Regresión: rutas 42/42, evento y carreras 16/16, inscripciones 16/16, clasificaciones 11/11, acceso 7/7 | OK (`verificar-acceso` pasa a usar `/admin/reglamento` como sección sin persistencia; se borraron 2 borradores de prueba creados por la versión anterior del script) |
+| 2026-12-20 | 013–025 | Planificación del Área Peñasagra: enlaces relativos de `docs/socios/`, `docs/ROADMAP.md` y `CLAUDE.md` (script) | **98 enlaces, 0 rotos** |
+| 2026-12-20 | 013–025 | Coherencia: las 31 tablas del glosario de `BASE_COMUN.md` aparecen en la ficha de su feature; las 13 fichas tienen los 14 apartados y el texto para `/speckit-specify` | OK, sin faltas |
+| 2026-12-20 | 013–025 | Hechos del código citados en las fichas (`_sustituir` l.143, `borrar`, `CLAVE_SEGURA`, `RUTAS_NOINDEX` l.67, cabeza Alembic `0010`, último ajuste A-009) contrastados con `grep` | Coinciden |
+| 2026-12-20 | 013–025 | vitest `ortografia.test.tsx` y `git status` | **17 passed**; solo cambian documentos y la constitución (sin código) |
 
 ## Bloqueos
 
@@ -468,6 +502,12 @@ Ninguno para el desarrollo. Antes del lanzamiento, el propietario debe introduci
 - reglamento definitivo de 2027;
 - GPX de los recorridos;
 - autorizaciones de uso de las imágenes.
+
+Para el **Área Peñasagra**, la planificación no tiene bloqueos. Cada feature indica en su ficha
+los datos que debe facilitar la asociación (cuotas, credenciales e identificadores de precio de
+Stripe, remitente y servidor de correo, textos legales, política de reembolso…); la tabla
+completa, con la feature a la que afecta cada uno, está en `docs/socios/ROADMAP.md` §5. Ninguno
+se inventa: mientras falten, la función correspondiente queda desactivada de forma controlada.
 
 ## Avisos técnicos menores
 

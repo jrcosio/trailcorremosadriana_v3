@@ -73,14 +73,45 @@ Razón: «funciona» significa comprobado contra los servicios reales de desarro
 
 - MUST NOT inventarse participantes, tiempos, fechas oficiales, patrocinadores, colaboradores ni
   enlaces de inscripción o pago.
-- Inscripciones y pagos se completan en la plataforma externa enlazada; el Dorsal Solidario usa
-  su URL específica, solo se activa con inscripciones abiertas y destino HTTPS válido, y no tiene
-  clasificación.
+- Las inscripciones deportivas y sus pagos se completan en la plataforma externa enlazada; el
+  Dorsal Solidario usa su URL específica, solo se activa con inscripciones abiertas y destino
+  HTTPS válido, y no tiene clasificación.
 - El contacto usa mailto mientras no se apruebe otro servicio.
+- **Excepción delimitada: el Área Peñasagra** (decisión P14). Solo dentro del área:
+  - las cuotas de socio y los artículos exclusivos se cobran con Stripe mediante páginas
+    alojadas por Stripe; la web MUST NOT manejar números de tarjeta ni CVC;
+  - se permite el correo transaccional desde el servidor y un proceso periódico supervisado.
+- En el área MUST NOT inventarse cuotas, identificadores de precio, empresas, ventajas, importes
+  de transparencia ni textos legales: lo que falte queda sin configurar y la pantalla lo indica.
 - Se trabaja una feature cada vez, con especificaciones acotadas; no se crea una especificación
   única para toda la aplicación.
 
 Razón: la web informa sobre un evento real y una causa real; los datos falsos causan daño.
+
+### VII. Cuentas de corredor, pagos y datos personales
+
+- Las cuentas y sesiones de corredor MUST estar separadas de las del panel: un registro público
+  MUST NOT crear un administrador y ninguna sesión abre el ámbito de la otra.
+- Las cuentas de corredor MUST tener las garantías del principio III: Argon2id, sesiones opacas
+  de servidor con solo el hash del token, cookie HttpOnly con SameSite restrictivo y Secure en
+  producción, límites persistentes y protección CSRF con comprobación de Origin.
+- La autorización MUST comprobarse en FastAPI en cada operación. La condición de socio se deriva
+  de una anualidad vigente y no revocada en el instante de la petición; MUST NOT depender de un
+  rol guardado ni de que un proceso programado se haya ejecutado.
+- Solo el backend concede una membresía o confirma un pedido, tras verificar el cobro con la
+  firma de Stripe y de forma idempotente. La URL de retorno, un parámetro de la petición o una
+  acción del navegador MUST NOT activar nada.
+- Los importes se guardan en céntimos enteros y los instantes en UTC. Cada pago y cada anualidad
+  quedan registrados; un pago registrado fuera de Stripe lleva su propio origen y MUST NOT
+  presentarse como confirmado por Stripe.
+- Lo privado del área MUST NOT aparecer en la API pública ni servirse por `/media`: los archivos
+  privados se entregan con autorización comprobada en cada descarga.
+- Se guardan los datos personales mínimos, sin DNI. Al caducar, cancelar o darse de baja MUST
+  conservarse el historial económico.
+- Los trabajos que deban sobrevivir a un reinicio (correos, avisos, confirmaciones de pago)
+  MUST NOT depender de la memoria del proceso.
+
+Razón: el área custodia datos personales y dinero de los socios de una asociación solidaria.
 
 ## Restricciones técnicas
 
@@ -91,6 +122,8 @@ Razón: la web informa sobre un evento real y una causa real; los datos falsos c
   PostgreSQL guarda referencias y metadatos.
 - Ejecución: Docker y Docker Compose; PostgreSQL solo en la red interna; migraciones como paso
   controlado.
+- Área Peñasagra: Stripe con su SDK oficial (Checkout y Customer Portal alojados); transporte de
+  correo por adaptador; cola duradera en PostgreSQL atendida por un servicio `worker` de Compose.
 - Fechas del evento interpretadas en Europe/Madrid y guardadas con zona horaria.
 - Estructura del repositorio: `frontend/`, `backend/`, `infra/`, `docs/`, `specs/`.
 - `datos_iniciales/` es referencia de solo lectura, ignorada por Git y por el contexto de Docker;
@@ -105,6 +138,8 @@ Razón: la web informa sobre un evento real y una causa real; los datos falsos c
   despliegues ni cambios de dominio o de producción.
 - `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md` se actualizan al cerrar cada fase con estado,
   decisiones, pruebas, bloqueos y siguiente acción.
+- Las features del Área Peñasagra siguen `docs/socios/ROADMAP.md` y respetan
+  `docs/socios/BASE_COMUN.md`.
 - Orden de autoridad: propietario > decisiones aprobadas > código de la propuesta > código de
   producción. Las discrepancias se registran en `docs/referencia/DISCREPANCIAS.md`.
 
@@ -124,5 +159,13 @@ Enmiendas:
   012, US11). Impacto: solo cambia la escritura de esa palabra; se mantienen las dos líneas, los
   colores y el tamaño. Los demás principios, las plantillas y los planes no cambian. Se anotan
   `docs/referencia/12_DECISIONES_APROBADAS.md` y `02_ESTILO_VISUAL.md`.
+- **1.1.0 (2026-12-20)**: el Área Peñasagra (sistema de socios) entra en alcance por instrucción
+  del propietario (decisión P14). El principio VI delimita la excepción: cuotas y artículos con
+  Stripe alojado, correo transaccional y proceso periódico, solo para el área; las inscripciones
+  deportivas, el Dorsal Solidario y el contacto no cambian. Se añade el principio VII (cuentas de
+  corredor, pagos y datos personales) y se amplían las restricciones técnicas y el flujo de
+  desarrollo. Impacto: los principios I–V no cambian; las features 001–012 siguen cumpliendo;
+  las plantillas de Spec Kit no cambian (leen la constitución al ejecutarse). El Constitution
+  Check de las features 013–025 incluye el principio VII.
 
-**Version**: 1.0.1 | **Ratified**: 2026-11-19 | **Last Amended**: 2026-11-22
+**Version**: 1.1.0 | **Ratified**: 2026-11-19 | **Last Amended**: 2026-12-20
