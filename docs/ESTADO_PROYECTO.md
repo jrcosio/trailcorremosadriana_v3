@@ -1,13 +1,17 @@
 # Estado del proyecto
 
-Última actualización: 2026-12-20
+Última actualización: 2026-12-21
 
 ## Punto de continuidad
 
-- **Estado**: features 001–011 terminadas y fusionadas en `main`. Repositorio publicado en
-  `origin` (GitHub) el 2026-11-20 a petición del propietario: `main` y todas las ramas de feature.
-- **Feature activa**: **013-area-cuentas** (rama `013-area-cuentas`, `.specify/feature.json` →
-  `specs/013-area-cuentas`), la primera del Área Peñasagra. Ciclo SDD en curso:
+- **Estado**: features 001–011 y 013 terminadas y fusionadas en `main` (la 013, el 2026-12-21,
+  sin push). Repositorio publicado en `origin` (GitHub) el 2026-11-20 a petición del propietario:
+  `main` y las ramas de feature de entonces.
+- **Siguiente feature**: **014-membresia-carnet** (planes, anualidades, carnet y verificador), sin
+  empezar. Se lanza como indica el §3 de `docs/socios/ROADMAP.md`. `.specify/feature.json` sigue
+  apuntando a `specs/013-area-cuentas` hasta que `/speckit-specify` cree la 014.
+- **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` el
+  2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
     Referencias previas, antes de tocar nada:
     - `capturas/antes-013`: 44 capturas, sin desbordamiento;
@@ -15,8 +19,8 @@
     - `capturas/panel-antes-013.json`;
     - axe del panel: 0 incumplimientos en 69 vistas.
 
-    Las verificaciones del panel usan una cuenta temporal `verificacion013`, que se retira al
-    cerrar la feature.
+    Las verificaciones del panel usaron una cuenta temporal `verificacion013`, retirada en el
+    cierre (T106).
   - `specify` ✅: `spec.md` con US1–US10, FR-001–FR-050 y SC-001–SC-011.
   - `clarify` ✅: cuatro decisiones del propietario, registradas como P18–P21 en
     `DISCREPANCIAS.md`:
@@ -44,7 +48,7 @@
   - `analyze` ✅: 0 críticos, 2 altos (medida de tiempos de SC-002 y FR-009; citas de claves y
     fechas del modelo) y 12 medios o bajos, todos corregidos en `tasks.md`, la spec (FR-050 a
     320 px; estado «cancelado») y `research.md` (R6).
-  - `implement` 🔄, **fase 2 (base) ✅** (T005–T033):
+  - `implement` ✅, **fase 2 (base) ✅** (T005–T033):
     - backend: configuración `AREA_ACTIVA` con su validación de producción, migración
       `0011_area_cuentas` (6 tablas y `pg_trgm`), modelos, auditoría, cola de correo con
       `worker` (`procesar-correos`), transportes SMTP, memoria y ninguno, siete plantillas,
@@ -159,7 +163,16 @@
     estaban; axe 0 y sin desbordamiento en la web; `verificar-rutas` 40/42, con los dos fallos ya
     conocidos de la noticia `proxima-edicion` despublicada el 2026-11-21 (dato, no código); con
     `AREA_ACTIVA=no`, `/api/area/sesion` y `/area-penasagra/acceso` → 404.
-- **012-ajustes-revision** (rama `012-ajustes-revision`), en pausa mientras dura la 013. Recoge
+  - **`converge` ✅** (T105): sin tareas nuevas. Revisados US1–US10, FR-001–FR-051 y SC-001–SC-011;
+    las 13 rutas del corredor y las 7 del panel frente a `contracts/`; `GET /api/session` con
+    `area`; el validador de producción; las auditorías de FR-046; la limpieza de enlaces y
+    sesiones; la migración sobre una base poblada, y `/api/content` sin datos privados. Los
+    criterios de BASE_COMUN §10 y de la ficha §11 tienen todos evidencia.
+  - **Cierre ✅** (T106): cuenta temporal `verificacion013` retirada de la base local (con sus
+    sesiones), 013 ✅ en los dos roadmaps y merge `--no-ff` a `main`, sin push. Dos
+    observaciones que no se han cambiado están en «Avisos técnicos menores» (el `HEAD` de una
+    ruta inexistente y el error 535 del SMTP).
+- **012-ajustes-revision** (rama `012-ajustes-revision`), en pausa desde que empezó la 013. Recoge
   los ajustes que pide el propietario tras revisar la web.
   - Primero, **P6: las fotos se ven siempre completas**. Capturas del propietario en
     `datos_iniciales/` (ignorada por Git): la foto de Adriana sale con la cabeza cortada en la
@@ -403,22 +416,24 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Cerrar la **013-area-cuentas**: `converge` (T105) y cierre (T106: retirar el
-     administrador `verificacion013`, 013 ✅ con la continuidad a la 014 y merge `--no-ff` a
-     `main`, sin push).
+  1. Lanzar la **014-membresia-carnet** con el ciclo SDD (§3 de `docs/socios/ROADMAP.md`).
+     Lectura obligatoria: `docs/socios/BASE_COMUN.md` y la ficha 013, §6 y §7. Los datos que
+     debe facilitar la asociación están en el §5 de ese roadmap.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
-     `.env` el `.env.produccion` que se le ha entregado en su copia local.
+     `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
+     apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.
   3. Los ajustes de la web y del panel aprobados siguen entrando como historias de la 012; para
      volver a ella se restaura `.specify/feature.json`.
 - **Pendiente del propietario**: despliegue y datos de lanzamiento (ver «Bloqueos»). Los push
-  siguientes, solo cuando el propietario los pida.
+  siguientes (`main` y `013-area-cuentas` aún no están en `origin`), solo cuando el propietario
+  los pida.
 
 ## Features
 
 | Estado | Features |
 |---|---|
-| Terminadas | 0 y 001–011 (todas) |
-| Activa | 013-area-cuentas (Área Peñasagra: cuentas de corredor, acceso y armazón) |
+| Terminadas | 0, 001–011 y 013 |
+| Siguiente | 014-membresia-carnet (Área Peñasagra: planes, anualidades, carnet y verificador) |
 | En pausa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
 | Pendientes | 014–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
 
@@ -689,6 +704,8 @@
 | 2026-12-21 | 013 | Pulido (T104) · regresión con el área encendida: pytest, ruff, vitest, typecheck y build; `verificar-rutas`, `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-panel --comparar capturas/panel-antes-013.json`, `verificar-logo --area --comparar capturas/logo-antes-013.json`, `verificar-area-cuentas`, `verificar-cierre` y capturas (`capturas/despues-013` frente a `antes-013`) | **614 passed**; ruff correcto; **366 passed**; OK; fragmento principal 302,27 kB. Rutas 55/57: las del área en 200 con `noindex` y `no-referrer`, y `xyz`, `index.html` y `acceso/otra` en 404 con todas las cabeceras de seguridad; los 2 fallos son los conocidos de `proxima-edicion`. axe 0 y sin desbordamiento en 23 rutas (6 del área); panel axe 0 en 81 vistas y grupo al final sin mover nada; cabecera con 0 px salvo el botón en 90 vistas; **57/57** con los datos como estaban; cierre **7/7** con la configuración restaurada, también el área. Capturas: 22 idénticas y 22 que solo cambian en la franja de la cabecera, con el mismo alto |
 | 2026-12-21 | 013 | Pulido (T104) · regresión con `AREA_ACTIVA=no`: `verificar-rutas`, `verificar-logo --comparar capturas/logo-antes-013.json`, `verificar-panel --comparar` y capturas (`capturas/despues-013-apagada`) | Rutas: todo el área y su API en 404 (los 2 fallos conocidos aparte); cabecera y pie con **0 px** en 90 vistas; barra lateral igual que antes (7 ventanas con desplazamiento y 1 sin él); capturas **44/44 idénticas** a `antes-013`. El área vuelve a quedar encendida |
 | 2026-12-21 | 013 | Pulido (T103) · cabeceras con `curl` en 10 rutas, antes y después del fragmento `(cabeceras_seguridad)` | Antes: los 404 de `/area-penasagra/*` sin CSP, HSTS, `nosniff`, `X-Frame-Options` ni `Referrer-Policy`, y `/area-penasagra/index.html` en 200. Después: todas las respuestas (200 y 404, web y API) con las cinco cabeceras y sin `Server`; el área con `no-referrer` también en sus 404; `index.html` en 404 |
+| 2026-12-21 | 013 | `converge` (T105): spec, plan, research, contratos y tareas frente al código; BASE_COMUN §10 y ficha §11 | *Converged*: 0 hallazgos, sin tareas nuevas. Rutas del corredor 13/13 y del panel 7/7 como en `contracts/`; validador de producción probado (`test_area_aislamiento.py`, tres variables) |
+| 2026-12-21 | 013 | Cierre (T106): retirar `verificacion013` y comprobar | `administradores` solo con `admin`; sus 43 sesiones borradas en cascada; 3 archivos de prueba con `subido_por` vacío; `git merge --no-ff` a `main` sin conflictos |
 
 ## Bloqueos
 
@@ -719,13 +736,22 @@ se inventa: mientras falten, la función correspondiente queda desactivada de fo
 
 - pytest ya no muestra avisos: se usa `httpx2` desde la feature 011.
 
-- Las respuestas 404 que genera Caddy (`handle_errors`) salen sin las cabeceras de seguridad del
-  bloque `header` global (CSP, `X-Content-Type-Options`, `Referrer-Policy`). Ya ocurría en `main`
-  antes de la 013 (comprobado con el Caddyfile de `main`); la página 404 es estática y no lleva
-  datos. Se anota para la 025 (seguridad y operación) o un ajuste de la 012.
+- Resuelto en la 013: las respuestas 404 que genera Caddy (`handle_errors`) salían sin las
+  cabeceras de seguridad (CSP, HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Policy`). Ahora las
+  lleva el fragmento `(cabeceras_seguridad)`, importado también en `handle_errors`.
+
+- Una petición `HEAD` a una ruta inexistente (`curl -I /no-existe`) responde 200, mientras que
+  `GET` da 404. Viene de la 011 y no afecta a los navegadores ni a los buscadores, que usan `GET`.
+  Se anota para la 025 o un ajuste de la 012.
+
+- Un error de autenticación del servidor de correo (SMTP 535) se trata como permanente: el
+  correo queda `fallido` sin reintentos y se ve en el resumen del panel. Si las credenciales se
+  corrigen después, esos correos no salen solos. Decisión pendiente del propietario: dejarlo así
+  o tratar el 535 como temporal (con reintentos hasta `MAX_INTENTOS`).
 
 - Wikiloc responde 403 (desafío anti-bots de Cloudflare) a navegadores automatizados. En las
   pruebas el mapa insertado no carga, pero la CSP no lo bloquea; en un navegador real funciona.
 
-- En local hay 43 archivos subidos por las verificaciones de hoy sin referencias. Pasadas 24 horas,
-  `limpiar-archivos --borrar` puede eliminarlos si se desea.
+- En local hay archivos subidos por las verificaciones sin referencias (69 el 2026-12-21, más los
+  3 de `verificar-cierre.mjs` de ese día). Pasadas 24 horas, `limpiar-archivos --borrar` puede
+  eliminarlos si se desea.
