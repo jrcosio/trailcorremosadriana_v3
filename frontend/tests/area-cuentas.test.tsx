@@ -16,6 +16,9 @@ import CampoPassword from '@/area/componentes/CampoPassword';
 import { siguienteFoco } from '@/area/componentes/Dialogo';
 import Registro, { RegistroEnviado } from '@/area/pantallas/Registro';
 import { PantallaVerificacion } from '@/area/pantallas/Verificacion';
+import Acceso from '@/area/pantallas/Acceso';
+import { InicioConSesion, InicioSinSesion, type CuentaYo } from '@/area/pantallas/Inicio';
+import { ConfirmaAntes } from '@/area/Area';
 import { tokenDeUrl } from '@/area/lib/token';
 import AreaAdmin from '@/components/admin/area/AreaAdmin';
 import { consulta, rangoPagina } from '@/components/admin/area/lib/api';
@@ -350,5 +353,97 @@ describe('US2 · Verificación y reenvío (FR-007–FR-009)', () => {
     const html = renderToStaticMarkup(<PantallaVerificacion fase={{ tipo: 'comprobando' }} sesion={sinSesion} />);
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain('Comprobando el enlace…');
+  });
+});
+
+describe('US3 · Acceso, inicio y cierre (FR-009–FR-015, FR-027, FR-028)', () => {
+  const perfil = '/area-penasagra/perfil';
+
+  it('acceso: correo, contraseña actual, recuperación y registro', () => {
+    const html = renderToStaticMarkup(<Acceso destino={INICIO_AREA} sesion={{ autenticada: false }} />);
+    expect(html).toContain('<label for="acceso-correo">Correo</label>');
+    expect(html).toContain('<label for="acceso-password">Contraseña</label>');
+    expect(html).toContain('autoComplete="current-password"');
+    expect(html).toContain('href="/area-penasagra/recuperar"');
+    expect(html).toContain('href="/area-penasagra/registro"');
+    expect(html).not.toContain('Al entrar volverás');
+  });
+
+  it('acceso con destino: avisa de que volverá allí', () => {
+    const html = renderToStaticMarkup(<Acceso destino={perfil} sesion={{ autenticada: false }} />);
+    expect(html).toContain('Al entrar volverás a la página que querías abrir.');
+  });
+
+  it('acceso con la sesión abierta: no pide la contraseña y sigue al destino', () => {
+    const html = renderToStaticMarkup(<Acceso destino={perfil} sesion={{ autenticada: true }} />);
+    expect(html).toContain('Ya has entrado');
+    expect(html).toContain(`href="${perfil}"`);
+    expect(html).toContain('>Continuar</a>');
+    expect(html).not.toContain('acceso-password');
+  });
+
+  it('inicio sin sesión: qué es el área, «Acceder», «Crear cuenta» y los cinco destinos', () => {
+    const html = renderToStaticMarkup(<InicioSinSesion />);
+    expect(html).toContain('El Área Peñasagra permitirá');
+    expect(html).toContain('href="/area-penasagra/acceso"');
+    expect(html).toContain('href="/area-penasagra/registro"');
+    expect(html.match(/class="area-destino[ "]/g)).toHaveLength(5);
+    expect(html).not.toContain('Cerrar sesión');
+  });
+
+  const yo = (verificada: boolean): CuentaYo => ({
+    nombre: 'Ana',
+    apellidos: 'Prueba Peñasagra',
+    correo: 'ana@example.test',
+    verificada,
+    perfil: { telefono: '', talla_camiseta: 'M', talla_sudadera: null, acepta_comunicaciones: false, visible_en_listados: false },
+  });
+
+  it('inicio con sesión: saludo, resumen, «Hazte socio» sin precios, destinos y «Cerrar sesión»', () => {
+    const html = renderToStaticMarkup(<InicioConSesion yo={yo(true)} />);
+    expect(html).toContain('<h1>Hola, Ana</h1>');
+    expect(html).toContain('Ana Prueba Peñasagra');
+    expect(html).toContain('Camiseta: M · Sudadera: Sin talla');
+    expect(html).toContain('Sin indicar');
+    expect(html).toContain('Hazte socio');
+    expect(html).toContain('todavía no está disponible');
+    expect(html).not.toMatch(/€|\d+ ?euros|precio/i);
+    expect(html.match(/class="area-destino[ "]/g)).toHaveLength(5);
+    expect(html).toContain('>Cerrar sesión</button>');
+    expect(html).toContain('href="/area-penasagra/perfil"');
+    expect(html).not.toContain('Confirma tu correo');
+    // Orden de FR-028: saludo, (aviso), resumen, «Hazte socio» y destinos.
+    const orden = ['Hola, Ana', 'Tu perfil', 'Hazte socio', 'Secciones del área'].map((t) => html.indexOf(t));
+    expect(orden).toEqual([...orden].sort((a, b) => a - b));
+  });
+
+  it('inicio sin verificar: aviso con «Reenviar» y «Usar otro correo», sin editar el perfil', () => {
+    const html = renderToStaticMarkup(<InicioConSesion yo={yo(false)} />);
+    expect(html).toContain('Confirma tu correo');
+    expect(html).toContain('>Reenviar el enlace</button>');
+    expect(html).toContain('href="/area-penasagra/perfil#correo"');
+    expect(html).toContain('sin confirmar');
+    expect(html).not.toContain('Editar mi perfil');
+    expect(html).not.toContain('<h2>Pide otro enlace</h2>');
+    expect(html.indexOf('Confirma tu correo')).toBeLessThan(html.indexOf('Tu perfil'));
+  });
+
+  it('cerrando la sesión: el botón lo dice y no se puede pulsar dos veces', () => {
+    const html = renderToStaticMarkup(<InicioConSesion yo={yo(true)} cerrando error="Sin conexión." />);
+    expect(html).toMatch(/disabled="">Cerrando la sesión…<\/button>/);
+    expect(html).toContain('Sin conexión.');
+  });
+
+  it('página privada sin verificar: acceso denegado con salida al inicio', () => {
+    const html = renderToStaticMarkup(<ConfirmaAntes />);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('Confirma tu correo');
+    expect(html).toContain('href="/area-penasagra"');
+  });
+
+  it('sesión caducada en una página privada: vuelve a entrar y regresa a ella', () => {
+    const html = renderToStaticMarkup(<Estado tipo="sesion_caducada" destino={perfil} />);
+    expect(html).toContain('>Volver a entrar</a>');
+    expect(html).toContain(`href="${rutaAcceso(perfil)}"`);
   });
 });

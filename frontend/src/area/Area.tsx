@@ -6,17 +6,24 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import '@/styles/area.css';
 import Estado from './componentes/Estado';
-import Destinos from './componentes/Destinos';
 import { CabeceraArea, CuerpoArea } from './componentes/Pagina';
+import Acceso from './pantallas/Acceso';
+import Inicio from './pantallas/Inicio';
 import Registro from './pantallas/Registro';
 import Verificacion from './pantallas/Verificacion';
-import { consultarSesion, type EstadoSesion } from './lib/sesion';
+import { destinoSeguro, INICIO_AREA, rutaAcceso } from './lib/destino';
+import { almacenLocal, consultarSesion, leerPista, type EstadoSesion } from './lib/sesion';
 import { TEXTOS } from './lib/textos';
 
-export type SesionArea = { estado: EstadoSesion | null | 'cargando'; recargar: () => void };
+export type SesionArea = { estado: EstadoSesion | null | 'cargando'; teniaSesion: boolean; recargar: () => void };
 
-/** Estado de la sesión del área; `null` si el servidor no respondió. */
+/**
+ * Estado de la sesión del área; `null` si el servidor no respondió. `teniaSesion` dice si la
+ * pista de la visita anterior la daba por abierta: así una página privada distingue «tu sesión ha
+ * caducado» de «todavía no has entrado».
+ */
 export function useSesionArea(): SesionArea {
+  const [teniaSesion] = useState(() => leerPista(almacenLocal())?.autenticada ?? false);
   const [estado, setEstado] = useState<EstadoSesion | null | 'cargando'>('cargando');
   const recargar = useCallback(() => {
     setEstado('cargando');
@@ -25,7 +32,35 @@ export function useSesionArea(): SesionArea {
   useEffect(() => {
     recargar();
   }, [recargar]);
-  return { estado, recargar };
+  return { estado, teniaSesion, recargar };
+}
+
+/** Sin sesión en una página privada: a la de acceso, que devolverá aquí al entrar (FR-015). */
+function IrAAcceso({ destino }: { destino: string }) {
+  const href = rutaAcceso(destino);
+  useEffect(() => window.location.replace(href), [href]);
+  return (
+    <CuerpoArea>
+      <Estado tipo="carga" titulo={TEXTOS.llevandoAcceso}>
+        <a className="text-link" href={href}>
+          {TEXTOS.acceder}
+        </a>
+      </Estado>
+    </CuerpoArea>
+  );
+}
+
+/** Página privada abierta por una cuenta sin verificar (FR-010): acceso denegado con salida. */
+export function ConfirmaAntes() {
+  return (
+    <CuerpoArea>
+      <Estado tipo="denegado" titulo={TEXTOS.confirmaCorreo} mensaje={TEXTOS.confirmaParaSeguir}>
+        <a className="button" href={INICIO_AREA}>
+          {TEXTOS.irAMiArea}
+        </a>
+      </Estado>
+    </CuerpoArea>
+  );
 }
 
 /** Ruta del área desconocida: la misma respuesta que el resto de la web (Caddy ya da 404). */
@@ -53,30 +88,30 @@ function Provisional({ titulo, miga }: { titulo: string; miga?: string }) {
   );
 }
 
-function Inicio() {
-  return (
-    <>
-      <CabeceraArea titulo={TEXTOS.area} descripcion={TEXTOS.presentacion} />
-      <CuerpoArea>
-        <Destinos />
-      </CuerpoArea>
-    </>
-  );
+/**
+ * Pantallas del área. `privada`: exige sesión (si no, a la página de acceso con el destino);
+ * `verificada`: exige además el correo confirmado (si no, acceso denegado con salida al inicio).
+ */
+type Pantalla = { privada?: boolean; verificada?: boolean; mostrar: (sesion: EstadoSesion) => ReactNode };
+
+/** `?destino=` de la página de acceso, validado (solo páginas del área). */
+function destinoDeLaUrl(): string {
+  return destinoSeguro(typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('destino'));
 }
 
-const PANTALLAS: Record<string, (sesion: EstadoSesion) => ReactNode> = {
-  '': () => <Inicio />,
-  acceso: () => <Provisional titulo={TEXTOS.acceder} miga={TEXTOS.acceder} />,
-  registro: (sesion) => <Registro condicionesPendientes={sesion.condicionesPendientes} />,
-  verificacion: (sesion) => <Verificacion sesion={sesion} />,
-  recuperar: () => <Provisional titulo="Recuperar la contraseña" miga="Recuperar" />,
-  perfil: () => <Provisional titulo="Mi perfil" miga="Mi perfil" />,
+const PANTALLAS: Record<string, Pantalla> = {
+  '': { mostrar: (sesion) => <Inicio sesion={sesion} /> },
+  acceso: { mostrar: (sesion) => <Acceso destino={destinoDeLaUrl()} sesion={sesion} /> },
+  registro: { mostrar: (sesion) => <Registro condicionesPendientes={sesion.condicionesPendientes} /> },
+  verificacion: { mostrar: (sesion) => <Verificacion sesion={sesion} /> },
+  recuperar: { mostrar: () => <Provisional titulo="Recuperar la contraseña" miga="Recuperar" /> },
+  perfil: { privada: true, verificada: true, mostrar: () => <Provisional titulo="Mi perfil" miga="Mi perfil" /> },
 };
 
 export default function Area({ path }: { path: string }) {
   const segmentos = path.replace(/\/+$/, '').split('/');
   const pantalla = segmentos.length <= 3 ? PANTALLAS[segmentos[2] ?? ''] : undefined;
-  const { estado, recargar } = useSesionArea();
+  const { estado, teniaSesion, recargar } = useSesionArea();
   if (!pantalla) return <NoEncontrada />;
   if (estado === 'cargando')
     return (
@@ -91,5 +126,15 @@ export default function Area({ path }: { path: string }) {
       </CuerpoArea>
     );
   if (!estado.activa) return <NoEncontrada />;
-  return <>{pantalla(estado)}</>;
+  const ruta = segmentos.join('/') || INICIO_AREA;
+  if (pantalla.privada && !estado.autenticada)
+    return teniaSesion ? (
+      <CuerpoArea>
+        <Estado tipo="sesion_caducada" destino={ruta} />
+      </CuerpoArea>
+    ) : (
+      <IrAAcceso destino={ruta} />
+    );
+  if (pantalla.verificada && !estado.cuenta?.verificada) return <ConfirmaAntes />;
+  return <>{pantalla.mostrar(estado)}</>;
 }

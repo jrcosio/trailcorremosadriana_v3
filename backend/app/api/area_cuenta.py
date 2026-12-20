@@ -8,23 +8,33 @@ from datetime import UTC, datetime
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
-from app.api.deps import ajustes, comprobar_csrf, requiere_origen
+from app.api.deps import SIN_SESION, ajustes, comprobar_csrf, requiere_origen
 from app.api.deps_area import (
     COOKIE_CSRF_CUENTA,
     VENTANA_CORTA,
     VENTANA_HORA,
     area_activa,
+    borrar_cookies,
     clave_limite,
     cuenta_actual,
     frenar_si_bloqueado,
     ip_cliente,
     poner_cookie_csrf,
+    poner_cookies,
+    requiere_cuenta,
 )
 from app.core.db import get_db
 from app.core.seguridad import huella, huellas_iguales
 from app.models import Cuenta
-from app.schemas.area_cuenta import ReenvioEntrada, RegistroEntrada, TokenEntrada
-from app.services import cuentas, limites, sesiones_cuenta
+from app.schemas.area_cuenta import (
+    AccesoEntrada,
+    ReenvioEntrada,
+    RegistroEntrada,
+    TokenEntrada,
+    cuenta_resumen,
+    cuenta_yo,
+)
+from app.services import auditoria, cuentas, limites, sesiones_cuenta
 from app.services.sesiones_cuenta import SesionCuentaValida
 
 router = APIRouter(prefix="/api/area", tags=["area"], dependencies=[Depends(area_activa)])
@@ -130,3 +140,64 @@ def reenviar_verificacion(
     cuentas.reenviar_verificacion(db, s, cuenta)
     db.commit()
     return {"ok": True, "mensaje": cuentas.MENSAJE_REENVIO}
+
+
+@router.post("/sesion", dependencies=[Depends(requiere_origen)])
+def entrar(
+    datos: AccesoEntrada, request: Request, response: Response, db: Session = Depends(get_db)
+) -> dict:
+    """US3 (R7): un único 401 genérico, 403 para la cuenta suspendida y sesión de 30 días.
+
+    A diferencia del panel, un acceso correcto no reinicia el contador de la IP: cualquiera puede
+    crear una cuenta, y reiniciarlo permitiría alternar intentos con accesos a la propia.
+    """
+    s = ajustes(request)
+    clave = clave_limite("acceso", ip_cliente(request))
+    frenar_si_bloqueado(db, clave, s.area_acceso_max_intentos, VENTANA_CORTA)
+    try:
+        cuenta = cuentas.autenticar(db, datos.correo, datos.password)
+    except cuentas.CuentaSuspendida as error:
+        db.rollback()
+        auditoria.registrar(
+            db, "cuenta", error.cuenta_id, "cuenta.acceso_suspendida", "cuenta", error.cuenta_id
+        )
+        db.commit()
+        raise HTTPException(status_code=403, detail=str(error)) from None
+    if cuenta is None:
+        limites.registrar_fallo(db, clave)
+        db.commit()
+        raise HTTPException(status_code=401, detail=cuentas.CREDENCIALES_INCORRECTAS)
+    limites.limpiar_caducados(db, VENTANA_HORA)
+    sesiones_cuenta.limpiar_antiguas(db)
+    token, csrf, _ = sesiones_cuenta.crear(db, cuenta.id, s.area_sesion_dias)
+    resumen = cuenta_resumen(cuenta)
+    db.commit()
+    poner_cookies(response, token, csrf, s.area_sesion_dias * 86400, s)
+    return {"ok": True, "cuenta": resumen}
+
+
+@router.post("/sesion/cerrar", dependencies=[Depends(requiere_origen)])
+def cerrar_sesion(
+    request: Request,
+    response: Response,
+    sesion: SesionCuentaValida | None = Depends(cuenta_actual),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Revoca solo la sesión de corredor; la del panel no se toca (FR-013)."""
+    if sesion is not None:
+        comprobar_csrf(request, sesion)
+        sesiones_cuenta.revocar(db, sesion.sesion_id)
+        db.commit()
+    borrar_cookies(response, ajustes(request))
+    return {"ok": True}
+
+
+@router.get("/yo")
+def yo(
+    sesion: SesionCuentaValida = Depends(requiere_cuenta), db: Session = Depends(get_db)
+) -> dict:
+    """Mi cuenta: el contrato que amplían las features siguientes (R24)."""
+    cuenta = db.get(Cuenta, sesion.cuenta_id)
+    if cuenta is None:
+        raise HTTPException(status_code=401, detail=SIN_SESION)
+    return cuenta_yo(cuenta)

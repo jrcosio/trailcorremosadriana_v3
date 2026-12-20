@@ -56,3 +56,21 @@ a.area-destino>svg{color:var(--orange)}
 .area-icono{color:var(--orange);width:36px;height:36px;margin-bottom:16px}
 .area-enlaces{align-items:center}
 p.area-enlaces{font-size:.875rem}
+
+/* US3 · Acceso e inicio (FR-027, FR-028): bienvenida, barra de sesión, aviso, resumen y socio. */
+.area-separado{margin-top:28px;padding-top:22px;border-top:1px solid var(--line)}
+.area-bienvenida p{max-width:62ch}
+.area-subtitulo{font-size:1.75rem;margin:44px 0 20px}
+.area-barra-sesion{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px 24px;margin-bottom:24px}
+.area-barra-sesion p{margin:0;min-width:0;overflow-wrap:anywhere}
+.area-barra-sesion .button{margin:0}
+.area-verificacion{margin-bottom:24px;border-color:var(--orange)}
+.area-verificacion>h2{margin-bottom:12px}
+.area-reenvio .button{margin-top:16px}
+.area-rejilla{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:24px;align-items:start}
+.area-resumen dl{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:10px 20px;margin:0 0 22px}
+.area-resumen dt{font-weight:700}
+.area-resumen dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.area-etiqueta{display:inline-block;margin-left:8px;padding:1px 8px;font-size:.75rem;font-weight:800;border:1px solid var(--line);border-radius:999px;color:var(--muted)}
+.area-socio>p+p{margin-top:12px}
+@media (max-width:480px){.area-resumen dl{grid-template-columns:minmax(0,1fr)}.area-resumen dd{margin-bottom:6px}}

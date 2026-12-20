@@ -26,6 +26,11 @@ class RegistroEntrada(BaseModel):
     acepta_condiciones: bool
 
 
+class AccesoEntrada(BaseModel):
+    correo: str = Field(max_length=_TEXTO_MAX)
+    password: str = Field(max_length=_PASSWORD_MAX)
+
+
 class TokenEntrada(BaseModel):
     # Un token manipulado o demasiado largo lo rechaza el servicio con «El enlace no es válido…».
     token: str = Field(max_length=_PASSWORD_MAX)

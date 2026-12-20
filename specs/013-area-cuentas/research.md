@@ -132,6 +132,10 @@ constitución o una decisión del propietario (P#).
   - **Al entrar**: `necesita_rehash` → se rehace el hash; se guarda `ultimo_acceso_en`; se
     limpian las sesiones caducadas de hace más de 7 días; y se responde con el resumen de la
     cuenta.
+  - **Contador sin reinicio** (implementación, US3): a diferencia del panel, un acceso correcto
+    **no** borra los fallos de esa IP. Con el registro abierto, cualquiera puede crearse una
+    cuenta propia y usarla para vaciar el contador entre tandas de intentos contra cuentas
+    ajenas; así, los 8 fallos cuentan siempre dentro de su ventana de 15 min.
 
 ## R8. Recuperación y restablecimiento
 

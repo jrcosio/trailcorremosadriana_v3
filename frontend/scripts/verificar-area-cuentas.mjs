@@ -1,13 +1,15 @@
 // Feature 013 · Área Peñasagra: recorridos de las cuentas de corredor a través de Caddy (US1–US10).
-// Uso: node scripts/verificar-area-cuentas.mjs [url-base]
+// Uso: ADMIN_USUARIO=… ADMIN_PASSWORD=… node scripts/verificar-area-cuentas.mjs [url-base]
+//   El administrador sirve para comprobar que su sesión y la del corredor conviven (US3).
 //   Necesita el Compose de desarrollo en marcha (compose.dev.yaml): `AREA_ACTIVA=si`, el `worker`
 //   y Mailpit con su buzón en 127.0.0.1:8025 (MAILPIT_URL para otro).
 //   Deja los datos como estaban: borra las cuentas de esta pasada (direcciones
 //   `*-<sufijo>@example.test`), sus correos y su auditoría, las claves nuevas de `limites_login` y
 //   sus mensajes de Mailpit.
+import AxeBuilder from '@axe-core/playwright';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { fallo, navegador, ok } from './comun.mjs';
+import { ANCHOS, cargarTodo, fallo, navegador, ok } from './comun.mjs';
 
 const args = process.argv.slice(2);
 const base = args.find((a) => !a.startsWith('--')) ?? 'http://localhost:8080';
@@ -94,13 +96,20 @@ async function limpiarMailpit() {
 // ── Navegador ───────────────────────────────────────────────────────────────────────────────
 
 const browser = await navegador();
-const contexto = await browser.newContext();
-const page = await contexto.newPage();
 const externas = new Set();
-contexto.on('request', (r) => {
-  const u = new URL(r.url());
-  if (u.origin !== origen && !u.protocol.startsWith('data')) externas.add(u.origin);
-});
+
+/** Contexto nuevo que anota cualquier petición a otro origen (FR-029). */
+async function nuevoContexto(opciones = {}) {
+  const ctx = await browser.newContext(opciones);
+  ctx.on('request', (r) => {
+    const u = new URL(r.url());
+    if (u.origin !== origen && !u.protocol.startsWith('data')) externas.add(u.origin);
+  });
+  return ctx;
+}
+
+const contexto = await nuevoContexto();
+const page = await contexto.newPage();
 
 async function ir(ruta) {
   await page.goto(base + ruta, { waitUntil: 'networkidle' });
@@ -224,11 +233,222 @@ async function us2({ correo, enlace }) {
   return { correo: otro };
 }
 
+// ── US3 · Entrar, ver el inicio y salir ─────────────────────────────────────────────────────
+
+const ETIQUETAS_AXE = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
+const GENERICO = 'Correo o contraseña incorrectos.';
+
+async function entrarPorPantalla(pagina, correo, password = PASSWORD) {
+  await pagina.fill('#acceso-correo', correo);
+  await pagina.fill('#acceso-password', password);
+  await pagina.click('form.area-formulario button[type="submit"]');
+}
+
+/** Contexto con la sesión de corredor ya abierta por la API (una sesión propia por contexto). */
+async function contextoConSesion(correo, opciones = {}) {
+  const ctx = await nuevoContexto(opciones);
+  const r = await ctx.request.post(`${base}/api/area/sesion`, { headers: { Origin: origen }, data: { correo, password: PASSWORD } });
+  if (r.status() !== 200) throw Error(`no se pudo entrar como ${correo}: ${r.status()}`);
+  return ctx;
+}
+
+async function estadoApi(ctx, ruta) {
+  return (await ctx.request.get(base + ruta)).status();
+}
+
+async function us3({ verificada }) {
+  // Página privada sin sesión → acceso con el destino → de vuelta al perfil (escenario 5).
+  const anonimo = await nuevoContexto();
+  const p = await anonimo.newPage();
+  await p.goto(`${base}/area-penasagra/perfil`);
+  await p.waitForURL(/\/area-penasagra\/acceso\?destino=%2Farea-penasagra%2Fperfil$/, { timeout: 10000 }).catch(() => {});
+  const aviso = await p.waitForSelector('text=Al entrar volverás a la página que querías abrir.', { timeout: 10000 }).then(() => true, () => false);
+  if (!p.url().endsWith('/area-penasagra/acceso?destino=%2Farea-penasagra%2Fperfil') || !aviso) fallo(`US3 sin sesión, el perfil lleva a ${p.url()}`);
+  else ok('US3 una página privada sin sesión lleva al acceso con su destino');
+
+  // Mensaje genérico: correo inexistente y contraseña incorrecta (escenario 2), y foco en la contraseña.
+  await entrarPorPantalla(p, correoDe('nadie'), 'una contraseña cualquiera');
+  await p.waitForSelector('.area-error-formulario');
+  const m1 = (await p.textContent('.area-error-formulario'))?.trim();
+  const foco = await p.evaluate(() => document.activeElement?.id);
+  await entrarPorPantalla(p, verificada, 'otra contraseña cualquiera');
+  await p.waitForFunction(() => document.querySelector('#acceso-password')?.value === '');
+  const m2 = (await p.textContent('.area-error-formulario'))?.trim();
+  if (m1 !== GENERICO || m2 !== GENERICO) fallo(`US3 mensajes de error: «${m1}» / «${m2}»`);
+  else if (foco !== 'acceso-password') fallo(`US3 tras el error el foco queda en «${foco}»`);
+  else ok('US3 el mismo mensaje genérico con correo inexistente y con contraseña incorrecta; foco en la contraseña');
+
+  // Acceso correcto: vuelve al perfil (escenario 5) y el inicio saluda (escenario 1).
+  await entrarPorPantalla(p, verificada);
+  await p.waitForURL(`${base}/area-penasagra/perfil`, { timeout: 10000 }).catch(() => {});
+  if (!p.url().endsWith('/area-penasagra/perfil')) fallo(`US3 tras entrar se llega a ${p.url()}`);
+  else ok('US3 tras entrar se vuelve a la página que se quería abrir');
+  await p.waitForSelector('.area-estado-vacio');
+  await p.goto(`${base}/area-penasagra`, { waitUntil: 'networkidle' });
+  await p.waitForSelector('.area-barra-sesion');
+  const h1 = (await p.textContent('h1'))?.trim();
+  const destinos = await p.locator('.area-destino').count();
+  const socio = await p.isVisible('#hazte-socio');
+  const sinAviso = !(await p.isVisible('#aviso-verificacion'));
+  if (h1 !== 'Hola, Lucía' || destinos !== 5 || !socio || !sinAviso) fallo(`US3 inicio: «${h1}», ${destinos} destinos, socio ${socio}, sin aviso ${sinAviso}`);
+  else ok('US3 inicio con sesión: saludo, resumen, «Hazte socio» y los cinco destinos');
+
+  // Destinos que no son del área → inicio del área (escenario 6).
+  const malos = ['//otra-web.example', '/admin', 'https://otra-web.example/area-penasagra', '/area-penasagra/../admin', 'javascript:alert(1)', '/area-penasagra/acceso'];
+  const hrefs = [];
+  for (const destino of malos) {
+    await p.goto(`${base}/area-penasagra/acceso?destino=${encodeURIComponent(destino)}`, { waitUntil: 'networkidle' });
+    await p.waitForSelector('.area-enviado a.button');
+    hrefs.push(await p.getAttribute('.area-enviado a.button', 'href'));
+  }
+  const limpio = await nuevoContexto();
+  const q = await limpio.newPage();
+  await q.goto(`${base}/area-penasagra/acceso?destino=${encodeURIComponent('//otra-web.example')}`, { waitUntil: 'networkidle' });
+  await entrarPorPantalla(q, verificada);
+  await q.waitForURL(`${base}/area-penasagra`, { timeout: 10000 }).catch(() => {});
+  if (hrefs.some((h) => h !== '/area-penasagra') || q.url() !== `${base}/area-penasagra`) fallo(`US3 destinos maliciosos: ${JSON.stringify(hrefs)}, ${q.url()}`);
+  else ok(`US3 ${malos.length} destinos ajenos al área llevan al inicio del área`);
+  await limpio.close();
+
+  // Sesión caducada (FR-030): sin la cookie, la página privada lo dice y devuelve a ella al entrar.
+  await anonimo.clearCookies({ name: 'penasagra_socio' });
+  await p.goto(`${base}/area-penasagra/perfil`, { waitUntil: 'networkidle' });
+  const caducada = await p.isVisible('.area-estado-sesion_caducada');
+  const volver = await p.getAttribute('.area-estado-sesion_caducada a.button', 'href').catch(() => null);
+  if (!caducada || volver !== '/area-penasagra/acceso?destino=%2Farea-penasagra%2Fperfil') fallo(`US3 sesión caducada: ${caducada}, ${volver}`);
+  else {
+    await p.click('.area-estado-sesion_caducada a.button');
+    await p.waitForSelector('#acceso-correo');
+    await entrarPorPantalla(p, verificada);
+    await p.waitForURL(`${base}/area-penasagra/perfil`, { timeout: 10000 }).catch(() => {});
+    if (!p.url().endsWith('/area-penasagra/perfil')) fallo(`US3 tras la sesión caducada se llega a ${p.url()}`);
+    else ok('US3 sesión caducada: «Volver a entrar» y regreso a la misma página');
+  }
+
+  // Error recuperable con «Reintentar» (FR-030): la API falla una vez y luego responde.
+  let fallos = 1;
+  await p.route('**/api/area/yo', (ruta) => (fallos-- > 0 ? ruta.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"No disponible."}' }) : ruta.continue()));
+  await p.goto(`${base}/area-penasagra`, { waitUntil: 'networkidle' });
+  const conError = await p.isVisible('.area-estado-error button');
+  if (conError) await p.click('.area-estado-error button');
+  const recuperado = await p.waitForSelector('.area-barra-sesion', { timeout: 10000 }).then(() => true, () => false);
+  await p.unroute('**/api/area/yo');
+  if (!conError || !recuperado) fallo(`US3 error recuperable: error ${conError}, recuperado ${recuperado}`);
+  else ok('US3 error recuperable: «Reintentar» vuelve a cargar el inicio');
+
+  // Carga (FR-030): mientras la API tarda, estado de carga anunciado.
+  await p.route('**/api/area/yo', async (ruta) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await ruta.continue();
+  });
+  await p.goto(`${base}/area-penasagra`);
+  const cargando = await p.waitForSelector('.area-estado-carga[aria-busy="true"]', { timeout: 3000 }).then(() => true, () => false);
+  await p.waitForSelector('.area-barra-sesion');
+  await p.unroute('**/api/area/yo');
+  if (!cargando) fallo('US3 no se ve el estado de carga');
+  else ok('US3 estado de carga mientras responde la API');
+
+  // Cuenta sin verificar: entra, ve el aviso y el resto del área le pide confirmar (escenario 3).
+  const nora = correoDe('nora');
+  await rellenarRegistro({ correo: nora, nombre: 'Nora' });
+  await textoEnviado();
+  const sinVerificar = await contextoConSesion(nora);
+  const n = await sinVerificar.newPage();
+  await n.goto(`${base}/area-penasagra`, { waitUntil: 'networkidle' });
+  await n.waitForSelector('.area-barra-sesion');
+  const avisoNora = await n.isVisible('#aviso-verificacion');
+  const reenviar = await n.isVisible('.area-verificacion button:has-text("Reenviar el enlace")');
+  const otroCorreo = await n.getAttribute('.area-verificacion a.text-link', 'href');
+  await n.goto(`${base}/area-penasagra/perfil`, { waitUntil: 'networkidle' });
+  const denegado = await n.isVisible('.area-estado-denegado[role="alert"]');
+  if (!avisoNora || !reenviar || otroCorreo !== '/area-penasagra/perfil#correo' || !denegado) fallo(`US3 sin verificar: aviso ${avisoNora}, reenviar ${reenviar}, ${otroCorreo}, denegado ${denegado}`);
+  else ok('US3 cuenta sin verificar: aviso con «Reenviar» y «Usar otro correo»; el perfil le pide confirmar');
+
+  // Sesiones de corredor y de panel en el mismo navegador (escenario 7).
+  const usuario = process.env.ADMIN_USUARIO;
+  const clave = process.env.ADMIN_PASSWORD;
+  if (!usuario || !clave) fallo('US3 convivencia: faltan ADMIN_USUARIO y ADMIN_PASSWORD');
+  else {
+    const ambos = await contextoConSesion(verificada);
+    const login = await ambos.request.post(`${base}/api/login`, { headers: { Origin: origen }, data: { username: usuario, password: clave } });
+    const a = await ambos.newPage();
+    await a.goto(`${base}/area-penasagra`, { waitUntil: 'networkidle' });
+    await a.click('.area-barra-sesion button');
+    await a.waitForSelector('a[href="/area-penasagra/registro"].button');
+    const trasCorredor = [await estadoApi(ambos, '/api/area/yo'), await estadoApi(ambos, '/api/admin/evento')];
+    await ambos.request.post(`${base}/api/area/sesion`, { headers: { Origin: origen }, data: { correo: verificada, password: PASSWORD } });
+    const csrf = (await ambos.cookies(base)).find((c) => c.name === 'penasagra_csrf')?.value ?? '';
+    await ambos.request.post(`${base}/api/logout`, { headers: { Origin: origen, 'X-CSRF-Token': csrf } });
+    const trasPanel = [await estadoApi(ambos, '/api/area/yo'), await estadoApi(ambos, '/api/admin/evento')];
+    if (login.status() !== 200) fallo(`US3 convivencia: el panel no deja entrar (${login.status()})`);
+    else if (trasCorredor.join() !== '401,200' || trasPanel.join() !== '200,401') fallo(`US3 convivencia: ${trasCorredor} / ${trasPanel}`);
+    else ok('US3 corredor y panel conviven: cerrar una sesión conserva la otra');
+    await ambos.close();
+  }
+
+  // Teclado y foco en Acceso y Registro.
+  const teclado = await nuevoContexto();
+  const t = await teclado.newPage();
+  const recorrido = async (ruta, primero, pasos) => {
+    await t.goto(base + ruta, { waitUntil: 'networkidle' });
+    await t.focus(primero);
+    const ids = [];
+    for (let i = 0; i < pasos; i++) {
+      await t.keyboard.press('Tab');
+      ids.push(await t.evaluate(() => document.activeElement?.id || document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent?.trim()));
+    }
+    return ids;
+  };
+  const enAcceso = await recorrido('/area-penasagra/acceso', '#acceso-correo', 3);
+  const enRegistro = await recorrido('/area-penasagra/registro', '#registro-nombre', 6);
+  const esperadoAcceso = ['acceso-password', 'Mostrar contraseña', 'Acceder'];
+  const esperadoRegistro = ['registro-apellidos', 'registro-correo', 'registro-password', 'Mostrar contraseña', 'registro-acepta', 'Crear cuenta'];
+  await t.goto(`${base}/area-penasagra/acceso`, { waitUntil: 'networkidle' });
+  await t.focus('#acceso-correo');
+  await t.keyboard.press('Enter');
+  await t.waitForSelector('#acceso-correo[aria-invalid="true"]');
+  const focoError = await t.evaluate(() => document.activeElement?.id);
+  if (JSON.stringify(enAcceso) !== JSON.stringify(esperadoAcceso)) fallo(`US3 orden de foco en Acceso: ${JSON.stringify(enAcceso)}`);
+  else if (JSON.stringify(enRegistro) !== JSON.stringify(esperadoRegistro)) fallo(`US1 orden de foco en Registro: ${JSON.stringify(enRegistro)}`);
+  else if (focoError !== 'acceso-correo') fallo(`US3 Intro sin datos deja el foco en «${focoError}»`);
+  else ok('US3 teclado: orden de foco en Acceso y Registro, e Intro envía con el foco en el primer error');
+  await teclado.close();
+
+  // axe WCAG 2.1 A/AA y desbordamiento a 360, 768, 1024 y 1440 px.
+  const incidencias = [];
+  for (const ancho of ANCHOS) {
+    const viewport = { width: ancho, height: 900 };
+    const grupos = [
+      [await nuevoContexto({ viewport }), ['/area-penasagra', '/area-penasagra/acceso', '/area-penasagra/registro', '/area-penasagra/verificacion']],
+      [await contextoConSesion(verificada, { viewport }), ['/area-penasagra']],
+      [await contextoConSesion(nora, { viewport }), ['/area-penasagra', '/area-penasagra/perfil']],
+    ];
+    for (const [ctx, rutas] of grupos) {
+      const pg = await ctx.newPage();
+      for (const ruta of rutas) {
+        await pg.goto(base + ruta, { waitUntil: 'networkidle' });
+        await pg.waitForSelector('main h1, main .area-estado', { timeout: 10000 });
+        await cargarTodo(pg);
+        const { violations } = await new AxeBuilder({ page: pg }).withTags(ETIQUETAS_AXE).analyze();
+        for (const v of violations) incidencias.push(`${ancho}px ${ruta}: ${v.id} ${v.nodes.map((x) => x.target.join(' ')).slice(0, 3).join(' · ')}`);
+        const anchoDoc = await pg.evaluate(() => document.documentElement.scrollWidth);
+        if (anchoDoc > ancho) incidencias.push(`${ancho}px ${ruta}: desborda (${anchoDoc} px)`);
+      }
+      await ctx.close();
+    }
+  }
+  if (incidencias.length) fallo(`US3 axe/desbordamiento:\n  ${incidencias.join('\n  ')}`);
+  else ok(`US3 axe 0 incumplimientos y sin desbordamiento en 7 vistas del área a ${ANCHOS.join('/')} px`);
+  await sinVerificar.close();
+  await anonimo.close();
+}
+
 // ── Ejecución ───────────────────────────────────────────────────────────────────────────────
 
 try {
   const alta = await us1();
   await us2(alta);
+  await us3({ verificada: alta.correo });
   if (externas.size) fallo(`Peticiones a otros orígenes: ${[...externas].join(', ')}`);
   else ok('Ninguna petición a otros orígenes (FR-029)');
 } catch (e) {

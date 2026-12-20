@@ -11,7 +11,8 @@ import { validarCorreo } from '../lib/validacion';
 
 const ID = 'reenvio-correo';
 
-export default function Reenvio({ conSesion }: { conSesion: boolean }) {
+/** `sinTitulo`: dentro de otro bloque con su propio título (el aviso de verificación del inicio). */
+export default function Reenvio({ conSesion, sinTitulo = false }: { conSesion: boolean; sinTitulo?: boolean }) {
   const [correo, setCorreo] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [general, setGeneral] = useState('');
@@ -40,8 +41,8 @@ export default function Reenvio({ conSesion }: { conSesion: boolean }) {
   }
 
   return (
-    <form className="area-formulario area-reenvio" onSubmit={alEnviar} noValidate aria-busy={enviando || undefined}>
-      <h2>{TEXTOS.pideOtroEnlace}</h2>
+    <form className={sinTitulo ? 'area-reenvio' : 'area-formulario area-reenvio'} onSubmit={alEnviar} noValidate aria-busy={enviando || undefined}>
+      {!sinTitulo && <h2>{TEXTOS.pideOtroEnlace}</h2>}
       {!conSesion && (
         <>
           <p>{TEXTOS.pideOtroEnlaceTexto}</p>

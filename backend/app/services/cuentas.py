@@ -13,7 +13,15 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.core.seguridad import hash_password, huella, huellas_iguales, nuevo_token
+from app.core.seguridad import (
+    HASH_FICTICIO,
+    hash_password,
+    huella,
+    huellas_iguales,
+    necesita_rehash,
+    nuevo_token,
+    verificar_password,
+)
 from app.models import Cuenta, TokenCuenta
 from app.services import auditoria, correo
 from app.services.fechas import a_iso
@@ -45,6 +53,11 @@ ENLACE_USADO = "Este enlace ya se ha usado."
 ENLACE_CADUCADO = "Este enlace ha caducado. Pide uno nuevo."
 TOKEN_MAX = 128
 
+CREDENCIALES_INCORRECTAS = "Correo o contraseña incorrectos."
+CUENTA_SUSPENDIDA = (
+    "Tu cuenta está suspendida. Si crees que es un error, escribe a la organización."
+)
+
 
 class DatoInvalido(ValueError):
     """Entrada que no cumple las reglas del área: la ruta responde 400 con este mensaje."""
@@ -52,6 +65,14 @@ class DatoInvalido(ValueError):
 
 class EnlaceNoValido(DatoInvalido):
     """Enlace usado, caducado o no válido (R5): 400 sin cambiar nada; cuenta para el límite."""
+
+
+class CuentaSuspendida(Exception):
+    """Contraseña correcta de una cuenta suspendida (R7): 403 con su mensaje y sin sesión."""
+
+    def __init__(self, cuenta_id: int) -> None:
+        super().__init__(CUENTA_SUSPENDIDA)
+        self.cuenta_id = cuenta_id
 
 
 def _ahora() -> datetime:
@@ -270,3 +291,30 @@ def reenviar_verificacion(db: Session, s: Settings, cuenta: Cuenta | None) -> bo
 
 def buscar_por_correo(db: Session, correo_n: str) -> Cuenta | None:
     return db.scalar(select(Cuenta).where(Cuenta.correo == correo_n))
+
+
+# ── Acceso (US3, R7) ──────────────────────────────────────────────────────────────────────
+
+
+def autenticar(db: Session, correo_recibido: str, password: str) -> Cuenta | None:
+    """La cuenta si el correo y la contraseña son correctos; `None` en cualquier otro caso.
+
+    Sin cuenta se verifica contra `HASH_FICTICIO` para igualar el tiempo (FR-009); una
+    contraseña vacía o de más de 128 caracteres no calcula el hash. Una cuenta suspendida que
+    acierta lanza `CuentaSuspendida`; una sin verificar entra (BASE_COMUN §2).
+    """
+    correo_n = normalizar_correo(correo_recibido)
+    cuenta = buscar_por_correo(db, correo_n) if 0 < len(correo_n) <= CORREO_MAX else None
+    if not password or len(password) > PASSWORD_MAX:
+        return None
+    if cuenta is None or cuenta.estado == "baja":
+        verificar_password(HASH_FICTICIO, password)
+        return None
+    if not verificar_password(cuenta.hash_password, password):
+        return None
+    if cuenta.estado == "suspendida":
+        raise CuentaSuspendida(cuenta.id)
+    if necesita_rehash(cuenta.hash_password):
+        cuenta.hash_password = hash_password(password)
+    cuenta.ultimo_acceso_en = _ahora()
+    return cuenta

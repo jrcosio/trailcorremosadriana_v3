@@ -72,6 +72,20 @@
     /api/area/correo/reenviar` (con sesión y CSRF, o con correo; respuesta uniforme; límites por
     correo y por IP). Pantalla `Verificacion.tsx`: lee el token una vez, lo retira de la URL antes
     del POST y lo envía una sola vez, también con `StrictMode`.
+  - **US3 (acceso, inicio y cierre) ✅** (T048–T055): `cuentas.autenticar` (`HASH_FICTICIO`,
+    suspendida → 403 auditado, recálculo del hash), `POST /api/area/sesion` (límite de 8 fallos
+    por IP que **no** se reinicia al acertar, anotado en R7), `POST /api/area/sesion/cerrar` y
+    `GET /api/area/yo`. Pantallas `Acceso.tsx` (destino de vuelta validado; con la sesión abierta,
+    «Ya has entrado») e `Inicio.tsx` (sin sesión: qué es el área, «Acceder» y «Crear cuenta»; con
+    sesión: saludo, aviso «Confirma tu correo», resumen del perfil, «Hazte socio» sin precios, los
+    cinco destinos y «Cerrar sesión»). `Area.tsx` protege las páginas privadas: sin sesión, al
+    acceso con `?destino=`; con la pista de una sesión anterior, «Tu sesión ha caducado»; sin
+    verificar, acceso denegado con salida al inicio.
+  - **Punto de control del MVP ✅** (T056): pytest 502, ruff, vitest 283, typecheck y build (el
+    fragmento principal sigue en 298,67 kB); `verificar-area-cuentas.mjs` 22/22 con los datos como
+    estaban; axe 0 y sin desbordamiento en la web; `verificar-rutas` 40/42, con los dos fallos ya
+    conocidos de la noticia `proxima-edicion` despublicada el 2026-11-21 (dato, no código); con
+    `AREA_ACTIVA=no`, `/api/area/sesion` y `/area-penasagra/acceso` → 404.
 - **012-ajustes-revision** (rama `012-ajustes-revision`), en pausa mientras dura la 013. Recoge
   los ajustes que pide el propietario tras revisar la web.
   - Primero, **P6: las fotos se ven siempre completas**. Capturas del propietario en
@@ -316,8 +330,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Continuar el ciclo de la **013-area-cuentas**: `implement` de la US3 (acceso, inicio y
-     cierre, T048–T055) y el punto de control del MVP (T056).
+  1. Continuar el ciclo de la **013-area-cuentas**: `implement` de la US4 (recuperar la
+     contraseña, T057–T063) y después US5–US10 y el pulido.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local.
   3. Los ajustes de la web y del panel aprobados siguen entrando como historias de la 012; para
@@ -570,6 +584,11 @@
 | 2026-12-20 | 013 | US2: pytest completo, ruff, vitest y build | **464 passed**; ruff correcto; **251 passed**; fragmento principal 298,67 kB (sin cambios) |
 | 2026-12-20 | 013 | US2: `verificar-area-cuentas.mjs` (US1 + US2) | **10/10 OK**: el enlace verifica y desaparece de la URL, segundo uso «ya se ha usado» con reenvío, el reenvío invalida el anterior y el nuevo verifica; datos como estaban |
 | 2026-12-20 | 013 | Base: Playwright en `/area-penasagra` | Carga el fragmento y su CSS bajo la CSP sin errores (solo el 404 esperado de `/api/area/sesion` hasta US3); `networkidle` alcanzado |
+| 2026-12-20 | 013 | US3: `test_area_acceso.py` y `test_area_aislamiento.py` | **45 passed**: cookies con sus atributos (30 días, HttpOnly y SameSite=Strict), el mismo 401 con correo inexistente, contraseña incorrecta, vacía o de 129 caracteres, sin verificar entra (`/yo` con `verificada:false`), suspendida → 403 auditado, el noveno fallo → 429 aunque haya un acierto entre medias, contadores del corredor y del panel separados, sesión de más de 30 días rechazada, cierre que revoca y borra las cookies, CSRF reemitido, hash antiguo recalculado y tiempos con diferencia media < 100 ms (FR-009); cookies cruzadas → 401, las dos sesiones conviven, el CSRF de una no vale para la otra, Origin en las cinco escrituras, `/api/content` sin datos del área y diez rutas → 404 JSON con el área apagada |
+| 2026-12-20 | 013 | Punto de control del MVP (T056): pytest completo, ruff, vitest, typecheck y build | **502 passed**; ruff correcto (135 archivos); **283 passed**; área 29,97 kB + 3,74 kB de CSS aparte, fragmento principal 298,67 kB (sin cambios) |
+| 2026-12-20 | 013 | T056: `verificar-area-cuentas.mjs` (US1–US3) | **22/22 OK**: perfil sin sesión → acceso → perfil, mensaje genérico con foco en la contraseña, inicio con saludo, resumen, «Hazte socio» y cinco destinos, 6 destinos ajenos → inicio del área, sesión caducada con regreso, «Reintentar», carga, cuenta sin verificar (aviso y perfil denegado), corredor y panel conviven, orden de foco en Acceso y Registro, axe 0 y sin desbordamiento en 7 vistas a 360/768/1024/1440 px, sin peticiones a otros orígenes y datos como estaban |
+| 2026-12-20 | 013 | T056: `verificar-rutas.mjs` y `verificar-accesibilidad.mjs` | Rutas 40/42: fallan `/noticias` y `/noticias/proxima-edicion` por la noticia despublicada el 2026-11-21 (dato conocido, no regresión). axe 0 en 17 rutas y sin desbordamiento a 6 anchos |
+| 2026-12-20 | 013 | T056: `curl` con `AREA_ACTIVA=no` y vuelta a `si` | Apagada: `/api/area/sesion`, `/area-penasagra`, `/acceso` y `/perfil` → 404, `/api/session` → `area:false`. Encendida de nuevo: 200 |
 
 ## Bloqueos
 
