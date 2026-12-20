@@ -2,11 +2,23 @@
 #   docker compose -f compose.yaml -f compose.dev.yaml up -d
 # Publica la API y PostgreSQL únicamente en 127.0.0.1 (para `npm run dev` y herramientas
 # locales) y define el servicio de pruebas `api-test` (perfil `test`).
+
+# Área Peñasagra encendida en local, con los correos en Mailpit (feature 013, research R22).
+# Para revisar la web con el área apagada: AREA_ACTIVA=no docker compose … up -d
+x-area-dev: &area-dev
+  AREA_ACTIVA: ${AREA_ACTIVA:-si}
+  CORREO_TRANSPORTE: smtp
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+  SMTP_SEGURIDAD: ninguna
+  CORREO_REMITENTE: "Trail Peñasagra (desarrollo) <no-responder@example.test>"
+
 services:
   web:
     environment:
       # Vistas de revisión /pantallas disponibles solo en local (decisión P5).
       PANTALLAS: "si"
+      AREA_ACTIVA: ${AREA_ACTIVA:-si}
 
   db:
     ports:
@@ -16,8 +28,24 @@ services:
     ports:
       - "127.0.0.1:${API_PORT_LOCAL:-8000}:8000"
     environment:
+      <<: *area-dev
       # Servidor de desarrollo de Vite (npm run dev)
       ORIGENES_PERMITIDOS: ${ORIGENES_PERMITIDOS:-http://localhost:5173}
+
+  worker:
+    environment:
+      <<: *area-dev
+    depends_on:
+      mailpit:
+        condition: service_started
+
+  # Buzón de desarrollo: recibe todo el correo (SMTP solo en la red interna) y lo muestra en
+  # http://127.0.0.1:8025. Nunca entrega correo real.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "127.0.0.1:${MAILPIT_PORT_LOCAL:-8025}:8025"
+    networks: [interna]
 
   # Servicio compatible con S3 para desarrollo y pruebas (moto). Sin credenciales reales.
   s3-dev:

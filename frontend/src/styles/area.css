@@ -1,0 +1,135 @@
+/*
+ * Área Peñasagra (feature 013, R18). Solo se carga con el fragmento del área: la web pública no
+ * crece. Usa las variables de globals.css (que no se toca) y las clases existentes (.page-head,
+ * .button, .empty-state, .password-input, .modal-backdrop, .confirm-modal); aquí va solo lo nuevo.
+ */
+
+/* Cuerpo y formularios: una columna legible, sin desbordar entre 320 y 1440 px (FR-050). */
+.area-cuerpo{min-width:0}
+.area-estrecho{max-width:640px}
+.area-formulario{padding:35px;background:var(--paper);border:1px solid var(--line);border-radius:4px}
+.area-formulario>h2{font-size:2rem;margin-bottom:22px}
+.area-formulario .button{margin-top:24px}
+.area-campo{min-width:0}
+.area-campo+.area-campo,.area-campo+.area-casilla,.area-casilla+.area-campo,.area-casilla+.area-casilla{margin-top:18px}
+.area-campo label{display:block}
+.area-opcional{font-weight:400;color:var(--muted)}
+.area-campo input[aria-invalid=true],.area-campo select[aria-invalid=true]{border-color:#9c342a}
+.area-error-campo{display:block;color:#9c342a;font-size:.8125rem;font-weight:700;line-height:1.6;margin-top:8px}
+.area-casilla-etiqueta{display:flex;gap:12px;align-items:flex-start;font-weight:600;cursor:pointer}
+.area-casilla-etiqueta input[type=checkbox]{margin:2px 0 0;flex:0 0 auto}
+.area-casilla>.form-help,.area-casilla>.area-error-campo{margin-left:32px}
+.area-enlaces{display:flex;flex-wrap:wrap;gap:12px 24px;margin-top:22px}
+.area-aviso{margin-top:0;margin-bottom:24px}
+
+/* Estados (FR-030): la tarjeta vacía de la web con la acción debajo. */
+.area-estado>.button{margin-top:24px}
+.area-estado-carga>svg{animation:area-giro 1.2s linear infinite}
+@keyframes area-giro{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.area-estado-carga>svg{animation:none}}
+
+/* Los cinco destinos (FR-028): rejilla que pasa a una columna en móvil. */
+.area-destinos ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:16px}
+.area-destinos li{display:flex;min-width:0}
+.area-destino{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;padding:20px 22px;background:#fff;border:1px solid var(--line);border-radius:4px}
+a.area-destino:hover{border-color:var(--orange)}
+a.area-destino>svg{color:var(--orange)}
+.area-destino strong{display:block;font-size:1rem;line-height:1.4}
+.area-destino small{display:block;color:var(--muted);font-size:.875rem;line-height:1.5;margin-top:4px}
+.area-destino-pendiente{flex-direction:column;align-items:flex-start;background:var(--paper)}
+.area-proximamente{font-size:.75rem;font-weight:800;letter-spacing:.06em;color:var(--muted)}
+
+/* Diálogo de confirmación: cabe en 320 px y desplaza su contenido si no cabe en alto. */
+.area-dialogo{width:100%;max-height:calc(100vh - 50px);overflow:auto}
+.area-dialogo p{font-size:.875rem}
+.area-dialogo .area-campo{margin-bottom:20px}
+
+@media (max-width:700px){
+  .area-formulario{padding:25px 20px}
+  .area-formulario>h2{font-size:1.75rem}
+}
+
+/* Formularios del área: errores generales, enviado y enlaces al pie. */
+.area-error-formulario{margin-top:22px}
+.area-enviado{text-align:left}
+.area-enviado h2:focus{outline:none}
+.area-icono{color:var(--orange);width:36px;height:36px;margin-bottom:16px}
+.area-enlaces{align-items:center}
+p.area-enlaces{font-size:.875rem}
+
+/* US3 · Acceso e inicio (FR-027, FR-028): bienvenida, barra de sesión, aviso, resumen y socio. */
+.area-separado{margin-top:28px;padding-top:22px;border-top:1px solid var(--line)}
+.area-bienvenida p{max-width:62ch}
+.area-subtitulo{font-size:1.75rem;margin:44px 0 20px}
+.area-barra-sesion{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px 24px;margin-bottom:24px}
+.area-barra-sesion p{margin:0;min-width:0;overflow-wrap:anywhere}
+.area-barra-sesion .button{margin:0}
+.area-verificacion{margin-bottom:24px;border-color:var(--orange)}
+.area-verificacion>h2{margin-bottom:12px}
+.area-reenvio .button{margin-top:16px}
+.area-rejilla{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:24px;align-items:start}
+.area-resumen dl{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:10px 20px;margin:0 0 22px}
+.area-resumen dt{font-weight:700}
+.area-resumen dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.area-etiqueta{display:inline-block;margin-left:8px;padding:1px 8px;font-size:.75rem;font-weight:800;border:1px solid var(--line);border-radius:999px;color:var(--muted)}
+.area-socio>p+p{margin-top:12px}
+@media (max-width:480px){.area-resumen dl{grid-template-columns:minmax(0,1fr)}.area-resumen dd{margin-bottom:6px}}
+
+/* US4 · Recuperar la contraseña: los dos pasos de la lámina 01, el actual subrayado. */
+.area-pasos{list-style:none;margin:0 0 26px;padding:0;display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line);font-size:.875rem;font-weight:700;color:var(--muted)}
+.area-pasos li{padding:0 4px 12px;text-align:center;border-bottom:3px solid transparent;margin-bottom:-1px;min-width:0}
+.area-pasos li[aria-current=step]{color:var(--orange-dark);border-bottom-color:var(--orange)}
+
+/* US5 · Perfil (lámina 02): «Tus datos» a la izquierda; a la derecha irán las demás secciones. */
+.area-perfil{display:grid;grid-template-columns:minmax(0,1fr);gap:24px;align-items:start}
+@media (min-width:1001px){.area-perfil{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.area-pareja{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:18px;margin-top:18px}
+.area-pareja>.area-campo+.area-campo{margin-top:0}
+.area-grupo{border:0;padding:0;margin:26px 0 0;min-width:0}
+.area-grupo>legend{padding:0;margin-bottom:12px;font-weight:700;font-size:.8rem}
+.area-conflicto{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px}
+.area-conflicto p{margin:0;color:#9c342a;flex:1 1 240px}
+.area-conflicto .button{margin:0}
+.area-centrado{justify-content:center}
+/* US6: «Correo» y «Contraseña» apiladas en la segunda columna del perfil. */
+.area-columna{display:grid;gap:24px;min-width:0}
+.area-correo-actual{margin-bottom:20px;overflow-wrap:anywhere}
+
+/*
+ * US8 · Panel (R20): las vistas del área en el panel usan sus clases (.admin-card, .admin-table,
+ * .status-pill, .admin-list-filters, .confirm-modal); aquí solo lo que les falta.
+ */
+.status-pill.area-estado-baja{color:var(--muted);background:var(--paper);border-color:var(--line)}
+.area-admin-cargando{display:flex;align-items:center;gap:10px;font-size:.875rem;color:var(--muted)}
+.area-admin-error{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;margin-bottom:20px}
+.area-admin-error .button,.area-admin-paginacion .button{min-height:40px;padding:8px 14px;font-size:.75rem}
+.area-admin-filtros{flex-wrap:wrap;justify-content:flex-start}
+.area-admin-paginacion{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 20px}
+.area-admin-paginacion>div{display:flex;flex-wrap:wrap;gap:10px;padding-top:20px}
+.area-admin-paginacion .button:disabled{cursor:not-allowed}
+.area-admin-nombre{display:inline-block}
+.area-admin-nombre:hover strong,.area-admin-nombre:focus-visible strong{color:var(--orange-dark);text-decoration:underline}
+.area-admin-datos{display:grid;grid-template-columns:minmax(0,210px) minmax(0,1fr);margin:0}
+.area-admin-datos>div{display:contents}
+.area-admin-datos dt,.area-admin-datos dd{padding:12px 0;border-bottom:1px solid #edf1ee;font-size:.8125rem;line-height:1.6}
+.area-admin-datos dt{display:flex;align-items:center;gap:8px;padding-right:16px;font-weight:700}
+.area-admin-datos dd{margin:0;color:var(--muted);overflow-wrap:anywhere}
+.area-admin-correo .area-admin-datos{margin-top:16px}
+.area-admin-nota{margin-top:18px}
+.area-admin-titulo-ficha{font-size:2rem;margin-bottom:20px;overflow-wrap:anywhere}
+.area-admin-columna{display:grid;gap:25px;min-width:0}
+.area-admin-estado>p{font-size:.8125rem;margin-top:14px;overflow-wrap:anywhere}
+.area-admin-estado>.button+.button{margin-top:12px}
+.area-admin-aviso-accion:focus{outline:none}
+.area-admin-aviso-accion>*{margin-bottom:20px}
+.area-admin-auditoria td{vertical-align:top}
+.admin-table-wrap[tabindex]:focus-visible{outline:3px solid #eea17d;outline-offset:2px}
+.area-admin-filtros-auditoria{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:15px;align-items:end;margin-bottom:25px}
+.area-admin-filtros-auditoria label{font-size:.75rem}
+.area-admin-filtros-auditoria>p{grid-column:1/-1;margin:0}
+.area-dialogo-botones{display:flex;flex-wrap:wrap;gap:15px;justify-content:flex-end}
+@media (max-width:560px){
+  .area-admin-datos{grid-template-columns:minmax(0,1fr)}
+  .area-admin-datos dt{border-bottom:0;padding-bottom:0}
+  .area-admin-datos dd{padding-top:4px}
+}

@@ -66,6 +66,30 @@ cd frontend && npm ci && npm run dev                               # http://loca
 El servidor de Vite hace proxy de `/api` y `/media` a `127.0.0.1:8000` (variable
 `API_DESARROLLO`).
 
+### Área Peñasagra en local (feature 013)
+
+Con `compose.dev.yaml` el área está encendida (`AREA_ACTIVA=si`) y el correo va a **Mailpit**,
+un buzón de desarrollo que nunca entrega correo real:
+
+```bash
+dc() { docker compose -f compose.yaml -f compose.dev.yaml "$@"; }   # zsh: función, no variable
+dc up -d                                   # web, api, db, worker y mailpit
+open http://127.0.0.1:8025                 # buzón: enlaces de verificación y recuperación
+dc logs -f worker                          # vueltas de la cola de correo (sin direcciones)
+dc run --rm api python -m app.cli correo-prueba prueba@example.test --ya
+AREA_ACTIVA=no dc up -d api worker web     # revisar la web con el área apagada (404 y sin botón)
+dc up -d api worker web                    # volver a encenderla
+```
+
+- El área está en <http://localhost:8080/area-penasagra> y su panel, en
+  `/admin/area-penasagra` (grupo «ÁREA PEÑASAGRA» de la barra lateral).
+- **Límites**: los accesos, altas, envíos y cambios con contraseña del área se cuentan en
+  `limites_login`, como los del panel. La orden `DELETE FROM limites_login` de arriba los
+  desbloquea todos. Para desbloquear solo el área no hay una orden aparte: las claves son
+  huellas.
+- `compose.yaml` sin `compose.dev.yaml` deja el área apagada y el `worker` sin transporte
+  (`CORREO_TRANSPORTE=ninguno`): los correos esperan en la cola.
+
 ## Pruebas
 
 ```bash
@@ -88,6 +112,10 @@ ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-reglamento-contact
 # Cierre (011): 404 reales, metadatos, respaldo, CSP (con el panel si hay credenciales), /pantallas
 ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-cierre.mjs
 node scripts/verificar-accesibilidad.mjs   # axe WCAG 2.1 A/AA a 360/1440 y desbordamiento a 6 anchos
+# Área Peñasagra (013), con compose.dev.yaml: cuentas en el navegador (US1–US9, con Mailpit) y
+# el worker en Compose (US10: lo para, pausa Mailpit y lo deja todo como estaba; unos 2 min)
+ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-cuentas.mjs
+node scripts/verificar-area-worker.mjs
 ```
 
 Copia y restauración (solo en un entorno de pruebas): `infra/scripts/verificar-copia.sh`.
@@ -107,6 +135,7 @@ el reglamento, así que se lanza desde `frontend/` con Compose en marcha.
 |---|---|
 | Estado de los servicios | `docker compose ps` |
 | Registros de la API | `docker compose logs -f api` |
+| Registros del envío de correo | `docker compose logs -f worker` |
 | Revisión de esquema aplicada | `docker compose run --rm api alembic current` |
 | Copia de seguridad (base y archivos locales) | `infra/scripts/backup.sh` |
 | Restaurar una copia | `infra/scripts/restore.sh <archivo.dump> [media.tgz]` |

@@ -54,6 +54,33 @@ Cada ficha describe objetivo, composición, datos, acciones, estados y criterios
 | Reglamento | `/admin/reglamento` | [Abrir](screens/admin/23-reglamento.md) |
 | Contacto y ajustes | `/admin/ajustes` | [Abrir](screens/admin/24-ajustes.md) |
 
+## Área Peñasagra (feature 013)
+
+Añadidas por la feature 013 (decisión P14). No tienen ficha en este paquete: su referencia es la
+especificación (`specs/013-area-cuentas/spec.md`, por historia) y las láminas del área. Solo
+existen con el área encendida (`AREA_ACTIVA=si`); apagada, todas responden 404. Son `noindex` y
+`robots.txt` las excluye.
+
+| Pantalla | URL | Referencia |
+|---|---|---|
+| Inicio del área (cinco destinos) | `/area-penasagra` | US3 · [lámina 01](../socios/imagen_mockup/01-cuenta.png) |
+| Acceso | `/area-penasagra/acceso` | US3 |
+| Registro | `/area-penasagra/registro` | US1 · [lámina 01](../socios/imagen_mockup/01-cuenta.png) |
+| Verificación del correo | `/area-penasagra/verificacion` | US2 y US6 |
+| Recuperar la contraseña | `/area-penasagra/recuperar` | US4 |
+| Mi perfil (datos, correo, contraseña y baja) | `/area-penasagra/perfil` | US5, US6 y US9 · [lámina 02](../socios/imagen_mockup/02-carnet.png) («Editar perfil») |
+
+En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (US8):
+
+| Pantalla | URL | Referencia |
+|---|---|---|
+| Resumen del área | `/admin/area-penasagra` | US8 |
+| Cuentas · listado | `/admin/area-penasagra/cuentas` | US8 |
+| Cuentas · ficha | `/admin/area-penasagra/cuentas/:id` | US8 |
+| Auditoría | `/admin/area-penasagra/auditoria` | US8 |
+
+Sus vistas de diseño (`/pantallas/admin/area-penasagra/…`) muestran un aviso y no llaman a la API.
+
 ## Vistas de diseño del panel
 
 Cada URL administrativa dispone de una vista de referencia anteponiendo `/pantallas`: por ejemplo, `/pantallas/admin/noticias/nuevo`. Usa datos iniciales y no permite persistir cambios. No es un mecanismo alternativo de acceso al CMS real.

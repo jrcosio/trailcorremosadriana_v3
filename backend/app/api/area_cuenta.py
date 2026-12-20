@@ -1,0 +1,370 @@
+"""Ámbito corredor del Área Peñasagra: `/api/area/*` (contracts/area-cuenta.openapi.yaml).
+
+Con el área apagada, todas las rutas responden 404 (dependencia `area_activa`, FR-047).
+"""
+
+from datetime import UTC, datetime
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.api.deps import SIN_SESION, ajustes, comprobar_csrf, requiere_origen
+from app.api.deps_area import (
+    COOKIE_CSRF_CUENTA,
+    VENTANA_CORTA,
+    VENTANA_HORA,
+    area_activa,
+    borrar_cookies,
+    clave_limite,
+    cuenta_actual,
+    frenar_si_bloqueado,
+    ip_cliente,
+    poner_cookie_csrf,
+    poner_cookies,
+    requiere_cuenta,
+    requiere_escritura_cuenta,
+    requiere_escritura_verificada,
+)
+from app.core.db import get_db
+from app.core.seguridad import huella, huellas_iguales
+from app.models import Cuenta
+from app.schemas.area_cuenta import (
+    AccesoEntrada,
+    BajaEntrada,
+    CambioCorreoEntrada,
+    CambioPasswordEntrada,
+    CorreoEntrada,
+    PerfilEntrada,
+    ReenvioEntrada,
+    RegistroEntrada,
+    RestablecerEntrada,
+    TokenEntrada,
+    cuenta_resumen,
+    cuenta_yo,
+)
+from app.services import auditoria, cuentas, limites, sesiones_cuenta
+from app.services.sesiones_cuenta import SesionCuentaValida
+
+router = APIRouter(prefix="/api/area", tags=["area"], dependencies=[Depends(area_activa)])
+
+# Límites sin variable propia (R23).
+VERIFICAR_MAX = 30
+ENVIOS_IP_MAX = 20
+
+
+def _invalido(db: Session, error: cuentas.DatoInvalido) -> HTTPException:
+    db.rollback()
+    return HTTPException(status_code=400, detail=str(error))
+
+
+@router.post("/cuentas", status_code=201, dependencies=[Depends(requiere_origen)])
+def crear_cuenta(datos: RegistroEntrada, request: Request, db: Session = Depends(get_db)) -> dict:
+    """US1 (R4): la misma respuesta exista o no el correo; el límite cuenta todos los intentos."""
+    s = ajustes(request)
+    clave = clave_limite("registro", ip_cliente(request))
+    frenar_si_bloqueado(db, clave, s.area_registro_max, VENTANA_HORA)
+    limites.registrar_fallo(db, clave)
+    db.commit()
+    try:
+        cuentas.registrar(db, s, cuentas.Registro(**datos.model_dump()))
+    except cuentas.DatoInvalido as error:
+        raise _invalido(db, error) from None
+    db.commit()
+    return {"ok": True, "mensaje": cuentas.MENSAJE_REGISTRO}
+
+
+@router.get("/sesion")
+def estado_sesion(
+    request: Request,
+    response: Response,
+    sesion: SesionCuentaValida | None = Depends(cuenta_actual),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Estado de la sesión de corredor; reemite la cookie CSRF si falta o no corresponde (R1)."""
+    s = ajustes(request)
+    pendientes = not s.condiciones_version
+    if sesion is None:
+        return {"autenticada": False, "condiciones_pendientes": pendientes}
+    actual = request.cookies.get(COOKIE_CSRF_CUENTA) or ""
+    if not actual or not huellas_iguales(huella(actual), sesion.csrf_hash):
+        csrf = sesiones_cuenta.renovar_csrf(db, sesion.sesion_id)
+        restante = max(1, int((sesion.expira_en - datetime.now(UTC)).total_seconds()))
+        poner_cookie_csrf(response, csrf, restante, s)
+    return {
+        "autenticada": True,
+        "cuenta": {"nombre": sesion.nombre, "verificada": sesion.verificada},
+        "condiciones_pendientes": pendientes,
+    }
+
+
+@router.post("/correo/verificar", dependencies=[Depends(requiere_origen)])
+def verificar_correo(datos: TokenEntrada, request: Request, db: Session = Depends(get_db)) -> dict:
+    """US2 (R5): consume el enlace; un enlace usado, caducado o no válido no cambia nada."""
+    clave = clave_limite("verificar", ip_cliente(request))
+    frenar_si_bloqueado(db, clave, VERIFICAR_MAX, VENTANA_CORTA)
+    try:
+        resultado = cuentas.verificar_correo(db, datos.token)
+    except cuentas.EnlaceNoValido as error:
+        db.rollback()
+        limites.registrar_fallo(db, clave)
+        db.commit()
+        raise HTTPException(status_code=400, detail=str(error)) from None
+    except cuentas.CorreoOcupado as error:
+        # FR-022: el enlace queda gastado y el correo de la cuenta no cambia.
+        db.commit()
+        raise HTTPException(status_code=409, detail=str(error)) from None
+    db.commit()
+    return {"resultado": resultado}
+
+
+@router.post("/correo/reenviar", dependencies=[Depends(requiere_origen)])
+def reenviar_verificacion(
+    datos: ReenvioEntrada,
+    request: Request,
+    sesion: SesionCuentaValida | None = Depends(cuenta_actual),
+    db: Session = Depends(get_db),
+) -> dict:
+    """US2 (R6): con sesión, la cuenta de la sesión (y CSRF); sin ella, el correo del cuerpo.
+
+    La respuesta es siempre la misma. Los límites cuentan cada petición, por correo y por IP.
+    """
+    s = ajustes(request)
+    if sesion is not None:
+        comprobar_csrf(request, sesion)
+        cuenta = db.get(Cuenta, sesion.cuenta_id)
+        correo_n = cuenta.correo if cuenta else ""
+    else:
+        try:
+            correo_n = cuentas.validar_correo(datos.correo or "")
+        except cuentas.DatoInvalido as error:
+            raise _invalido(db, error) from None
+        cuenta = None
+    _frenar_envios(db, request, correo_n)
+    if cuenta is None:
+        cuenta = cuentas.buscar_por_correo(db, correo_n)
+    cuentas.reenviar_verificacion(db, s, cuenta)
+    db.commit()
+    return {"ok": True, "mensaje": cuentas.MENSAJE_REENVIO}
+
+
+def _frenar_envios(db: Session, request: Request, correo_n: str) -> None:
+    """Límites de envío (R23): por dirección y por IP; cada petición cuenta en los dos."""
+    s = ajustes(request)
+    claves = (
+        (clave_limite("envios", correo_n), s.area_envios_max),
+        (clave_limite("envios-ip", ip_cliente(request)), ENVIOS_IP_MAX),
+    )
+    for clave, maximo in claves:
+        frenar_si_bloqueado(db, clave, maximo, VENTANA_HORA)
+    for clave, _ in claves:
+        limites.registrar_fallo(db, clave)
+
+
+@router.post("/password/solicitar", dependencies=[Depends(requiere_origen)])
+def solicitar_restablecimiento(
+    datos: CorreoEntrada, request: Request, db: Session = Depends(get_db)
+) -> dict:
+    """US4 (R8): la misma respuesta exista o no la cuenta; solo una activa recibe el enlace."""
+    try:
+        correo_n = cuentas.validar_correo(datos.correo)
+    except cuentas.DatoInvalido as error:
+        raise _invalido(db, error) from None
+    _frenar_envios(db, request, correo_n)
+    cuenta = cuentas.buscar_por_correo(db, correo_n)
+    cuentas.solicitar_restablecimiento(db, ajustes(request), cuenta)
+    db.commit()
+    return {"ok": True, "mensaje": cuentas.MENSAJE_RECUPERAR}
+
+
+@router.post("/password/restablecer", dependencies=[Depends(requiere_origen)])
+def restablecer_password(
+    datos: RestablecerEntrada, request: Request, db: Session = Depends(get_db)
+) -> dict:
+    """US4 (R8): contraseña nueva con el enlace; revoca todas las sesiones de la cuenta.
+
+    Los enlaces no válidos cuentan en el límite de verificación por IP, como en
+    `/correo/verificar`; una contraseña fuera de P20 no consume el enlace.
+    """
+    clave = clave_limite("verificar", ip_cliente(request))
+    frenar_si_bloqueado(db, clave, VERIFICAR_MAX, VENTANA_CORTA)
+    try:
+        cuentas.restablecer_password(db, ajustes(request), datos.token, datos.password)
+    except cuentas.EnlaceNoValido as error:
+        db.rollback()
+        limites.registrar_fallo(db, clave)
+        db.commit()
+        raise HTTPException(status_code=400, detail=str(error)) from None
+    except cuentas.DatoInvalido as error:
+        raise _invalido(db, error) from None
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/sesion", dependencies=[Depends(requiere_origen)])
+def entrar(
+    datos: AccesoEntrada, request: Request, response: Response, db: Session = Depends(get_db)
+) -> dict:
+    """US3 (R7): un único 401 genérico, 403 para la cuenta suspendida y sesión de 30 días.
+
+    A diferencia del panel, un acceso correcto no reinicia el contador de la IP: cualquiera puede
+    crear una cuenta, y reiniciarlo permitiría alternar intentos con accesos a la propia.
+    """
+    s = ajustes(request)
+    clave = clave_limite("acceso", ip_cliente(request))
+    frenar_si_bloqueado(db, clave, s.area_acceso_max_intentos, VENTANA_CORTA)
+    try:
+        cuenta = cuentas.autenticar(db, datos.correo, datos.password)
+    except cuentas.CuentaSuspendida as error:
+        db.rollback()
+        auditoria.registrar(
+            db, "cuenta", error.cuenta_id, "cuenta.acceso_suspendida", "cuenta", error.cuenta_id
+        )
+        db.commit()
+        raise HTTPException(status_code=403, detail=str(error)) from None
+    if cuenta is None:
+        limites.registrar_fallo(db, clave)
+        db.commit()
+        raise HTTPException(status_code=401, detail=cuentas.CREDENCIALES_INCORRECTAS)
+    limites.limpiar_caducados(db, VENTANA_HORA)
+    sesiones_cuenta.limpiar_antiguas(db)
+    token, csrf, _ = sesiones_cuenta.crear(db, cuenta.id, s.area_sesion_dias)
+    resumen = cuenta_resumen(cuenta)
+    db.commit()
+    poner_cookies(response, token, csrf, s.area_sesion_dias * 86400, s)
+    return {"ok": True, "cuenta": resumen}
+
+
+@router.post("/sesion/cerrar", dependencies=[Depends(requiere_origen)])
+def cerrar_sesion(
+    request: Request,
+    response: Response,
+    sesion: SesionCuentaValida | None = Depends(cuenta_actual),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Revoca solo la sesión de corredor; la del panel no se toca (FR-013)."""
+    if sesion is not None:
+        comprobar_csrf(request, sesion)
+        sesiones_cuenta.revocar(db, sesion.sesion_id)
+        db.commit()
+    borrar_cookies(response, ajustes(request))
+    return {"ok": True}
+
+
+@router.get("/yo")
+def yo(
+    sesion: SesionCuentaValida = Depends(requiere_cuenta), db: Session = Depends(get_db)
+) -> dict:
+    """Mi cuenta: el contrato que amplían las features siguientes (R24)."""
+    cuenta = db.get(Cuenta, sesion.cuenta_id)
+    if cuenta is None:
+        raise HTTPException(status_code=401, detail=SIN_SESION)
+    return cuenta_yo(cuenta)
+
+
+@router.patch("/yo/perfil")
+def actualizar_perfil(
+    datos: PerfilEntrada,
+    sesion: SesionCuentaValida = Depends(requiere_escritura_verificada),
+    db: Session = Depends(get_db),
+) -> dict:
+    """US5 (R9): cuenta verificada, Origin y CSRF; 409 si otra pestaña guardó antes."""
+    try:
+        cuenta = cuentas.actualizar_perfil(
+            db, sesion.cuenta_id, cuentas.Perfil(**datos.model_dump())
+        )
+    except cuentas.DatoInvalido as error:
+        raise _invalido(db, error) from None
+    if cuenta is None:
+        db.rollback()
+        raise HTTPException(status_code=401, detail=SIN_SESION)
+    db.commit()
+    db.refresh(cuenta)
+    return cuenta_yo(cuenta)
+
+
+def _cuenta_de(db: Session, sesion: SesionCuentaValida) -> Cuenta:
+    cuenta = db.scalar(select(Cuenta).where(Cuenta.id == sesion.cuenta_id).with_for_update())
+    if cuenta is None:
+        db.rollback()
+        raise HTTPException(status_code=401, detail=SIN_SESION)
+    return cuenta
+
+
+def _fallo_password(db: Session, clave: str, error: cuentas.DatoInvalido) -> HTTPException:
+    """Deshace la acción y, si la contraseña era incorrecta, lo cuenta en el límite (R23)."""
+    db.rollback()
+    if isinstance(error, cuentas.PasswordIncorrecta):
+        limites.registrar_fallo(db, clave)
+        db.commit()
+    return HTTPException(status_code=400, detail=str(error))
+
+
+@router.post("/yo/correo")
+def solicitar_cambio_correo(
+    datos: CambioCorreoEntrada,
+    request: Request,
+    sesion: SesionCuentaValida = Depends(requiere_escritura_cuenta),
+    db: Session = Depends(get_db),
+) -> dict:
+    """US6 (R10): con la contraseña; no exige verificación. Igual esté libre u ocupada."""
+    s = ajustes(request)
+    clave = clave_limite("password", sesion.cuenta_id)
+    frenar_si_bloqueado(db, clave, s.area_acceso_max_intentos, VENTANA_CORTA)
+    cuenta = _cuenta_de(db, sesion)
+    try:
+        correo_n = cuentas.validar_correo(datos.correo_nuevo, "correo nuevo")
+        # También es un envío a una dirección cualquiera (R23): cuenta en sus límites, libre u
+        # ocupada. Si la petición falla, el rollback de `_fallo_password` deshace este registro.
+        _frenar_envios(db, request, correo_n)
+        cuentas.solicitar_cambio_correo(db, s, cuenta, correo_n, datos.password)
+    except cuentas.DatoInvalido as error:
+        raise _fallo_password(db, clave, error) from None
+    db.commit()
+    return {"ok": True, "mensaje": cuentas.MENSAJE_CAMBIO_CORREO}
+
+
+@router.post("/yo/password")
+def cambiar_password(
+    datos: CambioPasswordEntrada,
+    request: Request,
+    sesion: SesionCuentaValida = Depends(requiere_escritura_verificada),
+    db: Session = Depends(get_db),
+) -> dict:
+    """US6 (R11): cuenta verificada; revoca las demás sesiones y conserva esta."""
+    s = ajustes(request)
+    clave = clave_limite("password", sesion.cuenta_id)
+    frenar_si_bloqueado(db, clave, s.area_acceso_max_intentos, VENTANA_CORTA)
+    cuenta = _cuenta_de(db, sesion)
+    try:
+        cuentas.cambiar_password(db, s, cuenta, sesion.sesion_id, datos.actual, datos.nueva)
+    except cuentas.DatoInvalido as error:
+        raise _fallo_password(db, clave, error) from None
+    db.commit()
+    return {"ok": True}
+
+
+@router.post("/yo/baja")
+def dar_de_baja(
+    datos: BajaEntrada,
+    request: Request,
+    response: Response,
+    sesion: SesionCuentaValida = Depends(requiere_escritura_cuenta),
+    db: Session = Depends(get_db),
+) -> dict:
+    """US9 (R12, decisión P21): baja inmediata con la contraseña, también sin verificar.
+
+    Revoca todas las sesiones, así que borra también las cookies de esta. Los fallos de
+    contraseña cuentan en el mismo límite que el cambio de correo y de contraseña.
+    """
+    s = ajustes(request)
+    clave = clave_limite("password", sesion.cuenta_id)
+    frenar_si_bloqueado(db, clave, s.area_acceso_max_intentos, VENTANA_CORTA)
+    cuenta = _cuenta_de(db, sesion)
+    try:
+        cuentas.dar_de_baja(db, cuenta, datos.password, datos.motivo)
+    except cuentas.DatoInvalido as error:
+        raise _fallo_password(db, clave, error) from None
+    db.commit()
+    borrar_cookies(response, s)
+    return {"ok": True}

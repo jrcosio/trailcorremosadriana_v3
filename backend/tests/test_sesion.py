@@ -9,12 +9,13 @@ def test_sin_sesion():
     with crear_cliente(URL_SIN_BASE) as c:
         r = c.get("/api/session")
     assert r.status_code == 200
-    assert r.json() == {"authenticated": False}
+    # Feature 013: campo aditivo `area` (el área está encendida en las pruebas).
+    assert r.json() == {"authenticated": False, "area": True}
 
 
 def test_con_sesion(cliente_admin):
     r = cliente_admin.get("/api/session")
-    assert r.json() == {"authenticated": True, "usuario": "admin"}
+    assert r.json() == {"authenticated": True, "usuario": "admin", "area": True}
     assert cliente_admin.cookies.get("penasagra_admin") not in r.text
 
 
@@ -45,13 +46,13 @@ def test_token_inventado_o_manipulado(base_con_admin):
             # httpx2: set() sin dominio no sustituye a la cookie del servidor; se retira antes.
             c.cookies.clear()
             c.cookies.set("penasagra_admin", falso)
-            assert c.get("/api/session").json() == {"authenticated": False}
+            assert c.get("/api/session").json() == {"authenticated": False, "area": True}
             assert c.get("/api/content", params={"admin": "1"}).status_code == 401
 
 
 def test_caducidad(cliente_admin, base_con_admin):
     consultar(base_con_admin, "UPDATE sesiones SET expira_en = now() - interval '1 second'")
-    assert cliente_admin.get("/api/session").json() == {"authenticated": False}
+    assert cliente_admin.get("/api/session").json() == {"authenticated": False, "area": True}
     assert cliente_admin.get("/api/content", params={"admin": "1"}).status_code == 401
 
 

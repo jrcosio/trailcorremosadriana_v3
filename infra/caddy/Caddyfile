@@ -4,17 +4,15 @@
 	admin off
 }
 
-# Sitios adicionales solo de producción (compose.produccion.yaml monta aquí la redirección de
-# www.<dominio>). Sin archivos, la importación no hace nada.
-import /etc/caddy/sitios/*.caddy
-
-# Dirección del sitio: `:80` en local; en producción, el dominio (HTTPS automático de Caddy).
-{$SITE_ADDRESS::80} {
-	encode zstd gzip
-
+# Cabeceras de seguridad de todas las respuestas. Se importan en la ruta principal y en la de
+# errores: `handle_errors` escribe una respuesta nueva y no hereda las de la principal (hallazgo
+# del pulido de la feature 013, T103: los 404 generados con `error` salían sin ninguna).
+(cabeceras_seguridad) {
 	header {
 		X-Content-Type-Options "nosniff"
-		Referrer-Policy "strict-origin-when-cross-origin"
+		# `?` (feature 013, R21): este bloque se aplica al final, al escribir la respuesta, porque
+		# lleva operaciones `?` y `-`; como valor por defecto no pisa el `no-referrer` del área.
+		?Referrer-Policy "strict-origin-when-cross-origin"
 		X-Frame-Options "SAMEORIGIN"
 		# HTTPS obligatorio para el navegador durante un año (sin subdominios). Por HTTP se ignora.
 		Strict-Transport-Security "max-age=31536000"
@@ -23,6 +21,17 @@ import /etc/caddy/sitios/*.caddy
 		?Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; frame-src https://es.wikiloc.com https://www.wikiloc.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'"
 		-Server
 	}
+}
+
+# Sitios adicionales solo de producción (compose.produccion.yaml monta aquí la redirección de
+# www.<dominio>). Sin archivos, la importación no hace nada.
+import /etc/caddy/sitios/*.caddy
+
+# Dirección del sitio: `:80` en local; en producción, el dominio (HTTPS automático de Caddy).
+{$SITE_ADDRESS::80} {
+	encode zstd gzip
+
+	import cabeceras_seguridad
 
 	# Subidas: cuerpo máximo 11 MB (la API limita a 10 MB por archivo).
 	@subida path /api/upload
@@ -38,6 +47,10 @@ import /etc/caddy/sitios/*.caddy
 
 	# Errores generados por Caddy en la API, en JSON (el panel muestra el campo `error`).
 	handle_errors {
+		import cabeceras_seguridad
+		# Las rutas del área tampoco envían su dirección (con un posible token) al dar 404.
+		@area_error path /area-penasagra /area-penasagra/*
+		header @area_error Referrer-Policy "no-referrer"
 		@demasiado_grande expression `{err.status_code} == 413`
 		handle @demasiado_grande {
 			header Content-Type "application/json"
@@ -89,6 +102,30 @@ import /etc/caddy/sitios/*.caddy
 		}
 		error @pantallas_retiradas 404
 
+		# Área Peñasagra (feature 013, research R21; specs/013-area-cuentas/contracts/rutas-web.md).
+		# Solo las rutas admitidas sirven el HTML del área (noindex, sin datos), y sin enviar el
+		# token de la URL a terceros. Con AREA_ACTIVA distinta de «si», todo el área da 404 real.
+		@area {
+			path /area-penasagra /area-penasagra/ /area-penasagra/acceso /area-penasagra/registro /area-penasagra/verificacion /area-penasagra/recuperar /area-penasagra/perfil
+			expression `{env.AREA_ACTIVA} == "si"`
+		}
+		header @area Referrer-Policy "no-referrer"
+		rewrite @area /area-penasagra/index.html
+		@area_apagada {
+			path /area-penasagra /area-penasagra/*
+			not expression `{env.AREA_ACTIVA} == "si"`
+		}
+		error @area_apagada 404
+		@area_desconocida {
+			path /area-penasagra/*
+			not path /area-penasagra/index.html
+		}
+		error @area_desconocida 404
+		# El HTML del área solo se sirve por la reescritura de arriba: pedido directamente es una
+		# ruta más del área y da 404 (contracts/rutas-web.md; hallazgo del pulido, T103).
+		@area_interna expression `{http.request.orig_uri.path} == "/area-penasagra/index.html"`
+		error @area_interna 404
+
 		# Panel y vistas de revisión: un único HTML con robots noindex.
 		@admin path /admin /admin/*
 		rewrite @admin /admin/index.html
@@ -97,7 +134,11 @@ import /etc/caddy/sitios/*.caddy
 
 		# Detalles y rutas desconocidas: plantilla que pide los metadatos a la API y responde 404
 		# si no existen (specs/011-cierre/contracts/meta-y-rutas.md).
-		@plantilla not file {path}/index.html {path}
+		# Las rutas del área nunca pasan por la plantilla: o son admitidas o dan 404 (013).
+		@plantilla {
+			not file {path}/index.html {path}
+			not path /area-penasagra /area-penasagra/*
+		}
 		rewrite @plantilla /plantilla.html
 
 		# HTML por ruta pública (sin redirección de barra final).

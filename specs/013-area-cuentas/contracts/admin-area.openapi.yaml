@@ -1,0 +1,205 @@
+openapi: 3.1.0
+info:
+  title: Trail Peñasagra API — Área Peñasagra, panel (feature 013)
+  version: 0.13.0
+  description: >
+    Gestión de cuentas de corredor y auditoría desde el panel. Lectura con la sesión del panel
+    (requiere_admin); escritura con Origin → sesión → CSRF (requiere_escritura), como el resto de
+    /api/admin. Una cookie de corredor (penasagra_socio) responde 401. Con AREA_ACTIVA distinta de
+    «si», todas las rutas responden 404. Listados paginados: limite (1–100, por defecto 25),
+    desplazamiento, total y orden estable con desempate por id. Nunca se devuelve hash_password,
+    huellas ni tokens. El recurso /resumen lo amplían las features siguientes.
+components:
+  securitySchemes:
+    sesion: { type: apiKey, in: cookie, name: penasagra_admin }
+    csrf: { type: apiKey, in: header, name: X-CSRF-Token }
+  parameters:
+    Origin: { name: Origin, in: header, required: true, schema: { type: string } }
+    Limite: { name: limite, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+    Desplazamiento: { name: desplazamiento, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+    Id: { name: id, in: path, required: true, schema: { type: integer } }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties: { error: { type: string } }
+    EstadoCuenta: { type: string, enum: [activa, suspendida, baja] }
+    CuentaPanel:
+      type: object
+      required: [id, nombre, apellidos, correo, estado, verificada, creado_en]
+      properties:
+        id: { type: integer }
+        nombre: { type: string }
+        apellidos: { type: string }
+        correo: { type: string }
+        estado: { $ref: "#/components/schemas/EstadoCuenta" }
+        verificada: { type: boolean }
+        creado_en: { type: string, format: date-time }
+        ultimo_acceso_en: { type: [string, "null"], format: date-time }
+    Auditoria:
+      type: object
+      required: [id, creado_en, actor_tipo, accion, entidad, entidad_id, datos]
+      properties:
+        id: { type: integer }
+        creado_en: { type: string, format: date-time }
+        actor_tipo: { type: string, enum: [administrador, cuenta, sistema] }
+        actor_id: { type: [integer, "null"] }
+        actor: { type: string, description: "Nombre legible: usuario del panel, «Cuenta n.º X» o «Sistema»" }
+        accion: { type: string }
+        entidad: { type: string }
+        entidad_id: { type: string }
+        motivo: { type: [string, "null"] }
+        datos: { type: object }
+    CuentaPanelFicha:
+      allOf:
+        - $ref: "#/components/schemas/CuentaPanel"
+        - type: object
+          required: [telefono, talla_camiseta, talla_sudadera, acepta_comunicaciones, visible_en_listados, condiciones_version, version, sesiones_activas, ultimas_acciones]
+          properties:
+            telefono: { type: string }
+            talla_camiseta: { type: [string, "null"] }
+            talla_sudadera: { type: [string, "null"] }
+            acepta_comunicaciones: { type: boolean }
+            visible_en_listados: { type: boolean }
+            condiciones_version: { type: string }
+            condiciones_aceptadas_en: { type: string, format: date-time }
+            correo_verificado_en: { type: [string, "null"], format: date-time }
+            suspendida_en: { type: [string, "null"], format: date-time }
+            motivo_suspension: { type: [string, "null"] }
+            baja_en: { type: [string, "null"], format: date-time }
+            version: { type: integer }
+            sesiones_activas: { type: integer }
+            ultimas_acciones: { type: array, maxItems: 10, items: { $ref: "#/components/schemas/Auditoria" } }
+    Pagina:
+      type: object
+      required: [elementos, total, limite, desplazamiento]
+      properties:
+        elementos: { type: array, items: {} }
+        total: { type: integer }
+        limite: { type: integer }
+        desplazamiento: { type: integer }
+    Motivo:
+      type: object
+      required: [motivo, version]
+      properties:
+        motivo: { type: string, minLength: 3, maxLength: 500 }
+        version: { type: integer, minimum: 1 }
+  responses:
+    SinSesion:
+      description: Sin sesión del panel (también con una cookie de corredor)
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "Sesión no válida o caducada." } } }
+    NoEncontrada:
+      description: La cuenta no existe, o el área está apagada
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "La cuenta no existe." } } }
+    Conflicto:
+      description: Versión vieja o estado incompatible (no sobrescribe)
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, examples: { version: { value: { error: "Otra persona ha modificado estos datos. Recarga la página antes de guardar." } }, estado: { value: { error: "La cuenta ya está suspendida." } } } } }
+paths:
+  /api/admin/area/resumen:
+    get:
+      summary: Resumen del área (lo amplían 014, 015 y 017)
+      security: [{ sesion: [] }]
+      responses:
+        "200":
+          description: Totales
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cuentas, correos, worker]
+                properties:
+                  cuentas:
+                    type: object
+                    required: [total, verificadas, activas, suspendidas, bajas]
+                    properties: { total: { type: integer }, verificadas: { type: integer }, activas: { type: integer }, suspendidas: { type: integer }, bajas: { type: integer } }
+                  correos:
+                    type: object
+                    required: [pendientes, fallidos]
+                    properties: { pendientes: { type: integer }, fallidos: { type: integer } }
+                  worker:
+                    type: object
+                    properties:
+                      ultimo_intento_en: { type: [string, "null"], format: date-time }
+                      ultimo_exito_en: { type: [string, "null"], format: date-time }
+                      ultimo_envio_en: { type: [string, "null"], format: date-time }
+                      ultimo_error: { type: [string, "null"] }
+        "401": { $ref: "#/components/responses/SinSesion" }
+  /api/admin/area/cuentas:
+    get:
+      summary: Listado paginado de cuentas
+      security: [{ sesion: [] }]
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 }, description: "Nombre, apellidos o correo (sin distinguir mayúsculas)" }
+        - { name: estado, in: query, schema: { $ref: "#/components/schemas/EstadoCuenta" } }
+        - { name: verificada, in: query, schema: { type: boolean } }
+        - { $ref: "#/components/parameters/Limite" }
+        - { $ref: "#/components/parameters/Desplazamiento" }
+      responses:
+        "200":
+          description: Página ordenada por creado_en DESC, id DESC
+          content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/Pagina" }, { properties: { elementos: { items: { $ref: "#/components/schemas/CuentaPanel" } } } }] } } }
+        "400": { description: Parámetro no válido, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { $ref: "#/components/responses/SinSesion" }
+  /api/admin/area/cuentas/{id}:
+    get:
+      summary: Ficha de una cuenta
+      security: [{ sesion: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: Ficha, content: { application/json: { schema: { $ref: "#/components/schemas/CuentaPanelFicha" } } } }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+  /api/admin/area/cuentas/{id}/suspender:
+    post:
+      summary: Suspender con motivo (revoca las sesiones; auditoría cuenta.suspendida)
+      security: [{ sesion: [], csrf: [] }]
+      parameters: [{ $ref: "#/components/parameters/Origin" }, { $ref: "#/components/parameters/Id" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/Motivo" } } } }
+      responses:
+        "200": { description: Ficha actualizada, content: { application/json: { schema: { $ref: "#/components/schemas/CuentaPanelFicha" } } } }
+        "400": { description: Motivo no válido, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "403": { description: Origin o CSRF no válidos, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+        "409": { $ref: "#/components/responses/Conflicto" }
+  /api/admin/area/cuentas/{id}/reactivar:
+    post:
+      summary: Reactivar con motivo (auditoría cuenta.reactivada)
+      security: [{ sesion: [], csrf: [] }]
+      parameters: [{ $ref: "#/components/parameters/Origin" }, { $ref: "#/components/parameters/Id" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/Motivo" } } } }
+      responses:
+        "200": { description: Ficha actualizada, content: { application/json: { schema: { $ref: "#/components/schemas/CuentaPanelFicha" } } } }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+        "409": { $ref: "#/components/responses/Conflicto" }
+  /api/admin/area/cuentas/{id}/reenviar-verificacion:
+    post:
+      summary: Reenviar la verificación (auditoría cuenta.verificacion_reenviada)
+      security: [{ sesion: [], csrf: [] }]
+      parameters: [{ $ref: "#/components/parameters/Origin" }, { $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: Enlace nuevo encolado, content: { application/json: { schema: { type: object, properties: { ok: { type: boolean } } } } } }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+        "409":
+          description: La cuenta ya está verificada o no está activa
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "La cuenta ya ha confirmado su correo." } } }
+  /api/admin/area/auditoria:
+    get:
+      summary: Registro de acciones sensibles
+      security: [{ sesion: [] }]
+      parameters:
+        - { name: entidad, in: query, schema: { type: string, maxLength: 40 } }
+        - { name: entidad_id, in: query, schema: { type: string, maxLength: 40 } }
+        - { name: actor_tipo, in: query, schema: { type: string, enum: [administrador, cuenta, sistema] } }
+        - { name: desde, in: query, schema: { type: string, format: date }, description: "Día (Europe/Madrid), incluido" }
+        - { name: hasta, in: query, schema: { type: string, format: date }, description: "Día (Europe/Madrid), incluido" }
+        - { $ref: "#/components/parameters/Limite" }
+        - { $ref: "#/components/parameters/Desplazamiento" }
+      responses:
+        "200":
+          description: Página ordenada por creado_en DESC, id DESC
+          content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/Pagina" }, { properties: { elementos: { items: { $ref: "#/components/schemas/Auditoria" } } } }] } } }
+        "400": { description: Filtro no válido, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { $ref: "#/components/responses/SinSesion" }

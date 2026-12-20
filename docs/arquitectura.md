@@ -1,6 +1,6 @@
 # Arquitectura
 
-Estado a 2026-11-20 (features 001–011). Las decisiones detalladas y sus alternativas están en el
+Estado a 2026-12-21 (features 001–011, ajustes de la 012 y feature 013 del Área Peñasagra). Las decisiones detalladas y sus alternativas están en el
 `research.md` de cada feature (`specs/NNN-*/`). Operación y despliegue: `docs/operacion.md`.
 
 ## Procesos
@@ -10,6 +10,8 @@ Navegador ──► web (Caddy 2.11, :80 → publicado en WEB_PORT)
                 ├── /api/*, /media/*  ──► api (FastAPI, :8000, red interna)
                 │                           └── db (PostgreSQL 17, red interna, volumen pgdata)
                 └── resto: frontend/dist (HTML por ruta + SPA)
+
+worker (misma imagen que api, sin puertos) ──► db (cola `correos`) ──► servidor SMTP
 ```
 
 | Servicio | Imagen | Responsabilidad | Puertos |
@@ -17,6 +19,8 @@ Navegador ──► web (Caddy 2.11, :80 → publicado en WEB_PORT)
 | `web` | `frontend/Dockerfile` (Node 22 build → `caddy:2.11-alpine`) | Sirve la web y hace de proxy de `/api` y `/media` (mismo origen) | `WEB_PORT` (8080) |
 | `api` | `backend/Dockerfile` (`python:3.13-slim` + uv) | API, validación, permisos, contenidos | ninguno (solo red interna) |
 | `db` | `postgres:17-alpine` | Persistencia relacional | ninguno (solo red interna) |
+| `worker` | `backend/Dockerfile`, como `api` | Envía la cola de correo del área (`procesar-correos --continuo`; feature 013) | ninguno |
+| `mailpit` | `axllent/mailpit` (solo `compose.dev.yaml`) | Buzón de desarrollo: recibe todo el correo y nunca lo entrega | `127.0.0.1:8025` (buzón web) |
 
 `compose.dev.yaml` publica `api` y `db` solo en `127.0.0.1` para desarrollo local, activa
 `/pantallas` (`PANTALLAS=si`) y define `api-test` (pytest contra PostgreSQL real).
@@ -28,7 +32,9 @@ Navegador ──► web (Caddy 2.11, :80 → publicado en WEB_PORT)
 - monta `infra/caddy/redireccion-www.caddy`, que el Caddyfile importa desde
   `/etc/caddy/sitios/*.caddy`: `www.<dominio>` → dominio principal con 301.
 
-Todas las respuestas llevan `Strict-Transport-Security`. Los orígenes del panel se normalizan a
+Todas las respuestas llevan `Strict-Transport-Security` y las demás cabeceras de seguridad,
+también los errores que genera Caddy: el fragmento `(cabeceras_seguridad)` se importa en la ruta
+principal y en `handle_errors` (feature 013, R21). Los orígenes del panel se normalizan a
 *punycode* (`normalizar_origen`), así que un dominio con «ñ» funciona aunque la configuración lo
 escriba con «ñ». Guía de despliegue y migración desde la web anterior: `docs/operacion.md`,
 secciones 12 y 13.
@@ -106,6 +112,16 @@ repositorio.
   - A-009: contraste AA del panel con la sesión iniciada (decisión P4; feature 012, US9).
     - Las cabeceras de las tablas de listados y el pie del panel pasan a `--muted`.
     - Lo vigila `scripts/verificar-panel-aa.mjs`.
+  - A-010: acceso al Área Peñasagra en la cabecera (decisión P18; feature 013, US7).
+    - `components/AccesoArea.tsx`: botón secundario `.nav-area` entre `<nav>` y «INSCRIPCIONES»
+      por encima de 1000 px y enlace `.nav-area-movil` al final del desplegable hasta 1000 px.
+      Dice «Mi área» con sesión. Con el área apagada no se pinta y la cabecera queda igual.
+  - A-011: grupo «ÁREA PEÑASAGRA» de la barra lateral del panel (feature 013, US8; research R20).
+    - Segundo rótulo `.sidebar-label-area`, separado 28 px del grupo principal. Con el área
+      apagada no se pinta y la barra lateral queda igual.
+    - El estado sale de la pista de `localStorage` y se confirma con `GET /api/area/sesion`.
+    - Forma compacta (icono con nombre accesible) en 1001–1089 y 1201–1251 px, donde el texto no
+      deja el hueco mínimo junto al logotipo. Lo vigila `verificar-logo.mjs --area`.
 - **Textos del panel por sección** (decisión P13; feature 012, US11): `src/lib/textosPanel.ts`
   da el nombre de la lista y del elemento de cada sección, con tilde, artículo y género. De ahí
   salen el buscador, el enlace de vuelta, el bloque del formulario, la lista vacía y el nombre
@@ -133,6 +149,54 @@ repositorio.
   la API llevan `Cache-Control: no-store` y `X-Content-Type-Options: nosniff`.
 - OpenAPI en `/api/docs` solo con `ENTORNO=desarrollo`. Los contratos versionados están en
   `specs/*/contracts/`.
+
+## Área Peñasagra: cuentas, correo y armazón (feature 013)
+
+Primera feature del sistema de socios (decisión P14; `docs/socios/`). Decisiones detalladas en
+`specs/013-area-cuentas/research.md` (R1–R25).
+
+- **Conmutador `AREA_ACTIVA`** (`si`/`no`; `no` por defecto y `si` en `compose.dev.yaml`):
+  - Apagada: Caddy responde 404 en `/area-penasagra`, la API 404 en `/api/area` y
+    `/api/admin/area`, la cabecera no muestra el acceso y el panel no muestra el grupo
+    (`GET /api/session` lleva el campo `area`).
+  - En producción, la configuración no arranca con `si` sin `CORREO_TRANSPORTE=smtp`,
+    `SMTP_HOST`, `CORREO_REMITENTE` y `CONDICIONES_VERSION`. `deploy.sh` lo comprueba antes de
+    construir.
+- **Datos** (migración `0011_area_cuentas`, solo aditiva): `cuentas`, `sesiones_cuenta`,
+  `tokens_cuenta`, `correos`, `procesos` y `auditoria`. Una baja conserva la fila anonimizada
+  (decisión P21).
+- **Sesión del corredor**, separada de la del panel:
+  - cookies `penasagra_socio` y `penasagra_socio_csrf`, con 30 días fijos (P19);
+  - CSRF por la cabecera `X-CSRF-Token`;
+  - dependencias en `api/deps_area.py` (`requiere_cuenta`, `requiere_verificada`,
+    `requiere_escritura_cuenta`). Una cookie de un ámbito no abre el otro.
+- **Seguridad**:
+  - contraseñas argon2 de 10 a 128 caracteres (P20);
+  - enlaces de un solo uso guardados como huella y enviados por POST, nunca en la consulta de la
+    API;
+  - `Referrer-Policy: no-referrer` en las páginas del área;
+  - límites persistentes en `limites_login` (claves `area:<ámbito>`);
+  - respuestas que no revelan si un correo existe;
+  - auditoría de las acciones sensibles en la misma transacción.
+- **Cola de correo** (`services/correo.py`, `app/correo/`):
+  - `encolar` dentro de la transacción del negocio. El `worker` reclama con `FOR UPDATE SKIP
+    LOCKED` y un plazo de posesión de 5 min;
+  - reintenta con esperas de 1, 5, 15, 60 y 240 min, y el sexto fallo deja el correo `fallido`;
+  - al cerrar cada correo vacía sus `datos`, que pueden llevar enlaces;
+  - `procesos` guarda el último intento, éxito y error;
+  - transportes `smtp`, `memoria` (pruebas) y `ninguno`;
+  - órdenes `procesar-correos` y `correo-prueba` (`docs/operacion.md` §15).
+- **API**: 13 rutas bajo `/api/area` (corredor) y 7 bajo `/api/admin/area` (panel: resumen,
+  cuentas, ficha, suspender, reactivar, reenviar la verificación y auditoría). Contratos en
+  `specs/013-area-cuentas/contracts/`.
+- **Frontend**:
+  - `src/area/` se carga aparte (`React.lazy`) desde `Site.tsx`;
+  - el acceso de la cabecera es `components/AccesoArea.tsx` (A-010);
+  - el panel del área es `components/admin/area/`, también aparte (A-011);
+  - estilos en `styles/area.css`;
+  - `/area-penasagra` es `noindex` y `robots.txt` la excluye.
+- **Verificación**: `frontend/scripts/verificar-area-cuentas.mjs` (US1–US9, en el navegador) y
+  `verificar-area-worker.mjs` (US10, el `worker` en Compose).
 
 ## Cierre para el lanzamiento (feature 011)
 

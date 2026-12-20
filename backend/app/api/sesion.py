@@ -101,7 +101,10 @@ def login(
         admin.hash_password = hash_password(datos.password)
     admin.ultimo_acceso_en = datetime.now(UTC)
     limites.reiniciar(db, clave)
-    limites.limpiar_caducados(db, ventana)
+    # Feature 013 (R23): el área comparte `limites_login` con ventanas de hasta 60 minutos; la
+    # limpieza no borra sus contadores antes de tiempo. La clave del panel caduca igual en
+    # `segundos_de_bloqueo`, así que su límite no cambia.
+    limites.limpiar_caducados(db, max(ventana, timedelta(minutes=60)))
     sesiones.limpiar_antiguas(db)
     clasificaciones.limpiar_caducadas(db)
     token, csrf, _ = sesiones.crear(db, admin, s.session_hours)
@@ -120,14 +123,16 @@ def estado_sesion(
     sesion: SesionValida | None = Depends(sesion_actual),
     db: Session = Depends(get_db),
 ) -> dict:
+    # `area` (feature 013): el panel muestra el grupo «ÁREA PEÑASAGRA» solo si está encendida.
+    area = ajustes(request).area_encendida
     if sesion is None:
-        return {"authenticated": False}
+        return {"authenticated": False, "area": area}
     actual = request.cookies.get(COOKIE_CSRF) or ""
     if not actual or not huellas_iguales(huella(actual), sesion.csrf_hash):
         csrf = sesiones.renovar_csrf(db, sesion.sesion_id)
         restante = max(1, int((sesion.expira_en - datetime.now(UTC)).total_seconds()))
         _cookie(response, COOKIE_CSRF, csrf, restante, ajustes(request), http_only=False)
-    return {"authenticated": True, "usuario": sesion.usuario}
+    return {"authenticated": True, "usuario": sesion.usuario, "area": area}
 
 
 @router.post("/logout", dependencies=[Depends(requiere_origen)])

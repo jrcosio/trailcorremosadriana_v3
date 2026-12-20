@@ -13,6 +13,24 @@ x-postgres-env: &postgres-env
   POSTGRES_USER: ${POSTGRES_USER:-trail}
   POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-trail_dev}
 
+# Área Peñasagra (feature 013, research R22), común a `api` y `worker`. El área está apagada por
+# defecto; en producción, la API no arranca con AREA_ACTIVA=si sin el SMTP, el remitente y la
+# versión de las condiciones (docs/operacion.md).
+x-area-env: &area-env
+  AREA_ACTIVA: ${AREA_ACTIVA:-no}
+  AREA_SESION_DIAS: ${AREA_SESION_DIAS:-30}
+  AREA_ACCESO_MAX_INTENTOS: ${AREA_ACCESO_MAX_INTENTOS:-8}
+  AREA_REGISTRO_MAX: ${AREA_REGISTRO_MAX:-10}
+  AREA_ENVIOS_MAX: ${AREA_ENVIOS_MAX:-5}
+  CORREO_TRANSPORTE: ${CORREO_TRANSPORTE:-ninguno}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_USUARIO: ${SMTP_USUARIO:-}
+  SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+  SMTP_SEGURIDAD: ${SMTP_SEGURIDAD:-starttls}
+  CORREO_REMITENTE: ${CORREO_REMITENTE:-}
+  CONDICIONES_VERSION: ${CONDICIONES_VERSION:-}
+
 services:
   db:
     image: postgres:17-alpine
@@ -34,6 +52,7 @@ services:
       context: ./backend
       target: runtime
     environment:
+      <<: *area-env
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-trail}:${POSTGRES_PASSWORD:-trail_dev}@db:5432/${POSTGRES_DB:-trail}
       PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
       ENTORNO: ${ENTORNO:-desarrollo}
@@ -69,6 +88,26 @@ services:
     networks: [interna]
     restart: unless-stopped
 
+  # Envío de la cola de correo del área (feature 013, research R13). Misma imagen que `api`,
+  # sin puertos. Se detiene de forma ordenada con SIGTERM.
+  worker:
+    build:
+      context: ./backend
+      target: runtime
+    command: ["python", "-m", "app.cli", "procesar-correos", "--continuo"]
+    environment:
+      <<: *area-env
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-trail}:${POSTGRES_PASSWORD:-trail_dev}@db:5432/${POSTGRES_DB:-trail}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost:8080}
+      ENTORNO: ${ENTORNO:-desarrollo}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      PYTHONUNBUFFERED: "1"
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [interna]
+    restart: unless-stopped
+
   web:
     build:
       context: ./frontend
@@ -79,6 +118,8 @@ services:
       SITE_ADDRESS: ${SITE_ADDRESS:-:80}
       # Vistas de revisión /pantallas (decisión P5): `si` solo en revisión local.
       PANTALLAS: ${PANTALLAS:-no}
+      # Área Peñasagra (feature 013): con `no`, Caddy responde 404 en /area-penasagra.
+      AREA_ACTIVA: ${AREA_ACTIVA:-no}
     ports:
       - "${WEB_PORT:-8080}:80"
     volumes:

@@ -64,6 +64,9 @@ def crear_cliente(database_url: str, ip: str = "203.0.113.10", **ajustes) -> Tes
     ajustes.setdefault("cookie_secure", False)
     # Cada cliente usa un almacenamiento local propio salvo que se indique otro.
     ajustes.setdefault("media_dir", tempfile.mkdtemp(prefix="media-pruebas-"))
+    # Área Peñasagra (feature 013): encendida, con la cola en memoria (la API solo encola).
+    ajustes.setdefault("area_activa", "si")
+    ajustes.setdefault("correo_transporte", "memoria")
     app = create_app(Settings(database_url=database_url, **ajustes))
     return TestClient(app, base_url=ORIGEN, client=(ip, 50000), headers={"Origin": ORIGEN})
 
@@ -169,3 +172,95 @@ def escribir(cliente: TestClient, metodo: str, ruta: str, **kw):
     """Escritura autenticada con CSRF del cliente."""
     cabeceras = {"X-CSRF-Token": csrf(cliente), **kw.pop("headers", {})}
     return cliente.request(metodo, ruta, headers=cabeceras, **kw)
+
+
+# --- Área Peñasagra (feature 013, research R25) ---
+PASSWORD_CUENTA = "clave-corredor-segura"
+CORREO_CUENTA = "ana@example.test"
+
+
+def crear_cuenta(
+    database_url: str,
+    correo: str = CORREO_CUENTA,
+    password: str = PASSWORD_CUENTA,
+    nombre: str = "Ana",
+    apellidos: str = "Prueba Peñasagra",
+    verificada: bool = True,
+    estado: str = "activa",
+) -> int:
+    """Crea una cuenta de corredor directamente en la base y devuelve su id."""
+    from datetime import UTC, datetime
+
+    from sqlalchemy.orm import Session
+
+    from app.core.seguridad import hash_password
+    from app.models import Cuenta
+
+    ahora = datetime.now(UTC)
+    engine = create_engine(database_url)
+    with Session(engine) as db:
+        cuenta = Cuenta(
+            correo=correo,
+            hash_password=hash_password(password),
+            nombre=nombre,
+            apellidos=apellidos,
+            condiciones_version="pendiente",
+            correo_verificado_en=ahora if verificada else None,
+            estado=estado,
+            suspendida_en=ahora if estado == "suspendida" else None,
+        )
+        db.add(cuenta)
+        db.commit()
+        cuenta_id = cuenta.id
+    engine.dispose()
+    return cuenta_id
+
+
+def entrar_cuenta(
+    cliente: TestClient, correo: str = CORREO_CUENTA, password: str = PASSWORD_CUENTA
+):
+    return cliente.post("/api/area/sesion", json={"correo": correo, "password": password})
+
+
+def csrf_cuenta(cliente: TestClient) -> str:
+    return cliente.cookies.get("penasagra_socio_csrf") or ""
+
+
+def escribir_cuenta(cliente: TestClient, metodo: str, ruta: str, **kw):
+    """Escritura del corredor con el CSRF de su cookie."""
+    cabeceras = {"X-CSRF-Token": csrf_cuenta(cliente), **kw.pop("headers", {})}
+    return cliente.request(metodo, ruta, headers=cabeceras, **kw)
+
+
+def correos_encolados(database_url: str, plantilla: str | None = None) -> list[dict]:
+    """Filas de la cola (más antiguas primero), opcionalmente de una plantilla."""
+    filtro = "WHERE plantilla = :plantilla" if plantilla else ""
+    filas = consultar(
+        database_url,
+        "SELECT id, destinatario, plantilla, datos, estado, cuenta_id FROM correos "
+        f"{filtro} ORDER BY id",
+        plantilla=plantilla,
+    )
+    return [dict(f._mapping) for f in filas]
+
+
+def token_de(fila: dict) -> str:
+    """Token del enlace guardado en los datos de un correo encolado."""
+    from urllib.parse import parse_qs, urlsplit
+
+    return parse_qs(urlsplit(fila["datos"]["enlace"]).query)["token"][0]
+
+
+@pytest.fixture
+def base_con_cuenta(base_migrada: str) -> str:
+    crear_cuenta(base_migrada)
+    return base_migrada
+
+
+@pytest.fixture
+def cliente_cuenta(base_con_cuenta: str) -> Iterator[TestClient]:
+    """Cliente con la sesión de corredor de una cuenta verificada ya iniciada."""
+    with crear_cliente(base_con_cuenta, ip="203.0.113.20") as c:
+        r = entrar_cuenta(c)
+        assert r.status_code == 200, r.text
+        yield c

@@ -11,6 +11,11 @@ const RUTAS = [
   '/galeria', '/clasificaciones', '/reglamento', '/noticias/gracias-trail-2026', '/galeria/edicion-2026',
   '/carreras/trail-27k', '/clasificaciones/2026', '/no-existe', '/admin',
 ];
+// Feature 013 (T103): pantallas públicas del Área Peñasagra, si está encendida (sin sesión;
+// «perfil» lleva al acceso). Con sesión las revisa verificar-area-cuentas.mjs.
+if ((await fetch(base + '/api/area/sesion')).status === 200) {
+  RUTAS.push('/area-penasagra', '/area-penasagra/acceso', '/area-penasagra/registro', '/area-penasagra/verificacion', '/area-penasagra/recuperar', '/area-penasagra/xyz');
+}
 const browser = await navegador();
 
 // 1. Revisión automática a 360 y 1440 px.

@@ -1,13 +1,179 @@
 # Estado del proyecto
 
-Última actualización: 2026-12-20
+Última actualización: 2026-12-21
 
 ## Punto de continuidad
 
-- **Estado**: features 001–011 terminadas y fusionadas en `main`. Repositorio publicado en
-  `origin` (GitHub) el 2026-11-20 a petición del propietario: `main` y todas las ramas de feature.
-- **Feature activa**: 012-ajustes-revision (rama `012-ajustes-revision`). Recoge los ajustes que
-  pide el propietario tras revisar la web.
+- **Estado**: features 001–011 y 013 terminadas y fusionadas en `main` (la 013, el 2026-12-21,
+  sin push). Repositorio publicado en `origin` (GitHub) el 2026-11-20 a petición del propietario:
+  `main` y las ramas de feature de entonces.
+- **Siguiente feature**: **014-membresia-carnet** (planes, anualidades, carnet y verificador), sin
+  empezar. Se lanza como indica el §3 de `docs/socios/ROADMAP.md`. `.specify/feature.json` sigue
+  apuntando a `specs/013-area-cuentas` hasta que `/speckit-specify` cree la 014.
+- **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` el
+  2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
+  - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
+    Referencias previas, antes de tocar nada:
+    - `capturas/antes-013`: 44 capturas, sin desbordamiento;
+    - `capturas/logo-antes-013.json`: 90 vistas de la cabecera y el pie;
+    - `capturas/panel-antes-013.json`;
+    - axe del panel: 0 incumplimientos en 69 vistas.
+
+    Las verificaciones del panel usaron una cuenta temporal `verificacion013`, retirada en el
+    cierre (T106).
+  - `specify` ✅: `spec.md` con US1–US10, FR-001–FR-050 y SC-001–SC-011.
+  - `clarify` ✅: cuatro decisiones del propietario, registradas como P18–P21 en
+    `DISCREPANCIAS.md`:
+    - P18: botón junto a «INSCRIPCIONES» por encima de 1000 px y en el desplegable hasta
+      1000 px;
+    - P19: sesión de 30 días fijos;
+    - P20: contraseña de 10 a 128 caracteres, sin reglas de composición;
+    - P21: baja inmediata.
+  - `plan` ✅: `plan.md` (Constitution Check correcto antes y después del diseño),
+    `research.md` (R1–R25), `data-model.md` (6 tablas), `contracts/` (API del corredor, API del
+    panel y rutas web) y `quickstart.md`. BASE_COMUN se actualiza con lo que concreta el plan:
+    la cuenta sin verificar también puede darse de baja, la referencia A-010, el campo `area` de
+    `/api/session` y las variables. Conflicto resuelto (R10): el cambio de correo se permite sin
+    verificar, porque BASE_COMUN prevalece sobre la ficha.
+  - `checklist` ✅: `checklists/seguridad-privacidad.md`, con 35 preguntas sobre la calidad de los
+    requisitos, revisadas por el autor. La revisión encontró tres huecos, ya corregidos en la
+    spec:
+    - FR-051: los secretos no pueden aparecer en registros ni en respuestas;
+    - en FR-013, los atributos de las cookies;
+    - en los supuestos, la conservación de los datos y la excepción de la cuenta suspendida.
+  - `tasks` ✅: `tasks.md` con 106 tareas en 13 fases (preparación hecha, base bloqueante,
+    US1–US3 como MVP con punto de control, US4–US10 y pulido), con pruebas por historia y
+    seguimiento tras cada una. Línea base completada: ruff correcto, typecheck correcto y build
+    con el fragmento principal de 296,11 kB (referencia para comprobar que la web no crece).
+  - `analyze` ✅: 0 críticos, 2 altos (medida de tiempos de SC-002 y FR-009; citas de claves y
+    fechas del modelo) y 12 medios o bajos, todos corregidos en `tasks.md`, la spec (FR-050 a
+    320 px; estado «cancelado») y `research.md` (R6).
+  - `implement` ✅, **fase 2 (base) ✅** (T005–T033):
+    - backend: configuración `AREA_ACTIVA` con su validación de producción, migración
+      `0011_area_cuentas` (6 tablas y `pg_trgm`), modelos, auditoría, cola de correo con
+      `worker` (`procesar-correos`), transportes SMTP, memoria y ninguno, siete plantillas,
+      sesiones de corredor, dependencias del área, routers vacíos y campo `area` en
+      `/api/session`;
+    - infraestructura: servicio `worker`, Mailpit `v1.35.1` en desarrollo y rutas del área en
+      Caddy (admitidas con `noindex` y `Referrer-Policy: no-referrer`, el resto 404);
+    - frontend: `apiFetch` por ámbito, `/area-penasagra` en `RUTAS_NOINDEX` y `robots.txt`,
+      funciones puras, cliente con resultados con tipo, componentes (campo, contraseña, cinco
+      estados, diálogo y cinco destinos), `Area.tsx` cargado bajo demanda y armazón del grupo
+      del panel. El área va en su propio fragmento (8,2 kB más 2,2 kB de CSS); el principal
+      pasa de 296,11 a 298,66 kB por el cargador dinámico de Vite.
+    - Corrección en Caddy: el bloque `header` global se aplica al final (lleva operaciones `?` y
+      `-`) y pisaba el `no-referrer` del área; ahora fija `Referrer-Policy` como valor por
+      defecto (`?`). El resto de rutas conserva `strict-origin-when-cross-origin`.
+  - **US1 (registro) ✅** (T034–T040): `services/cuentas.py` (validación P20, enlaces de un solo
+    uso y alta uniforme con Argon2id en las dos ramas), `POST /api/area/cuentas` (201 igual exista
+    o no el correo, límite por IP que cuenta todos los intentos), pantalla `Registro.tsx` y
+    `verificar-area-cuentas.mjs`. Se adelanta `GET /api/area/sesion` (T052), que el área necesita
+    para saber que está encendida. Hallazgo corregido: el acceso correcto al panel limpiaba los
+    contadores del área de 60 minutos con su ventana de 15 (R23).
+  - **US2 (verificación y reenvío) ✅** (T041–T047): `usar_token` (bloqueo de la fila, un solo
+    uso; un enlace caducado, sustituido o de una cuenta no activa se rechaza sin decir por qué),
+    `POST /api/area/correo/verificar` (límite de enlaces no válidos por IP) y `POST
+    /api/area/correo/reenviar` (con sesión y CSRF, o con correo; respuesta uniforme; límites por
+    correo y por IP). Pantalla `Verificacion.tsx`: lee el token una vez, lo retira de la URL antes
+    del POST y lo envía una sola vez, también con `StrictMode`.
+  - **US3 (acceso, inicio y cierre) ✅** (T048–T055): `cuentas.autenticar` (`HASH_FICTICIO`,
+    suspendida → 403 auditado, recálculo del hash), `POST /api/area/sesion` (límite de 8 fallos
+    por IP que **no** se reinicia al acertar, anotado en R7), `POST /api/area/sesion/cerrar` y
+    `GET /api/area/yo`. Pantallas `Acceso.tsx` (destino de vuelta validado; con la sesión abierta,
+    «Ya has entrado») e `Inicio.tsx` (sin sesión: qué es el área, «Acceder» y «Crear cuenta»; con
+    sesión: saludo, aviso «Confirma tu correo», resumen del perfil, «Hazte socio» sin precios, los
+    cinco destinos y «Cerrar sesión»). `Area.tsx` protege las páginas privadas: sin sesión, al
+    acceso con `?destino=`; con la pista de una sesión anterior, «Tu sesión ha caducado»; sin
+    verificar, acceso denegado con salida al inicio.
+  - **US4 (recuperar la contraseña) ✅** (T057–T063): `solicitar_restablecimiento` (respuesta
+    uniforme; solo una cuenta activa recibe el enlace de 1 h; comparte los límites de envío con
+    el reenvío) y `restablecer_password` (comprueba el enlace antes que la contraseña, de modo que
+    una contraseña fuera de P20 no lo gasta; revoca **todas** las sesiones, verifica el correo,
+    audita y avisa por correo). Pantalla `Recuperar.tsx` con los dos pasos de la lámina 01.
+  - **US5 (perfil) ✅** (T064–T070): `actualizar_perfil` con bloqueo de la fila y `version` (409
+    sin sobrescribir), teléfono laxo con al menos 6 cifras, tallas XS–XXL o ninguna y fecha de
+    cada cambio de consentimiento, auditado como `cuenta.consentimiento`; `PATCH
+    /api/area/yo/perfil` (verificada, Origin y CSRF). Pantalla `Perfil.tsx` («Tus datos», con
+    «Recargar» ante el conflicto y la sesión caducada al guardar). La cuenta sin verificar entra
+    al perfil pero no edita sus datos: ve «Confirma tu correo» con «Reenviar» y «Usar otro correo»
+    (el correo y la baja llegan en US6 y US9).
+  - **US6 (cambio de correo y de contraseña) ✅** (T071–T077): `solicitar_cambio_correo` con la
+    contraseña y también sin verificar (R10): enlace `cambiar_correo` de 24 h a la dirección
+    nueva, aviso a la antigua solo si estaba verificada y la misma respuesta si la nueva está
+    ocupada (no recibe nada). Al confirmar se comprueba otra vez que está libre (409 «Esa
+    dirección ya la usa otra cuenta.», con el enlace gastado) y la cuenta queda verificada con
+    ella. `cambiar_password` (verificada) revoca las demás sesiones y conserva la actual. Los
+    fallos de contraseña cuentan en `area:password:<cuenta_id>`. **Hallazgo**: el cambio de correo
+    envía a una dirección que elige quien llama, así que cuenta también en los límites de envío
+    (`envios:<correo nuevo>` y `envios-ip`, nota en R23). Perfil con «Correo» (destino de «Usar
+    otro correo», que lleva el foco a la dirección nueva) y «Contraseña» en la segunda columna.
+  - **US7 (acceso en la cabecera, decisión P18) ✅** (T078–T083): `components/AccesoArea.tsx`
+    pinta la pista de `localStorage` al instante y la confirma con `GET /api/area/sesion` (la
+    consulta en curso se comparte con la página del área). Botón secundario `.nav-area` por
+    encima de 1000 px y enlace al final del desplegable hasta 1000 px; «Mi área» con sesión y
+    cambio de rótulo sin recargar, también desde otra pestaña. A-010 en `ajustes.css`: altura de
+    «INSCRIPCIONES» (47,1 px); botón de 141,4 px con «Área Peñasagra», 83,3 con «Mi área» y 46
+    compacto; forma compacta en 1001–1089 y 1201–1251 px (el texto cabe desde 1082 y 1244 px;
+    margen de 8 px). **Hallazgo**: el área se carga aparte y la cabecera actualizaba la pista
+    antes de que el área la leyera, con lo que «Tu sesión ha caducado» pasaba a ser «ir al
+    acceso»; `pistaInicial()` guarda la de la carga de la página.
+  - **US8 (gestión de cuentas en el panel) ✅** (T084–T091): siete rutas bajo `/api/admin/area`
+    (resumen, lista, ficha, suspender, reactivar, reenviar la verificación y auditoría), con
+    `requiere_admin` para leer y `requiere_escritura` para actuar. Lista paginada (`limite` de 1
+    a 100, orden `creado_en DESC, id DESC`) con búsqueda que trata `%` y `_` como texto; suspender
+    y reactivar con motivo de 3 a 500 caracteres y versión (409 si cambió o si el estado no lo
+    permite); suspender revoca las sesiones del corredor. Vistas Resumen, Cuentas, Ficha y
+    Auditoría en el panel, con el diálogo de foco atrapado del área. Grupo «ÁREA PEÑASAGRA» en la
+    barra lateral (A-011). **Hallazgos**: con el grupo, la barra lateral ya se desplaza a
+    1440×900 (todo alcanzable; las once opciones anteriores no se mueven; con el área apagada no
+    cambia nada); axe marcaba a 360 px las tablas que se desplazan sin nada enfocable (la de
+    auditoría es ahora una región enfocable y la lista vacía no pinta tabla).
+  - **US9 (baja de la cuenta) ✅** (T092–T096, decisión P21): `POST /api/area/yo/baja` con la
+    contraseña y un motivo opcional (hasta 500 caracteres), también sin verificar. En una sola
+    transacción: estado `baja`, correo `baja-<id>-<hex16>@baja.invalid`, hash `'!'`, nombre,
+    apellidos, teléfono y tallas vacíos, consentimientos desactivados con fecha, sesiones
+    revocadas, tokens borrados, cola sin destinatario real ni datos y auditoría `cuenta.baja` con
+    el motivo. La fila se conserva; el correo queda libre para una cuenta nueva. En el perfil,
+    «Darse de baja» con el diálogo de foco atrapado y vuelta a la web. **Hallazgos**: los correos
+    ya enviados que el `worker` aún no había vaciado conservaban el nombre y el enlace
+    (`cancelar_de_cuenta` vacía ahora todas las filas de la cuenta), y en el panel una cuenta de
+    baja dejaba vacíos el enlace y el título («Cuenta n.º <id>»).
+  - **US10 (operación del `worker` de correo) ✅** (T097–T100): orden `correo-prueba
+    <destinatario> [--ya]` (en la cola o al momento, con el motivo si no sale y sin repetir la
+    dirección); el bucle continuo termina el lote en curso con SIGTERM y devuelve los manejadores
+    de señal; `deploy.sh` rechaza en el paso 1 un área encendida sin correo ni condiciones y
+    comprueba en el paso 9 que el `worker` da vueltas y que el área responde según
+    `AREA_ACTIVA`. Verificación en Compose con `verificar-area-worker.mjs`. **Hallazgos**: un
+    fallo inesperado del transporte guardaba su texto en `ultimo_error` (ahora solo el tipo), y
+    shellcheck 0.12 (SC2337) señaló que, con `pipefail`, la comprobación de valores sin rellenar
+    del `.env` podía saltarse (línea de la 012, corregida).
+  - **Pulido (T101–T104) ✅**:
+    - **Documentación**: `docs/arquitectura.md` (servicios `worker` y `mailpit` y sección del
+      área), `docs/desarrollo.md` (el área en local) y `docs/operacion.md` (sección 15: encender
+      el área, correo de prueba y cola), más el mapa de pantallas.
+    - **Verificaciones**: `verificar-rutas.mjs` revisa las rutas del área en los dos modos y
+      `verificar-accesibilidad.mjs`, sus pantallas públicas.
+    - **Hallazgos**: los 404 que genera Caddy (`error`) salían sin ninguna cabecera de seguridad,
+      también `/pantallas` en producción desde la 011; ahora las lleva un fragmento importado
+      también en `handle_errors`. `/area-penasagra/index.html` pedido directamente daba 200 en
+      lugar de 404. `verificar-cierre.mjs` apagaba el área local al volver a crear `api` y `web`
+      solo con `compose.yaml`: ahora cambia solo `web` y lo deja con sus archivos de Compose.
+  - **Punto de control del MVP ✅** (T056): pytest 502, ruff, vitest 283, typecheck y build (el
+    fragmento principal sigue en 298,67 kB); `verificar-area-cuentas.mjs` 22/22 con los datos como
+    estaban; axe 0 y sin desbordamiento en la web; `verificar-rutas` 40/42, con los dos fallos ya
+    conocidos de la noticia `proxima-edicion` despublicada el 2026-11-21 (dato, no código); con
+    `AREA_ACTIVA=no`, `/api/area/sesion` y `/area-penasagra/acceso` → 404.
+  - **`converge` ✅** (T105): sin tareas nuevas. Revisados US1–US10, FR-001–FR-051 y SC-001–SC-011;
+    las 13 rutas del corredor y las 7 del panel frente a `contracts/`; `GET /api/session` con
+    `area`; el validador de producción; las auditorías de FR-046; la limpieza de enlaces y
+    sesiones; la migración sobre una base poblada, y `/api/content` sin datos privados. Los
+    criterios de BASE_COMUN §10 y de la ficha §11 tienen todos evidencia.
+  - **Cierre ✅** (T106): cuenta temporal `verificacion013` retirada de la base local (con sus
+    sesiones), 013 ✅ en los dos roadmaps y merge `--no-ff` a `main`, sin push. Dos
+    observaciones que no se han cambiado están en «Avisos técnicos menores» (el `HEAD` de una
+    ruta inexistente y el error 535 del SMTP).
+- **012-ajustes-revision** (rama `012-ajustes-revision`), en pausa desde que empezó la 013. Recoge
+  los ajustes que pide el propietario tras revisar la web.
   - Primero, **P6: las fotos se ven siempre completas**. Capturas del propietario en
     `datos_iniciales/` (ignorada por Git): la foto de Adriana sale con la cabeza cortada en la
     portada y en `/solidaridad`.
@@ -250,22 +416,26 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Lanzar el ciclo SDD de la **013-area-cuentas** en una sesión nueva, con el mensaje de
-     arranque de `docs/socios/ROADMAP.md` §3 y el texto del apartado 14 de su ficha.
+  1. Lanzar la **014-membresia-carnet** con el ciclo SDD (§3 de `docs/socios/ROADMAP.md`).
+     Lectura obligatoria: `docs/socios/BASE_COMUN.md` y la ficha 013, §6 y §7. Los datos que
+     debe facilitar la asociación están en el §5 de ese roadmap.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
-     `.env` el `.env.produccion` que se le ha entregado en su copia local.
+     `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
+     apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.
   3. Los ajustes de la web y del panel aprobados siguen entrando como historias de la 012; para
      volver a ella se restaura `.specify/feature.json`.
 - **Pendiente del propietario**: despliegue y datos de lanzamiento (ver «Bloqueos»). Los push
-  siguientes, solo cuando el propietario los pida.
+  siguientes (`main` y `013-area-cuentas` aún no están en `origin`), solo cuando el propietario
+  los pida.
 
 ## Features
 
 | Estado | Features |
 |---|---|
-| Terminadas | 0 y 001–011 (todas) |
-| Activa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
-| Pendientes | 013–025, Área Peñasagra (`docs/socios/ROADMAP.md`); la siguiente es la 013 |
+| Terminadas | 0, 001–011 y 013 |
+| Siguiente | 014-membresia-carnet (Área Peñasagra: planes, anualidades, carnet y verificador) |
+| En pausa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
+| Pendientes | 014–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
 
 ## Decisiones tomadas
 
@@ -490,6 +660,52 @@
 | 2026-12-20 | 013–025 | Coherencia: las 31 tablas del glosario de `BASE_COMUN.md` aparecen en la ficha de su feature; las 13 fichas tienen los 14 apartados y el texto para `/speckit-specify` | OK, sin faltas |
 | 2026-12-20 | 013–025 | Hechos del código citados en las fichas (`_sustituir` l.143, `borrar`, `CLAVE_SEGURA`, `RUTAS_NOINDEX` l.67, cabeza Alembic `0010`, último ajuste A-009) contrastados con `grep` | Coinciden |
 | 2026-12-20 | 013–025 | vitest `ortografia.test.tsx` y `git status` | **17 passed**; solo cambian documentos y la constitución (sin código) |
+| 2026-12-20 | 013 | Base (T032): pytest completo contra PostgreSQL | **430 passed** (399 + 31 nuevas: migración, correo, aislamiento) |
+| 2026-12-20 | 013 | Base: ruff `check` y `format --check` | Correcto; 131 archivos formateados |
+| 2026-12-20 | 013 | Base: vitest, typecheck y build | **218 passed** (121 + 97 del área y su ortografía); fragmento principal 298,66 kB, área aparte (8,21 kB + 2,21 kB CSS) |
+| 2026-12-20 | 013 | Base: `alembic upgrade head` en local, `/api/ready` y `worker` | `0011_area_cuentas`; `disponible`; `procesos.correos` con último intento y éxito, sin error |
+| 2026-12-20 | 013 | Base: `curl` con `AREA_ACTIVA=si` | `/area-penasagra`, `/`, `/acceso`, `/perfil` → 200 con `noindex` y `Referrer-Policy: no-referrer`; `/xyz` y `/acceso/otro` → 404; `/carreras` conserva `strict-origin-when-cross-origin`; `robots.txt` con `Disallow: /area-penasagra` |
+| 2026-12-20 | 013 | Base: `curl` con `AREA_ACTIVA=no` | Las cuatro rutas del área → 404; `/api/session` → `area:false`; `/api/area/sesion` y `/api/admin/area/resumen` → 404 `{"error":"No encontrado."}` |
+| 2026-12-20 | 013 | US1: `test_area_registro.py` | **18 passed**: alta sin verificar con su enlace (48 h, solo la huella), correo existente con la misma respuesta y aviso, 9 validaciones en 400 con su campo, Origin y área apagada, 429 al undécimo intento, límite que sobrevive al acceso del panel, la cuenta no entra en `/api/login`, carrera con dos conexiones (una cuenta) y tiempos con diferencia media < 100 ms (SC-002) |
+| 2026-12-20 | 013 | US1: pytest completo, ruff, vitest, typecheck y build | **448 passed**; ruff correcto; **227 passed**; área 16,14 kB aparte, fragmento principal 298,67 kB |
+| 2026-12-20 | 013 | US1: `verificar-area-cuentas.mjs` | **7/7 OK**: errores por campo con foco en el primero, «Mostrar/Ocultar», alta con correo en Mailpit en 4,0 s (SC-001), alta repetida con la misma respuesta y aviso, cada correo una sola vez, sin peticiones a otros orígenes y datos como estaban (base y Mailpit a 0) |
+| 2026-12-20 | 013 | US2: `test_area_tokens.py` | **16 passed**: un solo uso, caducado, cuatro formas de enlace no válido sin error interno, campo «enlace», el reenvío invalida el anterior, cuenta suspendida o de baja, `ya_verificado`, reenvío uniforme (solo la cuenta pendiente recibe), correo obligatorio sin sesión, sesión con CSRF, límites (30 por IP; 5 por correo; 20 por IP) y tiempos con diferencia media < 100 ms (SC-002) |
+| 2026-12-20 | 013 | US2: pytest completo, ruff, vitest y build | **464 passed**; ruff correcto; **251 passed**; fragmento principal 298,67 kB (sin cambios) |
+| 2026-12-20 | 013 | US2: `verificar-area-cuentas.mjs` (US1 + US2) | **10/10 OK**: el enlace verifica y desaparece de la URL, segundo uso «ya se ha usado» con reenvío, el reenvío invalida el anterior y el nuevo verifica; datos como estaban |
+| 2026-12-20 | 013 | Base: Playwright en `/area-penasagra` | Carga el fragmento y su CSS bajo la CSP sin errores (solo el 404 esperado de `/api/area/sesion` hasta US3); `networkidle` alcanzado |
+| 2026-12-20 | 013 | US3: `test_area_acceso.py` y `test_area_aislamiento.py` | **45 passed**: cookies con sus atributos (30 días, HttpOnly y SameSite=Strict), el mismo 401 con correo inexistente, contraseña incorrecta, vacía o de 129 caracteres, sin verificar entra (`/yo` con `verificada:false`), suspendida → 403 auditado, el noveno fallo → 429 aunque haya un acierto entre medias, contadores del corredor y del panel separados, sesión de más de 30 días rechazada, cierre que revoca y borra las cookies, CSRF reemitido, hash antiguo recalculado y tiempos con diferencia media < 100 ms (FR-009); cookies cruzadas → 401, las dos sesiones conviven, el CSRF de una no vale para la otra, Origin en las cinco escrituras, `/api/content` sin datos del área y diez rutas → 404 JSON con el área apagada |
+| 2026-12-20 | 013 | Punto de control del MVP (T056): pytest completo, ruff, vitest, typecheck y build | **502 passed**; ruff correcto (135 archivos); **283 passed**; área 29,97 kB + 3,74 kB de CSS aparte, fragmento principal 298,67 kB (sin cambios) |
+| 2026-12-20 | 013 | T056: `verificar-area-cuentas.mjs` (US1–US3) | **22/22 OK**: perfil sin sesión → acceso → perfil, mensaje genérico con foco en la contraseña, inicio con saludo, resumen, «Hazte socio» y cinco destinos, 6 destinos ajenos → inicio del área, sesión caducada con regreso, «Reintentar», carga, cuenta sin verificar (aviso y perfil denegado), corredor y panel conviven, orden de foco en Acceso y Registro, axe 0 y sin desbordamiento en 7 vistas a 360/768/1024/1440 px, sin peticiones a otros orígenes y datos como estaban |
+| 2026-12-20 | 013 | T056: `verificar-rutas.mjs` y `verificar-accesibilidad.mjs` | Rutas 40/42: fallan `/noticias` y `/noticias/proxima-edicion` por la noticia despublicada el 2026-11-21 (dato conocido, no regresión). axe 0 en 17 rutas y sin desbordamiento a 6 anchos |
+| 2026-12-20 | 013 | T056: `curl` con `AREA_ACTIVA=no` y vuelta a `si` | Apagada: `/api/area/sesion`, `/area-penasagra`, `/acceso` y `/perfil` → 404, `/api/session` → `area:false`. Encendida de nuevo: 200 |
+| 2026-12-20 | 013 | US4: `test_area_tokens.py` (recuperación) | **16 passed** más: respuesta uniforme con cuenta activa, suspendida, de baja o inexistente (solo la activa recibe; enlace de 1 h), restablecer cambia la contraseña, cierra las dos sesiones abiertas, verifica el correo, audita y avisa; enlace usado o caducado sin cambios; solo vale el último; P20 sin gastar el enlace; el enlace sigue a la cuenta aunque cambie su correo; cuenta suspendida o de baja; límites de envío compartidos con el reenvío y de verificación; tiempos con diferencia media < 100 ms (SC-002) |
+| 2026-12-20 | 013 | US4: pytest completo, ruff, vitest, typecheck y build | **518 passed**; ruff correcto; **305 passed**; área 35,29 kB + 4,13 kB de CSS aparte, fragmento principal 298,67 kB (sin cambios) |
+| 2026-12-20 | 013 | US4: `verificar-area-cuentas.mjs` (US1–US4), dos pasadas | **27/27 OK** en las dos: petición uniforme, enlace en Mailpit, token fuera de la URL, aviso si no coinciden con el foco en la repetición, «Contraseña cambiada» y aviso por correo, la sesión de otro navegador pasa a «caducada», la antigua no entra y la nueva sí, enlace usado con «Pedir otro enlace», axe 0 y sin desbordamiento en los dos pasos a 4 anchos; datos como estaban |
+| 2026-12-20 | 013 | US5: `test_area_perfil.py` | **15 passed**: guardar sube la versión y se ve al recargar; versión vieja → 409 sin sobrescribir; dos conexiones a la vez (bloqueo de la fila) → una guarda y la otra recibe el conflicto; fecha y auditoría de cada consentimiento; 9 datos no válidos → 400 con su campo; sin verificar → 403; sin CSRF u otro Origin → 403 y sin sesión → 401 |
+| 2026-12-20 | 013 | US5: pytest completo, ruff, vitest, typecheck y build | **533 passed**; ruff correcto (136 archivos); **322 passed**; área 41,37 kB + 4,81 kB de CSS aparte, fragmento principal 298,67 kB (sin cambios) |
+| 2026-12-20 | 013 | US5: `verificar-area-cuentas.mjs` (US1–US5), dos pasadas | **31/31 OK** en las dos: casillas desactivadas de partida, «Cambios guardados» y datos al recargar con la fecha del consentimiento, dos pestañas con conflicto y «Recargar», teléfono no válido con el foco en el campo, axe 0 y sin desbordamiento del perfil a 4 anchos; datos como estaban |
+| 2026-12-20 | 013 | US6: `test_area_perfil.py` | **33 passed** (18 nuevas): enlace de 24 h a la nueva y aviso a la antigua solo si estaba verificada; el correo no cambia hasta confirmar; al confirmar, correo nuevo verificado y auditoría sin direcciones; otra cuenta la registró entre medias → 409 con el enlace gastado; dirección ocupada → misma respuesta y sin enlace; contraseña incorrecta → 400 sin encolar y 429 al noveno fallo (compartido con el cambio de contraseña); límite de envíos de la dirección (5) sin gastarlo con contraseñas incorrectas; formato e igual al actual → 400; solo vale el último enlace; sin verificar cambia el correo y queda verificada sin avisar a la mal escrita; cambio de contraseña: esta sesión sigue, la otra → 401 y aviso por correo; 4 casos de 400; sin verificar → 403; CSRF |
+| 2026-12-20 | 013 | US6: pytest completo, ruff, vitest, typecheck y build | **551 passed**; ruff correcto (136 archivos); **338 passed**; área 46,33 kB + 4,92 kB de CSS aparte, fragmento principal 298,67 kB (sin cambios) |
+| 2026-12-20 | 013 | US6: `verificar-area-cuentas.mjs` (US1–US6), tres pasadas; capturas del perfil a 360 y 1440 px | **37/37 OK** en las tres: contraseña incorrecta con el campo vacío y el foco, sin correo; enlace a la nueva, aviso a la antigua y correo sin cambiar; «Correo cambiado», la nueva entra y la antigua no; contraseña cambiada con la otra sesión en «Tu sesión ha caducado»; «Usar otro correo» con el foco en la dirección nueva; axe 0 y sin desbordamiento del perfil sin verificar a 4 anchos; datos como estaban. Capturas: dos columnas a 1440 px («Tus datos» \| «Correo» y «Contraseña») y una a 360 px |
+| 2026-12-20 | 013 | US7: medida del botón en 19 anchos entre 1001 y 1440 px (`/carreras` y `/`) | Botón de 141,4 px con «Área Peñasagra», 83,3 con «Mi área» y 46 compacto, con la altura de INSCRIPCIONES (47,1 px). El texto largo cabe desde 1082 px (hueco 20) y desde 1244 px (hueco 32): forma compacta en 1001–1089 y 1201–1251 px |
+| 2026-12-20 | 013 | US7: `verificar-logo.mjs --comparar capturas/logo-antes-013.json` con `AREA_ACTIVA=no`, y `--area` con el área encendida (referencia nueva `capturas/logo-area-013.json`) | Apagada: **0 px** en 90 vistas y área → 404. Encendida: logotipo, cabecera, INSCRIPCIONES y menú con 0 px; navegación desplazada solo lo que ocupa el botón; hueco mínimo respetado (el menor, 34,6 px a 1001 px); compacta a 1001, 1024 y 1201 px; desplegable con «Área Peñasagra» al final de 320 a 1000 px |
+| 2026-12-20 | 013 | US7: capturas a 360, 768, 1024 y 1440 px (`capturas/despues-013-apagada` y `capturas/despues-013`) comparadas píxel a píxel con `capturas/antes-013`; desplegable a 360 px | Apagada: 44/44 idénticas. Encendida: 22 idénticas (360 y 768) y 22 que solo cambian en la franja de la cabecera entre el logotipo e INSCRIPCIONES (y 22–90), con el mismo alto; 0 desbordamientos |
+| 2026-12-20 | 013 | US7: vitest, typecheck, build, `verificar-rutas`, `verificar-accesibilidad` y `verificar-area-cuentas.mjs` (US1–US7) | **344 passed**; OK; fragmento principal 301,20 kB (+2,5 kB: acceso, pista e icono) y área 45,18 kB; rutas 40/42 (los dos fallos conocidos de `proxima-edicion`); axe 0 y sin desbordamiento en 17 rutas; **40/40 OK**: «Área Peñasagra» sin sesión e INSCRIPCIONES con su destino, «Mi área» con texto, compacta y en el desplegable, y cambio de rótulo al cerrar la sesión en otra pestaña |
+| 2026-12-20 | 013 | US8: pytest (`tests/test_area_admin.py`, 49 casos nuevos) y ruff | **600 passed**; ruff correcto (137 archivos) |
+| 2026-12-20 | 013 | US8: vitest, typecheck y build | **354 passed** (10 nuevos: barra lateral, vista de diseño sin datos, resumen, lista con paginación, ficha sin secretos, conflicto, diálogo y auditoría); OK; fragmento principal 302,26 kB (+1,06 kB: grupo de la barra lateral) y panel del área 24,93 kB aparte |
+| 2026-12-20 | 013 | US8: `verificar-area-cuentas.mjs` (US1–US8) | **51/51 OK**: grupo en la barra lateral; búsqueda sin distinguir mayúsculas y filtros; ficha sin contraseña ni enlaces; suspender con el foco atrapado y motivo obligatorio (sesión del corredor → 401, acceso → 403); 409 con dos pestañas y «Recargar la ficha»; Esc devuelve el foco; reactivar; reenviar con enlace nuevo en Mailpit; auditoría con quién y motivo; resumen igual que la base; sesión de corredor → 401 en el panel; axe 0 y sin desbordamiento en 4 vistas y el diálogo a 4 anchos; datos como estaban |
+| 2026-12-20 | 013 | US8: `verificar-panel-aa.mjs` y `verificar-panel.mjs --comparar capturas/panel-antes-013.json` (encendida y con `AREA_ACTIVA=no`) | axe 0 en 81 vistas (26 rutas, 3 de ellas del área). Encendida: las once opciones anteriores, la barra, el contenido y el logotipo sin moverse; el grupo añade sus tres opciones al final y las 8 ventanas pasan a desplazarse, con todo alcanzable. Apagada: igual que antes (7 ventanas con desplazamiento y 1 sin él) y el área → 404 |
+| 2026-12-21 | 013 | US9: pytest (`tests/test_area_perfil.py`, 6 casos nuevos de baja) y ruff | **606 passed**; ruff correcto (137 archivos). Las pruebas buscan en la base cualquier dato personal que quede tras la baja (cuenta, cola y auditoría) |
+| 2026-12-21 | 013 | US9: vitest, typecheck y build | **366 passed** (sección y diálogo de baja, y «Cuenta n.º <id>» en el panel); OK; fragmento principal 302,27 kB, área 44,51 kB y panel del área 23,83 kB aparte |
+| 2026-12-21 | 013 | US9: `verificar-area-cuentas.mjs` (US1–US9) | **57/57 OK**: diálogo con el foco en la contraseña, atrapado dentro y Esc lo devuelve; axe 0 y sin desbordamiento con el diálogo abierto a 4 anchos; sin contraseña o con una incorrecta, error junto al campo y la cuenta igual; baja → vuelta a `/` con «Área Peñasagra», la otra sesión → 401 y el acceso → 401; fila anonimizada en la base y en el panel, sin acciones y con la baja y su motivo en la auditoría (axe 0); el mismo correo crea otra cuenta; datos como estaban |
+| 2026-12-21 | 013 | US10: pytest (`tests/test_correo.py`, 8 casos nuevos: `correo-prueba` en la cola, con `--ya` y sus tres fallos; SIGTERM real a mitad de un lote; rechazo 550 de un SMTP simulado que repite la dirección; fallo inesperado) y ruff | **614 passed**; ruff correcto (137 archivos). El rechazo queda `fallido` con «Error permanente: SMTPRecipientsRefused (código 550)» y figura en el resumen del panel sin la dirección ni la contraseña del SMTP; tras la señal, los tres correos salen y ninguno queda en `enviando` |
+| 2026-12-21 | 013 | US10: `verificar-area-worker.mjs` en Compose (T099; unos 2 min) | **5/5 OK**: con el `worker` parado el correo espera y no llega nada; al arrancarlo, un solo mensaje y `procesos` con el último éxito; con Mailpit en pausa, «Error temporal: SMTPServerDisconnected» y reintento a 60 s, y al volver sale una vez (2 intentos); `correo-prueba` en la cola y con `--ya`, uno de cada en el buzón; ningún correo cerrado conserva datos; datos como estaban y Mailpit sin reiniciar (buzón intacto) |
+| 2026-12-21 | 013 | US10: `deploy.sh` con shellcheck 0.12.0, `bash -n` en bash 3.2 y los fragmentos nuevos ejecutados con `/bin/bash` 3.2 | shellcheck correcto (tras corregir SC2337); área sin definir, `no`, `quizá` (error), `si` sin correo (error con las 3 variables), `si` con SMTP sin servidor (error), `si` completo con y sin comillas (pasa); `CAMBIAR` en un valor (error) y solo en un comentario (pasa); la consulta del `worker` contra la base local → 1 |
+| 2026-12-21 | 013 | Pulido (T104) · regresión con el área encendida: pytest, ruff, vitest, typecheck y build; `verificar-rutas`, `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-panel --comparar capturas/panel-antes-013.json`, `verificar-logo --area --comparar capturas/logo-antes-013.json`, `verificar-area-cuentas`, `verificar-cierre` y capturas (`capturas/despues-013` frente a `antes-013`) | **614 passed**; ruff correcto; **366 passed**; OK; fragmento principal 302,27 kB. Rutas 55/57: las del área en 200 con `noindex` y `no-referrer`, y `xyz`, `index.html` y `acceso/otra` en 404 con todas las cabeceras de seguridad; los 2 fallos son los conocidos de `proxima-edicion`. axe 0 y sin desbordamiento en 23 rutas (6 del área); panel axe 0 en 81 vistas y grupo al final sin mover nada; cabecera con 0 px salvo el botón en 90 vistas; **57/57** con los datos como estaban; cierre **7/7** con la configuración restaurada, también el área. Capturas: 22 idénticas y 22 que solo cambian en la franja de la cabecera, con el mismo alto |
+| 2026-12-21 | 013 | Pulido (T104) · regresión con `AREA_ACTIVA=no`: `verificar-rutas`, `verificar-logo --comparar capturas/logo-antes-013.json`, `verificar-panel --comparar` y capturas (`capturas/despues-013-apagada`) | Rutas: todo el área y su API en 404 (los 2 fallos conocidos aparte); cabecera y pie con **0 px** en 90 vistas; barra lateral igual que antes (7 ventanas con desplazamiento y 1 sin él); capturas **44/44 idénticas** a `antes-013`. El área vuelve a quedar encendida |
+| 2026-12-21 | 013 | Pulido (T103) · cabeceras con `curl` en 10 rutas, antes y después del fragmento `(cabeceras_seguridad)` | Antes: los 404 de `/area-penasagra/*` sin CSP, HSTS, `nosniff`, `X-Frame-Options` ni `Referrer-Policy`, y `/area-penasagra/index.html` en 200. Después: todas las respuestas (200 y 404, web y API) con las cinco cabeceras y sin `Server`; el área con `no-referrer` también en sus 404; `index.html` en 404 |
+| 2026-12-21 | 013 | `converge` (T105): spec, plan, research, contratos y tareas frente al código; BASE_COMUN §10 y ficha §11 | *Converged*: 0 hallazgos, sin tareas nuevas. Rutas del corredor 13/13 y del panel 7/7 como en `contracts/`; validador de producción probado (`test_area_aislamiento.py`, tres variables) |
+| 2026-12-21 | 013 | Cierre (T106): retirar `verificacion013` y comprobar | `administradores` solo con `admin`; sus 43 sesiones borradas en cascada; 3 archivos de prueba con `subido_por` vacío; `git merge --no-ff` a `main` sin conflictos |
 
 ## Bloqueos
 
@@ -520,8 +736,22 @@ se inventa: mientras falten, la función correspondiente queda desactivada de fo
 
 - pytest ya no muestra avisos: se usa `httpx2` desde la feature 011.
 
+- Resuelto en la 013: las respuestas 404 que genera Caddy (`handle_errors`) salían sin las
+  cabeceras de seguridad (CSP, HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Policy`). Ahora las
+  lleva el fragmento `(cabeceras_seguridad)`, importado también en `handle_errors`.
+
+- Una petición `HEAD` a una ruta inexistente (`curl -I /no-existe`) responde 200, mientras que
+  `GET` da 404. Viene de la 011 y no afecta a los navegadores ni a los buscadores, que usan `GET`.
+  Se anota para la 025 o un ajuste de la 012.
+
+- Un error de autenticación del servidor de correo (SMTP 535) se trata como permanente: el
+  correo queda `fallido` sin reintentos y se ve en el resumen del panel. Si las credenciales se
+  corrigen después, esos correos no salen solos. Decisión pendiente del propietario: dejarlo así
+  o tratar el 535 como temporal (con reintentos hasta `MAX_INTENTOS`).
+
 - Wikiloc responde 403 (desafío anti-bots de Cloudflare) a navegadores automatizados. En las
   pruebas el mapa insertado no carga, pero la CSP no lo bloquea; en un navegador real funciona.
 
-- En local hay 43 archivos subidos por las verificaciones de hoy sin referencias. Pasadas 24 horas,
-  `limpiar-archivos --borrar` puede eliminarlos si se desea.
+- En local hay archivos subidos por las verificaciones sin referencias (69 el 2026-12-21, más los
+  3 de `verificar-cierre.mjs` de ese día). Pasadas 24 horas, `limpiar-archivos --borrar` puede
+  eliminarlos si se desea.

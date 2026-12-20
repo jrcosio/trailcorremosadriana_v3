@@ -1,0 +1,39 @@
+/**
+ * Grupo «Área Peñasagra» del panel (feature 013, R20, FR-033). Se carga bajo demanda desde
+ * `Admin.tsx` y lee `/admin/area-penasagra/<sección>/<id>`. En la vista de demostración muestra un
+ * aviso y no llama a la API; con el área apagada, «Esta sección no está disponible».
+ */
+import { Eye, LockKeyhole } from 'lucide-react';
+import '@/styles/area.css';
+import Auditoria from './Auditoria';
+import Cuentas from './Cuentas';
+import FichaCuenta from './FichaCuenta';
+import Resumen from './Resumen';
+import { seccionArea } from './secciones';
+
+type Props = { path: string; previewOnly: boolean; areaActiva: boolean; onSinSesion: () => void };
+
+function Aviso({ titulo, texto, demostracion = false }: { titulo: string; texto: string; demostracion?: boolean }) {
+  return (
+    <section className="admin-card area-admin-aviso" role="status">
+      <div className="admin-card-head">
+        <h3>{titulo}</h3>
+        {demostracion ? <Eye size={20} aria-hidden="true" /> : <LockKeyhole size={20} aria-hidden="true" />}
+      </div>
+      <p>{texto}</p>
+    </section>
+  );
+}
+
+export default function AreaAdmin({ path, previewOnly, areaActiva, onSinSesion }: Props) {
+  const [, , , ruta, id, ...resto] = path.split('/');
+  const seccion = seccionArea(ruta);
+  if (previewOnly) return <Aviso demostracion titulo="Vista de diseño" texto="Las secciones del Área Peñasagra trabajan con cuentas reales, así que aquí no se consultan ni se guardan datos. Entra en el panel real para usarlas." />;
+  if (!areaActiva) return <Aviso titulo="Esta sección no está disponible." texto="El Área Peñasagra está apagada en este servidor." />;
+  // Solo la ficha lleva un segmento más (`cuentas/<id>`); cualquier otra ruta no existe.
+  const sobra = resto.some(Boolean) || (id && seccion?.ruta !== 'cuentas');
+  if (!seccion || sobra) return <Aviso titulo="Esta sección no existe." texto="Elige Resumen, Cuentas o Auditoría en la barra lateral." />;
+  if (seccion.ruta === 'cuentas') return id ? <FichaCuenta key={id} id={id} onSinSesion={onSinSesion} /> : <Cuentas onSinSesion={onSinSesion} />;
+  if (seccion.ruta === 'auditoria') return <Auditoria onSinSesion={onSinSesion} />;
+  return <Resumen onSinSesion={onSinSesion} />;
+}

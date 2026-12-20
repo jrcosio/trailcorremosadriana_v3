@@ -49,4 +49,12 @@ describe('apiFetch', () => {
     expect(cabeceras.get('Content-Type')).toBe('application/json');
     expect(llamadas[0].init.body).toBe('{"a":1}');
   });
+
+  it('usa la cookie CSRF del ámbito indicado (Área Peñasagra, feature 013)', async () => {
+    const llamadas = preparar('penasagra_csrf=panel; penasagra_socio_csrf=socio');
+    await apiFetch('/api/area/yo/perfil', { method: 'PATCH' }, 'penasagra_socio_csrf');
+    await apiFetch('/api/admin/noticias', { method: 'POST' });
+    expect(new Headers(llamadas[0].init.headers).get('X-CSRF-Token')).toBe('socio');
+    expect(new Headers(llamadas[1].init.headers).get('X-CSRF-Token')).toBe('panel');
+  });
 });

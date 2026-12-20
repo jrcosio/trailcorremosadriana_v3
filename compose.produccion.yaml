@@ -22,6 +22,15 @@ services:
       COOKIE_SECURE: "true"
       ORIGENES_PERMITIDOS: ""
 
+  # Área Peñasagra (feature 013): las variables del área y del correo vienen de compose.yaml y
+  # del `.env`, sin valores inventados. Con AREA_ACTIVA=si, la API y el worker no arrancan sin
+  # SMTP_HOST, CORREO_REMITENTE y CONDICIONES_VERSION (validación de la configuración).
+  worker:
+    environment:
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN:?Define PUBLIC_ORIGIN (https://dominio)}
+      ENTORNO: produccion
+
   web:
     build:
       args:

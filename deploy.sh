@@ -10,7 +10,8 @@
 #   6. crea la cuenta del panel si no hay ninguna;
 #   7. para la web anterior que ocupe los puertos 80/443 (sin borrar sus datos);
 #   8. arranca y espera a que la web responda por HTTPS (si falla, vuelve a la web anterior);
-#   9. comprueba redirecciones, cabeceras y certificado;  10. programa la copia diaria.
+#   9. comprueba redirecciones, cabeceras, certificado, el servicio de correo (worker) y el área;
+#  10. programa la copia diaria.
 #
 # Uso, en la carpeta del repositorio y con el .env de producción copiado en ella:
 #   sudo ./deploy.sh
@@ -67,13 +68,25 @@ fi
 for orden in git curl; do command -v "$orden" >/dev/null || error "Falta la orden «${orden}»."; done
 [ -f .env ] || error "Falta el archivo .env en $RAIZ. Copia aquí el .env de producción."
 chmod 600 .env
-grep -vE '^[[:space:]]*(#|$)' .env | grep -qE '(CAMBIAR|<[a-z_-]+>)' && error "El .env tiene valores sin rellenar (CAMBIAR o <…>)."
+# Sin tubería: con pipefail, `grep -q` puede cortarla y la comprobación se saltaría (SC2337).
+grep -qE '(CAMBIAR|<[a-z_-]+>)' < <(grep -vE '^[[:space:]]*(#|$)' .env) && error "El .env tiene valores sin rellenar (CAMBIAR o <…>)."
 DOMINIO="$(leer_env SITE_ADDRESS)"
 ORIGEN="$(leer_env PUBLIC_ORIGIN)"
 PROYECTO="$(leer_env COMPOSE_PROJECT_NAME)"; PROYECTO="${PROYECTO:-trail-penasagra}"
 COPIAS_DIR="$(leer_env COPIAS_DIR)"; COPIAS_DIR="${COPIAS_DIR:-/srv/copias-trail}"
 case "$DOMINIO" in "" | :* | *://*) error "SITE_ADDRESS debe ser el dominio, sin https:// (ahora: «${DOMINIO}»)." ;; esac
 [ "$ORIGEN" = "https://$DOMINIO" ] || aviso "PUBLIC_ORIGIN ($ORIGEN) no es https://$DOMINIO."
+# Área Peñasagra (feature 013, US10): la API y el worker no arrancan con el área encendida sin
+# correo ni condiciones (validación de la configuración). Se avisa aquí, antes de construir.
+AREA="$(leer_env AREA_ACTIVA)"; AREA="${AREA:-no}"
+case "$AREA" in si | no) ;; *) error "AREA_ACTIVA debe ser «si» o «no» (ahora: «${AREA}»)." ;; esac
+if [ "$AREA" = si ]; then
+  faltan=""
+  { [ "$(leer_env CORREO_TRANSPORTE)" = smtp ] && [ -n "$(leer_env SMTP_HOST)" ]; } || faltan="$faltan CORREO_TRANSPORTE=smtp y SMTP_HOST,"
+  [ -n "$(leer_env CORREO_REMITENTE)" ] || faltan="$faltan CORREO_REMITENTE,"
+  [ -n "$(leer_env CONDICIONES_VERSION)" ] || faltan="$faltan CONDICIONES_VERSION,"
+  [ -z "$faltan" ] || error "Con AREA_ACTIVA=si hace falta en el .env:${faltan%,}."
+fi
 mkdir -p "$COPIAS_DIR" "$ESTADO_DIR"
 if [ -z "${DEPLOY_LOG:-}" ]; then
   DEPLOY_LOG="$COPIAS_DIR/despliegue-$(date +%Y%m%d-%H%M%S).log"
@@ -81,7 +94,7 @@ if [ -z "${DEPLOY_LOG:-}" ]; then
 fi
 # En la relanzada tras descargar, la salida ya pasa por el registro.
 [ "${DEPLOY_RELANZADO:-}" = 1 ] || exec > >(tee -a "$DEPLOY_LOG") 2>&1
-info "Docker Compose $version · proyecto $PROYECTO · dominio $DOMINIO"
+info "Docker Compose $version · proyecto $PROYECTO · dominio $DOMINIO · área $AREA"
 info "Registro: $DEPLOY_LOG"
 dc config >/dev/null || error "La configuración de Compose no es válida (revisa el .env)."
 ok "configuración válida"
@@ -269,10 +282,31 @@ cabeceras="$(https_ "$DOMINIO" / -I | tr '[:upper:]' '[:lower:]' || true)"
 for c in content-security-policy strict-transport-security x-content-type-options referrer-policy; do
   grep -q "^$c:" <<<"$cabeceras" && ok "cabecera $c" || falla "falta la cabecera $c"
 done
-for ruta in /no-existe /pantallas; do
+ocultas="/no-existe /pantallas"
+[ "$AREA" = si ] || ocultas="$ocultas /area-penasagra /api/area/sesion" # área apagada: 404
+for ruta in $ocultas; do
   r="$(https_ "$DOMINIO" "$ruta" -o /dev/null -w '%{http_code}' || true)"
   [ "$r" = 404 ] && ok "$ruta → 404" || falla "$ruta → $r (se esperaba 404)"
 done
+if [ "$AREA" = si ]; then
+  for ruta in /area-penasagra /api/area/sesion; do
+    r="$(https_ "$DOMINIO" "$ruta" -o /dev/null -w '%{http_code}' || true)"
+    [ "$r" = 200 ] && ok "$ruta → 200 (área encendida)" || falla "$ruta → $r (se esperaba 200)"
+  done
+fi
+# El worker deja constancia de cada vuelta en `procesos` (cada 5 s; research R13).
+vuelta=no
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  r="$(sql "SELECT count(*) FROM procesos WHERE nombre = 'correos' AND ultimo_intento_en > now() - interval '1 minute'" 2>/dev/null || true)"
+  [ "$r" = 1 ] && { vuelta=si; break; }
+  sleep 3
+done
+if [ "$vuelta" = si ]; then
+  ok "servicio worker atendiendo la cola de correo"
+  [ "$(leer_env CORREO_TRANSPORTE)" = smtp ] || info "Sin transporte de correo (CORREO_TRANSPORTE no es smtp): los correos esperan en la cola."
+else
+  falla "el servicio worker no atiende la cola: docker compose -f compose.yaml -f compose.produccion.yaml logs worker"
+fi
 actual="$(dc run --rm -T api alembic current 2>/dev/null || true)"
 grep -q '(head)' <<<"$actual" && ok "base en la última versión del esquema" || falla "alembic current no está en head"
 if command -v openssl >/dev/null; then
@@ -305,6 +339,10 @@ echo " Web:    https://$DOMINIO"
 echo " Panel:  https://$DOMINIO/admin  (usuario: ${ADMIN_USUARIO:-el que ya existía})"
 echo "         La contraseña inicial está en ADMIN_PASSWORD del .env."
 echo " Copias: $COPIAS_DIR   ·   Registro: $DEPLOY_LOG"
+if [ "$AREA" = si ]; then
+  echo " Correo: prueba de envío con"
+  echo "   docker compose -f compose.yaml -f compose.produccion.yaml run --rm api python -m app.cli correo-prueba <dirección> --ya"
+fi
 if [ -f "$ESTADO_DIR/web-anterior" ]; then
   echo
   ant_proyecto="$(sed -n 's/^proyecto=//p' "$ESTADO_DIR/web-anterior")"

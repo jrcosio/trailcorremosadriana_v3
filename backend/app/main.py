@@ -11,6 +11,7 @@ from starlette.formparsers import MultiPartException
 
 from app.api import (
     admin_albumes,
+    admin_area_cuentas,
     admin_carreras,
     admin_clasificaciones,
     admin_contacto,
@@ -20,6 +21,7 @@ from app.api import (
     admin_noticias,
     admin_reglamento,
     archivos,
+    area_cuenta,
     clasificaciones,
     contenido,
     media,
@@ -79,8 +81,39 @@ ETIQUETAS = {
     "instagram": "Instagram",
 }
 # Mismo campo con otro nombre en el formulario de una sección concreta (prefijo de la ruta).
+# Área Peñasagra (feature 013, research R24): formularios del corredor y del panel del área.
+ETIQUETAS_AREA = {
+    "nombre": "nombre",
+    "apellidos": "apellidos",
+    "correo": "correo",
+    "password": "contraseña",
+    "actual": "contraseña actual",
+    "nueva": "contraseña nueva",
+    "correo_nuevo": "correo nuevo",
+    "telefono": "teléfono",
+    "talla_camiseta": "talla de camiseta",
+    "talla_sudadera": "talla de sudadera",
+    "acepta_condiciones": "aceptación de las condiciones",
+    "acepta_comunicaciones": "comunicaciones",
+    "visible_en_listados": "figurar en listados",
+    "motivo": "motivo",
+    "token": "enlace",
+    "version": "versión",
+    "q": "búsqueda",
+    "estado": "estado",
+    "verificada": "verificación",
+    "entidad": "entidad",
+    "entidad_id": "identificador",
+    "actor_tipo": "actor",
+    "limite": "resultados por página",
+    "desplazamiento": "página",
+    "desde": "desde",
+    "hasta": "hasta",
+}
 ETIQUETAS_POR_RUTA = {
     "/api/admin/entidades/": {"image": "logotipo", "url": "web de la entidad"},
+    "/api/area/": ETIQUETAS_AREA,
+    "/api/admin/area/": ETIQUETAS_AREA,
 }
 
 
@@ -180,6 +213,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_reglamento.router)
     app.include_router(admin_contacto.router)
     app.include_router(clasificaciones.router)
+    app.include_router(area_cuenta.router)
+    app.include_router(admin_area_cuentas.router)
     return app
 
 
