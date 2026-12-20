@@ -11,7 +11,8 @@ import signal
 import sys
 import threading
 from collections.abc import Callable
-from typing import TextIO
+from datetime import UTC, datetime
+from typing import Any, TextIO
 
 from sqlalchemy import Engine
 from sqlalchemy.exc import OperationalError
@@ -21,7 +22,8 @@ from app.core.config import get_settings
 from app.core.db import crear_engine
 from app.core.seguridad import CredencialInvalida
 from app.correo.transporte import Transporte, crear_transporte
-from app.services import administradores, archivos, clasificaciones, correo, importacion
+from app.models import Correo
+from app.services import administradores, archivos, clasificaciones, correo, cuentas, importacion
 from app.services.administradores import AdminNoEncontrado, AdminYaExiste
 from app.services.csv_clasificaciones import (
     CsvNoValido,
@@ -30,6 +32,7 @@ from app.services.csv_clasificaciones import (
     leer_csv,
     mapear,
 )
+from app.services.cuentas import DatoInvalido
 from app.storage import Almacenamiento, crear_almacenamiento
 
 OK, ERROR, INVALIDO = 0, 1, 2
@@ -117,6 +120,14 @@ def _parser() -> argparse.ArgumentParser:
         default=5.0,
         help="Segundos entre vueltas con la cola vacía (por defecto 5)",
     )
+    # US10 (FR-044): comprueba el transporte de punta a punta, por la misma cola que el resto.
+    cp = sub.add_parser("correo-prueba", help="Encola un correo de prueba para un destinatario")
+    cp.add_argument("destinatario", help="Dirección que recibirá el correo de prueba")
+    cp.add_argument(
+        "--ya",
+        action="store_true",
+        help="Procesa la cola al momento, sin esperar al servicio worker",
+    )
     return p
 
 
@@ -132,10 +143,27 @@ def _procesar_correos(
     transporte = transporte or crear_transporte(get_settings())
     fabrica = sessionmaker(bind=engine, expire_on_commit=False)
     parar = parar or threading.Event()
+    previos: dict[int, Any] = {}
     if continuo and threading.current_thread() is threading.main_thread():
-        # Cierre ordenado: termina el lote en curso y sale (`docker compose stop`).
-        signal.signal(signal.SIGTERM, lambda *_: parar.set())
-        signal.signal(signal.SIGINT, lambda *_: parar.set())
+        # Cierre ordenado: termina el lote en curso y sale (`docker compose stop`). Al salir se
+        # devuelven los manejadores que había, para no dejar el proceso sin Ctrl+C.
+        for senal in (signal.SIGTERM, signal.SIGINT):
+            previos[senal] = signal.signal(senal, lambda *_: parar.set())
+    try:
+        return _atender(fabrica, transporte, continuo, intervalo, decir, parar)
+    finally:
+        for senal, manejador in previos.items():
+            signal.signal(senal, manejador)
+
+
+def _atender(
+    fabrica: sessionmaker[Session],
+    transporte: Transporte,
+    continuo: bool,
+    intervalo: float,
+    decir: Callable[[str], None],
+    parar: threading.Event,
+) -> int:
     if not transporte.activo:
         decir(correo.TRANSPORTE_DESACTIVADO)
     elif continuo:
@@ -177,6 +205,55 @@ def _procesar_correos(
     return OK
 
 
+def _correo_prueba(
+    engine: Engine,
+    destinatario: str,
+    ya: bool,
+    decir: Callable[[str], None],
+    transporte: Transporte | None = None,
+) -> int:
+    """Encola la plantilla `prueba` (FR-044). Con `--ya` procesa la cola y dice cómo acabó.
+
+    La salida no repite la dirección ni ningún enlace, como `procesar-correos` (FR-051).
+    """
+    try:
+        direccion = cuentas.validar_correo(destinatario, "destinatario")
+    except DatoInvalido as e:
+        decir(str(e))
+        return INVALIDO
+    datos = {
+        "fecha": datetime.now(UTC).isoformat(timespec="seconds"),
+        "area": cuentas.enlace(get_settings(), ""),
+    }
+    with Session(engine) as db:
+        correo_id = correo.encolar(db, direccion, "prueba", datos)
+        db.commit()
+    if not ya:
+        decir("Correo de prueba en la cola: el servicio worker lo enviará en unos segundos.")
+        return OK
+    codigo = _procesar_correos(engine, False, 0.0, decir, transporte)
+    if codigo != OK:
+        return codigo
+    with Session(engine) as db:
+        fila = db.get(Correo, correo_id)
+    if fila is None:  # pragma: no cover - nadie borra la cola entre las dos lecturas
+        return ERROR
+    if fila.estado == "enviado":
+        decir("Correo de prueba enviado.")
+        return OK
+    if fila.estado == "enviando":
+        decir("El servicio worker lo está enviando.")
+        return OK
+    if fila.estado == "fallido":
+        decir(f"No se ha podido enviar: {fila.ultimo_error}.")
+        return ERROR
+    if fila.ultimo_error:
+        decir(f"No se ha podido enviar; se reintentará: {fila.ultimo_error}.")
+    else:
+        decir("Sigue en la cola: el transporte de correo está desactivado.")
+    return ERROR
+
+
 class _NoCoinciden(Exception):
     pass
 
@@ -210,6 +287,8 @@ def main(
     try:
         if args.orden == "procesar-correos":
             return _procesar_correos(engine, args.continuo, args.intervalo, decir, transporte)
+        if args.orden == "correo-prueba":
+            return _correo_prueba(engine, args.destinatario, args.ya, decir, transporte)
         with Session(engine) as db:
             if args.orden == "crear-admin":
                 password = _leer_password(args.password_stdin, entrada)

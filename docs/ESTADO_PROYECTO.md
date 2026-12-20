@@ -134,6 +134,15 @@
     ya enviados que el `worker` aún no había vaciado conservaban el nombre y el enlace
     (`cancelar_de_cuenta` vacía ahora todas las filas de la cuenta), y en el panel una cuenta de
     baja dejaba vacíos el enlace y el título («Cuenta n.º <id>»).
+  - **US10 (operación del `worker` de correo) ✅** (T097–T100): orden `correo-prueba
+    <destinatario> [--ya]` (en la cola o al momento, con el motivo si no sale y sin repetir la
+    dirección); el bucle continuo termina el lote en curso con SIGTERM y devuelve los manejadores
+    de señal; `deploy.sh` rechaza en el paso 1 un área encendida sin correo ni condiciones y
+    comprueba en el paso 9 que el `worker` da vueltas y que el área responde según
+    `AREA_ACTIVA`. Verificación en Compose con `verificar-area-worker.mjs`. **Hallazgos**: un
+    fallo inesperado del transporte guardaba su texto en `ultimo_error` (ahora solo el tipo), y
+    shellcheck 0.12 (SC2337) señaló que, con `pipefail`, la comprobación de valores sin rellenar
+    del `.env` podía saltarse (línea de la 012, corregida).
   - **Punto de control del MVP ✅** (T056): pytest 502, ruff, vitest 283, typecheck y build (el
     fragmento principal sigue en 298,67 kB); `verificar-area-cuentas.mjs` 22/22 con los datos como
     estaban; axe 0 y sin desbordamiento en la web; `verificar-rutas` 40/42, con los dos fallos ya
@@ -383,9 +392,9 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Continuar el ciclo de la **013-area-cuentas**: `implement` de la US10 (correo que sobrevive
-     a reinicios: `worker`, `procesos` y `correo-prueba`; T097–T100) y después el pulido
-     (T101–T106: documentación, `converge`, retirar el administrador `verificacion013` y merge).
+  1. Cerrar la **013-area-cuentas** con el pulido (T101–T106): documentación de arquitectura,
+     desarrollo y operación; regresión completa; `converge`; retirar el administrador
+     `verificacion013`; 013 ✅ con la continuidad a la 014, y merge `--no-ff` a `main` sin push.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local.
   3. Los ajustes de la web y del panel aprobados siguen entrando como historias de la 012; para
@@ -663,6 +672,9 @@
 | 2026-12-21 | 013 | US9: pytest (`tests/test_area_perfil.py`, 6 casos nuevos de baja) y ruff | **606 passed**; ruff correcto (137 archivos). Las pruebas buscan en la base cualquier dato personal que quede tras la baja (cuenta, cola y auditoría) |
 | 2026-12-21 | 013 | US9: vitest, typecheck y build | **366 passed** (sección y diálogo de baja, y «Cuenta n.º <id>» en el panel); OK; fragmento principal 302,27 kB, área 44,51 kB y panel del área 23,83 kB aparte |
 | 2026-12-21 | 013 | US9: `verificar-area-cuentas.mjs` (US1–US9) | **57/57 OK**: diálogo con el foco en la contraseña, atrapado dentro y Esc lo devuelve; axe 0 y sin desbordamiento con el diálogo abierto a 4 anchos; sin contraseña o con una incorrecta, error junto al campo y la cuenta igual; baja → vuelta a `/` con «Área Peñasagra», la otra sesión → 401 y el acceso → 401; fila anonimizada en la base y en el panel, sin acciones y con la baja y su motivo en la auditoría (axe 0); el mismo correo crea otra cuenta; datos como estaban |
+| 2026-12-21 | 013 | US10: pytest (`tests/test_correo.py`, 8 casos nuevos: `correo-prueba` en la cola, con `--ya` y sus tres fallos; SIGTERM real a mitad de un lote; rechazo 550 de un SMTP simulado que repite la dirección; fallo inesperado) y ruff | **614 passed**; ruff correcto (137 archivos). El rechazo queda `fallido` con «Error permanente: SMTPRecipientsRefused (código 550)» y figura en el resumen del panel sin la dirección ni la contraseña del SMTP; tras la señal, los tres correos salen y ninguno queda en `enviando` |
+| 2026-12-21 | 013 | US10: `verificar-area-worker.mjs` en Compose (T099; unos 2 min) | **5/5 OK**: con el `worker` parado el correo espera y no llega nada; al arrancarlo, un solo mensaje y `procesos` con el último éxito; con Mailpit en pausa, «Error temporal: SMTPServerDisconnected» y reintento a 60 s, y al volver sale una vez (2 intentos); `correo-prueba` en la cola y con `--ya`, uno de cada en el buzón; ningún correo cerrado conserva datos; datos como estaban y Mailpit sin reiniciar (buzón intacto) |
+| 2026-12-21 | 013 | US10: `deploy.sh` con shellcheck 0.12.0, `bash -n` en bash 3.2 y los fragmentos nuevos ejecutados con `/bin/bash` 3.2 | shellcheck correcto (tras corregir SC2337); área sin definir, `no`, `quizá` (error), `si` sin correo (error con las 3 variables), `si` con SMTP sin servidor (error), `si` completo con y sin comillas (pasa); `CAMBIAR` en un valor (error) y solo en un comentario (pasa); la consulta del `worker` contra la base local → 1 |
 
 ## Bloqueos
 

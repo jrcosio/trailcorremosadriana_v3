@@ -305,13 +305,13 @@ y la auditoría lo registra.
 
 ### Tests for User Story 10
 
-- [ ] T097 [P] [US10] Ampliar `backend/tests/test_correo.py`: la orden `correo-prueba` encola y envía la plantilla `prueba` al destinatario indicado; el bucle continuo termina tras la señal sin dejar filas en `enviando`; un transporte que falla de forma permanente deja `fallido` con `ultimo_error` sin secretos y figura en el resumen
+- [X] T097 [P] [US10] Ampliar `backend/tests/test_correo.py`: la orden `correo-prueba` encola y envía la plantilla `prueba` al destinatario indicado; el bucle continuo termina tras la señal sin dejar filas en `enviando`; un transporte que falla de forma permanente deja `fallido` con `ultimo_error` sin secretos y figura en el resumen
 
 ### Implementation for User Story 10
 
-- [ ] T098 [US10] Añadir la orden `correo-prueba <destinatario>` a `backend/app/cli.py` (FR-044) y revisar en `deploy.sh` los mensajes y las comprobaciones del `worker` (bash 3.2); pasar `uv run --with shellcheck-py shellcheck deploy.sh`
-- [ ] T099 [US10] Verificar en Compose (quickstart): `dc stop worker`, registrar una cuenta, `dc start worker` → el correo llega a Mailpit una sola vez y `procesos` registra el último éxito; con `dc stop mailpit` el correo se reintenta con espera creciente y, al volver Mailpit, sale una vez; `dc run --rm api python -m app.cli correo-prueba prueba@example.test` llega al buzón; la cola no conserva enlaces de los enviados; dejar los datos como estaban
-- [ ] T100 [US10] Seguimiento en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(013): operación del worker de correo (US10)`
+- [X] T098 [US10] Añadir la orden `correo-prueba <destinatario>` a `backend/app/cli.py` (FR-044) y revisar en `deploy.sh` los mensajes y las comprobaciones del `worker` (bash 3.2); pasar `uv run --with shellcheck-py shellcheck deploy.sh`
+- [X] T099 [US10] Verificar en Compose (quickstart): `dc stop worker`, registrar una cuenta, `dc start worker` → el correo llega a Mailpit una sola vez y `procesos` registra el último éxito; con `dc stop mailpit` el correo se reintenta con espera creciente y, al volver Mailpit, sale una vez; `dc run --rm api python -m app.cli correo-prueba prueba@example.test` llega al buzón; la cola no conserva enlaces de los enviados; dejar los datos como estaban (hecho con `frontend/scripts/verificar-area-worker.mjs`; la caída de Mailpit se simula con `pause`, porque `stop` vaciaría su buzón: R13)
+- [X] T100 [US10] Seguimiento en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(013): operación del worker de correo (US10)`
 
 ---
 

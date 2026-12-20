@@ -1,8 +1,11 @@
 """Feature 013 · Cola de correo (FR-040–FR-043, research R13–R15) contra PostgreSQL real."""
 
 import io
+import signal
+import smtplib
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import create_engine, select
@@ -15,6 +18,7 @@ from app.correo.transporte import (
     ErrorTemporal,
     TransporteMemoria,
     TransporteNinguno,
+    TransporteSmtp,
 )
 from app.models import Correo
 from app.services import correo
@@ -246,3 +250,156 @@ def test_orden_procesar_correos_sin_direcciones_en_la_salida(fabrica, base_migra
     assert "2 enviados" in salida.getvalue()
     assert "@" not in salida.getvalue() and "token" not in salida.getvalue()
     assert len(t.enviados) == 2
+
+
+# ── US10 · Operación del worker (FR-043, FR-044, FR-051) ────────────────────────────────────
+
+
+RECHAZO_550 = "SMTPRecipientsRefused (código 550)"
+
+
+def _orden(base: str, *argv: str, transporte=None) -> tuple[int, str]:
+    salida = io.StringIO()
+    codigo = cli.main(list(argv), database_url=base, salida=salida, transporte=transporte)
+    return codigo, salida.getvalue()
+
+
+def test_orden_correo_prueba_encola_y_con_ya_la_envia(fabrica, base_migrada):
+    t = TransporteMemoria()
+    codigo, texto = _orden(base_migrada, "correo-prueba", " Prueba@Example.test ", transporte=t)
+    assert codigo == cli.OK and "el servicio worker lo enviará" in texto
+    [fila] = _filas(fabrica)
+    assert (fila.plantilla, fila.destinatario, fila.estado) == (
+        "prueba",
+        "prueba@example.test",
+        "pendiente",
+    )
+    assert t.enviados == []  # sin --ya, lo envía el worker
+
+    codigo, texto = _orden(
+        base_migrada, "correo-prueba", "prueba@example.test", "--ya", transporte=t
+    )
+    assert codigo == cli.OK and texto.strip().endswith("Correo de prueba enviado.")
+    # El lote saca también el que esperaba en la cola: los dos, una sola vez cada uno.
+    assert [m.destinatario for m in t.enviados] == ["prueba@example.test"] * 2
+    assert t.enviados[0].asunto == "Correo de prueba del Trail Peñasagra"
+    assert "/area-penasagra" in t.enviados[0].texto
+    assert all(f.estado == "enviado" and f.datos == {} for f in _filas(fabrica))
+    assert "@" not in texto
+
+
+def test_orden_correo_prueba_rechaza_una_direccion_no_valida(fabrica, base_migrada):
+    codigo, texto = _orden(base_migrada, "correo-prueba", "no-es-un-correo")
+    assert codigo == cli.INVALIDO and texto.strip() == "Revisa el campo «destinatario»."
+    assert _filas(fabrica) == []
+
+
+@pytest.mark.parametrize(
+    ("transporte", "esperado"),
+    [
+        (
+            lambda: TransporteMemoria(fallos=[ErrorPermanente(RECHAZO_550)]),
+            "No se ha podido enviar: Error permanente: SMTPRecipientsRefused (código 550).",
+        ),
+        (
+            lambda: TransporteMemoria(fallos=[ErrorTemporal("SMTPServerDisconnected")]),
+            "No se ha podido enviar; se reintentará: Error temporal: SMTPServerDisconnected.",
+        ),
+        (
+            TransporteNinguno,
+            "Sigue en la cola: el transporte de correo está desactivado.",
+        ),
+    ],
+    ids=["permanente", "temporal", "sin-transporte"],
+)
+def test_orden_correo_prueba_dice_por_que_no_salio(fabrica, base_migrada, transporte, esperado):
+    codigo, texto = _orden(
+        base_migrada, "correo-prueba", "prueba@example.test", "--ya", transporte=transporte()
+    )
+    assert codigo == cli.ERROR and texto.strip().endswith(esperado)
+    assert "@" not in texto
+
+
+class _SenalAlEnviar(TransporteMemoria):
+    """Recibe SIGTERM (`docker compose stop worker`) mientras envía el primer correo."""
+
+    def enviar(self, mensaje):
+        if not self.enviados:
+            signal.raise_signal(signal.SIGTERM)
+        super().enviar(mensaje)
+
+
+def test_el_bucle_continuo_termina_tras_la_senal_sin_dejar_filas_enviando(fabrica, base_migrada):
+    _encolar(fabrica, "a@example.test", "b@example.test", "c@example.test")
+    previo = signal.getsignal(signal.SIGTERM)
+    t = _SenalAlEnviar()
+    codigo, texto = _orden(
+        base_migrada, "procesar-correos", "--continuo", "--intervalo", "30", transporte=t
+    )
+    assert codigo == cli.OK and texto.strip().endswith("Servicio de correo detenido.")
+    # Termina el lote en curso: los tres salen una vez y ninguno se queda en «enviando».
+    assert len(t.enviados) == 3
+    assert [f.estado for f in _filas(fabrica)] == ["enviado"] * 3
+    # Devuelve el manejador que había antes (Ctrl+C sigue funcionando en el proceso).
+    assert signal.getsignal(signal.SIGTERM) is previo
+
+
+class _SmtpQueRechaza:
+    """Servidor SMTP simulado: el rechazo repite la dirección, como hacen los servidores reales."""
+
+    def __init__(self, *args, **kwargs):
+        pass
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def starttls(self, **kwargs):
+        pass
+
+    def login(self, usuario, password):
+        pass
+
+    def send_message(self, msg):
+        texto = f"5.1.1 <{msg['To']}>: Recipient address rejected".encode()
+        raise smtplib.SMTPRecipientsRefused({msg["To"]: (550, texto)})
+
+
+def test_rechazo_permanente_queda_fallido_sin_secretos_y_en_el_resumen(
+    fabrica, base_migrada, cliente_admin, monkeypatch
+):
+    monkeypatch.setattr(smtplib, "SMTP", _SmtpQueRechaza)
+    ajustes = SimpleNamespace(
+        smtp_host="smtp.example.test",
+        smtp_port=587,
+        smtp_usuario="trail",
+        smtp_password="clave-smtp-secreta",
+        smtp_seguridad="starttls",
+        correo_remitente="Trail Peñasagra <no-responder@example.test>",
+    )
+    _encolar(fabrica, "rechazado@example.test")
+    assert correo.procesar_lote(fabrica, TransporteSmtp(ajustes)).fallidos == 1
+    [fila] = _filas(fabrica)
+    assert (fila.estado, fila.intentos, fila.datos) == ("fallido", 1, {})
+    assert fila.ultimo_error == "Error permanente: SMTPRecipientsRefused (código 550)"
+
+    r = cliente_admin.get("/api/admin/area/resumen")
+    assert r.status_code == 200
+    resumen = r.json()
+    assert resumen["correos"]["fallidos"] == 1
+    assert resumen["worker"]["ultimo_error"] == fila.ultimo_error
+    assert resumen["worker"]["ultimo_exito_en"] is None
+    for secreto in ("rechazado@example.test", "clave-smtp-secreta", "token="):
+        assert secreto not in r.text
+
+
+def test_un_fallo_inesperado_guarda_solo_su_tipo(fabrica, base_migrada):
+    _encolar(fabrica, "a@example.test")
+    t = TransporteMemoria(fallos=[RuntimeError("fallo con a@example.test y ?token=abc")])
+    assert correo.procesar_lote(fabrica, t).reprogramados == 1
+    [fila] = _filas(fabrica)
+    assert fila.estado == "pendiente" and fila.ultimo_error == "Error temporal: RuntimeError"
+    [(_, _, error, _)] = _proceso(base_migrada)
+    assert error == "Error temporal: RuntimeError"

@@ -29,7 +29,7 @@ están en [`docs/socios/BASE_COMUN.md`](socios/BASE_COMUN.md) y hay una ficha po
 
 | # | Feature | Depende de | Estado | Rama / spec |
 |---|---|---|---|---|
-| 13 | Cuentas de corredor, acceso y armazón del área; correo transaccional y cola | 12 | 🔄 activa: `specify` ✅ (US1–US10), `clarify` ✅ (P18–P21) `plan` ✅ (R1–R25, 6 tablas, contratos) `checklist` ✅ (seguridad y privacidad, 35 preguntas) `tasks` ✅ (106 tareas), `analyze` ✅ (0 críticos; 14 hallazgos corregidos) e `implement` 🔄: base ✅, US1 ✅, US2 ✅, US3 ✅, punto de control del MVP ✅, US4 ✅, US5 ✅, US6 ✅, US7 ✅, US8 ✅ y US9 ✅ (pytest 606, vitest 366, navegador 57/57; cabecera y barra lateral del panel sin cambios con el área apagada) | `013-area-cuentas` |
+| 13 | Cuentas de corredor, acceso y armazón del área; correo transaccional y cola | 12 | 🔄 activa: `specify` ✅ (US1–US10), `clarify` ✅ (P18–P21) `plan` ✅ (R1–R25, 6 tablas, contratos) `checklist` ✅ (seguridad y privacidad, 35 preguntas) `tasks` ✅ (106 tareas), `analyze` ✅ (0 críticos; 14 hallazgos corregidos) e `implement` 🔄: base ✅, US1 ✅, US2 ✅, US3 ✅, punto de control del MVP ✅, US4 ✅, US5 ✅, US6 ✅, US7 ✅, US8 ✅, US9 ✅ y US10 ✅ (pytest 614, vitest 366, navegador 57/57 y `worker` en Compose 5/5; cabecera y barra lateral del panel sin cambios con el área apagada); falta el pulido (T101–T106) | `013-area-cuentas` |
 | 14 | Planes, anualidades, carnet con QR y verificador; alta manual (P15) | 13 | ⏳ | `014-membresia-carnet` |
 | 15 | Cuota con pago único en Stripe: Checkout, webhook, Mis pagos | 14 | ⏳ | `015-pagos-stripe` |
 | 16 | Renovación automática: suscripción, portal, reembolsos y conciliación | 15 | ⏳ | `016-renovacion-automatica` |

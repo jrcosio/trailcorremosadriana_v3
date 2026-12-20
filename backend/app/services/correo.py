@@ -18,7 +18,7 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.correo import plantillas
-from app.correo.transporte import ErrorPermanente, Transporte
+from app.correo.transporte import ErrorPermanente, ErrorTemporal, Transporte
 from app.models import Correo, Proceso
 
 PROCESO = "correos"
@@ -47,8 +47,9 @@ def encolar(
     datos: dict[str, Any],
     cuenta_id: int | None = None,
     clave_unica: str | None = None,
-) -> None:
-    """Añade el correo a la transacción. Con `clave_unica` repetida no se encola otra vez."""
+) -> int | None:
+    """Añade el correo a la transacción y devuelve su id; con `clave_unica` repetida no se
+    encola otra vez y devuelve `None`."""
     if plantilla not in plantillas.PLANTILLAS:
         raise ValueError(f"Plantilla de correo desconocida: {plantilla}")
     sentencia = insert(Correo).values(
@@ -60,7 +61,7 @@ def encolar(
     )
     if clave_unica is not None:
         sentencia = sentencia.on_conflict_do_nothing(index_elements=[Correo.clave_unica])
-    db.execute(sentencia)
+    return db.execute(sentencia.returning(Correo.id)).scalar_one_or_none()
 
 
 def cancelar_de_cuenta(db: Session, cuenta_id: int, destinatario: str) -> int:
@@ -190,7 +191,11 @@ def procesar_lote(
                 resultado.fallidos += 1
                 continue
             except Exception as exc:  # cualquier otro fallo es temporal
-                error = f"Error temporal: {exc}" if str(exc) else type(exc).__name__
+                # Solo los errores de los transportes propios traen un texto ya limpio (R14);
+                # de cualquier otra excepción se guarda el tipo, porque su texto podría llevar
+                # la dirección o el contenido del mensaje (FR-051, US10).
+                detalle = str(exc) if isinstance(exc, ErrorTemporal) and str(exc) else ""
+                error = f"Error temporal: {detalle or type(exc).__name__}"
                 ultimo_error = error
                 if c.intentos >= MAX_INTENTOS:
                     _cerrar(

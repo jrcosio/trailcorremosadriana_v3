@@ -53,6 +53,17 @@ dc exec db psql -U trail -c "SELECT nombre, ultimo_exito_en, detalle FROM proces
 dc run --rm api python -m app.cli correo-prueba prueba@example.test --ya
 ```
 
+Todo lo anterior, más la caída del servidor de correo y la limpieza, en una sola orden (unos
+2 minutos):
+
+```bash
+cd frontend && node scripts/verificar-area-worker.mjs
+```
+
+La caída se simula con `dc pause mailpit` y no con `stop`: Mailpit no tiene volumen y `stop`
+vaciaría el buzón. El `worker` registra un error temporal, programa el reintento a 1 minuto y,
+tras `dc unpause mailpit`, el correo sale una sola vez.
+
 ## Área apagada
 
 ```bash

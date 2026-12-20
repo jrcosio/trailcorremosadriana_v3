@@ -262,6 +262,31 @@ constitución o una decisión del propietario (P#).
     ordenada con SIGTERM o SIGINT, al acabar el correo en curso.
   - **Correo de prueba**: `python -m app.cli correo-prueba <destinatario> [--ya]` lo encola y,
     con `--ya`, procesa un lote al momento.
+  - **Implementación (US10, 2026-12-21)**:
+    - **`correo-prueba`**: valida la dirección como el alta (código 2 si no vale) y la encola con
+      la plantilla `prueba`. Con `--ya` procesa la cola y lee la fila: «Correo de prueba
+      enviado.», «El servicio worker lo está enviando.» (otro proceso la tomó antes; `SKIP
+      LOCKED`), o el motivo con código 1 (fallido, reintento programado o transporte
+      desactivado). Como `procesar-correos`, la salida no repite la dirección. `encolar` devuelve
+      ahora el id de la fila.
+    - **Cierre ordenado**: el bucle continuo devuelve al salir los manejadores de SIGTERM y SIGINT
+      que había, para no dejar el proceso sin Ctrl+C. La prueba envía SIGTERM de verdad a mitad
+      de un lote: el lote termina y ninguna fila se queda en `enviando`.
+    - **Hallazgo**: un fallo inesperado del transporte (una excepción que no es `ErrorTemporal`)
+      guardaba su texto en `ultimo_error`, que podría llevar la dirección o el contenido. Ahora
+      solo los errores de los transportes propios, que ya llegan limpios, conservan su texto; de
+      los demás se guarda el tipo (FR-051).
+    - **`deploy.sh`**: el paso 1 rechaza un `AREA_ACTIVA` que no sea `si` o `no` y, con `si`, las
+      variables que la validación de la configuración exige. Así no hace falta esperar a que la
+      API no arranque y el despliegue vuelva atrás. El paso 9 comprueba una vuelta del `worker`
+      en `procesos` durante el último minuto, y que el área responda 404 (apagada) o 200
+      (encendida). Hallazgo de shellcheck 0.12 (SC2337, línea anterior a esta feature): con
+      `pipefail`, el `grep -q` en una tubería podía saltarse la comprobación de valores sin
+      rellenar en el `.env`; ahora lee de una sustitución de proceso.
+    - **Verificación en Compose**: `frontend/scripts/verificar-area-worker.mjs`. La caída del
+      servidor de correo se simula con `pause` de Mailpit y no con `stop`, porque Mailpit no
+      tiene volumen y `stop` vaciaría el buzón entero. Para el `worker` el efecto es el mismo: el
+      servidor no saluda, `SMTPServerDisconnected`, y reintento al minuto.
 - **Razón**: BASE_COMUN §7 (`FOR UPDATE SKIP LOCKED`, plazo de posesión, espera creciente,
   último éxito en `procesos`) y la constitución VII: nada que deba sobrevivir a un reinicio
   depende de la memoria del proceso.
@@ -276,10 +301,11 @@ constitución o una decisión del propietario (P#).
   - **`transporte.py`**: un protocolo `Transporte.enviar(mensaje: EmailMessage)` con tres
     implementaciones:
     - `TransporteSmtp`: `smtplib` con `SMTP_SEGURIDAD` igual a `starttls`, `ssl` o `ninguna`,
-      tiempo máximo de 15 s y usuario y contraseña opcionales;
+      tiempo máximo de 20 s y usuario y contraseña opcionales. Un código 5xx es un error
+      permanente y cualquier otro fallo, temporal; el texto lleva solo el tipo y el código;
     - `TransporteMemoria`: lista en memoria, para las pruebas;
     - `TransporteNinguno`: no reclama nada, deja las filas pendientes y anota en `procesos`
-      «Transporte de correo no configurado».
+      «Transporte de correo desactivado (CORREO_TRANSPORTE=ninguno).».
   - **Mailpit**: no necesita un adaptador propio; en desarrollo es SMTP a `mailpit:1025` sin
     cifrado (ficha §2, «adaptadores SMTP, Mailpit y memoria»).
   - **Mensajes**: `multipart/alternative`, con texto y HTML, `From` igual a `CORREO_REMITENTE` y
