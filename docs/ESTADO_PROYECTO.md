@@ -41,6 +41,9 @@
     US1–US3 como MVP con punto de control, US4–US10 y pulido), con pruebas por historia y
     seguimiento tras cada una. Línea base completada: ruff correcto, typecheck correcto y build
     con el fragmento principal de 296,11 kB (referencia para comprobar que la web no crece).
+  - `analyze` ✅: 0 críticos, 2 altos (medida de tiempos de SC-002 y FR-009; citas de claves y
+    fechas del modelo) y 12 medios o bajos, todos corregidos en `tasks.md`, la spec (FR-050 a
+    320 px; estado «cancelado») y `research.md` (R6).
 - **012-ajustes-revision** (rama `012-ajustes-revision`), en pausa mientras dura la 013. Recoge
   los ajustes que pide el propietario tras revisar la web.
   - Primero, **P6: las fotos se ven siempre completas**. Capturas del propietario en
@@ -285,7 +288,7 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Continuar el ciclo de la **013-area-cuentas**: `analyze` → `implement` (fase 2, base).
+  1. Continuar el ciclo de la **013-area-cuentas**: `implement`, empezando por la fase 2 (base).
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local.
   3. Los ajustes de la web y del panel aprobados siguen entrando como historias de la 012; para

@@ -115,7 +115,7 @@ constitución o una decisión del propietario (P#).
 - **Decisión**: `POST /api/area/correo/reenviar`.
   - **Con una sesión válida**: exige Origin y CSRF y usa la cuenta de la sesión.
   - **Sin sesión**: exige Origin y `correo` en el cuerpo, con límites por correo
-    (`area:reenvio:<correo>`) y por IP.
+    (`area:envios:<correo>` y `area:envios-ip:<ip>`, R23).
   - **Respuesta**: siempre 200 uniforme. Solo una cuenta activa y sin verificar recibe un token
     nuevo, y el anterior deja de valer.
 

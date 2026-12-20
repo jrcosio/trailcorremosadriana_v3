@@ -568,7 +568,7 @@ sale una sola vez y el registro de procesos muestra el último éxito.
   de apertura y comillas «».
 - **FR-050**: Las pantallas del área MUST cumplir WCAG 2.1 AA, ser utilizables con el teclado
   (orden lógico, foco visible, diálogos que atrapan el foco y se cierran con Esc) y no desbordar
-  en horizontal entre 360 y 1440 px.
+  en horizontal entre 320 y 1440 px.
 - **FR-051**: Los tokens, las contraseñas y las huellas MUST NOT aparecer en registros, mensajes
   de error, respuestas de la API, auditoría ni capturas de verificación. Los tokens viajan en el
   cuerpo de las peticiones, nunca en la ruta ni en la consulta de una llamada a la API.
@@ -585,7 +585,7 @@ sale una sola vez y el registro de procesos muestra el último éxito.
   restablecer la contraseña o cambiar el correo), con caducidad, fecha de uso y, en el cambio de
   correo, la dirección nueva.
 - **Correo en cola**: mensaje pendiente de envío, con destinatario, plantilla, datos, estado
-  (pendiente, enviando, enviado o fallido), intentos, próxima disponibilidad y último error.
+  (pendiente, enviando, enviado, fallido o cancelado por la baja), intentos, próxima disponibilidad y último error.
 - **Proceso**: registro del último intento, éxito y error de cada servicio de fondo.
 - **Registro de auditoría**: acción sensible con actor, entidad, motivo y datos mínimos.
 

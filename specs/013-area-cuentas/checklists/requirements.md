@@ -50,3 +50,17 @@
     datos.
 
   Los 16 puntos siguen cumpliéndose.
+- Revisión tras `/speckit-analyze` (2026-12-20): 0 críticos, 2 altos y 12 medios o bajos, todos
+  corregidos antes de implementar. En la spec:
+  - FR-050 pasa a 320–1440 px, como SC-007;
+  - el correo en cola incluye el estado «cancelado».
+
+  En `research.md`, R6 usa las claves de límite de R23. En `tasks.md`:
+  - medida de tiempos (SC-002, FR-009);
+  - citas de claves y fechas del modelo de datos;
+  - el 404 del área apagada sobre rutas reales;
+  - los cinco estados, axe de Recuperar, Perfil y diálogo de baja, y recursos externos;
+  - plantillas con nombre y hora peninsular;
+  - ortografía del área.
+
+  Los 16 puntos siguen cumpliéndose.
