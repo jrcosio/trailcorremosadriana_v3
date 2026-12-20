@@ -22,6 +22,7 @@ from app.api.deps_area import (
     poner_cookie_csrf,
     poner_cookies,
     requiere_cuenta,
+    requiere_escritura_verificada,
 )
 from app.core.db import get_db
 from app.core.seguridad import huella, huellas_iguales
@@ -29,6 +30,7 @@ from app.models import Cuenta
 from app.schemas.area_cuenta import (
     AccesoEntrada,
     CorreoEntrada,
+    PerfilEntrada,
     ReenvioEntrada,
     RegistroEntrada,
     RestablecerEntrada,
@@ -248,4 +250,25 @@ def yo(
     cuenta = db.get(Cuenta, sesion.cuenta_id)
     if cuenta is None:
         raise HTTPException(status_code=401, detail=SIN_SESION)
+    return cuenta_yo(cuenta)
+
+
+@router.patch("/yo/perfil")
+def actualizar_perfil(
+    datos: PerfilEntrada,
+    sesion: SesionCuentaValida = Depends(requiere_escritura_verificada),
+    db: Session = Depends(get_db),
+) -> dict:
+    """US5 (R9): cuenta verificada, Origin y CSRF; 409 si otra pestaña guardó antes."""
+    try:
+        cuenta = cuentas.actualizar_perfil(
+            db, sesion.cuenta_id, cuentas.Perfil(**datos.model_dump())
+        )
+    except cuentas.DatoInvalido as error:
+        raise _invalido(db, error) from None
+    if cuenta is None:
+        db.rollback()
+        raise HTTPException(status_code=401, detail=SIN_SESION)
+    db.commit()
+    db.refresh(cuenta)
     return cuenta_yo(cuenta)

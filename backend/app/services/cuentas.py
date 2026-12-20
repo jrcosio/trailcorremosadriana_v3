@@ -24,6 +24,7 @@ from app.core.seguridad import (
 )
 from app.models import Cuenta, TokenCuenta
 from app.services import auditoria, correo, sesiones_cuenta
+from app.services.errores import Conflicto
 from app.services.fechas import a_iso
 
 PASSWORD_MIN = 10
@@ -41,6 +42,9 @@ VIGENCIA_TOKEN = {
 CONSERVAR_TOKENS = timedelta(days=7)
 
 _PATRON_CORREO = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+_PATRON_TELEFONO = re.compile(r"^[0-9+()\-\s.]{6,25}$")
+TALLAS = ("XS", "S", "M", "L", "XL", "XXL")
+TELEFONO_MIN_CIFRAS = 6
 
 MENSAJE_REGISTRO = "Revisa tu correo: te hemos enviado un enlace para confirmar la dirección."
 MENSAJE_REENVIO = (
@@ -384,4 +388,85 @@ def restablecer_password(db: Session, s: Settings, token: str, password: str) ->
         },
         cuenta_id=cuenta.id,
     )
+    return cuenta
+
+
+# ── Perfil (US5, R9) ──────────────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class Perfil:
+    nombre: str
+    apellidos: str
+    telefono: str
+    talla_camiseta: str | None
+    talla_sudadera: str | None
+    acepta_comunicaciones: bool
+    visible_en_listados: bool
+    version: int
+
+
+def validar_telefono(valor: str) -> str | None:
+    """Vacío → sin teléfono; si no, formato laxo con al menos seis cifras (R9)."""
+    telefono = valor.strip()
+    if not telefono:
+        return None
+    cifras = sum(c.isdigit() for c in telefono)
+    if not _PATRON_TELEFONO.fullmatch(telefono) or cifras < TELEFONO_MIN_CIFRAS:
+        raise DatoInvalido(revisa("teléfono"))
+    return telefono
+
+
+def validar_talla(valor: str | None, etiqueta: str) -> str | None:
+    if valor is None or valor == "":
+        return None
+    if valor not in TALLAS:
+        raise DatoInvalido(revisa(etiqueta))
+    return valor
+
+
+def actualizar_perfil(db: Session, cuenta_id: int, datos: Perfil) -> Cuenta | None:
+    """Guarda el perfil con control de versión (R9); `None` si la cuenta ya no existe.
+
+    La cuenta se bloquea (`FOR UPDATE`): con dos pestañas, la segunda en guardar recibe
+    `Conflicto` (409) y no sobrescribe nada. Cada cambio de un consentimiento guarda su fecha,
+    al activarlo y al desactivarlo, y queda en la auditoría (sin datos personales).
+    """
+    nombre = validar_texto(datos.nombre, NOMBRE_MAX, "nombre")
+    apellidos = validar_texto(datos.apellidos, APELLIDOS_MAX, "apellidos")
+    telefono = validar_telefono(datos.telefono)
+    camiseta = validar_talla(datos.talla_camiseta, "talla de camiseta")
+    sudadera = validar_talla(datos.talla_sudadera, "talla de sudadera")
+    cuenta = db.scalar(select(Cuenta).where(Cuenta.id == cuenta_id).with_for_update())
+    if cuenta is None:
+        return None
+    if cuenta.version != datos.version:
+        raise Conflicto()
+    ahora = _ahora()
+    consentimientos = []
+    if datos.acepta_comunicaciones != cuenta.acepta_comunicaciones:
+        cuenta.acepta_comunicaciones = datos.acepta_comunicaciones
+        cuenta.acepta_comunicaciones_en = ahora
+        consentimientos.append(("comunicaciones", datos.acepta_comunicaciones))
+    if datos.visible_en_listados != cuenta.visible_en_listados:
+        cuenta.visible_en_listados = datos.visible_en_listados
+        cuenta.visible_en_listados_en = ahora
+        consentimientos.append(("listados", datos.visible_en_listados))
+    cuenta.nombre = nombre
+    cuenta.apellidos = apellidos
+    cuenta.telefono = telefono
+    cuenta.talla_camiseta = camiseta
+    cuenta.talla_sudadera = sudadera
+    cuenta.version += 1
+    for consentimiento, valor in consentimientos:
+        auditoria.registrar(
+            db,
+            "cuenta",
+            cuenta.id,
+            "cuenta.consentimiento",
+            "cuenta",
+            cuenta.id,
+            datos={"consentimiento": consentimiento, "valor": valor},
+        )
+    db.flush()
     return cuenta

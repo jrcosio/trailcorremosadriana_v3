@@ -6,9 +6,10 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import '@/styles/area.css';
 import Estado from './componentes/Estado';
-import { CabeceraArea, CuerpoArea } from './componentes/Pagina';
+import { CuerpoArea } from './componentes/Pagina';
 import Acceso from './pantallas/Acceso';
 import Inicio from './pantallas/Inicio';
+import Perfil from './pantallas/Perfil';
 import Recuperar from './pantallas/Recuperar';
 import Registro from './pantallas/Registro';
 import Verificacion from './pantallas/Verificacion';
@@ -77,17 +78,6 @@ function NoEncontrada() {
   );
 }
 
-/** Pantalla provisional de un destino aún sin construir en esta fase de la feature. */
-function Provisional({ titulo, miga }: { titulo: string; miga?: string }) {
-  return (
-    <>
-      <CabeceraArea titulo={titulo} miga={miga} />
-      <CuerpoArea>
-        <Estado tipo="vacio" titulo={TEXTOS.disponibleProximamente} mensaje="Esta pantalla del área se está preparando." />
-      </CuerpoArea>
-    </>
-  );
-}
 
 /**
  * Pantallas del área. `privada`: exige sesión (si no, a la página de acceso con el destino);
@@ -106,7 +96,8 @@ const PANTALLAS: Record<string, Pantalla> = {
   registro: { mostrar: (sesion) => <Registro condicionesPendientes={sesion.condicionesPendientes} /> },
   verificacion: { mostrar: (sesion) => <Verificacion sesion={sesion} /> },
   recuperar: { mostrar: () => <Recuperar /> },
-  perfil: { privada: true, verificada: true, mostrar: () => <Provisional titulo="Mi perfil" miga="Mi perfil" /> },
+  // El perfil atiende él mismo a la cuenta sin verificar: puede cambiar el correo o darse de baja.
+  perfil: { privada: true, mostrar: () => <Perfil /> },
 };
 
 export default function Area({ path }: { path: string }) {

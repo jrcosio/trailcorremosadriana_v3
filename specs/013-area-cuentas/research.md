@@ -159,11 +159,13 @@ constitución o una decisión del propietario (P#).
 - **Decisión**: `PATCH /api/area/yo/perfil` recibe los campos editables completos más `version`.
   - **Bloqueo**: `SELECT … FOR UPDATE` de la cuenta; si la versión no coincide,
     `services/errores.Conflicto` → 409.
-  - **Nombre y apellidos**: de 1 a 80 caracteres tras recortar.
+  - **Nombre y apellidos**: de 1 a 80 y de 1 a 120 caracteres tras recortar (los de
+    `data-model.md`, como en el registro).
   - **Teléfono**: vacío, o el patrón `^[0-9+()\-\s.]{6,25}$` con al menos 6 cifras.
   - **Tallas**: `XS`, `S`, `M`, `L`, `XL`, `XXL` o nulo, con `CHECK` en la tabla.
   - **Consentimientos**: cada cambio de una casilla guarda su fecha en `*_en`, tanto al activarla
-    como al desactivarla.
+    como al desactivarla, y se audita como `cuenta.consentimiento` con
+    `{consentimiento: comunicaciones|listados, valor}` (sin datos personales).
   - **Respuesta**: el perfil con la `version` incrementada.
   - **Permisos**: exige una cuenta verificada (BASE_COMUN §2).
 

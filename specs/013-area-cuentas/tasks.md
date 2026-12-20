@@ -192,16 +192,16 @@ deja de valer.
 
 ### Tests for User Story 5
 
-- [ ] T064 [P] [US5] Escribir `backend/tests/test_area_perfil.py` (perfil): `PATCH /api/area/yo/perfil` guarda y sube `version`; una versión vieja → 409 sin sobrescribir (dos conexiones); activar un consentimiento guarda su fecha y desactivarlo la actualiza; teléfono con letras o con menos de 6 cifras → 400 que nombra «teléfono»; talla fuera de la lista → 400; una cuenta sin verificar → 403
-- [ ] T065 [P] [US5] Añadir a `frontend/tests/area-cuentas.test.tsx` el marcado del perfil: casillas desactivadas de partida, selector de tallas con «Sin talla», «Cambios guardados», conflicto con «Recargar» y aviso de cuenta sin verificar
+- [X] T064 [P] [US5] Escribir `backend/tests/test_area_perfil.py` (perfil): `PATCH /api/area/yo/perfil` guarda y sube `version`; una versión vieja → 409 sin sobrescribir (dos conexiones); activar un consentimiento guarda su fecha y desactivarlo la actualiza; teléfono con letras o con menos de 6 cifras → 400 que nombra «teléfono»; talla fuera de la lista → 400; una cuenta sin verificar → 403
+- [X] T065 [P] [US5] Añadir a `frontend/tests/area-cuentas.test.tsx` el marcado del perfil: casillas desactivadas de partida, selector de tallas con «Sin talla», «Cambios guardados», conflicto con «Recargar» y aviso de cuenta sin verificar
 
 ### Implementation for User Story 5
 
-- [ ] T066 [US5] Añadir `PerfilEntrada` a `backend/app/schemas/area_cuenta.py` y `actualizar_perfil` a `backend/app/services/cuentas.py` (R9: `data-model.md` `Cuenta.nombre`, `Cuenta.apellidos`, `Cuenta.telefono`, `Cuenta.talla_camiseta`, `Cuenta.talla_sudadera`, `Cuenta.acepta_comunicaciones`, `Cuenta.acepta_comunicaciones_en`, `Cuenta.visible_en_listados`, `Cuenta.visible_en_listados_en` y `Cuenta.version` con `Conflicto`), con la auditoría de los cambios de consentimiento
-- [ ] T067 [US5] Añadir `PATCH /api/area/yo/perfil` (`requiere_verificada` y `requiere_escritura_cuenta`) a `backend/app/api/area_cuenta.py`
-- [ ] T068 [US5] Crear `frontend/src/area/pantallas/Perfil.tsx` con la sección «Tus datos» (los cinco estados; la sesión caducada al guardar conserva la ruta en `destino`)
-- [ ] T069 [US5] Ampliar `verificar-area-cuentas.mjs`: guardar y recargar; dos pestañas con 409 y «Recargar»; error del teléfono con el foco en el campo; axe y desbordamiento del perfil con sesión a 360, 768, 1024 y 1440 px
-- [ ] T070 [US5] Ejecutar pytest, ruff, vitest y `verificar-area-cuentas.mjs`; seguimiento en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(013): perfil del corredor (US5)`
+- [X] T066 [US5] Añadir `PerfilEntrada` a `backend/app/schemas/area_cuenta.py` y `actualizar_perfil` a `backend/app/services/cuentas.py` (R9: `data-model.md` `Cuenta.nombre`, `Cuenta.apellidos`, `Cuenta.telefono`, `Cuenta.talla_camiseta`, `Cuenta.talla_sudadera`, `Cuenta.acepta_comunicaciones`, `Cuenta.acepta_comunicaciones_en`, `Cuenta.visible_en_listados`, `Cuenta.visible_en_listados_en` y `Cuenta.version` con `Conflicto`), con la auditoría de los cambios de consentimiento
+- [X] T067 [US5] Añadir `PATCH /api/area/yo/perfil` (`requiere_verificada` y `requiere_escritura_cuenta`) a `backend/app/api/area_cuenta.py`
+- [X] T068 [US5] Crear `frontend/src/area/pantallas/Perfil.tsx` con la sección «Tus datos» (los cinco estados; la sesión caducada al guardar conserva la ruta en `destino`)
+- [X] T069 [US5] Ampliar `verificar-area-cuentas.mjs`: guardar y recargar; dos pestañas con 409 y «Recargar»; error del teléfono con el foco en el campo; axe y desbordamiento del perfil con sesión a 360, 768, 1024 y 1440 px
+- [X] T070 [US5] Ejecutar pytest, ruff, vitest y `verificar-area-cuentas.mjs`; seguimiento en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(013): perfil del corredor (US5)`
 
 ---
 

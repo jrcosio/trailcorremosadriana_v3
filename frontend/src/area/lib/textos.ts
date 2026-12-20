@@ -90,6 +90,17 @@ export const TEXTOS = {
   passwordCambiada: 'Contraseña cambiada',
   passwordCambiadaTexto: 'Ya puedes entrar con la contraseña nueva. Por seguridad, hemos cerrado todas tus sesiones abiertas.',
   pedirOtro: 'Pedir otro enlace',
+  // US5 · Perfil (FR-019, FR-020).
+  miPerfil: 'Mi perfil',
+  miPerfilTexto: 'Tus datos, tus tallas y tus preferencias.',
+  guardarCambios: 'Guardar los cambios',
+  cambiosGuardados: 'Cambios guardados.',
+  recargar: 'Recargar',
+  preferencias: 'Preferencias',
+  aceptaComunicaciones: 'Quiero recibir por correo las comunicaciones de la asociación.',
+  visibleListados: 'Quiero figurar con mi nombre en los listados del área.',
+  puedesCambiarlo: 'Puedes cambiarlo cuando quieras.',
+  confirmaParaEditar: 'Para editar tus datos, confirma antes tu correo con el enlace que te enviamos.',
 } as const;
 
 export type Destino = { titulo: string; descripcion: string; href?: string };

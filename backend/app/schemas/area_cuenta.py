@@ -80,3 +80,16 @@ def cuenta_yo(cuenta: Cuenta) -> dict[str, Any]:
         "membresia": {"estado": "sin_membresia"},
         "puede": {"editar_perfil": verificada, "cambiar_password": verificada},
     }
+
+
+class PerfilEntrada(BaseModel):
+    """US5 (R9): los campos editables completos más `version`. El servicio valida cada valor."""
+
+    nombre: str = Field(max_length=_TEXTO_MAX)
+    apellidos: str = Field(max_length=_TEXTO_MAX)
+    telefono: str = Field(max_length=_TEXTO_MAX)
+    talla_camiseta: str | None = Field(max_length=_TEXTO_MAX)
+    talla_sudadera: str | None = Field(max_length=_TEXTO_MAX)
+    acepta_comunicaciones: bool
+    visible_en_listados: bool
+    version: int

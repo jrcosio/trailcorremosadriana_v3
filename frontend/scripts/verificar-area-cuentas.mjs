@@ -283,7 +283,7 @@ async function us3({ verificada }) {
   await p.waitForURL(`${base}/area-penasagra/perfil`, { timeout: 10000 }).catch(() => {});
   if (!p.url().endsWith('/area-penasagra/perfil')) fallo(`US3 tras entrar se llega a ${p.url()}`);
   else ok('US3 tras entrar se vuelve a la página que se quería abrir');
-  await p.waitForSelector('.area-estado-vacio');
+  await p.waitForSelector('#perfil-nombre');
   await p.goto(`${base}/area-penasagra`, { waitUntil: 'networkidle' });
   await p.waitForSelector('.area-barra-sesion');
   const h1 = (await p.textContent('h1'))?.trim();
@@ -541,6 +541,94 @@ async function us4({ verificada }) {
   else ok(`US4 axe 0 incumplimientos y sin desbordamiento en los dos pasos a ${ANCHOS.join('/')} px`);
 }
 
+// ── US5 · Mantener el perfil ────────────────────────────────────────────────────────────────
+
+async function us5({ verificada, password }) {
+  const ctx = await contextoConSesion(verificada, {}, password);
+  const p = await ctx.newPage();
+  const abrir = async (pagina) => {
+    await pagina.goto(`${base}/area-penasagra/perfil`, { waitUntil: 'networkidle' });
+    await pagina.waitForSelector('#perfil-nombre');
+  };
+  const guardar = async (pagina) => {
+    await pagina.click('#datos button[type="submit"]');
+    await pagina.waitForSelector('#datos .success-message, #datos [role="alert"], #datos [aria-invalid="true"]');
+  };
+
+  // Casillas desactivadas de partida; guardar y recargar (escenarios 1 y 2).
+  await abrir(p);
+  const dePartida = !(await p.isChecked('#perfil-comunicaciones')) && !(await p.isChecked('#perfil-listados'));
+  await p.fill('#perfil-telefono', '600 11 22 33');
+  await p.selectOption('#perfil-talla_camiseta', 'M');
+  await p.selectOption('#perfil-talla_sudadera', 'XL');
+  await p.check('#perfil-comunicaciones');
+  await guardar(p);
+  const guardado = (await p.textContent('#datos .success-message').catch(() => ''))?.trim();
+  await abrir(p);
+  const tras = [
+    await p.inputValue('#perfil-telefono'),
+    await p.inputValue('#perfil-talla_camiseta'),
+    await p.inputValue('#perfil-talla_sudadera'),
+    await p.isChecked('#perfil-comunicaciones'),
+    await p.isChecked('#perfil-listados'),
+  ];
+  const fecha = psql(`SELECT acepta_comunicaciones_en IS NOT NULL AND visible_en_listados_en IS NULL FROM cuentas WHERE correo = ${literal(verificada)}`);
+  if (!dePartida) fallo('US5 las casillas no parten desactivadas');
+  else if (guardado !== 'Cambios guardados.' || JSON.stringify(tras) !== JSON.stringify(['600 11 22 33', 'M', 'XL', true, false])) fallo(`US5 guardar y recargar: «${guardado}», ${JSON.stringify(tras)}`);
+  else if (fecha !== 't') fallo('US5 el consentimiento no guarda su fecha');
+  else ok('US5 casillas desactivadas de partida; «Cambios guardados» y los datos siguen al recargar; el consentimiento guarda su fecha');
+
+  // Dos pestañas: la segunda en guardar recibe el conflicto y «Recargar» trae lo nuevo (escenario 3).
+  const q = await ctx.newPage();
+  await abrir(q);
+  await p.fill('#perfil-nombre', 'Lucía Pestaña');
+  await guardar(p);
+  await q.fill('#perfil-telefono', '699 00 00 00');
+  await guardar(q);
+  const conflicto = (await q.textContent('#datos .area-conflicto').catch(() => ''))?.trim() ?? '';
+  const telefonoAntes = psql(`SELECT telefono FROM cuentas WHERE correo = ${literal(verificada)}`);
+  if (conflicto.includes('Otra persona ha modificado estos datos')) {
+    await q.click('#datos .area-conflicto button');
+    await q.waitForFunction(() => document.querySelector('#perfil-nombre')?.value === 'Lucía Pestaña');
+  }
+  const recargado = await q.inputValue('#perfil-nombre');
+  await q.fill('#perfil-telefono', '699 00 00 00');
+  await guardar(q);
+  const despues = psql(`SELECT nombre || '|' || telefono FROM cuentas WHERE correo = ${literal(verificada)}`);
+  if (!conflicto.includes('Otra persona ha modificado estos datos') || telefonoAntes !== '600 11 22 33') fallo(`US5 dos pestañas: «${conflicto}», teléfono ${telefonoAntes}`);
+  else if (recargado !== 'Lucía Pestaña' || despues !== 'Lucía Pestaña|699 00 00 00') fallo(`US5 «Recargar»: ${recargado}, ${despues}`);
+  else ok('US5 dos pestañas: conflicto sin sobrescribir; «Recargar» trae los datos nuevos y guarda');
+  await q.close();
+
+  // Teléfono no válido: el error nombra el campo y el foco va a él (escenario 4).
+  await abrir(p);
+  await p.fill('#perfil-telefono', 'seis-cifras');
+  await p.click('#datos button[type="submit"]');
+  await p.waitForSelector('#perfil-telefono[aria-invalid="true"]');
+  await p.waitForFunction(() => document.activeElement?.id === 'perfil-telefono', null, { timeout: 3000 }).catch(() => {});
+  const errorTelefono = (await p.textContent('#perfil-telefono-error'))?.trim();
+  const focoTelefono = await p.evaluate(() => document.activeElement?.id);
+  if (errorTelefono !== 'Revisa el campo «teléfono».' || focoTelefono !== 'perfil-telefono') fallo(`US5 teléfono: «${errorTelefono}», foco ${focoTelefono}`);
+  else ok('US5 teléfono no válido: error junto al campo y foco en él');
+  await ctx.close();
+
+  // axe y desbordamiento del perfil con sesión a 360, 768, 1024 y 1440 px.
+  const incidencias = [];
+  for (const ancho of ANCHOS) {
+    const c = await contextoConSesion(verificada, { viewport: { width: ancho, height: 900 } }, password);
+    const pg = await c.newPage();
+    await abrir(pg);
+    await cargarTodo(pg);
+    const { violations } = await new AxeBuilder({ page: pg }).withTags(ETIQUETAS_AXE).analyze();
+    for (const v of violations) incidencias.push(`${ancho}px: ${v.id} ${v.nodes.map((x) => x.target.join(' ')).slice(0, 3).join(' · ')}`);
+    const anchoDoc = await pg.evaluate(() => document.documentElement.scrollWidth);
+    if (anchoDoc > ancho) incidencias.push(`${ancho}px: desborda (${anchoDoc} px)`);
+    await c.close();
+  }
+  if (incidencias.length) fallo(`US5 axe/desbordamiento del perfil:\n  ${incidencias.join('\n  ')}`);
+  else ok(`US5 axe 0 incumplimientos y sin desbordamiento en el perfil a ${ANCHOS.join('/')} px`);
+}
+
 // ── Ejecución ───────────────────────────────────────────────────────────────────────────────
 
 try {
@@ -548,6 +636,7 @@ try {
   await us2(alta);
   await us3({ verificada: alta.correo });
   await us4({ verificada: alta.correo });
+  await us5({ verificada: alta.correo, password: NUEVA });
   if (externas.size) fallo(`Peticiones a otros orígenes: ${[...externas].join(', ')}`);
   else ok('Ninguna petición a otros orígenes (FR-029)');
 } catch (e) {

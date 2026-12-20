@@ -20,6 +20,7 @@ import Acceso from '@/area/pantallas/Acceso';
 import { InicioConSesion, InicioSinSesion, type CuentaYo } from '@/area/pantallas/Inicio';
 import { ConfirmaAntes } from '@/area/Area';
 import { ContrasenaCambiada, ElegirContrasena, EnlaceNoSirve, PedirEnlace } from '@/area/pantallas/Recuperar';
+import { FormularioDatos, PantallaPerfil } from '@/area/pantallas/Perfil';
 import { tokenDeUrl } from '@/area/lib/token';
 import AreaAdmin from '@/components/admin/area/AreaAdmin';
 import { consulta, rangoPagina } from '@/components/admin/area/lib/api';
@@ -357,6 +358,29 @@ describe('US2 · Verificación y reenvío (FR-007–FR-009)', () => {
   });
 });
 
+/** Cuenta de `GET /api/area/yo` para las pruebas de marcado (contracts/area-cuenta.openapi.yaml). */
+const yo = (verificada: boolean, perfil: Partial<CuentaYo['perfil']> = {}): CuentaYo => ({
+  id: 1,
+  nombre: 'Ana',
+  apellidos: 'Prueba Peñasagra',
+  correo: 'ana@example.test',
+  verificada,
+  perfil: {
+    nombre: 'Ana',
+    apellidos: 'Prueba Peñasagra',
+    telefono: '',
+    talla_camiseta: 'M',
+    talla_sudadera: null,
+    acepta_comunicaciones: false,
+    acepta_comunicaciones_en: null,
+    visible_en_listados: false,
+    visible_en_listados_en: null,
+    version: 1,
+    ...perfil,
+  },
+  puede: { editar_perfil: verificada, cambiar_password: verificada },
+});
+
 describe('US3 · Acceso, inicio y cierre (FR-009–FR-015, FR-027, FR-028)', () => {
   const perfil = '/area-penasagra/perfil';
 
@@ -392,13 +416,6 @@ describe('US3 · Acceso, inicio y cierre (FR-009–FR-015, FR-027, FR-028)', () 
     expect(html).not.toContain('Cerrar sesión');
   });
 
-  const yo = (verificada: boolean): CuentaYo => ({
-    nombre: 'Ana',
-    apellidos: 'Prueba Peñasagra',
-    correo: 'ana@example.test',
-    verificada,
-    perfil: { telefono: '', talla_camiseta: 'M', talla_sudadera: null, acepta_comunicaciones: false, visible_en_listados: false },
-  });
 
   it('inicio con sesión: saludo, resumen, «Hazte socio» sin precios, destinos y «Cerrar sesión»', () => {
     const html = renderToStaticMarkup(<InicioConSesion yo={yo(true)} />);
@@ -496,5 +513,62 @@ describe('US4 · Recuperar la contraseña (FR-016–FR-018)', () => {
     expect(html).toContain('Este enlace ya se ha usado.');
     expect(html).toContain('href="/area-penasagra/recuperar"');
     expect(html).toContain('>Pedir otro enlace</a>');
+  });
+});
+
+describe('US5 · Perfil (FR-019, FR-020)', () => {
+  it('cuenta recién creada: datos, «Sin talla» y las dos casillas desactivadas', () => {
+    const html = renderToStaticMarkup(<PantallaPerfil yo={yo(true, { talla_camiseta: null })} />);
+    expect(html).toContain('<h2 id="titulo-datos">Tus datos</h2>');
+    expect(html).toContain('<label for="perfil-nombre">Nombre</label>');
+    expect(html).toContain('value="Prueba Peñasagra"');
+    expect(html).toMatch(/<label for="perfil-telefono">Teléfono<span class="area-opcional"> \(opcional\)<\/span><\/label>/);
+    expect(html).toContain('<option value="" selected="">Sin talla</option>');
+    expect([...html.matchAll(/<option value="(XS|S|M|L|XL|XXL)"/g)].map((m) => m[1])).toEqual(['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XS', 'S', 'M', 'L', 'XL', 'XXL']);
+    expect(html).toContain('<legend>Preferencias</legend>');
+    expect(html).toMatch(/id="perfil-comunicaciones" type="checkbox"(?![^>]*checked)[^>]*>/);
+    expect(html).toMatch(/id="perfil-listados" type="checkbox"(?![^>]*checked)[^>]*>/);
+    expect(html).toContain('>Guardar los cambios</button>');
+  });
+
+  it('las tallas guardadas salen seleccionadas', () => {
+    const html = renderToStaticMarkup(<PantallaPerfil yo={yo(true, { talla_camiseta: 'M', talla_sudadera: 'XL' })} />);
+    expect(html).toContain('<option value="M" selected="">M</option>');
+    expect(html).toContain('<option value="XL" selected="">XL</option>');
+  });
+
+  it('guardado: «Cambios guardados» anunciado', () => {
+    const html = renderToStaticMarkup(<FormularioDatos yo={yo(true)} aviso={{ tipo: 'guardado' }} />);
+    expect(html).toContain('<p class="success-message" role="status">Cambios guardados.</p>');
+  });
+
+  it('conflicto: el mensaje y «Recargar», sin perder lo escrito', () => {
+    const mensaje = 'Otra persona ha modificado estos datos. Recarga la página antes de guardar.';
+    const html = renderToStaticMarkup(<FormularioDatos yo={yo(true)} aviso={{ tipo: 'conflicto', mensaje }} />);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain(mensaje);
+    expect(html).toContain('>Recargar</button>');
+    expect(html).toContain('id="perfil-nombre"');
+  });
+
+  it('sesión caducada al guardar: vuelve a entrar y regresa al perfil', () => {
+    const html = renderToStaticMarkup(<FormularioDatos yo={yo(true)} aviso={{ tipo: 'caducada' }} />);
+    expect(html).toContain('href="/area-penasagra/acceso?destino=%2Farea-penasagra%2Fperfil"');
+  });
+
+  it('cuenta sin verificar: no edita; «Reenviar» y «Usar otro correo»', () => {
+    const html = renderToStaticMarkup(<PantallaPerfil yo={yo(false)} />);
+    expect(html).toContain('area-estado-denegado');
+    expect(html).toContain('Confirma tu correo');
+    expect(html).toContain('>Reenviar el enlace</button>');
+    expect(html).toContain('href="/area-penasagra/perfil#correo"');
+    expect(html).not.toContain('perfil-nombre');
+  });
+
+  it('el teléfono se valida como en el servidor', () => {
+    expect(validarTelefono('')).toBeNull();
+    expect(validarTelefono('+34 600 11 22 33')).toBeNull();
+    expect(validarTelefono('(600) 1-2')).toBe('Revisa el campo «teléfono».');
+    expect(validarTelefono('seis-cifras')).toBe('Revisa el campo «teléfono».');
   });
 });

@@ -13,23 +13,11 @@ import { CabeceraArea, CuerpoArea, ErrorFormulario } from '../componentes/Pagina
 import Reenvio from '../componentes/Reenvio';
 import { enviar, pedir, MENSAJE_RED, type Resultado } from '../lib/api';
 import { INICIO_AREA } from '../lib/destino';
+import type { CuentaYo } from '../lib/cuenta';
 import { almacenLocal, guardarPista, type EstadoSesion } from '../lib/sesion';
 import { TEXTOS } from '../lib/textos';
 
-/** Lo que el inicio usa de `GET /api/area/yo` (contracts/area-cuenta.openapi.yaml, `CuentaYo`). */
-export type CuentaYo = {
-  nombre: string;
-  apellidos: string;
-  correo: string;
-  verificada: boolean;
-  perfil: {
-    telefono: string;
-    talla_camiseta: string | null;
-    talla_sudadera: string | null;
-    acepta_comunicaciones: boolean;
-    visible_en_listados: boolean;
-  };
-};
+export type { CuentaYo };
 
 export function InicioSinSesion() {
   return (

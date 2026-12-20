@@ -86,6 +86,13 @@
     el reenvío) y `restablecer_password` (comprueba el enlace antes que la contraseña, de modo que
     una contraseña fuera de P20 no lo gasta; revoca **todas** las sesiones, verifica el correo,
     audita y avisa por correo). Pantalla `Recuperar.tsx` con los dos pasos de la lámina 01.
+  - **US5 (perfil) ✅** (T064–T070): `actualizar_perfil` con bloqueo de la fila y `version` (409
+    sin sobrescribir), teléfono laxo con al menos 6 cifras, tallas XS–XXL o ninguna y fecha de
+    cada cambio de consentimiento, auditado como `cuenta.consentimiento`; `PATCH
+    /api/area/yo/perfil` (verificada, Origin y CSRF). Pantalla `Perfil.tsx` («Tus datos», con
+    «Recargar» ante el conflicto y la sesión caducada al guardar). La cuenta sin verificar entra
+    al perfil pero no edita sus datos: ve «Confirma tu correo» con «Reenviar» y «Usar otro correo»
+    (el correo y la baja llegan en US6 y US9).
   - **Punto de control del MVP ✅** (T056): pytest 502, ruff, vitest 283, typecheck y build (el
     fragmento principal sigue en 298,67 kB); `verificar-area-cuentas.mjs` 22/22 con los datos como
     estaban; axe 0 y sin desbordamiento en la web; `verificar-rutas` 40/42, con los dos fallos ya
@@ -335,8 +342,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Continuar el ciclo de la **013-area-cuentas**: `implement` de la US5 (perfil, T064–T070) y
-     después US6–US10 y el pulido.
+  1. Continuar el ciclo de la **013-area-cuentas**: `implement` de la US6 (cambio de correo y de
+     contraseña, T071–T077) y después US7–US10 y el pulido.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local.
   3. Los ajustes de la web y del panel aprobados siguen entrando como historias de la 012; para
@@ -597,6 +604,9 @@
 | 2026-12-20 | 013 | US4: `test_area_tokens.py` (recuperación) | **16 passed** más: respuesta uniforme con cuenta activa, suspendida, de baja o inexistente (solo la activa recibe; enlace de 1 h), restablecer cambia la contraseña, cierra las dos sesiones abiertas, verifica el correo, audita y avisa; enlace usado o caducado sin cambios; solo vale el último; P20 sin gastar el enlace; el enlace sigue a la cuenta aunque cambie su correo; cuenta suspendida o de baja; límites de envío compartidos con el reenvío y de verificación; tiempos con diferencia media < 100 ms (SC-002) |
 | 2026-12-20 | 013 | US4: pytest completo, ruff, vitest, typecheck y build | **518 passed**; ruff correcto; **305 passed**; área 35,29 kB + 4,13 kB de CSS aparte, fragmento principal 298,67 kB (sin cambios) |
 | 2026-12-20 | 013 | US4: `verificar-area-cuentas.mjs` (US1–US4), dos pasadas | **27/27 OK** en las dos: petición uniforme, enlace en Mailpit, token fuera de la URL, aviso si no coinciden con el foco en la repetición, «Contraseña cambiada» y aviso por correo, la sesión de otro navegador pasa a «caducada», la antigua no entra y la nueva sí, enlace usado con «Pedir otro enlace», axe 0 y sin desbordamiento en los dos pasos a 4 anchos; datos como estaban |
+| 2026-12-20 | 013 | US5: `test_area_perfil.py` | **15 passed**: guardar sube la versión y se ve al recargar; versión vieja → 409 sin sobrescribir; dos conexiones a la vez (bloqueo de la fila) → una guarda y la otra recibe el conflicto; fecha y auditoría de cada consentimiento; 9 datos no válidos → 400 con su campo; sin verificar → 403; sin CSRF u otro Origin → 403 y sin sesión → 401 |
+| 2026-12-20 | 013 | US5: pytest completo, ruff, vitest, typecheck y build | **533 passed**; ruff correcto (136 archivos); **322 passed**; área 41,37 kB + 4,81 kB de CSS aparte, fragmento principal 298,67 kB (sin cambios) |
+| 2026-12-20 | 013 | US5: `verificar-area-cuentas.mjs` (US1–US5), dos pasadas | **31/31 OK** en las dos: casillas desactivadas de partida, «Cambios guardados» y datos al recargar con la fecha del consentimiento, dos pestañas con conflicto y «Recargar», teléfono no válido con el foco en el campo, axe 0 y sin desbordamiento del perfil a 4 anchos; datos como estaban |
 
 ## Bloqueos
 
