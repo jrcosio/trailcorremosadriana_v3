@@ -1,15 +1,20 @@
 // Feature 011 · Cierre: 404 reales y metadatos de detalle en el HTML inicial, respaldo con la API
 // caída y /admin intacto. Ampliado en la US4 con la CSP, la CSP propia de /media y /pantallas
-// (decisión P5).
+// (decisión P5). Feature 013 (pulido, T104): cambia solo `web` y lo deja como estaba, con los mismos
+// archivos de Compose (compose.dev.yaml enciende también el Área Peñasagra).
 // Uso (desde frontend/, con Docker Compose en marcha; el panel solo con credenciales):
 //   [ADMIN_USUARIO=… ADMIN_PASSWORD=…] node scripts/verificar-cierre.mjs [url-base]
 import { execSync } from 'node:child_process';
+import { delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fallo, navegador, ok } from './comun.mjs';
 
 const base = process.argv[2] ?? 'http://localhost:8080';
 const raiz = fileURLToPath(new URL('../..', import.meta.url));
-const sh = (orden) => execSync(orden, { cwd: raiz, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
+const sh = (orden, env = process.env) => execSync(orden, { cwd: raiz, env, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
+// Archivos de Compose con los que se arrancó `web` (etiqueta del contenedor): sirven para dejarlo
+// exactamente como estaba. Volver a crearlo solo con compose.yaml apagaría el área en local.
+const archivosCompose = sh(`docker inspect --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}' $(docker compose ps -q web)`);
 const NO_ENCONTRADA = 'Este sendero no está en el mapa.';
 const meta = (html, prop) => html.match(new RegExp(`(?:property|name)="${prop}" content="([^"]*)"`))?.[1];
 const titulo = (html) => html.match(/<title>([^<]*)<\/title>/)?.[1];
@@ -150,19 +155,34 @@ await contexto.close();
 // 7. /pantallas: 404 por defecto (producción) y disponible con PANTALLAS=si; se deja como estaba.
 const pantallas = ['/pantallas', '/pantallas/admin', '/pantallas/admin/noticias'];
 const estadoPantallas = async () => Promise.all(pantallas.map(async (r) => (await pedir(r)).estado));
-const cambiarPantallas = async (valor) => {
-  sh(`PANTALLAS=${valor} docker compose up -d web`);
+const esperarWeb = async () => {
   for (let i = 0; i < 30 && !(await fetch(base + '/').catch(() => null))?.ok; i++) await new Promise((r) => setTimeout(r, 300));
 };
+// Solo `web` (`--no-deps`): sin tocar la API, que Compose volvería a crear con otra configuración.
+const cambiarPantallas = async (valor) => {
+  sh(`PANTALLAS=${valor} docker compose up -d --no-deps web`);
+  await esperarWeb();
+};
+const restaurarWeb = async () => {
+  sh('docker compose up -d --no-deps web', { ...process.env, COMPOSE_FILE: archivosCompose.split(',').join(delimiter) });
+  await esperarWeb();
+};
+const estadoArea = async () => (await fetch(base + '/area-penasagra')).status;
 const inicial = await estadoPantallas();
-await cambiarPantallas('no');
-const produccion = await estadoPantallas();
-await page.goto(base + '/pantallas/admin/noticias/nuevo', { waitUntil: 'networkidle' });
-const retiradaEnSpa = (await page.textContent('main')).includes(NO_ENCONTRADA) && !(await page.isVisible('text=vista de diseño'));
-await cambiarPantallas('si');
-const local = await estadoPantallas();
-await cambiarPantallas(inicial[0] === 404 ? 'no' : 'si');
-if (produccion.every((e) => e === 404) && retiradaEnSpa && local.every((e) => e === 200) && (await estadoPantallas()).join() === inicial.join())
-  ok('/pantallas: 404 y página «no encontrada» con PANTALLAS=no (producción); 200 con PANTALLAS=si (revisión local); configuración restaurada');
-else fallo(`/pantallas: producción=${produccion} spa=${retiradaEnSpa} local=${local}`);
+const areaInicial = await estadoArea();
+let produccion, retiradaEnSpa, local;
+try {
+  await cambiarPantallas('no');
+  produccion = await estadoPantallas();
+  await page.goto(base + '/pantallas/admin/noticias/nuevo', { waitUntil: 'networkidle' });
+  retiradaEnSpa = (await page.textContent('main')).includes(NO_ENCONTRADA) && !(await page.isVisible('text=vista de diseño'));
+  await cambiarPantallas('si');
+  local = await estadoPantallas();
+} finally {
+  await restaurarWeb();
+}
+const restaurado = (await estadoPantallas()).join() === inicial.join() && (await estadoArea()) === areaInicial;
+if (produccion.every((e) => e === 404) && retiradaEnSpa && local.every((e) => e === 200) && restaurado)
+  ok('/pantallas: 404 y página «no encontrada» con PANTALLAS=no (producción); 200 con PANTALLAS=si (revisión local); configuración restaurada (también el área)');
+else fallo(`/pantallas: producción=${produccion} spa=${retiradaEnSpa} local=${local} restaurado=${restaurado}`);
 await browser.close();
