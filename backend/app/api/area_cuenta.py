@@ -31,6 +31,7 @@ from app.core.seguridad import huella, huellas_iguales
 from app.models import Cuenta
 from app.schemas.area_cuenta import (
     AccesoEntrada,
+    BajaEntrada,
     CambioCorreoEntrada,
     CambioPasswordEntrada,
     CorreoEntrada,
@@ -340,4 +341,30 @@ def cambiar_password(
     except cuentas.DatoInvalido as error:
         raise _fallo_password(db, clave, error) from None
     db.commit()
+    return {"ok": True}
+
+
+@router.post("/yo/baja")
+def dar_de_baja(
+    datos: BajaEntrada,
+    request: Request,
+    response: Response,
+    sesion: SesionCuentaValida = Depends(requiere_escritura_cuenta),
+    db: Session = Depends(get_db),
+) -> dict:
+    """US9 (R12, decisión P21): baja inmediata con la contraseña, también sin verificar.
+
+    Revoca todas las sesiones, así que borra también las cookies de esta. Los fallos de
+    contraseña cuentan en el mismo límite que el cambio de correo y de contraseña.
+    """
+    s = ajustes(request)
+    clave = clave_limite("password", sesion.cuenta_id)
+    frenar_si_bloqueado(db, clave, s.area_acceso_max_intentos, VENTANA_CORTA)
+    cuenta = _cuenta_de(db, sesion)
+    try:
+        cuentas.dar_de_baja(db, cuenta, datos.password, datos.motivo)
+    except cuentas.DatoInvalido as error:
+        raise _fallo_password(db, clave, error) from None
+    db.commit()
+    borrar_cookies(response, s)
     return {"ok": True}

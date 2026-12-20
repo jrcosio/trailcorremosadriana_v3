@@ -2,7 +2,7 @@
  * Textos y formatos de las vistas del área en el panel (feature 013, US8). Funciones puras, para
  * que las pruebas pinten el marcado sin red.
  */
-import type { EstadoCuenta } from './api';
+import type { CuentaPanel, EstadoCuenta } from './api';
 
 const FECHA_HORA = new Intl.DateTimeFormat('es-ES', {
   day: 'numeric',
@@ -64,4 +64,13 @@ export function errorMotivo(motivo: string): string | null {
   if (n < MOTIVO_MIN) return `Escribe el motivo (al menos ${MOTIVO_MIN} caracteres).`;
   if (n > MOTIVO_MAX) return `El motivo no puede pasar de ${MOTIVO_MAX} caracteres.`;
   return null;
+}
+
+/**
+ * Nombre visible de una cuenta. Una baja no conserva nombre ni apellidos (US9, R12): se nombra
+ * por su número, para que su enlace y su título nunca queden vacíos.
+ */
+export function nombreCuenta(c: Pick<CuentaPanel, 'id' | 'nombre' | 'apellidos'>): string {
+  const nombre = `${c.nombre} ${c.apellidos}`.trim();
+  return nombre || `Cuenta n.º ${c.id}`;
 }

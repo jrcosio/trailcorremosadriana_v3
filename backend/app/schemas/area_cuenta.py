@@ -106,6 +106,11 @@ class CambioPasswordEntrada(BaseModel):
     nueva: str = Field(max_length=_PASSWORD_MAX)
 
 
+class BajaEntrada(BaseModel):
+    password: str = Field(max_length=_PASSWORD_MAX)
+    motivo: str | None = Field(default=None, max_length=800)
+
+
 # ── Panel de administración (US8, R17; contracts/admin-area.openapi.yaml) ─────────────────
 
 

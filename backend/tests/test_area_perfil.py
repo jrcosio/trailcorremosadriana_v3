@@ -2,6 +2,7 @@
 (US6, R10 y R11, FR-021–FR-024). La baja (US9) amplía este archivo.
 """
 
+import re
 import threading
 import time
 
@@ -16,8 +17,10 @@ from tests.conftest import (
     PASSWORD_CUENTA,
     consultar,
     correos_encolados,
+    crear_admin,
     crear_cliente,
     crear_cuenta,
+    entrar,
     entrar_cuenta,
     escribir_cuenta,
     token_de,
@@ -398,3 +401,174 @@ def test_una_cuenta_sin_verificar_no_cambia_la_contrasena(base_migrada):
 @pytest.mark.parametrize("ruta", [CORREO, PASSWORD_URL])
 def test_las_dos_acciones_exigen_csrf(cliente_cuenta, ruta):
     assert cliente_cuenta.post(ruta, json={}).status_code == 403
+
+
+# --- US9 (T092): baja inmediata con la contraseña (R12, decisión P21, FR-025–FR-026) ----------
+
+BAJA = "/api/area/yo/baja"
+ANONIMO = re.compile(r"^baja-(\d+)-[0-9a-f]{16}@baja\.invalid$")
+
+
+def fila_cuenta(base: str) -> dict:
+    return dict(consultar(base, "SELECT * FROM cuentas ORDER BY id LIMIT 1")[0]._mapping)
+
+
+def test_la_baja_anonimiza_la_cuenta_corta_sesiones_y_vacia_la_cola(base_con_cuenta):
+    crear_admin(base_con_cuenta)
+    cuenta_id = fila_cuenta(base_con_cuenta)["id"]
+    with (
+        crear_cliente(base_con_cuenta, ip="203.0.113.21") as a,
+        crear_cliente(base_con_cuenta, ip="203.0.113.22") as b,
+    ):
+        assert entrar_cuenta(a).status_code == 200
+        assert entrar_cuenta(b).status_code == 200
+        # Un cambio de correo pendiente deja un enlace y dos correos en la cola.
+        assert pedir_cambio(a).status_code == 200
+        consultar(
+            base_con_cuenta,
+            "UPDATE correos SET estado = 'enviado' WHERE plantilla = 'aviso_cambio_correo'",
+        )
+
+        r = escribir_cuenta(
+            a, "POST", BAJA, json={"password": PASSWORD_CUENTA, "motivo": "  Ya no corro  "}
+        )
+        assert (r.status_code, r.json()) == (200, {"ok": True})
+        # Se borran las cookies de esta sesión; la del otro navegador deja de valer.
+        borradas = r.headers.get_list("set-cookie")
+        assert any(c.startswith("penasagra_socio=") and "Max-Age=0" in c for c in borradas)
+        assert b.get("/api/area/yo").status_code == 401
+
+    fila = fila_cuenta(base_con_cuenta)
+    assert ANONIMO.match(fila["correo"]) and ANONIMO.match(fila["correo"]).group(1) == str(
+        cuenta_id
+    )
+    assert fila["estado"] == "baja" and fila["baja_en"] is not None
+    assert fila["hash_password"] == "!"
+    assert (fila["nombre"], fila["apellidos"], fila["telefono"]) == ("", "", None)
+    assert (fila["talla_camiseta"], fila["talla_sudadera"]) == (None, None)
+    assert (fila["acepta_comunicaciones"], fila["visible_en_listados"]) == (False, False)
+    assert fila["acepta_comunicaciones_en"] == fila["visible_en_listados_en"] == fila["baja_en"]
+    assert fila["version"] == 2
+    activas = consultar(
+        base_con_cuenta, "SELECT count(*) FROM sesiones_cuenta WHERE revocada_en IS NULL"
+    )[0][0]
+    assert activas == 0
+    assert consultar(base_con_cuenta, "SELECT count(*) FROM tokens_cuenta")[0][0] == 0
+
+    # La cola: lo pendiente se cancela; nada conserva la dirección ni los datos.
+    correos = correos_encolados(base_con_cuenta)
+    assert sorted((c["plantilla"], c["estado"]) for c in correos) == [
+        ("aviso_cambio_correo", "enviado"),
+        ("cambiar_correo", "cancelado"),
+    ]
+    assert all(c["destinatario"] == fila["correo"] for c in correos)
+    assert [c["datos"] for c in correos if c["estado"] == "cancelado"] == [{}]
+
+    # La auditoría registra la baja con su motivo y sin datos personales.
+    auditoria = consultar(
+        base_con_cuenta,
+        "SELECT actor_tipo, actor_id, entidad_id, motivo, datos FROM auditoria "
+        "WHERE accion = 'cuenta.baja'",
+    )
+    assert [tuple(f) for f in auditoria] == [
+        ("cuenta", cuenta_id, str(cuenta_id), "Ya no corro", {})
+    ]
+    volcado = str(consultar(base_con_cuenta, "SELECT * FROM cuentas")) + str(correos)
+    for dato in (CORREO_CUENTA, NUEVO, "Ana", "Peñasagra"):
+        assert dato not in volcado, dato
+
+    # El panel ve la fila anonimizada.
+    with crear_cliente(base_con_cuenta) as admin:
+        assert entrar(admin).status_code == 200
+        ficha = admin.get(f"/api/admin/area/cuentas/{cuenta_id}").json()
+    assert (ficha["estado"], ficha["nombre"], ficha["apellidos"], ficha["telefono"]) == (
+        "baja",
+        "",
+        "",
+        "",
+    )
+    assert ficha["correo"] == fila["correo"] and ficha["sesiones_activas"] == 0
+
+
+def test_con_la_contrasena_incorrecta_no_se_hace_nada(cliente_cuenta, base_con_cuenta):
+    antes = fila_cuenta(base_con_cuenta)
+    r = escribir_cuenta(cliente_cuenta, "POST", BAJA, json={"password": "no-es-la-clave"})
+    assert (r.status_code, r.json()) == (400, {"error": "La contraseña no es correcta."})
+    assert fila_cuenta(base_con_cuenta) == antes
+    assert cliente_cuenta.get("/api/area/yo").status_code == 200
+    # El fallo cuenta en el límite de la contraseña (R23).
+    assert consultar(base_con_cuenta, "SELECT count(*) FROM limites_login")[0][0] == 1
+    assert not consultar(base_con_cuenta, "SELECT 1 FROM auditoria WHERE accion = 'cuenta.baja'")
+
+
+def test_un_motivo_demasiado_largo_no_da_de_baja(cliente_cuenta, base_con_cuenta):
+    r = escribir_cuenta(
+        cliente_cuenta, "POST", BAJA, json={"password": PASSWORD_CUENTA, "motivo": "x" * 501}
+    )
+    assert (r.status_code, r.json()) == (400, {"error": "Revisa el campo «motivo»."})
+    assert fila_cuenta(base_con_cuenta)["estado"] == "activa"
+
+
+def test_una_cuenta_sin_verificar_tambien_se_da_de_baja(base_migrada):
+    crear_cuenta(base_migrada, verificada=False)
+    with crear_cliente(base_migrada) as c:
+        assert entrar_cuenta(c).status_code == 200
+        r = escribir_cuenta(c, "POST", BAJA, json={"password": PASSWORD_CUENTA})
+        assert r.status_code == 200, r.text
+        assert c.get("/api/area/yo").status_code == 401
+    assert fila_cuenta(base_migrada)["estado"] == "baja"
+
+
+def test_la_cuenta_de_baja_no_entra_ni_recupera_y_su_correo_queda_libre(
+    cliente_cuenta, base_con_cuenta
+):
+    vieja = fila_cuenta(base_con_cuenta)["id"]
+    assert (
+        escribir_cuenta(
+            cliente_cuenta, "POST", BAJA, json={"password": PASSWORD_CUENTA}
+        ).status_code
+        == 200
+    )
+    anonimo = fila_cuenta(base_con_cuenta)["correo"]
+
+    with crear_cliente(base_con_cuenta, ip="203.0.113.30") as c:
+        for correo_, clave in ((CORREO_CUENTA, PASSWORD_CUENTA), (anonimo, "!")):
+            r = entrar_cuenta(c, correo_, clave)
+            assert (r.status_code, r.json()) == (401, {"error": "Correo o contraseña incorrectos."})
+        assert (
+            c.post("/api/area/password/solicitar", json={"correo": CORREO_CUENTA}).status_code
+            == 200
+        )
+        assert correos_encolados(base_con_cuenta, "restablecer") == []
+
+        # El mismo correo crea una cuenta nueva e independiente, sin verificar.
+        r = c.post(
+            "/api/area/cuentas",
+            json={
+                "nombre": "Ana",
+                "apellidos": "Otra Vez",
+                "correo": CORREO_CUENTA,
+                "password": "una frase nueva bastante larga",
+                "acepta_condiciones": True,
+            },
+        )
+        assert r.status_code == 201, r.text
+    filas = consultar(
+        base_con_cuenta,
+        "SELECT id, estado, correo_verificado_en FROM cuentas WHERE correo = :c",
+        c=CORREO_CUENTA,
+    )
+    assert (
+        len(filas) == 1 and filas[0][0] != vieja and filas[0][1] == "activa" and filas[0][2] is None
+    )
+    assert [f["destinatario"] for f in correos_encolados(base_con_cuenta, "verificar_correo")] == [
+        CORREO_CUENTA
+    ]
+    assert correos_encolados(base_con_cuenta, "ya_tienes_cuenta") == []
+
+
+def test_la_baja_exige_csrf_y_sesion(cliente_cuenta, base_con_cuenta):
+    assert cliente_cuenta.post(BAJA, json={"password": PASSWORD_CUENTA}).status_code == 403
+    with crear_cliente(base_con_cuenta, ip="203.0.113.31") as anonimo:
+        assert anonimo.post(BAJA, json={"password": PASSWORD_CUENTA}).status_code == 401
+    assert fila_cuenta(base_con_cuenta)["estado"] == "activa"

@@ -114,6 +114,16 @@ export const TEXTOS = {
   cerraranOtras: 'Al cambiarla se cerrarán tus otras sesiones abiertas; esta seguirá abierta.',
   cambiarPassword: 'Cambiar la contraseña',
   passwordCambiadaPerfil: 'Contraseña cambiada. Hemos cerrado tus otras sesiones abiertas.',
+  // US9 · Baja (decisión P21).
+  darseDeBaja: 'Darse de baja',
+  bajaTexto: 'Tu cuenta se cerrará en el momento: perderás el acceso al Área Peñasagra y borraremos tu nombre, tus apellidos, tu teléfono, tus tallas y tu correo. No se puede deshacer, pero podrás crear una cuenta nueva cuando quieras.',
+  confirmarBaja: '¿Darte de baja?',
+  bajaAviso: 'Escribe tu contraseña para confirmarlo. Se cerrará la sesión en todos tus dispositivos.',
+  motivoBaja: 'Motivo',
+  motivoBajaAyuda: 'Si quieres, cuéntanos por qué te vas.',
+  cancelar: 'Cancelar',
+  darmeDeBaja: 'Darme de baja',
+  dandoDeBaja: 'Dando de baja…',
 } as const;
 
 export type Destino = { titulo: string; descripcion: string; href?: string };

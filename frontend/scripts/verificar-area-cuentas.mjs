@@ -1050,6 +1050,117 @@ async function us8({ correo, password }) {
   await panel.close();
 }
 
+// ── US9 · Darse de baja ─────────────────────────────────────────────────────────────────────
+
+async function us9({ correo, password }) {
+  const antes = cuentaDe(correo); // anota el id: tras la baja, el correo ya no lo encuentra
+  const otro = await contextoConSesion(correo, {}, password);
+  const ctx = await contextoConSesion(correo, { viewport: { width: 1440, height: 900 } }, password);
+  const p = await ctx.newPage();
+  await p.goto(`${base}/area-penasagra/perfil`, { waitUntil: 'networkidle' });
+  await p.waitForSelector('#baja');
+  const abrir = () => p.click('#baja > button');
+
+  // Teclado: el foco entra en la contraseña, da la vuelta dentro del diálogo y Esc lo devuelve.
+  await abrir();
+  await p.waitForSelector('[role="dialog"] #baja-password');
+  const focoInicial = await p.evaluate(() => document.activeElement?.id);
+  const orden = [];
+  for (let i = 0; i < 5; i++) {
+    await p.keyboard.press('Tab');
+    orden.push(await p.evaluate(() => document.activeElement?.id || document.activeElement?.getAttribute('aria-label') || document.activeElement?.textContent?.trim()));
+  }
+  await p.keyboard.press('Escape');
+  await p.waitForSelector('[role="dialog"]', { state: 'detached' });
+  const focoTrasEsc = await p.evaluate(() => document.activeElement?.closest('#baja') !== null && document.activeElement?.tagName);
+  const esperado = ['Mostrar contraseña', 'baja-motivo', 'Cancelar', 'Darme de baja', 'baja-password'];
+  if (focoInicial !== 'baja-password' || JSON.stringify(orden) !== JSON.stringify(esperado)) fallo(`US9 diálogo: foco ${focoInicial}, orden ${JSON.stringify(orden)}`);
+  else if (focoTrasEsc !== 'BUTTON') fallo(`US9 Esc no devuelve el foco al botón (${focoTrasEsc})`);
+  else ok('US9 diálogo: foco en la contraseña, atrapado dentro y Esc lo devuelve a «Darme de baja»');
+
+  // axe y desbordamiento con el diálogo abierto.
+  const incidencias = [];
+  for (const ancho of ANCHOS) {
+    await p.setViewportSize({ width: ancho, height: 900 });
+    await abrir();
+    await p.waitForSelector('[role="dialog"]');
+    const { violations } = await new AxeBuilder({ page: p }).withTags(ETIQUETAS_AXE).analyze();
+    for (const v of violations) incidencias.push(`${ancho}px: ${v.id} ${v.nodes.map((x) => x.target.join(' ')).slice(0, 3).join(' · ')}`);
+    const anchoDoc = await p.evaluate(() => document.documentElement.scrollWidth);
+    if (anchoDoc > ancho) incidencias.push(`${ancho}px: desborda (${anchoDoc} px)`);
+    await p.keyboard.press('Escape');
+    await p.waitForSelector('[role="dialog"]', { state: 'detached' });
+  }
+  if (incidencias.length) fallo(`US9 axe/desbordamiento con el diálogo abierto:\n  ${incidencias.join('\n  ')}`);
+  else ok(`US9 axe 0 incumplimientos y sin desbordamiento con el diálogo abierto a ${ANCHOS.join('/')} px`);
+
+  // Sin contraseña y con una incorrecta no se hace nada (escenario 3).
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await abrir();
+  await p.click('[role="dialog"] button[type="submit"]');
+  await p.waitForSelector('#baja-password[aria-invalid="true"]');
+  // El campo recibe el foco en el fotograma siguiente (enfocarId); se espera, con un plazo corto.
+  await p.waitForFunction(() => document.activeElement?.id === 'baja-password', null, { timeout: 3000 }).catch(() => {});
+  const vacia = [await textoDe(p, '#baja-password-error'), await p.evaluate(() => document.activeElement?.id)];
+  await p.fill('#baja-password', 'no es mi contraseña');
+  await p.click('[role="dialog"] button[type="submit"]');
+  await p.waitForFunction(() => document.querySelector('#baja-password-error')?.textContent === 'La contraseña no es correcta.', null, { timeout: 10000 });
+  const sigue = cuentaDe(correo);
+  if (vacia.join() !== 'Escribe tu contraseña.,baja-password') fallo(`US9 sin contraseña: ${vacia}`);
+  else if (!sigue || sigue.estado !== 'activa' || (await estadoApi(otro, '/api/area/yo')) !== 200) fallo(`US9 contraseña incorrecta: la cuenta cambia (${JSON.stringify(sigue)})`);
+  else ok('US9 sin contraseña o con una incorrecta: error junto al campo, foco en él y la cuenta sigue igual');
+
+  // Baja: vuelta a la web, la otra sesión deja de valer y no se puede entrar (escenario 1).
+  await p.fill('#baja-password', password);
+  await p.fill('#baja-motivo', 'Prueba de verificación de la US9');
+  await p.click('[role="dialog"] button[type="submit"]');
+  await p.waitForURL(`${base}/`, { timeout: 15000 }).catch(() => {});
+  const destino = new URL(p.url()).pathname;
+  await p.waitForSelector('.nav-area');
+  const rotulo = await p.getAttribute('.nav-area', 'aria-label');
+  const trasBaja = [await estadoApi(otro, '/api/area/yo'), await accesoCorredor(correo, password)];
+  await otro.close();
+  await ctx.close();
+  if (destino !== '/' || rotulo !== 'Área Peñasagra') fallo(`US9 tras la baja: ${destino}, rótulo «${rotulo}»`);
+  else if (trasBaja.join() !== '401,401') fallo(`US9 tras la baja, la otra sesión y el acceso dan ${trasBaja}`);
+  else ok('US9 baja: vuelta a la web con «Área Peñasagra», la otra sesión deja de valer y el acceso da 401');
+
+  // Panel: fila anonimizada, sin acciones, y la baja en la auditoría (escenario 2).
+  const fila = psql(`SELECT estado, nombre, apellidos, coalesce(telefono, ''), correo, hash_password FROM cuentas WHERE id = ${antes.id}`).split('|');
+  const { ctx: panel } = await contextoPanel({ viewport: { width: 1440, height: 900 } });
+  const a = await panel.newPage();
+  await abrirFicha(a, antes.id);
+  const titulo = await textoDe(a, '.area-admin-titulo-ficha');
+  const estado = await textoDe(a, '.area-admin-estado');
+  const correoFicha = await textoDe(a, '.area-admin-datos div:has(dt:text-is("Correo")) dd');
+  const ultima = await textoDe(a, '.area-admin-auditoria tbody tr:first-child');
+  const sinBotones = (await a.locator('.area-admin-estado button').count()) === 0;
+  const errores = [];
+  for (const ruta of [`/cuentas/${antes.id}`, `/cuentas?estado=baja`]) {
+    for (const ancho of [360, 1440]) {
+      await a.setViewportSize({ width: ancho, height: 900 });
+      await a.goto(`${base}/admin/area-penasagra${ruta}`, { waitUntil: 'networkidle' });
+      await a.waitForSelector('.area-admin-ficha, .admin-table', { timeout: 15000 });
+      const { violations } = await new AxeBuilder({ page: a }).withTags(ETIQUETAS_AXE).analyze();
+      for (const v of violations) errores.push(`${ancho}px ${ruta}: ${v.id}`);
+    }
+  }
+  await panel.close();
+  const anonimizada = fila[0] === 'baja' && fila[1] === '' && fila[2] === '' && fila[3] === '' && /^baja-\d+-[0-9a-f]{16}@baja\.invalid$/.test(fila[4]) && fila[5] === '!';
+  if (!anonimizada) fallo(`US9 fila en la base: ${JSON.stringify(fila)}`);
+  else if (titulo !== `Cuenta n.º ${antes.id}` || !estado.includes('Dada de baja') || !sinBotones || correoFicha !== fila[4]) fallo(`US9 ficha: «${titulo}», «${estado}», botones ${!sinBotones}, correo «${correoFicha}»`);
+  else if (!ultima.includes('Baja de la cuenta') || !ultima.includes('Prueba de verificación de la US9')) fallo(`US9 auditoría: «${ultima}»`);
+  else if (errores.length) fallo(`US9 axe en el panel: ${errores.join(', ')}`);
+  else ok('US9 panel: fila conservada y anonimizada («Cuenta n.º …», correo .invalid, sin acciones), la baja con su motivo en la auditoría y axe 0');
+
+  // El mismo correo crea una cuenta nueva e independiente (escenario 4).
+  await rellenarRegistro({ correo, nombre: 'Lucía' });
+  await textoEnviado();
+  const nueva = cuentaDe(correo);
+  if (!nueva || nueva.id === antes.id || nueva.verificada || nueva.estado !== 'activa') fallo(`US9 alta con el mismo correo: ${JSON.stringify(nueva)}`);
+  else ok('US9 el mismo correo crea una cuenta nueva, sin verificar y con otro número');
+}
+
 // ── Ejecución ───────────────────────────────────────────────────────────────────────────────
 
 try {
@@ -1061,6 +1172,7 @@ try {
   const tras6 = await us6({ verificada: alta.correo, password: NUEVA });
   await us7(tras6);
   await us8(tras6);
+  await us9(tras6);
   if (externas.size) fallo(`Peticiones a otros orígenes: ${[...externas].join(', ')}`);
   else ok('Ninguna petición a otros orígenes (FR-029)');
 } catch (e) {

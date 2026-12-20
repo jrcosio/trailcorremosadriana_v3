@@ -8,17 +8,19 @@
  * - «Correo» (US6, FR-021–FR-023): pide la dirección nueva y la contraseña; el correo no cambia
  *   hasta abrir el enlace. Está también sin verificar: es el destino de «Usar otro correo».
  * - «Contraseña» (US6, FR-024): pide la actual y cierra las demás sesiones; solo verificada.
- *
- * La baja (US9) se añade en su historia.
+ * - «Darse de baja» (US9, decisión P21, FR-025): diálogo con la contraseña y un motivo opcional;
+ *   también sin verificar. Tras la baja la sesión ya no existe y se vuelve a la web.
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import Campo, { Casilla, Selector } from '../componentes/Campo';
+import Campo, { Ayuda, Casilla, descritoPor, Selector } from '../componentes/Campo';
 import CampoPassword from '../componentes/CampoPassword';
+import Dialogo from '../componentes/Dialogo';
 import Estado from '../componentes/Estado';
 import { CabeceraArea, CuerpoArea, ErrorFormulario } from '../componentes/Pagina';
 import Reenvio from '../componentes/Reenvio';
 import { enviar, pedir, MENSAJE_RED, textoEspera, type Resultado } from '../lib/api';
 import type { CuentaYo } from '../lib/cuenta';
+import { almacenLocal, guardarPista } from '../lib/sesion';
 import { TEXTOS } from '../lib/textos';
 import { TALLAS, validarConfirmacion, validarCorreo, validarPassword, validarTelefono, validarTexto } from '../lib/validacion';
 
@@ -322,6 +324,85 @@ export function FormularioContrasena({ yo, cambiada: cambiadaInicial = false }: 
   );
 }
 
+/** Darse de baja (US9): el diálogo atrapa el foco, se cierra con Esc y pide la contraseña. */
+export function DarseDeBaja({ abierto: abiertoInicial = false }: { abierto?: boolean }) {
+  const [abierto, setAbierto] = useState(abiertoInicial);
+  const [password, setPassword] = useState('');
+  const [motivo, setMotivo] = useState('');
+  const [error, setError] = useState<string | undefined>();
+  const [general, setGeneral] = useState('');
+  const [enviando, setEnviando] = useState(false);
+  const [caducada, setCaducada] = useState(false);
+
+  const cerrar = () => {
+    if (enviando) return;
+    setAbierto(false);
+    setPassword('');
+    setError(undefined);
+    setGeneral('');
+  };
+
+  async function alConfirmar(e: FormEvent) {
+    e.preventDefault();
+    if (enviando) return;
+    setGeneral('');
+    if (!password) {
+      setError(TEXTOS.escribePassword);
+      return enfocarId('baja-password');
+    }
+    setError(undefined);
+    setEnviando(true);
+    const r = await enviar<{ ok: boolean }>('/api/area/yo/baja', 'POST', { password, motivo: motivo.trim() || undefined });
+    setEnviando(false);
+    setPassword('');
+    if (r.tipo === 'ok') {
+      // La cuenta ya no existe: la cabecera vuelve a «Área Peñasagra» y se vuelve a la web.
+      guardarPista(almacenLocal(), { activa: true, autenticada: false });
+      return window.location.assign('/');
+    }
+    if (r.tipo === 'sin_sesion') return setCaducada(true);
+    if (r.tipo === 'error' && /contraseña/i.test(r.mensaje)) {
+      setError(r.mensaje);
+      return enfocarId('baja-password');
+    }
+    setGeneral(mensajeGeneral(r));
+  }
+
+  if (caducada) return <Estado tipo="sesion_caducada" destino={RUTA_PERFIL} />;
+  return (
+    <section id="baja" className="area-formulario" aria-labelledby="titulo-baja">
+      <h2 id="titulo-baja">{TEXTOS.darseDeBaja}</h2>
+      <p>{TEXTOS.bajaTexto}</p>
+      <button type="button" className="button secondary" onClick={() => setAbierto(true)}>
+        {TEXTOS.darmeDeBaja}
+      </button>
+      <Dialogo abierto={abierto} titulo={TEXTOS.confirmarBaja} onCerrar={cerrar}>
+        <form onSubmit={alConfirmar} noValidate aria-busy={enviando || undefined}>
+          <p>{TEXTOS.bajaAviso}</p>
+          <CampoPassword id="baja-password" etiqueta={TEXTOS.contrasena} autoComplete="current-password" maxLength={128} required value={password} error={error} onChange={(e) => setPassword(e.target.value)} />
+          <div className="area-campo">
+            <label htmlFor="baja-motivo">
+              {TEXTOS.motivoBaja}
+              <span className="area-opcional"> (opcional)</span>
+            </label>
+            <textarea id="baja-motivo" rows={3} maxLength={500} value={motivo} aria-describedby={descritoPor('baja-motivo', true, false)} onChange={(e) => setMotivo(e.target.value)} />
+            <Ayuda id="baja-motivo" ayuda={TEXTOS.motivoBajaAyuda} />
+          </div>
+          <ErrorFormulario mensaje={general} />
+          <div className="area-dialogo-botones">
+            <button type="button" className="button secondary" onClick={cerrar}>
+              {TEXTOS.cancelar}
+            </button>
+            <button type="submit" className="button" disabled={enviando}>
+              {enviando ? TEXTOS.dandoDeBaja : TEXTOS.darmeDeBaja}
+            </button>
+          </div>
+        </form>
+      </Dialogo>
+    </section>
+  );
+}
+
 /** Cuenta sin verificar: no edita sus datos; puede reenviar el enlace o corregir el correo. */
 export function DatosSinVerificar() {
   return (
@@ -345,6 +426,7 @@ export function PantallaPerfil({ yo, recargas = 0, onGuardado, onRecargar }: { y
       <div className="area-columna">
         <FormularioCorreo yo={yo} />
         {yo.verificada && <FormularioContrasena yo={yo} />}
+        <DarseDeBaja />
       </div>
     </div>
   );

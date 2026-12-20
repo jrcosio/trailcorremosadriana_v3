@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react';
 import { Search, Users } from 'lucide-react';
 import { consulta, POR_PAGINA, type CuentaPanel, type EstadoCuenta, type Pagina } from './lib/api';
-import { claseEstado, ESTADOS_CUENTA, fechaHora } from './lib/formato';
+import { claseEstado, ESTADOS_CUENTA, fechaHora, nombreCuenta } from './lib/formato';
 import { ErrorCarga, Paginacion, parametrosIniciales, useDatosPanel } from './comun';
 
 export type FiltrosCuentas = {
@@ -85,9 +85,7 @@ export function TablaCuentas({ pagina, filtrando, onPagina }: { pagina: Pagina<C
                 <tr key={c.id}>
                   <td>
                     <a className="area-admin-nombre" href={`/admin/area-penasagra/cuentas/${c.id}`}>
-                      <strong>
-                        {c.nombre} {c.apellidos}
-                      </strong>
+                      <strong>{nombreCuenta(c)}</strong>
                     </a>
                     <small className="area-admin-correo-fila">{c.correo}</small>
                   </td>

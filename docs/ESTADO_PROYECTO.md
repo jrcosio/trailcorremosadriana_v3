@@ -124,6 +124,16 @@
     1440×900 (todo alcanzable; las once opciones anteriores no se mueven; con el área apagada no
     cambia nada); axe marcaba a 360 px las tablas que se desplazan sin nada enfocable (la de
     auditoría es ahora una región enfocable y la lista vacía no pinta tabla).
+  - **US9 (baja de la cuenta) ✅** (T092–T096, decisión P21): `POST /api/area/yo/baja` con la
+    contraseña y un motivo opcional (hasta 500 caracteres), también sin verificar. En una sola
+    transacción: estado `baja`, correo `baja-<id>-<hex16>@baja.invalid`, hash `'!'`, nombre,
+    apellidos, teléfono y tallas vacíos, consentimientos desactivados con fecha, sesiones
+    revocadas, tokens borrados, cola sin destinatario real ni datos y auditoría `cuenta.baja` con
+    el motivo. La fila se conserva; el correo queda libre para una cuenta nueva. En el perfil,
+    «Darse de baja» con el diálogo de foco atrapado y vuelta a la web. **Hallazgos**: los correos
+    ya enviados que el `worker` aún no había vaciado conservaban el nombre y el enlace
+    (`cancelar_de_cuenta` vacía ahora todas las filas de la cuenta), y en el panel una cuenta de
+    baja dejaba vacíos el enlace y el título («Cuenta n.º <id>»).
   - **Punto de control del MVP ✅** (T056): pytest 502, ruff, vitest 283, typecheck y build (el
     fragmento principal sigue en 298,67 kB); `verificar-area-cuentas.mjs` 22/22 con los datos como
     estaban; axe 0 y sin desbordamiento en la web; `verificar-rutas` 40/42, con los dos fallos ya
@@ -373,8 +383,9 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Continuar el ciclo de la **013-area-cuentas**: `implement` de la US9 (baja inmediata con
-     contraseña, decisión P21: T092–…) y después US10 y el pulido.
+  1. Continuar el ciclo de la **013-area-cuentas**: `implement` de la US10 (correo que sobrevive
+     a reinicios: `worker`, `procesos` y `correo-prueba`; T097–T100) y después el pulido
+     (T101–T106: documentación, `converge`, retirar el administrador `verificacion013` y merge).
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local.
   3. Los ajustes de la web y del panel aprobados siguen entrando como historias de la 012; para
@@ -649,6 +660,9 @@
 | 2026-12-20 | 013 | US8: vitest, typecheck y build | **354 passed** (10 nuevos: barra lateral, vista de diseño sin datos, resumen, lista con paginación, ficha sin secretos, conflicto, diálogo y auditoría); OK; fragmento principal 302,26 kB (+1,06 kB: grupo de la barra lateral) y panel del área 24,93 kB aparte |
 | 2026-12-20 | 013 | US8: `verificar-area-cuentas.mjs` (US1–US8) | **51/51 OK**: grupo en la barra lateral; búsqueda sin distinguir mayúsculas y filtros; ficha sin contraseña ni enlaces; suspender con el foco atrapado y motivo obligatorio (sesión del corredor → 401, acceso → 403); 409 con dos pestañas y «Recargar la ficha»; Esc devuelve el foco; reactivar; reenviar con enlace nuevo en Mailpit; auditoría con quién y motivo; resumen igual que la base; sesión de corredor → 401 en el panel; axe 0 y sin desbordamiento en 4 vistas y el diálogo a 4 anchos; datos como estaban |
 | 2026-12-20 | 013 | US8: `verificar-panel-aa.mjs` y `verificar-panel.mjs --comparar capturas/panel-antes-013.json` (encendida y con `AREA_ACTIVA=no`) | axe 0 en 81 vistas (26 rutas, 3 de ellas del área). Encendida: las once opciones anteriores, la barra, el contenido y el logotipo sin moverse; el grupo añade sus tres opciones al final y las 8 ventanas pasan a desplazarse, con todo alcanzable. Apagada: igual que antes (7 ventanas con desplazamiento y 1 sin él) y el área → 404 |
+| 2026-12-21 | 013 | US9: pytest (`tests/test_area_perfil.py`, 6 casos nuevos de baja) y ruff | **606 passed**; ruff correcto (137 archivos). Las pruebas buscan en la base cualquier dato personal que quede tras la baja (cuenta, cola y auditoría) |
+| 2026-12-21 | 013 | US9: vitest, typecheck y build | **366 passed** (sección y diálogo de baja, y «Cuenta n.º <id>» en el panel); OK; fragmento principal 302,27 kB, área 44,51 kB y panel del área 23,83 kB aparte |
+| 2026-12-21 | 013 | US9: `verificar-area-cuentas.mjs` (US1–US9) | **57/57 OK**: diálogo con el foco en la contraseña, atrapado dentro y Esc lo devuelve; axe 0 y sin desbordamiento con el diálogo abierto a 4 anchos; sin contraseña o con una incorrecta, error junto al campo y la cuenta igual; baja → vuelta a `/` con «Área Peñasagra», la otra sesión → 401 y el acceso → 401; fila anonimizada en la base y en el panel, sin acciones y con la baja y su motivo en la auditoría (axe 0); el mismo correo crea otra cuenta; datos como estaban |
 
 ## Bloqueos
 

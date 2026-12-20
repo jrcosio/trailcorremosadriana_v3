@@ -5,6 +5,7 @@ enlace, el correo en cola y la auditoría se guardan juntos o no se guarda nada 
 """
 
 import re
+import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -56,6 +57,8 @@ MENSAJE_CAMBIO_CORREO = (
     "tu cuenta no cambia hasta que lo abras."
 )
 CLAVE_INCORRECTA = "La contraseña no es correcta."
+# Hash de una cuenta dada de baja: no tiene el formato de Argon2, así que nunca verifica (R12).
+HASH_BAJA = "!"
 ACTUAL_INCORRECTA = "La contraseña actual no es correcta."
 CORREO_IGUAL = "El correo nuevo es igual al actual."
 CORREO_OCUPADO = "Esa dirección ya la usa otra cuenta."
@@ -600,6 +603,54 @@ def cambiar_password(
             "area": enlace(s, ""),
         },
         cuenta_id=cuenta.id,
+    )
+
+
+# ── Baja (US9, R12, decisión P21) ─────────────────────────────────────────────────────────
+
+DOMINIO_BAJA = "baja.invalid"
+MOTIVO_BAJA_MAX = 500
+
+
+def correo_de_baja(cuenta_id: int) -> str:
+    """Dirección anonimizada, única y en minúsculas. `.invalid` no recibe correo (RFC 2606)."""
+    return f"baja-{cuenta_id}-{secrets.token_hex(8)}@{DOMINIO_BAJA}"
+
+
+def dar_de_baja(db: Session, cuenta: Cuenta, password: str, motivo: str | None = None) -> None:
+    """Baja inmediata con la contraseña (P21), también sin verificar (BASE_COMUN §2).
+
+    La fila se conserva anonimizada: sin nombre, apellidos, teléfono ni tallas, con una dirección
+    que no existe y una contraseña que nunca verifica. Se revocan sus sesiones, se borran sus
+    enlaces y la cola deja de enviarle nada y olvida su dirección (FR-026). El correo original
+    queda libre para una cuenta nueva e independiente.
+    """
+    _comprobar_password(cuenta, password, CLAVE_INCORRECTA)
+    motivo_n = (motivo or "").strip()
+    if len(motivo_n) > MOTIVO_BAJA_MAX:
+        raise DatoInvalido(revisa("motivo"))
+    ahora = _ahora()
+    anonimo = correo_de_baja(cuenta.id)
+    cuenta.estado = "baja"
+    cuenta.baja_en = ahora
+    cuenta.correo = anonimo
+    cuenta.hash_password = HASH_BAJA
+    cuenta.nombre = ""
+    cuenta.apellidos = ""
+    cuenta.telefono = None
+    cuenta.talla_camiseta = None
+    cuenta.talla_sudadera = None
+    # Consentimientos retirados, con la fecha en que dejan de valer.
+    cuenta.acepta_comunicaciones = False
+    cuenta.acepta_comunicaciones_en = ahora
+    cuenta.visible_en_listados = False
+    cuenta.visible_en_listados_en = ahora
+    cuenta.version += 1
+    sesiones_cuenta.revocar_todas(db, cuenta.id)
+    db.execute(delete(TokenCuenta).where(TokenCuenta.cuenta_id == cuenta.id))
+    correo.cancelar_de_cuenta(db, cuenta.id, anonimo)
+    auditoria.registrar(
+        db, "cuenta", cuenta.id, "cuenta.baja", "cuenta", cuenta.id, motivo=motivo_n or None
     )
 
 

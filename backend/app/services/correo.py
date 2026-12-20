@@ -70,9 +70,13 @@ def cancelar_de_cuenta(db: Session, cuenta_id: int, destinatario: str) -> int:
         .where(Correo.cuenta_id == cuenta_id, Correo.estado.in_(("pendiente", "enviando")))
         .values(estado="cancelado", datos={}, reclamado_hasta=None)
     )
-    # Ningún correo de la cuenta conserva su dirección, tampoco los ya enviados o fallidos.
+    # Ningún correo de la cuenta conserva su dirección ni sus datos, tampoco los ya enviados o
+    # fallidos (R12). El `worker` ya vacía `datos` al cerrar cada envío; esto cubre cualquier
+    # fila que los conserve.
     db.execute(
-        update(Correo).where(Correo.cuenta_id == cuenta_id).values(destinatario=destinatario)
+        update(Correo)
+        .where(Correo.cuenta_id == cuenta_id)
+        .values(destinatario=destinatario, datos={})
     )
     return resultado.rowcount or 0
 

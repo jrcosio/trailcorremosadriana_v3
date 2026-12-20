@@ -21,7 +21,7 @@ import Acceso from '@/area/pantallas/Acceso';
 import { InicioConSesion, InicioSinSesion, type CuentaYo } from '@/area/pantallas/Inicio';
 import { ConfirmaAntes } from '@/area/Area';
 import { ContrasenaCambiada, ElegirContrasena, EnlaceNoSirve, PedirEnlace } from '@/area/pantallas/Recuperar';
-import { FormularioContrasena, FormularioCorreo, FormularioDatos, PantallaPerfil } from '@/area/pantallas/Perfil';
+import { DarseDeBaja, FormularioContrasena, FormularioCorreo, FormularioDatos, PantallaPerfil } from '@/area/pantallas/Perfil';
 import { tokenDeUrl } from '@/area/lib/token';
 import AreaAdmin from '@/components/admin/area/AreaAdmin';
 import { consulta, rangoPagina } from '@/components/admin/area/lib/api';
@@ -31,7 +31,7 @@ import { VistaResumen } from '@/components/admin/area/Resumen';
 import { filtrosDe, TablaCuentas } from '@/components/admin/area/Cuentas';
 import { DialogoAccion, sesionesTexto, VistaFicha } from '@/components/admin/area/FichaCuenta';
 import { errorFechas, filtrosAuditoriaDe, ListaAuditoria } from '@/components/admin/area/Auditoria';
-import { claseEstado, errorMotivo, fechaHora, nombreAccion } from '@/components/admin/area/lib/formato';
+import { claseEstado, errorMotivo, fechaHora, nombreAccion, nombreCuenta } from '@/components/admin/area/lib/formato';
 import type { CuentaPanel, CuentaPanelFicha, RegistroAuditoria, ResumenArea } from '@/components/admin/area/lib/api';
 
 const json = (estado: number, cuerpo: unknown, cabeceras: Record<string, string> = {}) =>
@@ -852,5 +852,35 @@ describe('US8 · Panel del área (FR-033–FR-039, R20)', () => {
     expect(html).toContain('Del 1 al 1 de 1');
     const vacia = renderToStaticMarkup(<ListaAuditoria pagina={{ elementos: [], total: 0, limite: 25, desplazamiento: 0 }} filtrando onPagina={nada} />);
     expect(vacia).toContain('No hay acciones que coincidan.');
+  });
+});
+
+describe('US9 · Darse de baja (FR-025, decisión P21)', () => {
+  it('el perfil ofrece la baja, también sin verificar, sin abrir el diálogo', () => {
+    for (const verificada of [true, false]) {
+      const html = renderToStaticMarkup(<PantallaPerfil yo={yo(verificada)} />);
+      expect(html).toContain('<section id="baja" class="area-formulario" aria-labelledby="titulo-baja"><h2 id="titulo-baja">Darse de baja</h2>');
+      expect(html).toContain('No se puede deshacer, pero podrás crear una cuenta nueva cuando quieras.');
+      expect(html).not.toContain('role="dialog"');
+    }
+  });
+
+  it('en el panel, una baja se nombra por su número (nunca un enlace ni un título vacíos)', () => {
+    const baja: CuentaPanel = { id: 9, nombre: '', apellidos: '', correo: 'baja-9-0123456789abcdef@baja.invalid', estado: 'baja', verificada: true, creado_en: '2026-12-01T09:00:00Z', ultimo_acceso_en: null };
+    const lista = renderToStaticMarkup(<TablaCuentas pagina={{ elementos: [baja], total: 1, limite: 25, desplazamiento: 0 }} filtrando={false} onPagina={() => {}} />);
+    expect(lista).toContain('<a class="area-admin-nombre" href="/admin/area-penasagra/cuentas/9"><strong>Cuenta n.º 9</strong></a>');
+    expect(lista).toContain('<span class="status-pill area-estado-baja">Dada de baja</span>');
+    expect(nombreCuenta({ id: 3, nombre: 'Ana', apellidos: 'Gómez' })).toBe('Ana Gómez');
+  });
+
+  it('el diálogo pide la contraseña y un motivo opcional', () => {
+    const html = renderToStaticMarkup(<DarseDeBaja abierto />);
+    expect(html).toContain('role="dialog" aria-modal="true"');
+    expect(html).toContain('>¿Darte de baja?</h2>');
+    expect(html).toContain('Se cerrará la sesión en todos tus dispositivos.');
+    expect(html).toMatch(/<label for="baja-password">Contraseña<\/label>.*<input[^>]*id="baja-password"[^>]*autoComplete="current-password"/);
+    expect(html).toContain('<label for="baja-motivo">Motivo<span class="area-opcional"> (opcional)</span></label><textarea id="baja-motivo" rows="3" maxLength="500" aria-describedby="baja-motivo-ayuda">');
+    expect(html).toContain('Si quieres, cuéntanos por qué te vas.');
+    expect(html).toMatch(/<div class="area-dialogo-botones"><button type="button" class="button secondary">Cancelar<\/button><button type="submit" class="button">Darme de baja<\/button><\/div>/);
   });
 });

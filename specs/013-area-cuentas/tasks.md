@@ -284,14 +284,14 @@ y la auditoría lo registra.
 
 ### Tests for User Story 9
 
-- [ ] T092 [P] [US9] Ampliar `backend/tests/test_area_perfil.py` (baja): con la contraseña correcta, la cuenta pasa a `baja`, el correo es `baja-<id>-<hex16>@baja.invalid`, el hash `'!'`, el nombre, los apellidos y el teléfono quedan vacíos, las sesiones se revocan, las cookies se borran y los correos pendientes quedan `cancelado` sin datos ni destinatario real; la auditoría `cuenta.baja` no lleva datos personales; con la contraseña incorrecta no cambia nada; una cuenta sin verificar también puede; el mismo correo se puede registrar después como cuenta nueva; la cuenta de baja no entra ni recupera la contraseña
+- [X] T092 [P] [US9] Ampliar `backend/tests/test_area_perfil.py` (baja): con la contraseña correcta, la cuenta pasa a `baja`, el correo es `baja-<id>-<hex16>@baja.invalid`, el hash `'!'`, el nombre, los apellidos y el teléfono quedan vacíos, las sesiones se revocan, las cookies se borran y los correos pendientes quedan `cancelado` sin datos ni destinatario real; la auditoría `cuenta.baja` no lleva datos personales; con la contraseña incorrecta no cambia nada; una cuenta sin verificar también puede; el mismo correo se puede registrar después como cuenta nueva; la cuenta de baja no entra ni recupera la contraseña
 
 ### Implementation for User Story 9
 
-- [ ] T093 [US9] Añadir a `backend/app/services/cuentas.py` `dar_de_baja` (R12: `data-model.md` `Cuenta.estado`, `Cuenta.baja_en`, `Cuenta.correo`, `Cuenta.hash_password`, `Cuenta.nombre`, `Cuenta.apellidos`, `Cuenta.telefono`, `Cuenta.talla_camiseta`, `Cuenta.talla_sudadera`, `Cuenta.acepta_comunicaciones` y `Cuenta.visible_en_listados`; `revocar_todas`; `correo.cancelar_de_cuenta` con `data-model.md` `Correo.estado`, `Correo.destinatario` y `Correo.datos`; borrado de sus tokens) y `POST /api/area/yo/baja` a `backend/app/api/area_cuenta.py`
-- [ ] T094 [US9] Añadir a `frontend/src/area/pantallas/Perfil.tsx` la sección «Darse de baja» con `Dialogo` (contraseña, foco atrapado, Esc) y vuelta a la web tras la baja
-- [ ] T095 [US9] Ampliar `verificar-area-cuentas.mjs`: baja con teclado (foco atrapado, Esc y axe con el diálogo abierto), imposibilidad de entrar y ficha anonimizada en el panel
-- [ ] T096 [US9] Ejecutar pytest, ruff, vitest y `verificar-area-cuentas.mjs`; seguimiento en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(013): baja de la cuenta (US9, decisión P21)`
+- [X] T093 [US9] Añadir a `backend/app/services/cuentas.py` `dar_de_baja` (R12: `data-model.md` `Cuenta.estado`, `Cuenta.baja_en`, `Cuenta.correo`, `Cuenta.hash_password`, `Cuenta.nombre`, `Cuenta.apellidos`, `Cuenta.telefono`, `Cuenta.talla_camiseta`, `Cuenta.talla_sudadera`, `Cuenta.acepta_comunicaciones` y `Cuenta.visible_en_listados`; `revocar_todas`; `correo.cancelar_de_cuenta` con `data-model.md` `Correo.estado`, `Correo.destinatario` y `Correo.datos`; borrado de sus tokens) y `POST /api/area/yo/baja` a `backend/app/api/area_cuenta.py`
+- [X] T094 [US9] Añadir a `frontend/src/area/pantallas/Perfil.tsx` la sección «Darse de baja» con `Dialogo` (contraseña, foco atrapado, Esc) y vuelta a la web tras la baja
+- [X] T095 [US9] Ampliar `verificar-area-cuentas.mjs`: baja con teclado (foco atrapado, Esc y axe con el diálogo abierto), imposibilidad de entrar y ficha anonimizada en el panel
+- [X] T096 [US9] Ejecutar pytest, ruff, vitest y `verificar-area-cuentas.mjs`; seguimiento en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(013): baja de la cuenta (US9, decisión P21)`
 
 ---
 

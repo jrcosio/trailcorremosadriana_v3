@@ -9,7 +9,7 @@ import { ChevronLeft, History, MailPlus, RotateCw, ShieldCheck, UserCheck, UserX
 import Dialogo from '@/area/componentes/Dialogo';
 import { Ayuda, descritoPor } from '@/area/componentes/Campo';
 import { enviarPanel, type CuentaPanelFicha, type RegistroAuditoria } from './lib/api';
-import { claseEstado, errorMotivo, ESTADOS_CUENTA, fechaHora, MOTIVO_MAX, nombreAccion } from './lib/formato';
+import { claseEstado, errorMotivo, ESTADOS_CUENTA, fechaHora, MOTIVO_MAX, nombreAccion, nombreCuenta } from './lib/formato';
 import { Cargando, ErrorCarga, useDatosPanel } from './comun';
 
 export type AccionCuenta = 'suspender' | 'reactivar' | 'reenviar';
@@ -160,7 +160,7 @@ type PropsDialogo = {
 
 export function DialogoAccion({ accion, c, motivo, error, enviando, onMotivo, onConfirmar, onCerrar }: PropsDialogo) {
   const textos = accion ? TEXTOS_ACCION[accion] : null;
-  const nombre = `${c.nombre} ${c.apellidos}`.trim();
+  const nombre = nombreCuenta(c);
   return (
     <Dialogo abierto={accion !== null} titulo={textos?.titulo ?? ''} onCerrar={onCerrar}>
       <form
@@ -246,9 +246,7 @@ export function VistaFicha({
           </div>
         )}
       </div>
-      <h2 className="area-admin-titulo-ficha">
-        {c.nombre} {c.apellidos}
-      </h2>
+      <h2 className="area-admin-titulo-ficha">{nombreCuenta(c)}</h2>
       <div className="admin-editor area-admin-ficha">
         <div className="area-admin-columna">
           <DatosCuenta c={c} />

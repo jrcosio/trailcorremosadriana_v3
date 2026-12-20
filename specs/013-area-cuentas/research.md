@@ -221,6 +221,18 @@ constitución o una decisión del propietario (P#).
   (8 en 15 min), igual que en el cambio de correo y de contraseña.
 - **Nuevo registro**: tras la baja, el correo original queda libre y puede registrarse de nuevo
   como una cuenta independiente.
+- **Implementación (US9, 2026-12-20)**:
+  - **Servicio**: `dar_de_baja` en `services/cuentas.py` y la ruta en `api/area_cuenta.py`. Pide
+    escritura de corredor (Origin, sesión y CSRF), pero no verificación. Pasa por el mismo límite
+    `area:password:<id>` y la misma respuesta de contraseña incorrecta que el cambio de correo.
+  - **Hallazgo**: `correo.cancelar_de_cuenta` solo vaciaba `datos` en las filas que cancelaba. Un
+    correo ya `enviado`, que el `worker` aún no hubiera vaciado, conservaba el nombre y el enlace.
+    Ahora sustituye `destinatario` y vacía `datos` en todas las filas de la cuenta, como pedía esta
+    decisión. Lo cubre `test_area_perfil.py`, que además busca en la base cualquier dato personal
+    restante.
+  - **Pantalla**: «Darse de baja» es la última sección del perfil y también se ve sin verificar.
+    El diálogo es `Dialogo.tsx`, como en el panel. Si todo va bien, la pista local pasa a «sin
+    sesión» antes de volver a `/`, para que la cabecera no muestre «Mi área» ni un instante.
 
 ## R13. Cola de correo y `worker`
 
@@ -441,6 +453,9 @@ constitución o una decisión del propietario (P#).
   - **Hallazgo de axe** (`scrollable-region-focusable` a 360 px): una tabla que se desplaza en
     horizontal sin nada enfocable dentro no se puede recorrer con el teclado. La tabla de
     auditoría es una región enfocable con nombre, y la lista vacía ya no pinta la tabla.
+- **Cuentas dadas de baja en el panel (US9)**: tras la baja, la cuenta no tiene nombre, y el
+  enlace de la lista y el título de la ficha quedarían vacíos. `nombreCuenta` (`lib/formato.ts`)
+  muestra entonces «Cuenta n.º <id>», un nombre que no identifica a la persona.
 
 ## R21. Caddy
 
