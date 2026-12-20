@@ -290,4 +290,4 @@ como en `docs/ROADMAP.md`.
 
 | Feature | Historias | Evidencia |
 |---|---|---|
-| 013 | US1–US10 especificadas (`specs/013-area-cuentas/spec.md`) | 2026-12-20: `specify`, `clarify` (P18–P21), `plan` (R1–R25) y `checklist` de seguridad y privacidad (35 preguntas; 3 huecos corregidos en la spec). Línea base: pytest 399 y vitest 121. Referencias previas de la cabecera (90 vistas) y del panel. `tasks`: 106 tareas (T001–T004 hechas). `analyze`: 0 críticos; 2 altos y 12 medios o bajos corregidos. |
+| 013 | US1–US10 especificadas (`specs/013-area-cuentas/spec.md`) | 2026-12-20: `specify`, `clarify` (P18–P21), `plan` (R1–R25) y `checklist` de seguridad y privacidad (35 preguntas; 3 huecos corregidos en la spec). Línea base: pytest 399 y vitest 121. Referencias previas de la cabecera (90 vistas) y del panel. `tasks`: 106 tareas (T001–T004 hechas). `analyze`: 0 críticos; 2 altos y 12 medios o bajos corregidos. `implement`: base ✅ (T005–T033; pytest 430, vitest 218; área apagada → 404; worker y Mailpit en marcha). |

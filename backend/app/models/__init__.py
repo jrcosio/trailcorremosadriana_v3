@@ -2,9 +2,12 @@
 
 from app.models.administracion import Administrador, LimiteLogin, Sesion
 from app.models.archivos import Archivo
+from app.models.auditoria import Auditoria
 from app.models.base import Base
 from app.models.clasificaciones import Clasificacion, ImportacionCsv, Resultado
 from app.models.configuracion import Configuracion
+from app.models.correo import Correo, Proceso
+from app.models.cuentas import Cuenta, SesionCuenta, TokenCuenta
 from app.models.entidades import Entidad
 from app.models.evento import Carrera, CarreraEdicion, Edicion
 from app.models.galeria import Album, Fotografia
@@ -14,17 +17,23 @@ __all__ = [
     "Administrador",
     "Album",
     "Archivo",
+    "Auditoria",
     "Base",
     "Carrera",
     "Clasificacion",
     "CarreraEdicion",
     "Configuracion",
+    "Correo",
+    "Cuenta",
     "Edicion",
     "Entidad",
     "Fotografia",
     "ImportacionCsv",
     "LimiteLogin",
     "Noticia",
+    "Proceso",
     "Resultado",
     "Sesion",
+    "SesionCuenta",
+    "TokenCuenta",
 ]

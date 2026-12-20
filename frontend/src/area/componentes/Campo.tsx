@@ -1,0 +1,41 @@
+/**
+ * Campo de formulario del área (feature 013, R18, FR-050): etiqueta asociada, ayuda y error
+ * anunciados con `aria-describedby`, y `aria-invalid` cuando el valor no es válido.
+ */
+import type { InputHTMLAttributes, ReactNode } from 'react';
+
+export type PropsCampo = Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> & {
+  id: string;
+  etiqueta: string;
+  error?: string | null;
+  ayuda?: ReactNode;
+  opcional?: boolean;
+};
+
+/** Ids de la ayuda y del error que describen el campo, en orden de lectura. */
+export function descritoPor(id: string, ayuda: boolean, error: boolean): string | undefined {
+  const ids = [ayuda ? `${id}-ayuda` : '', error ? `${id}-error` : ''].filter(Boolean);
+  return ids.length ? ids.join(' ') : undefined;
+}
+
+export function Ayuda({ id, ayuda, error }: { id: string; ayuda?: ReactNode; error?: string | null }) {
+  return (
+    <>
+      {ayuda && <span id={`${id}-ayuda`} className="form-help">{ayuda}</span>}
+      {error && <span id={`${id}-error`} className="area-error-campo">{error}</span>}
+    </>
+  );
+}
+
+export default function Campo({ id, etiqueta, error, ayuda, opcional, ...input }: PropsCampo) {
+  return (
+    <div className="area-campo">
+      <label htmlFor={id}>
+        {etiqueta}
+        {opcional && <span className="area-opcional"> (opcional)</span>}
+      </label>
+      <input id={id} aria-invalid={error ? true : undefined} aria-describedby={descritoPor(id, Boolean(ayuda), Boolean(error))} {...input} />
+      <Ayuda id={id} ayuda={ayuda} error={error} />
+    </div>
+  );
+}

@@ -7,6 +7,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import Site from '@/components/Site';
 import { mapClassification, parseCsv } from '@/lib/classifications';
 import { etiquetaSubida, informacionDe, invitacionVacia, nombreLista } from '@/lib/textosPanel';
+import { DESTINOS, TEXTOS } from '@/area/lib/textos';
+import { SECCIONES_AREA } from '@/components/admin/area/secciones';
 
 describe('Portada: título (FR-032)', () => {
   it('dice «TRAIL» y «PEÑASAGRA», con Ñ, en dos líneas', () => {
@@ -71,5 +73,32 @@ describe('CSV: errores de longitud con el campo en español (FR-035)', () => {
     [{ estado: 'R'.repeat(61) }, 'Fila de datos 1: «Estado» admite hasta 60 caracteres.'],
   ])('%o', (celdas, mensaje) => {
     expect(error(fila(celdas))).toBe(mensaje);
+  });
+});
+
+/**
+ * Feature 013 · Área Peñasagra (FR-049): los textos visibles del área, con tildes, «ñ», signos de
+ * apertura y comillas «». Se revisan todos los de `area/lib/textos.ts` y las secciones del panel.
+ */
+describe('Área Peñasagra: textos visibles (FR-049)', () => {
+  const textos = [
+    ...Object.values(TEXTOS),
+    ...DESTINOS.flatMap((d) => [d.titulo, d.descripcion]),
+    ...SECCIONES_AREA.flatMap((s) => [s.titulo, s.descripcion]),
+  ];
+  const SIN_TILDE = /\b(Area|area|Penasagra|PENASAGRA|contrasena|sesion|todavia|aqui|podras|proximamente|Proximamente|articulos|Articulos|asociacion|contratacion|publicacion|Auditoria|auditoria|accion|tambien|despues)\b/;
+
+  it.each(textos)('«%s»', (texto) => {
+    expect(texto).not.toMatch(SIN_TILDE);
+    expect(texto).not.toContain('"');
+    if (texto.includes('?')) expect(texto).toContain('¿');
+    if (texto.includes('!')) expect(texto).toContain('¡');
+    expect(texto).not.toMatch(/\s[,.;:]/);
+  });
+
+  it('nombres fijos', () => {
+    expect(TEXTOS.area).toBe('Área Peñasagra');
+    expect(TEXTOS.disponibleProximamente).toBe('Disponible próximamente');
+    expect(DESTINOS.map((d) => d.titulo)).toEqual(['Mi perfil y carnet', 'Artículos exclusivos', 'Pasaporte', 'Quedadas', 'Asociación']);
   });
 });

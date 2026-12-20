@@ -44,6 +44,22 @@
   - `analyze` ✅: 0 críticos, 2 altos (medida de tiempos de SC-002 y FR-009; citas de claves y
     fechas del modelo) y 12 medios o bajos, todos corregidos en `tasks.md`, la spec (FR-050 a
     320 px; estado «cancelado») y `research.md` (R6).
+  - `implement` 🔄, **fase 2 (base) ✅** (T005–T033):
+    - backend: configuración `AREA_ACTIVA` con su validación de producción, migración
+      `0011_area_cuentas` (6 tablas y `pg_trgm`), modelos, auditoría, cola de correo con
+      `worker` (`procesar-correos`), transportes SMTP, memoria y ninguno, siete plantillas,
+      sesiones de corredor, dependencias del área, routers vacíos y campo `area` en
+      `/api/session`;
+    - infraestructura: servicio `worker`, Mailpit `v1.35.1` en desarrollo y rutas del área en
+      Caddy (admitidas con `noindex` y `Referrer-Policy: no-referrer`, el resto 404);
+    - frontend: `apiFetch` por ámbito, `/area-penasagra` en `RUTAS_NOINDEX` y `robots.txt`,
+      funciones puras, cliente con resultados con tipo, componentes (campo, contraseña, cinco
+      estados, diálogo y cinco destinos), `Area.tsx` cargado bajo demanda y armazón del grupo
+      del panel. El área va en su propio fragmento (8,2 kB más 2,2 kB de CSS); el principal
+      pasa de 296,11 a 298,66 kB por el cargador dinámico de Vite.
+    - Corrección en Caddy: el bloque `header` global se aplica al final (lleva operaciones `?` y
+      `-`) y pisaba el `no-referrer` del área; ahora fija `Referrer-Policy` como valor por
+      defecto (`?`). El resto de rutas conserva `strict-origin-when-cross-origin`.
 - **012-ajustes-revision** (rama `012-ajustes-revision`), en pausa mientras dura la 013. Recoge
   los ajustes que pide el propietario tras revisar la web.
   - Primero, **P6: las fotos se ven siempre completas**. Capturas del propietario en
@@ -288,7 +304,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Continuar el ciclo de la **013-area-cuentas**: `implement`, empezando por la fase 2 (base).
+  1. Continuar el ciclo de la **013-area-cuentas**: `implement` de la US1 (registro, T034–T040),
+     después US2 y US3 hasta el punto de control del MVP (T056).
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local.
   3. Los ajustes de la web y del panel aprobados siguen entrando como historias de la 012; para
@@ -528,6 +545,13 @@
 | 2026-12-20 | 013–025 | Coherencia: las 31 tablas del glosario de `BASE_COMUN.md` aparecen en la ficha de su feature; las 13 fichas tienen los 14 apartados y el texto para `/speckit-specify` | OK, sin faltas |
 | 2026-12-20 | 013–025 | Hechos del código citados en las fichas (`_sustituir` l.143, `borrar`, `CLAVE_SEGURA`, `RUTAS_NOINDEX` l.67, cabeza Alembic `0010`, último ajuste A-009) contrastados con `grep` | Coinciden |
 | 2026-12-20 | 013–025 | vitest `ortografia.test.tsx` y `git status` | **17 passed**; solo cambian documentos y la constitución (sin código) |
+| 2026-12-20 | 013 | Base (T032): pytest completo contra PostgreSQL | **430 passed** (399 + 31 nuevas: migración, correo, aislamiento) |
+| 2026-12-20 | 013 | Base: ruff `check` y `format --check` | Correcto; 131 archivos formateados |
+| 2026-12-20 | 013 | Base: vitest, typecheck y build | **218 passed** (121 + 97 del área y su ortografía); fragmento principal 298,66 kB, área aparte (8,21 kB + 2,21 kB CSS) |
+| 2026-12-20 | 013 | Base: `alembic upgrade head` en local, `/api/ready` y `worker` | `0011_area_cuentas`; `disponible`; `procesos.correos` con último intento y éxito, sin error |
+| 2026-12-20 | 013 | Base: `curl` con `AREA_ACTIVA=si` | `/area-penasagra`, `/`, `/acceso`, `/perfil` → 200 con `noindex` y `Referrer-Policy: no-referrer`; `/xyz` y `/acceso/otro` → 404; `/carreras` conserva `strict-origin-when-cross-origin`; `robots.txt` con `Disallow: /area-penasagra` |
+| 2026-12-20 | 013 | Base: `curl` con `AREA_ACTIVA=no` | Las cuatro rutas del área → 404; `/api/session` → `area:false`; `/api/area/sesion` y `/api/admin/area/resumen` → 404 `{"error":"No encontrado."}` |
+| 2026-12-20 | 013 | Base: Playwright en `/area-penasagra` | Carga el fragmento y su CSS bajo la CSP sin errores (solo el 404 esperado de `/api/area/sesion` hasta US3); `networkidle` alcanzado |
 
 ## Bloqueos
 
@@ -557,6 +581,11 @@ se inventa: mientras falten, la función correspondiente queda desactivada de fo
   esperan al aviso en lugar de a `networkidle`.
 
 - pytest ya no muestra avisos: se usa `httpx2` desde la feature 011.
+
+- Las respuestas 404 que genera Caddy (`handle_errors`) salen sin las cabeceras de seguridad del
+  bloque `header` global (CSP, `X-Content-Type-Options`, `Referrer-Policy`). Ya ocurría en `main`
+  antes de la 013 (comprobado con el Caddyfile de `main`); la página 404 es estática y no lleva
+  datos. Se anota para la 025 (seguridad y operación) o un ajuste de la 012.
 
 - Wikiloc responde 403 (desafío anti-bots de Cloudflare) a navegadores automatizados. En las
   pruebas el mapa insertado no carga, pero la CSP no lo bloquea; en un navegador real funciona.

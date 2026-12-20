@@ -1,0 +1,49 @@
+/*
+ * Área Peñasagra (feature 013, R18). Solo se carga con el fragmento del área: la web pública no
+ * crece. Usa las variables de globals.css (que no se toca) y las clases existentes (.page-head,
+ * .button, .empty-state, .password-input, .modal-backdrop, .confirm-modal); aquí va solo lo nuevo.
+ */
+
+/* Cuerpo y formularios: una columna legible, sin desbordar entre 320 y 1440 px (FR-050). */
+.area-cuerpo{min-width:0}
+.area-estrecho{max-width:640px}
+.area-formulario{padding:35px;background:var(--paper);border:1px solid var(--line);border-radius:4px}
+.area-formulario>h2{font-size:2rem;margin-bottom:22px}
+.area-formulario .button{margin-top:24px}
+.area-campo{min-width:0}
+.area-campo+.area-campo,.area-campo+.area-casilla,.area-casilla+.area-campo,.area-casilla+.area-casilla{margin-top:18px}
+.area-campo label{display:block}
+.area-opcional{font-weight:400;color:var(--muted)}
+.area-campo input[aria-invalid=true],.area-campo select[aria-invalid=true]{border-color:#9c342a}
+.area-error-campo{display:block;color:#9c342a;font-size:.8125rem;font-weight:700;line-height:1.6;margin-top:8px}
+.area-casilla{display:flex;gap:12px;align-items:flex-start;font-weight:600}
+.area-casilla input[type=checkbox]{margin:2px 0 0;flex:0 0 auto}
+.area-enlaces{display:flex;flex-wrap:wrap;gap:12px 24px;margin-top:22px}
+.area-aviso{margin-top:0;margin-bottom:24px}
+
+/* Estados (FR-030): la tarjeta vacía de la web con la acción debajo. */
+.area-estado>.button{margin-top:24px}
+.area-estado-carga>svg{animation:area-giro 1.2s linear infinite}
+@keyframes area-giro{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.area-estado-carga>svg{animation:none}}
+
+/* Los cinco destinos (FR-028): rejilla que pasa a una columna en móvil. */
+.area-destinos ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:16px}
+.area-destinos li{display:flex;min-width:0}
+.area-destino{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;padding:20px 22px;background:#fff;border:1px solid var(--line);border-radius:4px}
+a.area-destino:hover{border-color:var(--orange)}
+a.area-destino>svg{color:var(--orange)}
+.area-destino strong{display:block;font-size:1rem;line-height:1.4}
+.area-destino small{display:block;color:var(--muted);font-size:.875rem;line-height:1.5;margin-top:4px}
+.area-destino-pendiente{flex-direction:column;align-items:flex-start;background:var(--paper)}
+.area-proximamente{font-size:.75rem;font-weight:800;letter-spacing:.06em;color:var(--muted)}
+
+/* Diálogo de confirmación: cabe en 320 px y desplaza su contenido si no cabe en alto. */
+.area-dialogo{width:100%;max-height:calc(100vh - 50px);overflow:auto}
+.area-dialogo p{font-size:.875rem}
+.area-dialogo .area-campo{margin-bottom:20px}
+
+@media (max-width:700px){
+  .area-formulario{padding:25px 20px}
+  .area-formulario>h2{font-size:1.75rem}
+}

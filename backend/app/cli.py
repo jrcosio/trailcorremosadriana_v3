@@ -1,4 +1,4 @@
-"""Comando de operador para administrar cuentas del panel.
+"""Órdenes de operador: cuentas del panel, importaciones, archivos y cola de correo.
 
 Uso: python -m app.cli <subcomando> …   (ver specs/002-administrador/contracts/cli-operador.md)
 La contraseña se pide de forma oculta (dos veces) o se lee de stdin con --password-stdin;
@@ -7,15 +7,21 @@ nunca se acepta como argumento ni se imprime.
 
 import argparse
 import getpass
+import signal
 import sys
+import threading
+from collections.abc import Callable
 from typing import TextIO
 
-from sqlalchemy.orm import Session
+from sqlalchemy import Engine
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
 from app.core.db import crear_engine
 from app.core.seguridad import CredencialInvalida
-from app.services import administradores, archivos, clasificaciones, importacion
+from app.correo.transporte import Transporte, crear_transporte
+from app.services import administradores, archivos, clasificaciones, correo, importacion
 from app.services.administradores import AdminNoEncontrado, AdminYaExiste
 from app.services.csv_clasificaciones import (
     CsvNoValido,
@@ -34,6 +40,13 @@ def _horas(valor: str) -> int:
     if horas < 1:
         raise argparse.ArgumentTypeError("la antigüedad mínima es 1 hora")
     return horas
+
+
+def _segundos(valor: str) -> float:
+    segundos = float(valor)
+    if not 1 <= segundos <= 3600:
+        raise argparse.ArgumentTypeError("el intervalo va de 1 a 3600 segundos")
+    return segundos
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -91,7 +104,77 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Borra y vuelve a importar (pide confirmación escrita)",
     )
+    # Área Peñasagra (feature 013, research R13): el servicio `worker` ejecuta la orden continua.
+    pc = sub.add_parser("procesar-correos", help="Envía los correos pendientes de la cola")
+    pc.add_argument(
+        "--continuo",
+        action="store_true",
+        help="Sigue atendiendo la cola hasta recibir SIGTERM o SIGINT",
+    )
+    pc.add_argument(
+        "--intervalo",
+        type=_segundos,
+        default=5.0,
+        help="Segundos entre vueltas con la cola vacía (por defecto 5)",
+    )
     return p
+
+
+def _procesar_correos(
+    engine: Engine,
+    continuo: bool,
+    intervalo: float,
+    decir: Callable[[str], None],
+    transporte: Transporte | None = None,
+    parar: threading.Event | None = None,
+) -> int:
+    """Atiende la cola. Nunca escribe direcciones ni enlaces en la salida (FR-051)."""
+    transporte = transporte or crear_transporte(get_settings())
+    fabrica = sessionmaker(bind=engine, expire_on_commit=False)
+    parar = parar or threading.Event()
+    if continuo and threading.current_thread() is threading.main_thread():
+        # Cierre ordenado: termina el lote en curso y sale (`docker compose stop`).
+        signal.signal(signal.SIGTERM, lambda *_: parar.set())
+        signal.signal(signal.SIGINT, lambda *_: parar.set())
+    if not transporte.activo:
+        decir(correo.TRANSPORTE_DESACTIVADO)
+    elif continuo:
+        decir("Atendiendo la cola de correo.")
+    total = correo.ResultadoLote()
+    sin_base = False
+    while not parar.is_set():
+        try:
+            lote = correo.procesar_lote(fabrica, transporte)
+            sin_base = False
+        except OperationalError:
+            if not continuo:
+                decir("La base de datos no está disponible.")
+                return ERROR
+            if not sin_base:
+                decir("La base de datos no está disponible; se reintentará.")
+            sin_base = True
+            lote = correo.ResultadoLote()
+        total.enviados += lote.enviados
+        total.reprogramados += lote.reprogramados
+        total.fallidos += lote.fallidos
+        if continuo and lote.total:
+            decir(
+                f"Lote: {lote.enviados} enviados, {lote.reprogramados} reprogramados, "
+                f"{lote.fallidos} fallidos."
+            )
+        if lote.total == correo.LOTE:
+            continue  # quedan más correos disponibles: sin esperar
+        if not continuo:
+            break
+        parar.wait(intervalo)
+    if not continuo:
+        decir(
+            f"Correos: {total.enviados} enviados, {total.reprogramados} reprogramados, "
+            f"{total.fallidos} fallidos."
+        )
+    else:
+        decir("Servicio de correo detenido.")
+    return OK
 
 
 class _NoCoinciden(Exception):
@@ -114,6 +197,7 @@ def main(
     entrada: TextIO | None = None,
     salida: TextIO | None = None,
     almacenamiento: Almacenamiento | None = None,
+    transporte: Transporte | None = None,
 ) -> int:
     args = _parser().parse_args(argv)
     entrada = entrada or sys.stdin
@@ -124,6 +208,8 @@ def main(
 
     engine = crear_engine(database_url or get_settings().database_url)
     try:
+        if args.orden == "procesar-correos":
+            return _procesar_correos(engine, args.continuo, args.intervalo, decir, transporte)
         with Session(engine) as db:
             if args.orden == "crear-admin":
                 password = _leer_password(args.password_stdin, entrada)

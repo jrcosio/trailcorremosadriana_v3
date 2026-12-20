@@ -4,6 +4,7 @@ from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlsplit
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -26,7 +27,8 @@ def normalizar_origen(valor: str) -> str:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=None, extra="ignore")
+    # `hide_input_in_errors`: un error de configuración no imprime valores (contraseñas, claves).
+    model_config = SettingsConfigDict(env_file=None, extra="ignore", hide_input_in_errors=True)
 
     database_url: str = "postgresql+psycopg://trail:trail_dev@db:5432/trail"
     public_origin: str = "http://localhost:8080"
@@ -53,9 +55,50 @@ class Settings(BaseSettings):
     s3_secret_access_key: str = ""
     s3_crear_bucket: bool = False
 
+    # Área Peñasagra (feature 013, BASE_COMUN §9). Apagada por defecto: en producción solo se
+    # enciende cuando la asociación apruebe su apertura (FR-047).
+    area_activa: Literal["si", "no"] = "no"
+    area_sesion_dias: int = 30  # caducidad absoluta, sin renovación (decisión P19)
+    area_acceso_max_intentos: int = 8
+    area_registro_max: int = 10
+    area_envios_max: int = 5
+    # Correo transaccional (research R14): `ninguno` deja la cola pendiente sin enviar.
+    correo_transporte: Literal["smtp", "memoria", "ninguno"] = "ninguno"
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_usuario: str = ""
+    smtp_password: str = ""
+    smtp_seguridad: Literal["starttls", "ssl", "ninguna"] = "starttls"
+    correo_remitente: str = ""
+    # Versión de las condiciones del área aprobadas por la asociación; vacía = «pendiente» (FR-005).
+    condiciones_version: str = ""
+
+    @model_validator(mode="after")
+    def _area_en_produccion(self) -> "Settings":
+        """En producción, el área no se enciende sin correo ni condiciones (FR-047, research R3)."""
+        if self.entorno == "produccion" and self.area_encendida:
+            faltan = []
+            if self.correo_transporte != "smtp" or not self.smtp_host:
+                faltan.append("CORREO_TRANSPORTE=smtp y SMTP_HOST")
+            if not self.correo_remitente:
+                faltan.append("CORREO_REMITENTE")
+            if not self.condiciones_version:
+                faltan.append("CONDICIONES_VERSION")
+            if faltan:
+                raise ValueError(
+                    "Con AREA_ACTIVA=si en producción hace falta configurar: "
+                    + ", ".join(faltan)
+                    + "."
+                )
+        return self
+
     @property
     def es_desarrollo(self) -> bool:
         return self.entorno == "desarrollo"
+
+    @property
+    def area_encendida(self) -> bool:
+        return self.area_activa == "si"
 
     @property
     def origen_publico(self) -> str:

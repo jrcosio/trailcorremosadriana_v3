@@ -1,0 +1,251 @@
+/**
+ * Feature 013 · Área Peñasagra: base del frontend (T031). Vitest corre sin jsdom, así que se
+ * prueban las funciones puras y el marcado estático de los componentes (BASE_COMUN §11).
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import Site from '@/components/Site';
+import { destinoSeguro, INICIO_AREA, rutaAcceso } from '@/area/lib/destino';
+import { esTalla, normalizarCorreo, validarConfirmacion, validarCorreo, validarPassword, validarTelefono, validarTexto } from '@/area/lib/validacion';
+import { interpretar, textoEspera, MENSAJE_RED } from '@/area/lib/api';
+import { CLAVE_PISTA, estadoDesde, guardarPista, leerPista } from '@/area/lib/sesion';
+import Estado from '@/area/componentes/Estado';
+import Destinos from '@/area/componentes/Destinos';
+import Campo from '@/area/componentes/Campo';
+import CampoPassword from '@/area/componentes/CampoPassword';
+import { siguienteFoco } from '@/area/componentes/Dialogo';
+import AreaAdmin from '@/components/admin/area/AreaAdmin';
+import { consulta, rangoPagina } from '@/components/admin/area/lib/api';
+import { seccionArea } from '@/components/admin/area/secciones';
+
+const json = (estado: number, cuerpo: unknown, cabeceras: Record<string, string> = {}) =>
+  new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json', ...cabeceras } });
+
+describe('destinoSeguro (FR-015, R18)', () => {
+  it.each(['/area-penasagra', '/area-penasagra/perfil', '/area-penasagra/perfil/carnet-2'])('acepta %s', (ruta) => {
+    expect(destinoSeguro(ruta)).toBe(ruta);
+  });
+
+  it.each([
+    '//otra-web.com',
+    '/\\otra',
+    'https://otra-web.com/area-penasagra',
+    'javascript:alert(1)',
+    '/area-penasagra/../admin',
+    '/admin',
+    '/area-penasagra/perfil?x=1',
+    '/area-penasagra/perfil#datos',
+    '/area-penasagra/Perfil',
+    '/area-penasagra//perfil',
+    '/area-penasagra/',
+    '',
+    null,
+    undefined,
+    '/area-penasagra/' + 'a'.repeat(200),
+  ])('rechaza %s y vuelve al inicio del área', (ruta) => {
+    expect(destinoSeguro(ruta)).toBe(INICIO_AREA);
+  });
+
+  it.each(['acceso', 'registro', 'recuperar', 'verificacion'])('las pantallas públicas (%s) no son destino', (pantalla) => {
+    expect(destinoSeguro(`/area-penasagra/${pantalla}`)).toBe(INICIO_AREA);
+  });
+
+  it('rutaAcceso añade el destino solo si no es el inicio', () => {
+    expect(rutaAcceso()).toBe('/area-penasagra/acceso');
+    expect(rutaAcceso('/area-penasagra')).toBe('/area-penasagra/acceso');
+    expect(rutaAcceso('/area-penasagra/perfil')).toBe('/area-penasagra/acceso?destino=%2Farea-penasagra%2Fperfil');
+    expect(rutaAcceso('//otra-web.com')).toBe('/area-penasagra/acceso');
+  });
+});
+
+describe('Validación de formularios (data-model «Validación», P20)', () => {
+  it('normaliza y valida el correo', () => {
+    expect(normalizarCorreo('  Ana@Example.TEST ')).toBe('ana@example.test');
+    expect(validarCorreo(' Ana@Example.test ')).toBeNull();
+    expect(validarCorreo('ana@example')).toBe('Revisa el campo «correo».');
+    expect(validarCorreo('ana example@x.es')).toBe('Revisa el campo «correo».');
+    expect(validarCorreo('a'.repeat(250) + '@x.es')).toBe('Revisa el campo «correo».');
+  });
+
+  it('contraseña de 10 a 128 caracteres, sin reglas de composición y distinta del correo', () => {
+    expect(validarPassword('a'.repeat(9), 'ana@example.test')).toBe('La contraseña debe tener al menos 10 caracteres.');
+    expect(validarPassword('a'.repeat(10), 'ana@example.test')).toBeNull();
+    expect(validarPassword('a'.repeat(128), 'ana@example.test')).toBeNull();
+    expect(validarPassword('a'.repeat(129), 'ana@example.test')).toBe('La contraseña no puede superar 128 caracteres.');
+    expect(validarPassword('cualquier frase larga', '')).toBeNull();
+    expect(validarPassword(' ANA@example.test ', 'ana@example.test')).toBe('La contraseña no puede ser igual al correo.');
+  });
+
+  it('confirmación, texto, teléfono y tallas', () => {
+    expect(validarConfirmacion('clave-segura-1', 'clave-segura-1')).toBeNull();
+    expect(validarConfirmacion('clave-segura-1', 'clave-segura-2')).toBe('Las contraseñas no coinciden.');
+    expect(validarTexto('  ', 100, 'nombre')).toBe('Revisa el campo «nombre».');
+    expect(validarTexto('Ana', 100, 'nombre')).toBeNull();
+    expect(validarTexto('A'.repeat(101), 100, 'nombre')).toBe('Revisa el campo «nombre».');
+    expect(validarTelefono('')).toBeNull();
+    expect(validarTelefono('+34 600 00 00 00')).toBeNull();
+    expect(validarTelefono('12345')).toBe('Revisa el campo «teléfono».');
+    expect(validarTelefono('llámame')).toBe('Revisa el campo «teléfono».');
+    expect(esTalla('XL')).toBe(true);
+    expect(esTalla('XXXL')).toBe(false);
+  });
+});
+
+describe('Cliente del área: respuesta → resultado con tipo (R18)', () => {
+  it.each([
+    [json(200, { ok: true }), { tipo: 'ok', datos: { ok: true } }],
+    [json(400, { error: 'Revisa el campo «correo».' }), { tipo: 'error', mensaje: 'Revisa el campo «correo».' }],
+    [json(401, { error: 'Inicia sesión para continuar.' }), { tipo: 'sin_sesion', mensaje: 'Inicia sesión para continuar.' }],
+    [json(403, { error: 'Confirma tu correo para continuar.' }), { tipo: 'denegado', mensaje: 'Confirma tu correo para continuar.' }],
+    [json(404, { error: 'No encontrado.' }), { tipo: 'no_disponible' }],
+    [json(409, { error: 'Otra persona ha modificado estos datos.' }), { tipo: 'conflicto', mensaje: 'Otra persona ha modificado estos datos.' }],
+    [json(429, { error: 'Demasiados intentos.' }, { 'Retry-After': '120' }), { tipo: 'limite', mensaje: 'Demasiados intentos.', segundos: 120 }],
+    [json(500, {}), { tipo: 'red', mensaje: MENSAJE_RED }],
+    [new Response('<html>Bad Gateway</html>', { status: 502 }), { tipo: 'red', mensaje: MENSAJE_RED }],
+    [new Response('no es JSON', { status: 200 }), { tipo: 'red', mensaje: MENSAJE_RED }],
+  ])('%#', async (respuesta, esperado) => {
+    expect(await interpretar(respuesta)).toEqual(esperado);
+  });
+
+  it('un 429 sin Retry-After espera 60 segundos', async () => {
+    expect(await interpretar(json(429, {}))).toMatchObject({ tipo: 'limite', segundos: 60 });
+  });
+
+  it('textoEspera', () => {
+    expect(textoEspera(30)).toBe('Inténtalo de nuevo dentro de 30 segundos.');
+    expect(textoEspera(60)).toBe('Inténtalo de nuevo dentro de 1 minuto.');
+    expect(textoEspera(61)).toBe('Inténtalo de nuevo dentro de 2 minutos.');
+  });
+});
+
+describe('Sesión del área y pista de la cabecera (R19)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('404 → área apagada; 200 → activa; otro error → sin saber', async () => {
+    expect(await estadoDesde(json(404, {}))).toEqual({ activa: false, autenticada: false, condicionesPendientes: false });
+    expect(await estadoDesde(json(200, { autenticada: true, cuenta: { nombre: 'Ana', verificada: false }, condiciones_pendientes: true }))).toEqual({
+      activa: true,
+      autenticada: true,
+      cuenta: { nombre: 'Ana', verificada: false },
+      condicionesPendientes: true,
+    });
+    expect(await estadoDesde(json(500, {}))).toBeNull();
+  });
+
+  it('la pista solo guarda dos booleanos y se lee de forma defensiva', () => {
+    const almacen = new Map<string, string>();
+    const local = { getItem: (k: string) => almacen.get(k) ?? null, setItem: (k: string, v: string) => void almacen.set(k, v) };
+    guardarPista(local, { activa: true, autenticada: true, cuenta: { nombre: 'Ana', verificada: true } } as never);
+    expect(JSON.parse(almacen.get(CLAVE_PISTA)!)).toEqual({ activa: true, autenticada: true });
+    expect(leerPista(local)).toEqual({ activa: true, autenticada: true });
+    for (const valor of ['no es JSON', '"texto"', '{"activa":"si","autenticada":true}', '{}', 'null']) {
+      almacen.set(CLAVE_PISTA, valor);
+      expect(leerPista(local)).toBeNull();
+    }
+    expect(leerPista(undefined)).toBeNull();
+  });
+});
+
+describe('Los cinco estados (FR-030)', () => {
+  it('carga: anuncio de estado ocupado', () => {
+    const html = renderToStaticMarkup(<Estado tipo="carga" />);
+    expect(html).toContain('role="status"');
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain('Cargando…');
+  });
+
+  it('vacío: anuncio de estado sin acción', () => {
+    const html = renderToStaticMarkup(<Estado tipo="vacio" />);
+    expect(html).toContain('role="status"');
+    expect(html).not.toContain('<button');
+  });
+
+  it('error recuperable con «Reintentar»', () => {
+    const html = renderToStaticMarkup(<Estado tipo="error" mensaje="Falló." onReintentar={() => {}} />);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('>Reintentar</button>');
+  });
+
+  it('sesión caducada: vuelve a entrar y regresa a la misma pantalla', () => {
+    const html = renderToStaticMarkup(<Estado tipo="sesion_caducada" destino="/area-penasagra/perfil" />);
+    expect(html).toContain('Tu sesión ha caducado.');
+    expect(html).toContain('href="/area-penasagra/acceso?destino=%2Farea-penasagra%2Fperfil"');
+  });
+
+  it('acceso denegado', () => {
+    const html = renderToStaticMarkup(<Estado tipo="denegado" mensaje="Confirma tu correo para continuar." />);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('Confirma tu correo para continuar.');
+  });
+});
+
+describe('Los cinco destinos (FR-028)', () => {
+  const html = renderToStaticMarkup(<Destinos />);
+
+  it('van en su orden', () => {
+    const titulos = [...html.matchAll(/<strong>([^<]+)<\/strong>/g)].map((m) => m[1]);
+    expect(titulos).toEqual(['Mi perfil y carnet', 'Artículos exclusivos', 'Pasaporte', 'Quedadas', 'Asociación']);
+  });
+
+  it('solo «Mi perfil y carnet» enlaza; los demás dicen «Disponible próximamente»', () => {
+    expect([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(['/area-penasagra/perfil']);
+    expect(html.match(/Disponible próximamente/g)).toHaveLength(4);
+  });
+});
+
+describe('Campos accesibles (FR-050)', () => {
+  it('error con aria-invalid y aria-describedby', () => {
+    const html = renderToStaticMarkup(<Campo id="correo" etiqueta="Correo" ayuda="Te enviaremos un enlace." error="Revisa el campo «correo»." />);
+    expect(html).toContain('<label for="correo">Correo</label>');
+    expect(html).toContain('aria-invalid="true"');
+    expect(html).toContain('aria-describedby="correo-ayuda correo-error"');
+    expect(html).toContain('id="correo-error"');
+  });
+
+  it('sin error no hay aria-invalid', () => {
+    const html = renderToStaticMarkup(<Campo id="telefono" etiqueta="Teléfono" opcional />);
+    expect(html).not.toContain('aria-invalid');
+    expect(html).not.toContain('aria-describedby');
+    expect(html).toContain('(opcional)');
+  });
+
+  it('la contraseña se oculta y el botón dice qué hará', () => {
+    const html = renderToStaticMarkup(<CampoPassword id="password" etiqueta="Contraseña" />);
+    expect(html).toContain('type="password"');
+    expect(html).toContain('type="button" aria-label="Mostrar contraseña"');
+  });
+
+  it('el diálogo da la vuelta al foco con Tab y Mayús+Tab', () => {
+    expect(siguienteFoco(0, 3, false)).toBe(1);
+    expect(siguienteFoco(2, 3, false)).toBe(0);
+    expect(siguienteFoco(0, 3, true)).toBe(2);
+    expect(siguienteFoco(-1, 3, false)).toBe(0);
+    expect(siguienteFoco(-1, 3, true)).toBe(2);
+    expect(siguienteFoco(0, 0, false)).toBe(-1);
+  });
+});
+
+describe('Web y panel: el área va aparte (R18, R20)', () => {
+  it('/area-penasagra se carga bajo demanda dentro de la cabecera y el pie reales', () => {
+    const html = renderToStaticMarkup(<Site path="/area-penasagra" />);
+    expect(html).toContain('class="header"');
+    expect(html).toContain('<footer>');
+    expect(html).toContain('Cargando…');
+  });
+
+  it('panel: vista de demostración, área apagada y sección desconocida', () => {
+    expect(renderToStaticMarkup(<AreaAdmin path="/admin/area-penasagra/cuentas" previewOnly areaActiva={false} />)).toContain('Vista de diseño');
+    expect(renderToStaticMarkup(<AreaAdmin path="/admin/area-penasagra" previewOnly={false} areaActiva={false} />)).toContain('Esta sección no está disponible.');
+    expect(renderToStaticMarkup(<AreaAdmin path="/admin/area-penasagra/otra" previewOnly={false} areaActiva />)).toContain('Esta sección no existe.');
+    expect(seccionArea(undefined)?.titulo).toBe('Resumen del área');
+    expect(seccionArea('auditoria')?.titulo).toBe('Auditoría');
+  });
+
+  it('consultas paginadas sin valores vacíos y rango visible', () => {
+    expect(consulta({ q: 'ana', estado: '', verificada: undefined, limite: 25, desplazamiento: 0 })).toBe('?q=ana&limite=25&desplazamiento=0');
+    expect(consulta({ q: '' })).toBe('');
+    expect(consulta({ q: 'José Ñ' })).toBe('?q=Jos%C3%A9+%C3%91');
+    expect(rangoPagina({ total: 120, desplazamiento: 25, mostrados: 25 })).toBe('Del 26 al 50 de 120');
+    expect(rangoPagina({ total: 0, desplazamiento: 0, mostrados: 0 })).toBe('Sin resultados');
+  });
+});

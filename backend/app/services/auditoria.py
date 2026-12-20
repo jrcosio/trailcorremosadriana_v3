@@ -1,0 +1,90 @@
+"""Auditoría de acciones sensibles del área (feature 013, research R16, FR-046).
+
+`registrar` añade la fila a la transacción en curso: si la operación se deshace, el registro
+tampoco queda. Los datos son mínimos y nunca llevan correos, contraseñas, huellas ni enlaces.
+"""
+
+from datetime import UTC, date, datetime, time, timedelta
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from app.models import Auditoria
+from app.services.fechas import MADRID
+
+
+def registrar(
+    db: Session,
+    actor_tipo: str,
+    actor_id: int | None,
+    accion: str,
+    entidad: str,
+    entidad_id: int | str,
+    motivo: str | None = None,
+    datos: dict[str, Any] | None = None,
+) -> None:
+    db.add(
+        Auditoria(
+            actor_tipo=actor_tipo,
+            actor_id=actor_id,
+            accion=accion,
+            entidad=entidad,
+            entidad_id=str(entidad_id),
+            motivo=motivo,
+            datos=datos or {},
+        )
+    )
+
+
+def _inicio_dia(dia: date) -> datetime:
+    """Medianoche peninsular de `dia` como instante UTC."""
+    return datetime.combine(dia, time(0, 0), tzinfo=MADRID).astimezone(UTC)
+
+
+def listar(
+    db: Session,
+    *,
+    entidad: str | None = None,
+    entidad_id: str | None = None,
+    actor_tipo: str | None = None,
+    desde: date | None = None,
+    hasta: date | None = None,
+    limite: int = 25,
+    desplazamiento: int = 0,
+) -> tuple[list[Auditoria], int]:
+    """Página de registros, del más reciente al más antiguo, y el total con los filtros.
+
+    `desde` y `hasta` son días en hora peninsular, ambos incluidos (research R17).
+    """
+    condiciones = []
+    if entidad:
+        condiciones.append(Auditoria.entidad == entidad)
+    if entidad_id:
+        condiciones.append(Auditoria.entidad_id == entidad_id)
+    if actor_tipo:
+        condiciones.append(Auditoria.actor_tipo == actor_tipo)
+    if desde:
+        condiciones.append(Auditoria.creado_en >= _inicio_dia(desde))
+    if hasta:
+        condiciones.append(Auditoria.creado_en < _inicio_dia(hasta + timedelta(days=1)))
+    total = db.scalar(select(func.count()).select_from(Auditoria).where(*condiciones)) or 0
+    filas = db.scalars(
+        select(Auditoria)
+        .where(*condiciones)
+        .order_by(Auditoria.creado_en.desc(), Auditoria.id.desc())
+        .limit(limite)
+        .offset(desplazamiento)
+    ).all()
+    return list(filas), total
+
+
+def ultimas_de(db: Session, entidad: str, entidad_id: int | str, n: int = 10) -> list[Auditoria]:
+    return list(
+        db.scalars(
+            select(Auditoria)
+            .where(Auditoria.entidad == entidad, Auditoria.entidad_id == str(entidad_id))
+            .order_by(Auditoria.creado_en.desc(), Auditoria.id.desc())
+            .limit(n)
+        ).all()
+    )

@@ -1,0 +1,44 @@
+"""Esquemas del Área Peñasagra (feature 013, research R24).
+
+Nunca se devuelve la entidad: ni `hash_password`, ni huellas, ni enlaces. `CuentaYo` es el
+contrato de `GET /api/area/yo`, que amplían las features siguientes sin quitar ni renombrar
+campos (la 014 rellena `membresia`).
+"""
+
+from typing import Any
+
+from app.models import Cuenta
+from app.services.fechas import a_iso
+
+
+def _fecha(valor) -> str | None:
+    return a_iso(valor) if valor else None
+
+
+def cuenta_resumen(cuenta: Cuenta) -> dict[str, Any]:
+    return {"nombre": cuenta.nombre, "verificada": cuenta.verificada}
+
+
+def cuenta_yo(cuenta: Cuenta) -> dict[str, Any]:
+    verificada = cuenta.verificada
+    return {
+        "id": cuenta.id,
+        "nombre": cuenta.nombre,
+        "apellidos": cuenta.apellidos,
+        "correo": cuenta.correo,
+        "verificada": verificada,
+        "perfil": {
+            "nombre": cuenta.nombre,
+            "apellidos": cuenta.apellidos,
+            "telefono": cuenta.telefono or "",
+            "talla_camiseta": cuenta.talla_camiseta,
+            "talla_sudadera": cuenta.talla_sudadera,
+            "acepta_comunicaciones": cuenta.acepta_comunicaciones,
+            "acepta_comunicaciones_en": _fecha(cuenta.acepta_comunicaciones_en),
+            "visible_en_listados": cuenta.visible_en_listados,
+            "visible_en_listados_en": _fecha(cuenta.visible_en_listados_en),
+            "version": cuenta.version,
+        },
+        "membresia": {"estado": "sin_membresia"},
+        "puede": {"editar_perfil": verificada, "cambiar_password": verificada},
+    }
