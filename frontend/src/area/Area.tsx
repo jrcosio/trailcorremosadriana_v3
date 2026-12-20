@@ -9,6 +9,7 @@ import Estado from './componentes/Estado';
 import { CabeceraArea, CuerpoArea } from './componentes/Pagina';
 import Acceso from './pantallas/Acceso';
 import Inicio from './pantallas/Inicio';
+import Recuperar from './pantallas/Recuperar';
 import Registro from './pantallas/Registro';
 import Verificacion from './pantallas/Verificacion';
 import { destinoSeguro, INICIO_AREA, rutaAcceso } from './lib/destino';
@@ -104,7 +105,7 @@ const PANTALLAS: Record<string, Pantalla> = {
   acceso: { mostrar: (sesion) => <Acceso destino={destinoDeLaUrl()} sesion={sesion} /> },
   registro: { mostrar: (sesion) => <Registro condicionesPendientes={sesion.condicionesPendientes} /> },
   verificacion: { mostrar: (sesion) => <Verificacion sesion={sesion} /> },
-  recuperar: { mostrar: () => <Provisional titulo="Recuperar la contraseña" miga="Recuperar" /> },
+  recuperar: { mostrar: () => <Recuperar /> },
   perfil: { privada: true, verificada: true, mostrar: () => <Provisional titulo="Mi perfil" miga="Mi perfil" /> },
 };
 

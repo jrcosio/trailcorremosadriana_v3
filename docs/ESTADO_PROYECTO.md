@@ -81,6 +81,11 @@
     cinco destinos y «Cerrar sesión»). `Area.tsx` protege las páginas privadas: sin sesión, al
     acceso con `?destino=`; con la pista de una sesión anterior, «Tu sesión ha caducado»; sin
     verificar, acceso denegado con salida al inicio.
+  - **US4 (recuperar la contraseña) ✅** (T057–T063): `solicitar_restablecimiento` (respuesta
+    uniforme; solo una cuenta activa recibe el enlace de 1 h; comparte los límites de envío con
+    el reenvío) y `restablecer_password` (comprueba el enlace antes que la contraseña, de modo que
+    una contraseña fuera de P20 no lo gasta; revoca **todas** las sesiones, verifica el correo,
+    audita y avisa por correo). Pantalla `Recuperar.tsx` con los dos pasos de la lámina 01.
   - **Punto de control del MVP ✅** (T056): pytest 502, ruff, vitest 283, typecheck y build (el
     fragmento principal sigue en 298,67 kB); `verificar-area-cuentas.mjs` 22/22 con los datos como
     estaban; axe 0 y sin desbordamiento en la web; `verificar-rutas` 40/42, con los dos fallos ya
@@ -330,8 +335,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Continuar el ciclo de la **013-area-cuentas**: `implement` de la US4 (recuperar la
-     contraseña, T057–T063) y después US5–US10 y el pulido.
+  1. Continuar el ciclo de la **013-area-cuentas**: `implement` de la US5 (perfil, T064–T070) y
+     después US6–US10 y el pulido.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local.
   3. Los ajustes de la web y del panel aprobados siguen entrando como historias de la 012; para
@@ -589,6 +594,9 @@
 | 2026-12-20 | 013 | T056: `verificar-area-cuentas.mjs` (US1–US3) | **22/22 OK**: perfil sin sesión → acceso → perfil, mensaje genérico con foco en la contraseña, inicio con saludo, resumen, «Hazte socio» y cinco destinos, 6 destinos ajenos → inicio del área, sesión caducada con regreso, «Reintentar», carga, cuenta sin verificar (aviso y perfil denegado), corredor y panel conviven, orden de foco en Acceso y Registro, axe 0 y sin desbordamiento en 7 vistas a 360/768/1024/1440 px, sin peticiones a otros orígenes y datos como estaban |
 | 2026-12-20 | 013 | T056: `verificar-rutas.mjs` y `verificar-accesibilidad.mjs` | Rutas 40/42: fallan `/noticias` y `/noticias/proxima-edicion` por la noticia despublicada el 2026-11-21 (dato conocido, no regresión). axe 0 en 17 rutas y sin desbordamiento a 6 anchos |
 | 2026-12-20 | 013 | T056: `curl` con `AREA_ACTIVA=no` y vuelta a `si` | Apagada: `/api/area/sesion`, `/area-penasagra`, `/acceso` y `/perfil` → 404, `/api/session` → `area:false`. Encendida de nuevo: 200 |
+| 2026-12-20 | 013 | US4: `test_area_tokens.py` (recuperación) | **16 passed** más: respuesta uniforme con cuenta activa, suspendida, de baja o inexistente (solo la activa recibe; enlace de 1 h), restablecer cambia la contraseña, cierra las dos sesiones abiertas, verifica el correo, audita y avisa; enlace usado o caducado sin cambios; solo vale el último; P20 sin gastar el enlace; el enlace sigue a la cuenta aunque cambie su correo; cuenta suspendida o de baja; límites de envío compartidos con el reenvío y de verificación; tiempos con diferencia media < 100 ms (SC-002) |
+| 2026-12-20 | 013 | US4: pytest completo, ruff, vitest, typecheck y build | **518 passed**; ruff correcto; **305 passed**; área 35,29 kB + 4,13 kB de CSS aparte, fragmento principal 298,67 kB (sin cambios) |
+| 2026-12-20 | 013 | US4: `verificar-area-cuentas.mjs` (US1–US4), dos pasadas | **27/27 OK** en las dos: petición uniforme, enlace en Mailpit, token fuera de la URL, aviso si no coinciden con el foco en la repetición, «Contraseña cambiada» y aviso por correo, la sesión de otro navegador pasa a «caducada», la antigua no entra y la nueva sí, enlace usado con «Pedir otro enlace», axe 0 y sin desbordamiento en los dos pasos a 4 anchos; datos como estaban |
 
 ## Bloqueos
 

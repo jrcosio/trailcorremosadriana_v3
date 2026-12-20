@@ -1,6 +1,5 @@
-"""Feature 013 · Enlaces de un solo uso (R5): verificación y reenvío (US2, FR-007–FR-009, SC-002).
-
-La recuperación de la contraseña (US4) y el cambio de correo (US6) amplían este archivo.
+"""Feature 013 · Enlaces de un solo uso (R5): verificación y reenvío (US2, FR-007–FR-009,
+SC-002) y recuperación de la contraseña (US4, R8). El cambio de correo (US6) amplía este archivo.
 """
 
 import statistics
@@ -13,10 +12,12 @@ from sqlalchemy.orm import Session
 from app.api import area_cuenta
 from app.services import sesiones_cuenta
 from tests.conftest import (
+    CORREO_CUENTA,
     consultar,
     correos_encolados,
     crear_cliente,
     crear_cuenta,
+    entrar_cuenta,
     token_de,
 )
 
@@ -219,6 +220,185 @@ def test_tiempos_iguales_en_el_reenvio(base_migrada, monkeypatch):
         def medir(correo: str) -> float:
             inicio = time.perf_counter()
             assert c.post(REENVIAR, json={"correo": correo}).status_code == 200
+            return time.perf_counter() - inicio
+
+        existentes, inexistentes = [], []
+        for i in range(20):
+            existentes.append(medir(f"existe{i}@example.test"))
+            inexistentes.append(medir(f"nadie{i}@example.test"))
+    diferencia = abs(statistics.mean(existentes) - statistics.mean(inexistentes))
+    assert diferencia < 0.1, f"{diferencia * 1000:.1f} ms"
+
+
+# --- US4 (T057): recuperar la contraseña (R8, FR-016–FR-018) ---------------------------------
+
+SOLICITAR = "/api/area/password/solicitar"
+RESTABLECER = "/api/area/password/restablecer"
+RECUPERAR = {
+    "ok": True,
+    "mensaje": "Si hay una cuenta con esa dirección, te hemos enviado un enlace para elegir una "
+    "contraseña nueva.",
+}
+NUEVA = "otra frase nueva y larga"
+
+
+def token_restablecer(url: str) -> str:
+    return token_de(correos_encolados(url, "restablecer")[-1])
+
+
+def solicitar(c, correo: str = CORREO_CUENTA):
+    return c.post(SOLICITAR, json={"correo": correo})
+
+
+@pytest.mark.parametrize("estado", ["activa", "suspendida", "baja", None])
+def test_la_peticion_responde_igual_y_solo_la_cuenta_activa_recibe(base_migrada, estado):
+    if estado:
+        crear_cuenta(base_migrada, estado=estado)
+    with crear_cliente(base_migrada) as c:
+        r = solicitar(c, "  ANA@example.test ")
+    assert (r.status_code, r.json()) == (200, RECUPERAR)
+    enviados = correos_encolados(base_migrada, "restablecer")
+    assert len(enviados) == (1 if estado == "activa" else 0)
+    if enviados:
+        assert enviados[0]["destinatario"] == CORREO_CUENTA
+        assert "/area-penasagra/recuperar?token=" in enviados[0]["datos"]["enlace"]
+        [(horas,)] = consultar(
+            base_migrada,
+            "SELECT extract(epoch FROM expira_en - creado_en) / 3600 FROM tokens_cuenta "
+            "WHERE proposito = 'restablecer'",
+        )
+        assert round(float(horas), 2) == 1
+
+
+def test_restablecer_cambia_la_contrasena_y_cierra_todas_las_sesiones(base_migrada):
+    cuenta_id = crear_cuenta(base_migrada, verificada=False)
+    with crear_cliente(base_migrada) as otro, crear_cliente(base_migrada, ip="198.51.100.50") as c:
+        assert entrar_cuenta(otro).status_code == 200
+        assert entrar_cuenta(c).status_code == 200
+        solicitar(c)
+        token = token_restablecer(base_migrada)
+        r = c.post(RESTABLECER, json={"token": token, "password": NUEVA})
+        assert (r.status_code, r.json()) == (200, {"ok": True})
+        # Las dos sesiones abiertas antes dejan de valer, también la del navegador que cambia.
+        assert otro.get("/api/area/yo").status_code == 401
+        assert c.get("/api/area/yo").status_code == 401
+        assert entrar_cuenta(c).status_code == 401
+        assert entrar_cuenta(c, password=NUEVA).status_code == 200
+        # El enlace no se puede volver a usar.
+        r = c.post(RESTABLECER, json={"token": token, "password": "una tercera frase larga"})
+        assert (r.status_code, r.json()) == (400, {"error": USADO})
+    assert verificada(base_migrada, CORREO_CUENTA)
+    [(cambiada,)] = consultar(base_migrada, "SELECT password_cambiada_en FROM cuentas")
+    assert cambiada is not None
+    [aviso] = correos_encolados(base_migrada, "password_cambiada")
+    assert aviso["destinatario"] == CORREO_CUENTA and aviso["cuenta_id"] == cuenta_id
+    acciones = [f.accion for f in consultar(base_migrada, "SELECT accion FROM auditoria")]
+    assert acciones == ["cuenta.password_restablecida"]
+
+
+def test_un_enlace_caducado_no_cambia_nada(base_migrada):
+    crear_cuenta(base_migrada)
+    with crear_cliente(base_migrada) as c:
+        solicitar(c)
+        token = token_restablecer(base_migrada)
+        consultar(base_migrada, "UPDATE tokens_cuenta SET expira_en = now() - interval '1 second'")
+        r = c.post(RESTABLECER, json={"token": token, "password": NUEVA})
+        assert (r.status_code, r.json()) == (400, {"error": CADUCADO})
+        assert entrar_cuenta(c).status_code == 200
+    assert not correos_encolados(base_migrada, "password_cambiada")
+
+
+def test_con_dos_peticiones_solo_vale_el_ultimo_enlace(base_migrada):
+    crear_cuenta(base_migrada)
+    with crear_cliente(base_migrada) as c:
+        solicitar(c)
+        primero = token_restablecer(base_migrada)
+        solicitar(c)
+        segundo = token_restablecer(base_migrada)
+        r = c.post(RESTABLECER, json={"token": primero, "password": NUEVA})
+        assert (r.status_code, r.json()) == (400, {"error": INVALIDO})
+        assert c.post(RESTABLECER, json={"token": segundo, "password": NUEVA}).status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("password", "mensaje"),
+    [
+        ("corta", "La contraseña debe tener al menos 10 caracteres."),
+        ("x" * 129, "La contraseña no puede superar 128 caracteres."),
+        (CORREO_CUENTA.upper(), "La contraseña no puede ser igual al correo."),
+    ],
+)
+def test_la_contrasena_nueva_cumple_p20_sin_gastar_el_enlace(base_migrada, password, mensaje):
+    crear_cuenta(base_migrada)
+    with crear_cliente(base_migrada) as c:
+        solicitar(c)
+        token = token_restablecer(base_migrada)
+        r = c.post(RESTABLECER, json={"token": token, "password": password})
+        assert (r.status_code, r.json()) == (400, {"error": mensaje})
+        # El enlace sigue sirviendo para un segundo intento con una contraseña válida.
+        assert c.post(RESTABLECER, json={"token": token, "password": NUEVA}).status_code == 200
+
+
+def test_el_enlace_es_de_la_cuenta_aunque_cambie_su_correo(base_migrada):
+    crear_cuenta(base_migrada)
+    with crear_cliente(base_migrada) as c:
+        solicitar(c)
+        token = token_restablecer(base_migrada)
+        consultar(base_migrada, "UPDATE cuentas SET correo = 'ana.nueva@example.test'")
+        assert c.post(RESTABLECER, json={"token": token, "password": NUEVA}).status_code == 200
+        assert entrar_cuenta(c, correo="ana.nueva@example.test", password=NUEVA).status_code == 200
+
+
+@pytest.mark.parametrize("estado", ["suspendida", "baja"])
+def test_el_enlace_no_sirve_si_la_cuenta_deja_de_estar_activa(base_migrada, estado):
+    crear_cuenta(base_migrada)
+    with crear_cliente(base_migrada) as c:
+        solicitar(c)
+        token = token_restablecer(base_migrada)
+        consultar(
+            base_migrada,
+            "UPDATE cuentas SET estado = :e, suspendida_en = "
+            "CASE WHEN CAST(:e AS varchar) = 'suspendida' THEN now() END",
+            e=estado,
+        )
+        r = c.post(RESTABLECER, json={"token": token, "password": NUEVA})
+    assert (r.status_code, r.json()) == (400, {"error": INVALIDO})
+
+
+def test_la_peticion_exige_un_correo_valido_y_comparte_los_limites_de_envio(base_migrada):
+    with crear_cliente(base_migrada, ip="198.51.100.51") as c:
+        r = solicitar(c, "no-es-un-correo")
+        assert (r.status_code, r.json()) == (400, {"error": "Revisa el campo «correo»."})
+        for _ in range(3):
+            assert c.post(REENVIAR, json={"correo": "mismo@example.test"}).status_code == 200
+        for _ in range(2):
+            assert solicitar(c, "mismo@example.test").status_code == 200
+        r = solicitar(c, "mismo@example.test")
+        assert r.status_code == 429 and int(r.headers["Retry-After"]) > 0
+
+
+def test_los_enlaces_no_validos_cuentan_en_el_limite_de_verificacion(base_migrada):
+    with crear_cliente(base_migrada, ip="198.51.100.52") as c:
+        for _ in range(15):
+            assert c.post(VERIFICAR, json={"token": "x" * 43}).status_code == 400
+        for _ in range(15):
+            r = c.post(RESTABLECER, json={"token": "x" * 43, "password": NUEVA})
+            assert r.status_code == 400
+        r = c.post(RESTABLECER, json={"token": "x" * 43, "password": NUEVA})
+        assert r.status_code == 429
+
+
+def test_tiempos_iguales_en_la_peticion(base_migrada, monkeypatch):
+    """SC-002: 20 peticiones a cuentas existentes y 20 a inexistentes, diferencia media < 100 ms."""
+    monkeypatch.setattr(area_cuenta, "ENVIOS_IP_MAX", 1000)
+    for i in range(20):
+        crear_cuenta(base_migrada, correo=f"existe{i}@example.test")
+    with crear_cliente(base_migrada) as c:
+        solicitar(c, "calentamiento@example.test")
+
+        def medir(correo: str) -> float:
+            inicio = time.perf_counter()
+            assert solicitar(c, correo).status_code == 200
             return time.perf_counter() - inicio
 
         existentes, inexistentes = [], []

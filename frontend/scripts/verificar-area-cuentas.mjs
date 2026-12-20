@@ -245,9 +245,9 @@ async function entrarPorPantalla(pagina, correo, password = PASSWORD) {
 }
 
 /** Contexto con la sesión de corredor ya abierta por la API (una sesión propia por contexto). */
-async function contextoConSesion(correo, opciones = {}) {
+async function contextoConSesion(correo, opciones = {}, password = PASSWORD) {
   const ctx = await nuevoContexto(opciones);
-  const r = await ctx.request.post(`${base}/api/area/sesion`, { headers: { Origin: origen }, data: { correo, password: PASSWORD } });
+  const r = await ctx.request.post(`${base}/api/area/sesion`, { headers: { Origin: origen }, data: { correo, password } });
   if (r.status() !== 200) throw Error(`no se pudo entrar como ${correo}: ${r.status()}`);
   return ctx;
 }
@@ -443,12 +443,111 @@ async function us3({ verificada }) {
   await anonimo.close();
 }
 
+// ── US4 · Recuperar la contraseña ───────────────────────────────────────────────────────────
+
+const NUEVA = 'otra frase nueva bastante larga';
+
+async function us4({ verificada }) {
+  // Una sesión abierta antes en otro navegador: al cambiar la contraseña pasa a «caducada».
+  const antes = await contextoConSesion(verificada);
+  const a = await antes.newPage();
+  await a.goto(`${base}/area-penasagra`, { waitUntil: 'networkidle' });
+  await a.waitForSelector('.area-barra-sesion');
+
+  // Paso 1: pedir el enlace. La respuesta es la misma que con un correo sin cuenta.
+  const anonimo = await nuevoContexto();
+  const p = await anonimo.newPage();
+  const pedir = async (correo) => {
+    await p.goto(`${base}/area-penasagra/recuperar`, { waitUntil: 'networkidle' });
+    await p.fill('#recuperar-correo', correo);
+    await p.click('form.area-formulario button[type="submit"]');
+    await p.waitForSelector('.area-enviado[role="status"]');
+    return (await p.textContent('.area-enviado'))?.trim();
+  };
+  const sinCuenta = await pedir(correoDe('nadie'));
+  const conCuenta = await pedir(verificada);
+  const mensaje = await esperarCorreo(verificada, 'Restablece tu contraseña del Área Peñasagra');
+  const enlace = enlaceDe(mensaje, 'recuperar');
+  if (sinCuenta !== conCuenta) fallo('US4 la petición responde distinto con y sin cuenta');
+  else if (!enlace) fallo('US4 no llega el enlace de recuperación');
+  else ok('US4 petición uniforme y enlace de recuperación en Mailpit');
+  if (!enlace) return;
+
+  // Paso 2: el token sale de la URL; si no coinciden, se avisa antes de enviar.
+  await p.goto(enlace, { waitUntil: 'networkidle' });
+  await p.waitForSelector('#recuperar-password');
+  const urlLimpia = !p.url().includes('token');
+  await p.fill('#recuperar-password', NUEVA);
+  await p.fill('#recuperar-confirmacion', NUEVA + 'x');
+  await p.click('form.area-formulario button[type="submit"]');
+  await p.waitForSelector('#recuperar-confirmacion[aria-invalid="true"]');
+  // El foco llega en el fotograma siguiente (`requestAnimationFrame`).
+  await p.waitForFunction(() => document.activeElement?.id === 'recuperar-confirmacion', null, { timeout: 3000 }).catch(() => {});
+  const foco = await p.evaluate(() => document.activeElement?.id);
+  const aviso = (await p.textContent('#recuperar-confirmacion-error'))?.trim();
+  await p.fill('#recuperar-confirmacion', NUEVA);
+  await p.click('form.area-formulario button[type="submit"]');
+  await p.waitForSelector('.area-enviado h2');
+  const titulo = (await p.textContent('.area-enviado h2'))?.trim();
+  const avisoCambio = await esperarCorreo(verificada, 'Tu contraseña del Área Peñasagra ha cambiado');
+  if (!urlLimpia) fallo('US4 el token sigue en la URL');
+  else if (aviso !== 'Las contraseñas no coinciden.' || foco !== 'recuperar-confirmacion') fallo(`US4 confirmación: «${aviso}», foco en ${foco}`);
+  else if (titulo !== 'Contraseña cambiada' || !avisoCambio) fallo(`US4 resultado: «${titulo}», aviso ${Boolean(avisoCambio)}`);
+  else ok('US4 contraseña nueva: token fuera de la URL, aviso si no coinciden, «Contraseña cambiada» y aviso por correo');
+
+  // La sesión anterior caduca; se entra con la nueva y se vuelve a la misma página.
+  await a.goto(`${base}/area-penasagra/perfil`, { waitUntil: 'networkidle' });
+  const caducada = await a.isVisible('.area-estado-sesion_caducada');
+  if (caducada) {
+    await a.click('.area-estado-sesion_caducada a.button');
+    await a.waitForSelector('#acceso-correo');
+    await entrarPorPantalla(a, verificada, PASSWORD);
+    await a.waitForSelector('.area-error-formulario');
+    await entrarPorPantalla(a, verificada, NUEVA);
+    await a.waitForURL(`${base}/area-penasagra/perfil`, { timeout: 10000 }).catch(() => {});
+  }
+  if (!caducada || !a.url().endsWith('/area-penasagra/perfil')) fallo(`US4 sesión anterior: caducada ${caducada}, ${a.url()}`);
+  else ok('US4 la sesión abierta antes pasa a «Tu sesión ha caducado»; la antigua no entra y la nueva sí');
+
+  // El enlace ya usado: se explica y se ofrece pedir otro.
+  await p.goto(enlace, { waitUntil: 'networkidle' });
+  await p.fill('#recuperar-password', 'una tercera frase larga');
+  await p.fill('#recuperar-confirmacion', 'una tercera frase larga');
+  await p.click('form.area-formulario button[type="submit"]');
+  await p.waitForSelector('.area-estado-error');
+  const usado = (await p.textContent('.area-estado-error'))?.trim() ?? '';
+  const otro = await p.getAttribute('.area-estado-error a.button', 'href');
+  if (!usado.includes('Este enlace ya se ha usado.') || otro !== '/area-penasagra/recuperar') fallo(`US4 enlace usado: «${usado}», ${otro}`);
+  else ok('US4 enlace usado: «Este enlace ya se ha usado.» con «Pedir otro enlace»');
+  await antes.close();
+  await anonimo.close();
+
+  // axe y desbordamiento de los dos pasos a 360, 768, 1024 y 1440 px.
+  const incidencias = [];
+  for (const ancho of ANCHOS) {
+    const ctx = await nuevoContexto({ viewport: { width: ancho, height: 900 } });
+    const pg = await ctx.newPage();
+    for (const ruta of ['/area-penasagra/recuperar', '/area-penasagra/recuperar?token=prueba-de-marcado']) {
+      await pg.goto(base + ruta, { waitUntil: 'networkidle' });
+      await pg.waitForSelector('form.area-formulario');
+      const { violations } = await new AxeBuilder({ page: pg }).withTags(ETIQUETAS_AXE).analyze();
+      for (const v of violations) incidencias.push(`${ancho}px ${ruta}: ${v.id} ${v.nodes.map((x) => x.target.join(' ')).slice(0, 3).join(' · ')}`);
+      const anchoDoc = await pg.evaluate(() => document.documentElement.scrollWidth);
+      if (anchoDoc > ancho) incidencias.push(`${ancho}px ${ruta}: desborda (${anchoDoc} px)`);
+    }
+    await ctx.close();
+  }
+  if (incidencias.length) fallo(`US4 axe/desbordamiento:\n  ${incidencias.join('\n  ')}`);
+  else ok(`US4 axe 0 incumplimientos y sin desbordamiento en los dos pasos a ${ANCHOS.join('/')} px`);
+}
+
 // ── Ejecución ───────────────────────────────────────────────────────────────────────────────
 
 try {
   const alta = await us1();
   await us2(alta);
   await us3({ verificada: alta.correo });
+  await us4({ verificada: alta.correo });
   if (externas.size) fallo(`Peticiones a otros orígenes: ${[...externas].join(', ')}`);
   else ok('Ninguna petición a otros orígenes (FR-029)');
 } catch (e) {

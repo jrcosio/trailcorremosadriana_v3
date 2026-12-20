@@ -19,6 +19,7 @@ import { PantallaVerificacion } from '@/area/pantallas/Verificacion';
 import Acceso from '@/area/pantallas/Acceso';
 import { InicioConSesion, InicioSinSesion, type CuentaYo } from '@/area/pantallas/Inicio';
 import { ConfirmaAntes } from '@/area/Area';
+import { ContrasenaCambiada, ElegirContrasena, EnlaceNoSirve, PedirEnlace } from '@/area/pantallas/Recuperar';
 import { tokenDeUrl } from '@/area/lib/token';
 import AreaAdmin from '@/components/admin/area/AreaAdmin';
 import { consulta, rangoPagina } from '@/components/admin/area/lib/api';
@@ -445,5 +446,55 @@ describe('US3 · Acceso, inicio y cierre (FR-009–FR-015, FR-027, FR-028)', () 
     const html = renderToStaticMarkup(<Estado tipo="sesion_caducada" destino={perfil} />);
     expect(html).toContain('>Volver a entrar</a>');
     expect(html).toContain(`href="${rutaAcceso(perfil)}"`);
+  });
+});
+
+describe('US4 · Recuperar la contraseña (FR-016–FR-018)', () => {
+  it('la contraseña nueva cumple P20 y la confirmación debe coincidir', () => {
+    expect(validarPassword('corta', '')).toMatch(/al menos 10/);
+    expect(validarPassword('una frase larga', '')).toBeNull();
+    expect(validarConfirmacion('una frase larga', 'una frase larg')).toBe('Las contraseñas no coinciden.');
+    expect(validarConfirmacion('una frase larga', 'una frase larga')).toBeNull();
+  });
+
+  it('paso 1: pide el correo, marca el paso actual y vuelve al acceso', () => {
+    const html = renderToStaticMarkup(<PedirEnlace />);
+    expect(html).toContain('<label for="recuperar-correo">Correo</label>');
+    expect(html).toContain('<li aria-current="step">1. Pedir el enlace</li>');
+    expect(html).toContain('<li>2. Contraseña nueva</li>');
+    expect(html).toContain('>Enviar el enlace</button>');
+    expect(html).toContain('href="/area-penasagra/acceso"');
+  });
+
+  it('paso 1 enviado: la respuesta uniforme, sin decir si la cuenta existe', () => {
+    const mensaje = 'Si hay una cuenta con esa dirección, te hemos enviado un enlace para elegir una contraseña nueva.';
+    const html = renderToStaticMarkup(<PedirEnlace hecho={mensaje} />);
+    expect(html).toContain('role="status"');
+    expect(html).toContain(mensaje);
+    expect(html).not.toContain('recuperar-correo');
+  });
+
+  it('paso 2: contraseña nueva y su repetición, con el aviso de que se cierran las sesiones', () => {
+    const html = renderToStaticMarkup(<ElegirContrasena token="abc" />);
+    expect(html).toContain('<li aria-current="step">2. Contraseña nueva</li>');
+    expect(html).toContain('<label for="recuperar-password">Contraseña nueva</label>');
+    expect(html).toContain('<label for="recuperar-confirmacion">Repite la contraseña nueva</label>');
+    expect(html.match(/autoComplete="new-password"/g)).toHaveLength(2);
+    expect(html).toContain('Al guardarla se cerrarán todas tus sesiones abiertas.');
+    expect(html).not.toContain('abc');
+  });
+
+  it('cambiada: lleva a entrar con la nueva', () => {
+    const html = renderToStaticMarkup(<ContrasenaCambiada />);
+    expect(html).toContain('Contraseña cambiada');
+    expect(html).toContain('href="/area-penasagra/acceso"');
+  });
+
+  it('enlace usado o caducado: lo explica y ofrece «Pedir otro enlace»', () => {
+    const html = renderToStaticMarkup(<EnlaceNoSirve mensaje="Este enlace ya se ha usado." />);
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('Este enlace ya se ha usado.');
+    expect(html).toContain('href="/area-penasagra/recuperar"');
+    expect(html).toContain('>Pedir otro enlace</a>');
   });
 });

@@ -40,6 +40,15 @@ class ReenvioEntrada(BaseModel):
     correo: str | None = Field(default=None, max_length=_TEXTO_MAX)
 
 
+class CorreoEntrada(BaseModel):
+    correo: str = Field(max_length=_TEXTO_MAX)
+
+
+class RestablecerEntrada(BaseModel):
+    token: str = Field(max_length=_PASSWORD_MAX)
+    password: str = Field(max_length=_PASSWORD_MAX)
+
+
 def _fecha(valor) -> str | None:
     return a_iso(valor) if valor else None
 

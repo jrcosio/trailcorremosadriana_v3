@@ -28,8 +28,10 @@ from app.core.seguridad import huella, huellas_iguales
 from app.models import Cuenta
 from app.schemas.area_cuenta import (
     AccesoEntrada,
+    CorreoEntrada,
     ReenvioEntrada,
     RegistroEntrada,
+    RestablecerEntrada,
     TokenEntrada,
     cuenta_resumen,
     cuenta_yo,
@@ -127,6 +129,17 @@ def reenviar_verificacion(
         except cuentas.DatoInvalido as error:
             raise _invalido(db, error) from None
         cuenta = None
+    _frenar_envios(db, request, correo_n)
+    if cuenta is None:
+        cuenta = cuentas.buscar_por_correo(db, correo_n)
+    cuentas.reenviar_verificacion(db, s, cuenta)
+    db.commit()
+    return {"ok": True, "mensaje": cuentas.MENSAJE_REENVIO}
+
+
+def _frenar_envios(db: Session, request: Request, correo_n: str) -> None:
+    """Límites de envío (R23): por dirección y por IP; cada petición cuenta en los dos."""
+    s = ajustes(request)
     claves = (
         (clave_limite("envios", correo_n), s.area_envios_max),
         (clave_limite("envios-ip", ip_cliente(request)), ENVIOS_IP_MAX),
@@ -135,11 +148,46 @@ def reenviar_verificacion(
         frenar_si_bloqueado(db, clave, maximo, VENTANA_HORA)
     for clave, _ in claves:
         limites.registrar_fallo(db, clave)
-    if cuenta is None:
-        cuenta = cuentas.buscar_por_correo(db, correo_n)
-    cuentas.reenviar_verificacion(db, s, cuenta)
+
+
+@router.post("/password/solicitar", dependencies=[Depends(requiere_origen)])
+def solicitar_restablecimiento(
+    datos: CorreoEntrada, request: Request, db: Session = Depends(get_db)
+) -> dict:
+    """US4 (R8): la misma respuesta exista o no la cuenta; solo una activa recibe el enlace."""
+    try:
+        correo_n = cuentas.validar_correo(datos.correo)
+    except cuentas.DatoInvalido as error:
+        raise _invalido(db, error) from None
+    _frenar_envios(db, request, correo_n)
+    cuenta = cuentas.buscar_por_correo(db, correo_n)
+    cuentas.solicitar_restablecimiento(db, ajustes(request), cuenta)
     db.commit()
-    return {"ok": True, "mensaje": cuentas.MENSAJE_REENVIO}
+    return {"ok": True, "mensaje": cuentas.MENSAJE_RECUPERAR}
+
+
+@router.post("/password/restablecer", dependencies=[Depends(requiere_origen)])
+def restablecer_password(
+    datos: RestablecerEntrada, request: Request, db: Session = Depends(get_db)
+) -> dict:
+    """US4 (R8): contraseña nueva con el enlace; revoca todas las sesiones de la cuenta.
+
+    Los enlaces no válidos cuentan en el límite de verificación por IP, como en
+    `/correo/verificar`; una contraseña fuera de P20 no consume el enlace.
+    """
+    clave = clave_limite("verificar", ip_cliente(request))
+    frenar_si_bloqueado(db, clave, VERIFICAR_MAX, VENTANA_CORTA)
+    try:
+        cuentas.restablecer_password(db, ajustes(request), datos.token, datos.password)
+    except cuentas.EnlaceNoValido as error:
+        db.rollback()
+        limites.registrar_fallo(db, clave)
+        db.commit()
+        raise HTTPException(status_code=400, detail=str(error)) from None
+    except cuentas.DatoInvalido as error:
+        raise _invalido(db, error) from None
+    db.commit()
+    return {"ok": True}
 
 
 @router.post("/sesion", dependencies=[Depends(requiere_origen)])

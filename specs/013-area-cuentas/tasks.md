@@ -171,16 +171,16 @@ deja de valer.
 
 ### Tests for User Story 4
 
-- [ ] T057 [P] [US4] Ampliar `backend/tests/test_area_tokens.py` (recuperación): la petición responde igual con correo existente, inexistente, suspendido o dado de baja, y solo la cuenta activa recibe `restablecer`; el enlace dura 1 h; restablecer cambia la contraseña, revoca todas las sesiones, verifica el correo y no deja entrar con la antigua; un enlace usado o caducado no cambia nada; con dos peticiones seguidas, el primer enlace no vale; la contraseña nueva cumple P20; el enlace sigue siendo de la cuenta aunque cambie su correo; 20 peticiones con correo existente y 20 con inexistente difieren en menos de 100 ms de media (SC-002)
-- [ ] T058 [P] [US4] Añadir a `frontend/tests/area-cuentas.test.tsx` la comprobación de coincidencia de la contraseña nueva y el marcado de Recuperar en sus dos modos
+- [X] T057 [P] [US4] Ampliar `backend/tests/test_area_tokens.py` (recuperación): la petición responde igual con correo existente, inexistente, suspendido o dado de baja, y solo la cuenta activa recibe `restablecer`; el enlace dura 1 h; restablecer cambia la contraseña, revoca todas las sesiones, verifica el correo y no deja entrar con la antigua; un enlace usado o caducado no cambia nada; con dos peticiones seguidas, el primer enlace no vale; la contraseña nueva cumple P20; el enlace sigue siendo de la cuenta aunque cambie su correo; 20 peticiones con correo existente y 20 con inexistente difieren en menos de 100 ms de media (SC-002)
+- [X] T058 [P] [US4] Añadir a `frontend/tests/area-cuentas.test.tsx` la comprobación de coincidencia de la contraseña nueva y el marcado de Recuperar en sus dos modos
 
 ### Implementation for User Story 4
 
-- [ ] T059 [US4] Añadir a `backend/app/services/cuentas.py` `solicitar_restablecimiento` y `restablecer_password` (R8: `data-model.md` `Cuenta.hash_password`, `Cuenta.password_cambiada_en` y `Cuenta.correo_verificado_en`; `revocar_todas`; plantilla `password_cambiada`), con la auditoría `cuenta.password_restablecida`
-- [ ] T060 [US4] Añadir `POST /api/area/password/solicitar` y `POST /api/area/password/restablecer` a `backend/app/api/area_cuenta.py`, con los límites de envío y de verificación (R23)
-- [ ] T061 [US4] Crear `frontend/src/area/pantallas/Recuperar.tsx`: sin token, pide el correo y responde de forma uniforme; con `?token=`, lo retira de la barra, pide la contraseña nueva y su confirmación, avisa si no coinciden antes de enviar y explica el enlace usado o caducado con «Pedir otro»
-- [ ] T062 [US4] Ampliar `verificar-area-cuentas.mjs`: pedir el enlace, abrirlo desde Mailpit, cambiar la contraseña, comprobar que la sesión abierta antes (otro contexto del navegador) pasa a «Tu sesión ha caducado» y entrar con la nueva; axe y desbordamiento de Recuperar en sus dos modos a 360, 768, 1024 y 1440 px
-- [ ] T063 [US4] Ejecutar pytest, ruff, vitest y `verificar-area-cuentas.mjs`; seguimiento en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(013): recuperación de la contraseña (US4)`
+- [X] T059 [US4] Añadir a `backend/app/services/cuentas.py` `solicitar_restablecimiento` y `restablecer_password` (R8: `data-model.md` `Cuenta.hash_password`, `Cuenta.password_cambiada_en` y `Cuenta.correo_verificado_en`; `revocar_todas`; plantilla `password_cambiada`), con la auditoría `cuenta.password_restablecida`
+- [X] T060 [US4] Añadir `POST /api/area/password/solicitar` y `POST /api/area/password/restablecer` a `backend/app/api/area_cuenta.py`, con los límites de envío y de verificación (R23)
+- [X] T061 [US4] Crear `frontend/src/area/pantallas/Recuperar.tsx`: sin token, pide el correo y responde de forma uniforme; con `?token=`, lo retira de la barra, pide la contraseña nueva y su confirmación, avisa si no coinciden antes de enviar y explica el enlace usado o caducado con «Pedir otro»
+- [X] T062 [US4] Ampliar `verificar-area-cuentas.mjs`: pedir el enlace, abrirlo desde Mailpit, cambiar la contraseña, comprobar que la sesión abierta antes (otro contexto del navegador) pasa a «Tu sesión ha caducado» y entrar con la nueva; axe y desbordamiento de Recuperar en sus dos modos a 360, 768, 1024 y 1440 px
+- [X] T063 [US4] Ejecutar pytest, ruff, vitest y `verificar-area-cuentas.mjs`; seguimiento en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(013): recuperación de la contraseña (US4)`
 
 ---
 

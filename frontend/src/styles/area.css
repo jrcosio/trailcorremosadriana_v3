@@ -74,3 +74,8 @@ p.area-enlaces{font-size:.875rem}
 .area-etiqueta{display:inline-block;margin-left:8px;padding:1px 8px;font-size:.75rem;font-weight:800;border:1px solid var(--line);border-radius:999px;color:var(--muted)}
 .area-socio>p+p{margin-top:12px}
 @media (max-width:480px){.area-resumen dl{grid-template-columns:minmax(0,1fr)}.area-resumen dd{margin-bottom:6px}}
+
+/* US4 · Recuperar la contraseña: los dos pasos de la lámina 01, el actual subrayado. */
+.area-pasos{list-style:none;margin:0 0 26px;padding:0;display:grid;grid-template-columns:1fr 1fr;border-bottom:1px solid var(--line);font-size:.875rem;font-weight:700;color:var(--muted)}
+.area-pasos li{padding:0 4px 12px;text-align:center;border-bottom:3px solid transparent;margin-bottom:-1px;min-width:0}
+.area-pasos li[aria-current=step]{color:var(--orange-dark);border-bottom-color:var(--orange)}

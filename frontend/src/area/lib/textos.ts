@@ -73,6 +73,23 @@ export const TEXTOS = {
   no: 'No',
   confirmaParaSeguir: 'Para usar esta sección, confirma antes tu correo con el enlace que te enviamos.',
   llevandoAcceso: 'Te llevamos a la página de acceso…',
+  // US4 · Recuperar la contraseña (FR-016–FR-018).
+  recuperar: 'Recuperar la contraseña',
+  recuperarTexto: 'Te enviaremos un enlace para elegir una contraseña nueva.',
+  pasoEnlace: 'Pedir el enlace',
+  pasoNueva: 'Contraseña nueva',
+  recuperarIntro: 'Escribe el correo de tu cuenta. El enlace sirve una sola vez y caduca en una hora.',
+  enviarEnlace: 'Enviar el enlace',
+  recuperarNota: 'Si no te llega en unos minutos, revisa la carpeta de correo no deseado o pide otro.',
+  eligeNueva: 'Elige una contraseña nueva',
+  nuevaPassword: 'Contraseña nueva',
+  repitePassword: 'Repite la contraseña nueva',
+  cerraranSesiones: 'Al guardarla se cerrarán todas tus sesiones abiertas.',
+  guardarPassword: 'Guardar la contraseña',
+  guardando: 'Guardando…',
+  passwordCambiada: 'Contraseña cambiada',
+  passwordCambiadaTexto: 'Ya puedes entrar con la contraseña nueva. Por seguridad, hemos cerrado todas tus sesiones abiertas.',
+  pedirOtro: 'Pedir otro enlace',
 } as const;
 
 export type Destino = { titulo: string; descripcion: string; href?: string };

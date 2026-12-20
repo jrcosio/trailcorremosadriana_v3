@@ -23,7 +23,7 @@ from app.core.seguridad import (
     verificar_password,
 )
 from app.models import Cuenta, TokenCuenta
-from app.services import auditoria, correo
+from app.services import auditoria, correo, sesiones_cuenta
 from app.services.fechas import a_iso
 
 PASSWORD_MIN = 10
@@ -47,6 +47,10 @@ MENSAJE_REENVIO = (
     "Si hay una cuenta pendiente de confirmar con esa dirección, te hemos enviado un enlace nuevo."
 )
 DEBES_ACEPTAR = "Debes aceptar las condiciones del área."
+MENSAJE_RECUPERAR = (
+    "Si hay una cuenta con esa dirección, te hemos enviado un enlace para elegir una contraseña "
+    "nueva."
+)
 
 ENLACE_NO_VALIDO = "El enlace no es válido. Pide uno nuevo."
 ENLACE_USADO = "Este enlace ya se ha usado."
@@ -317,4 +321,67 @@ def autenticar(db: Session, correo_recibido: str, password: str) -> Cuenta | Non
     if necesita_rehash(cuenta.hash_password):
         cuenta.hash_password = hash_password(password)
     cuenta.ultimo_acceso_en = _ahora()
+    return cuenta
+
+
+# ── Recuperación de la contraseña (US4, R8) ──────────────────────────────────────────────
+
+
+def solicitar_restablecimiento(db: Session, s: Settings, cuenta: Cuenta | None) -> bool:
+    """Solo una cuenta activa recibe el enlace (1 h); la respuesta HTTP es siempre la misma."""
+    if cuenta is None or cuenta.estado != "activa":
+        return False
+    token, expira = emitir_token(db, cuenta, "restablecer")
+    correo.encolar(
+        db,
+        cuenta.correo,
+        "restablecer",
+        {
+            "nombre": cuenta.nombre,
+            "enlace": enlace(s, "recuperar", token),
+            "caduca": a_iso(expira),
+            "area": enlace(s, ""),
+        },
+        cuenta_id=cuenta.id,
+    )
+    return True
+
+
+def restablecer_password(db: Session, s: Settings, token: str, password: str) -> Cuenta:
+    """Fija la contraseña nueva con el enlace y cierra **todas** las sesiones de la cuenta (R8).
+
+    El enlace se comprueba antes que la contraseña; si la contraseña no cumple P20, la ruta
+    deshace la transacción y el enlace sigue sirviendo. Abrir el enlace demuestra que la
+    dirección es de la persona: si no estaba verificada, queda verificada.
+    """
+    _, cuenta = usar_token(db, token, ("restablecer",))
+    validar_password_corredor(password, cuenta.correo)
+    ahora = _ahora()
+    cuenta.hash_password = hash_password(password)
+    cuenta.password_cambiada_en = ahora
+    if cuenta.correo_verificado_en is None:
+        cuenta.correo_verificado_en = ahora
+    sesiones_cuenta.revocar_todas(db, cuenta.id)
+    db.execute(
+        delete(TokenCuenta).where(
+            TokenCuenta.cuenta_id == cuenta.id,
+            TokenCuenta.proposito == "restablecer",
+            TokenCuenta.usado_en.is_(None),
+        )
+    )
+    auditoria.registrar(
+        db, "cuenta", cuenta.id, "cuenta.password_restablecida", "cuenta", cuenta.id
+    )
+    correo.encolar(
+        db,
+        cuenta.correo,
+        "password_cambiada",
+        {
+            "nombre": cuenta.nombre,
+            "fecha": a_iso(ahora),
+            "recuperar": enlace(s, "recuperar"),
+            "area": enlace(s, ""),
+        },
+        cuenta_id=cuenta.id,
+    )
     return cuenta
