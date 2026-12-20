@@ -461,6 +461,11 @@ constitución o una decisión del propietario (P#).
 
   Al superarlo: 429 «Demasiados intentos. Espera unos minutos antes de volver a intentarlo.»,
   con `Retry-After`.
+- **Limpieza compartida** (hallada en la implementación): el acceso correcto al panel limpia
+  `limites_login` con su ventana de 15 minutos, lo que borraba antes de tiempo los contadores del
+  área de 60 minutos. `api/sesion.py` limpia ahora con `max(ventana, 60 min)`; la clave del panel
+  sigue caducando a los 15 minutos en `segundos_de_bloqueo`, así que su límite no cambia
+  (`test_area_registro.py`).
 - **Desbloqueo en local**: las claves son huellas, así que no se puede filtrar por prefijo.
   `docker compose exec db psql -U trail -c 'DELETE FROM limites_login'` vacía también las del
   panel (`docs/desarrollo.md`).

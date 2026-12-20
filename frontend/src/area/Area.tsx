@@ -4,10 +4,11 @@
  * estados (FR-030). `GET /api/area/sesion` decide si el área está encendida (404 → apagada).
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { ChevronRight, Mountain } from 'lucide-react';
 import '@/styles/area.css';
 import Estado from './componentes/Estado';
 import Destinos from './componentes/Destinos';
+import { CabeceraArea, CuerpoArea } from './componentes/Pagina';
+import Registro from './pantallas/Registro';
 import { consultarSesion, type EstadoSesion } from './lib/sesion';
 import { TEXTOS } from './lib/textos';
 
@@ -24,36 +25,6 @@ export function useSesionArea(): SesionArea {
     recargar();
   }, [recargar]);
   return { estado, recargar };
-}
-
-export function CabeceraArea({ titulo, descripcion, miga }: { titulo: string; descripcion?: string; miga?: string }) {
-  return (
-    <div className="page-head area-head">
-      <div className="container">
-        <div className="breadcrumb">
-          <a href="/">Inicio</a>
-          <ChevronRight size={14} aria-hidden="true" />
-          {miga ? (
-            <>
-              <a href="/area-penasagra">{TEXTOS.area}</a>
-              <ChevronRight size={14} aria-hidden="true" />
-              <span>{miga}</span>
-            </>
-          ) : (
-            <span>{TEXTOS.area}</span>
-          )}
-        </div>
-        <span className="eyebrow">ÁREA PEÑASAGRA</span>
-        <h1>{titulo}</h1>
-        {descripcion && <p>{descripcion}</p>}
-      </div>
-      <Mountain className="head-mountain" size={230} aria-hidden="true" />
-    </div>
-  );
-}
-
-export function CuerpoArea({ children, estrecho = false }: { children: ReactNode; estrecho?: boolean }) {
-  return <section className={`container section area-cuerpo${estrecho ? ' area-estrecho' : ''}`}>{children}</section>;
 }
 
 /** Ruta del área desconocida: la misma respuesta que el resto de la web (Caddy ya da 404). */
@@ -92,10 +63,10 @@ function Inicio() {
   );
 }
 
-const PANTALLAS: Record<string, () => ReactNode> = {
+const PANTALLAS: Record<string, (sesion: EstadoSesion) => ReactNode> = {
   '': () => <Inicio />,
   acceso: () => <Provisional titulo={TEXTOS.acceder} miga={TEXTOS.acceder} />,
-  registro: () => <Provisional titulo={TEXTOS.crearCuenta} miga={TEXTOS.crearCuenta} />,
+  registro: (sesion) => <Registro condicionesPendientes={sesion.condicionesPendientes} />,
   verificacion: () => <Provisional titulo={TEXTOS.confirmaCorreo} miga="Verificación" />,
   recuperar: () => <Provisional titulo="Recuperar la contraseña" miga="Recuperar" />,
   perfil: () => <Provisional titulo="Mi perfil" miga="Mi perfil" />,
@@ -119,5 +90,5 @@ export default function Area({ path }: { path: string }) {
       </CuerpoArea>
     );
   if (!estado.activa) return <NoEncontrada />;
-  return <>{pantalla()}</>;
+  return <>{pantalla(estado)}</>;
 }

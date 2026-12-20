@@ -39,3 +39,23 @@ export default function Campo({ id, etiqueta, error, ayuda, opcional, ...input }
     </div>
   );
 }
+
+type PropsCasilla = Omit<InputHTMLAttributes<HTMLInputElement>, 'id' | 'type'> & {
+  id: string;
+  etiqueta: ReactNode;
+  error?: string | null;
+  ayuda?: ReactNode;
+};
+
+/** Casilla con su texto como etiqueta (aceptación, preferencias), con ayuda y error anunciados. */
+export function Casilla({ id, etiqueta, error, ayuda, ...input }: PropsCasilla) {
+  return (
+    <div className="area-casilla">
+      <label htmlFor={id} className="area-casilla-etiqueta">
+        <input id={id} type="checkbox" aria-invalid={error ? true : undefined} aria-describedby={descritoPor(id, Boolean(ayuda), Boolean(error))} {...input} />
+        <span>{etiqueta}</span>
+      </label>
+      <Ayuda id={id} ayuda={ayuda} error={error} />
+    </div>
+  );
+}

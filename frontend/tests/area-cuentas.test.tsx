@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import Site from '@/components/Site';
 import { destinoSeguro, INICIO_AREA, rutaAcceso } from '@/area/lib/destino';
-import { esTalla, normalizarCorreo, validarConfirmacion, validarCorreo, validarPassword, validarTelefono, validarTexto } from '@/area/lib/validacion';
+import { campoDelMensaje, esTalla, normalizarCorreo, primerCampoConError, validarConfirmacion, validarCorreo, validarPassword, validarRegistro, validarTelefono, validarTexto } from '@/area/lib/validacion';
 import { interpretar, textoEspera, MENSAJE_RED } from '@/area/lib/api';
 import { CLAVE_PISTA, estadoDesde, guardarPista, leerPista } from '@/area/lib/sesion';
 import Estado from '@/area/componentes/Estado';
@@ -14,6 +14,7 @@ import Destinos from '@/area/componentes/Destinos';
 import Campo from '@/area/componentes/Campo';
 import CampoPassword from '@/area/componentes/CampoPassword';
 import { siguienteFoco } from '@/area/componentes/Dialogo';
+import Registro, { RegistroEnviado } from '@/area/pantallas/Registro';
 import AreaAdmin from '@/components/admin/area/AreaAdmin';
 import { consulta, rangoPagina } from '@/components/admin/area/lib/api';
 import { seccionArea } from '@/components/admin/area/secciones';
@@ -247,5 +248,50 @@ describe('Web y panel: el área va aparte (R18, R20)', () => {
     expect(consulta({ q: 'José Ñ' })).toBe('?q=Jos%C3%A9+%C3%91');
     expect(rangoPagina({ total: 120, desplazamiento: 25, mostrados: 25 })).toBe('Del 26 al 50 de 120');
     expect(rangoPagina({ total: 0, desplazamiento: 0, mostrados: 0 })).toBe('Sin resultados');
+  });
+});
+
+describe('US1 · Registro (FR-001–FR-006)', () => {
+  it('valida el alta con las reglas del servidor y lleva el foco al primer error', () => {
+    const vacio = { nombre: ' ', apellidos: '', correo: 'x', password: 'corta', acepta: false };
+    const errores = validarRegistro(vacio);
+    expect(errores).toEqual({
+      nombre: 'Revisa el campo «nombre».',
+      apellidos: 'Revisa el campo «apellidos».',
+      correo: 'Revisa el campo «correo».',
+      password: 'La contraseña debe tener al menos 10 caracteres.',
+      acepta: 'Debes aceptar las condiciones del área.',
+    });
+    expect(primerCampoConError(['nombre', 'apellidos', 'correo', 'password', 'acepta'], errores)).toBe('nombre');
+    expect(validarRegistro({ nombre: 'Ana', apellidos: 'Prueba', correo: 'ana@example.test', password: 'una frase larga', acepta: true })).toEqual({});
+  });
+
+  it('relaciona los errores del servidor con su campo', () => {
+    const claves = { correo: /«correo»/, password: /contraseña/i, acepta: /condiciones/ };
+    expect(campoDelMensaje('Revisa el campo «correo».', claves)).toBe('correo');
+    expect(campoDelMensaje('La contraseña no puede ser igual al correo.', claves)).toBe('password');
+    expect(campoDelMensaje('Debes aceptar las condiciones del área.', claves)).toBe('acepta');
+    expect(campoDelMensaje('Demasiados intentos.', claves)).toBeNull();
+  });
+
+  it('pantalla: etiquetas, «Mostrar contraseña» y aviso de condiciones pendientes', () => {
+    const html = renderToStaticMarkup(<Registro condicionesPendientes />);
+    for (const [id, etiqueta] of [['nombre', 'Nombre'], ['apellidos', 'Apellidos'], ['correo', 'Correo'], ['password', 'Contraseña']])
+      expect(html).toContain(`<label for="registro-${id}">${etiqueta}</label>`);
+    expect(html).toContain('="new-password"');
+    expect(html).toContain('aria-label="Mostrar contraseña"');
+    expect(html).toContain('Acepto las condiciones del Área Peñasagra.');
+    expect(html).toContain('pendientes de aprobación por la asociación');
+    expect(html).toContain('aria-describedby="registro-acepta-ayuda"');
+    expect(html).toContain('noValidate=""');
+    expect(renderToStaticMarkup(<Registro condicionesPendientes={false} />)).not.toContain('pendientes de aprobación');
+  });
+
+  it('enviado: «Revisa tu correo», sin decir si la cuenta existía', () => {
+    const html = renderToStaticMarkup(<RegistroEnviado />);
+    expect(html).toContain('role="status"');
+    expect(html).toContain('Revisa tu correo');
+    expect(html).toContain('href="/area-penasagra/verificacion"');
+    expect(html).not.toMatch(/ya tienes|ya existe/i);
   });
 });

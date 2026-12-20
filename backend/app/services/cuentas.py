@@ -1,0 +1,210 @@
+"""Cuentas de corredor del Área Peñasagra (feature 013, research R4–R12).
+
+Las operaciones no hacen `commit`: la ruta confirma la transacción, de modo que la cuenta, el
+enlace, el correo en cola y la auditoría se guardan juntos o no se guarda nada (FR-040, R16).
+"""
+
+import re
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.core.config import Settings
+from app.core.seguridad import hash_password, huella, nuevo_token
+from app.models import Cuenta, TokenCuenta
+from app.services import auditoria, correo
+from app.services.fechas import a_iso
+
+PASSWORD_MIN = 10
+PASSWORD_MAX = 128
+NOMBRE_MAX = 80
+APELLIDOS_MAX = 120
+CORREO_MAX = 254
+CONDICIONES_PENDIENTES = "pendiente"
+
+VIGENCIA_TOKEN = {
+    "verificar_correo": timedelta(hours=48),
+    "restablecer": timedelta(hours=1),
+    "cambiar_correo": timedelta(hours=24),
+}
+CONSERVAR_TOKENS = timedelta(days=7)
+
+_PATRON_CORREO = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+
+MENSAJE_REGISTRO = "Revisa tu correo: te hemos enviado un enlace para confirmar la dirección."
+DEBES_ACEPTAR = "Debes aceptar las condiciones del área."
+
+
+class DatoInvalido(ValueError):
+    """Entrada que no cumple las reglas del área: la ruta responde 400 con este mensaje."""
+
+
+def _ahora() -> datetime:
+    return datetime.now(UTC)
+
+
+def revisa(etiqueta: str) -> str:
+    return f"Revisa el campo «{etiqueta}»."
+
+
+# ── Validación (data-model.md «Validación», P20) ───────────────────────────────────────────
+
+
+def normalizar_correo(valor: str) -> str:
+    return valor.strip().lower()
+
+
+def validar_correo(valor: str) -> str:
+    correo_n = normalizar_correo(valor)
+    if not 3 <= len(correo_n) <= CORREO_MAX or not _PATRON_CORREO.match(correo_n):
+        raise DatoInvalido(revisa("correo"))
+    return correo_n
+
+
+def validar_texto(valor: str, maximo: int, etiqueta: str) -> str:
+    texto = valor.strip()
+    if not 1 <= len(texto) <= maximo:
+        raise DatoInvalido(revisa(etiqueta))
+    return texto
+
+
+def validar_password_corredor(password: str, correo_n: str) -> None:
+    """P20: de 10 a 128 caracteres, sin reglas de composición y distinta del correo."""
+    if len(password) < PASSWORD_MIN:
+        raise DatoInvalido(f"La contraseña debe tener al menos {PASSWORD_MIN} caracteres.")
+    if len(password) > PASSWORD_MAX:
+        raise DatoInvalido(f"La contraseña no puede superar {PASSWORD_MAX} caracteres.")
+    if correo_n and normalizar_correo(password) == correo_n:
+        raise DatoInvalido("La contraseña no puede ser igual al correo.")
+
+
+# ── Enlaces de un solo uso (R5) ───────────────────────────────────────────────────────────
+
+
+def enlace(s: Settings, pantalla: str, token: str | None = None) -> str:
+    base = f"{s.origen_publico}/area-penasagra"
+    ruta = f"{base}/{pantalla}" if pantalla else base
+    return f"{ruta}?token={token}" if token else ruta
+
+
+def emitir_token(
+    db: Session, cuenta: Cuenta, proposito: str, dato: str | None = None
+) -> tuple[str, datetime]:
+    """Crea un enlace nuevo. Los no usados del mismo propósito dejan de valer (R5)."""
+    ahora = _ahora()
+    db.execute(
+        delete(TokenCuenta).where(
+            TokenCuenta.cuenta_id == cuenta.id,
+            TokenCuenta.proposito == proposito,
+            TokenCuenta.usado_en.is_(None),
+        )
+    )
+    db.execute(delete(TokenCuenta).where(TokenCuenta.expira_en < ahora - CONSERVAR_TOKENS))
+    token = nuevo_token()
+    expira = ahora + VIGENCIA_TOKEN[proposito]
+    db.add(
+        TokenCuenta(
+            cuenta_id=cuenta.id,
+            proposito=proposito,
+            token_hash=huella(token),
+            dato=dato,
+            expira_en=expira,
+        )
+    )
+    db.flush()
+    return token, expira
+
+
+def encolar_verificacion(db: Session, s: Settings, cuenta: Cuenta) -> None:
+    token, expira = emitir_token(db, cuenta, "verificar_correo")
+    correo.encolar(
+        db,
+        cuenta.correo,
+        "verificar_correo",
+        {
+            "nombre": cuenta.nombre,
+            "enlace": enlace(s, "verificacion", token),
+            "caduca": a_iso(expira),
+            "area": enlace(s, ""),
+        },
+        cuenta_id=cuenta.id,
+    )
+
+
+def _encolar_ya_tienes_cuenta(db: Session, s: Settings, cuenta: Cuenta) -> None:
+    correo.encolar(
+        db,
+        cuenta.correo,
+        "ya_tienes_cuenta",
+        {
+            "nombre": cuenta.nombre,
+            "acceso": enlace(s, "acceso"),
+            "recuperar": enlace(s, "recuperar"),
+            "area": enlace(s, ""),
+        },
+        cuenta_id=cuenta.id,
+    )
+
+
+# ── Registro (US1, R4) ────────────────────────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class Registro:
+    nombre: str
+    apellidos: str
+    correo: str
+    password: str
+    acepta_condiciones: bool
+
+
+def validar_registro(datos: Registro) -> Registro:
+    """Devuelve los datos normalizados o lanza `DatoInvalido`; no depende de la base (R4)."""
+    correo_n = validar_correo(datos.correo)
+    nombre = validar_texto(datos.nombre, NOMBRE_MAX, "nombre")
+    apellidos = validar_texto(datos.apellidos, APELLIDOS_MAX, "apellidos")
+    validar_password_corredor(datos.password, correo_n)
+    if not datos.acepta_condiciones:
+        raise DatoInvalido(DEBES_ACEPTAR)
+    return Registro(nombre, apellidos, correo_n, datos.password, True)
+
+
+def registrar(db: Session, s: Settings, datos: Registro) -> bool:
+    """Alta uniforme (R4). Devuelve `True` si creó la cuenta; la respuesta HTTP no lo revela.
+
+    En las dos ramas se calcula un hash Argon2id, para que el tiempo no delate si el correo
+    existía. Un registro simultáneo con el mismo correo lo resuelve el índice único.
+    """
+    d = validar_registro(datos)
+    hash_nuevo = hash_password(d.password)
+    existente = db.scalar(select(Cuenta).where(Cuenta.correo == d.correo))
+    if existente is None:
+        ahora = _ahora()
+        cuenta = Cuenta(
+            correo=d.correo,
+            hash_password=hash_nuevo,
+            nombre=d.nombre,
+            apellidos=d.apellidos,
+            acepta_comunicaciones=False,
+            visible_en_listados=False,
+            condiciones_version=s.condiciones_version or CONDICIONES_PENDIENTES,
+            condiciones_aceptadas_en=ahora,
+            password_cambiada_en=ahora,
+        )
+        try:
+            with db.begin_nested():
+                db.add(cuenta)
+                db.flush()
+        except IntegrityError:
+            # Otra petición registró el mismo correo a la vez: se trata como correo ocupado.
+            existente = db.scalar(select(Cuenta).where(Cuenta.correo == d.correo))
+        else:
+            encolar_verificacion(db, s, cuenta)
+            auditoria.registrar(db, "cuenta", cuenta.id, "cuenta.creada", "cuenta", cuenta.id)
+            return True
+    if existente is not None and existente.estado != "baja":
+        _encolar_ya_tienes_cuenta(db, s, existente)
+    return False

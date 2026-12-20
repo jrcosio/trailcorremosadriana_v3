@@ -16,8 +16,9 @@
 .area-opcional{font-weight:400;color:var(--muted)}
 .area-campo input[aria-invalid=true],.area-campo select[aria-invalid=true]{border-color:#9c342a}
 .area-error-campo{display:block;color:#9c342a;font-size:.8125rem;font-weight:700;line-height:1.6;margin-top:8px}
-.area-casilla{display:flex;gap:12px;align-items:flex-start;font-weight:600}
-.area-casilla input[type=checkbox]{margin:2px 0 0;flex:0 0 auto}
+.area-casilla-etiqueta{display:flex;gap:12px;align-items:flex-start;font-weight:600;cursor:pointer}
+.area-casilla-etiqueta input[type=checkbox]{margin:2px 0 0;flex:0 0 auto}
+.area-casilla>.form-help,.area-casilla>.area-error-campo{margin-left:32px}
 .area-enlaces{display:flex;flex-wrap:wrap;gap:12px 24px;margin-top:22px}
 .area-aviso{margin-top:0;margin-bottom:24px}
 
@@ -47,3 +48,11 @@ a.area-destino>svg{color:var(--orange)}
   .area-formulario{padding:25px 20px}
   .area-formulario>h2{font-size:1.75rem}
 }
+
+/* Formularios del área: errores generales, enviado y enlaces al pie. */
+.area-error-formulario{margin-top:22px}
+.area-enviado{text-align:left}
+.area-enviado h2:focus{outline:none}
+.area-icono{color:var(--orange);width:36px;height:36px;margin-bottom:16px}
+.area-enlaces{align-items:center}
+p.area-enlaces{font-size:.875rem}

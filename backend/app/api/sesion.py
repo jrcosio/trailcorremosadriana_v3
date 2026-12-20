@@ -101,7 +101,10 @@ def login(
         admin.hash_password = hash_password(datos.password)
     admin.ultimo_acceso_en = datetime.now(UTC)
     limites.reiniciar(db, clave)
-    limites.limpiar_caducados(db, ventana)
+    # Feature 013 (R23): el área comparte `limites_login` con ventanas de hasta 60 minutos; la
+    # limpieza no borra sus contadores antes de tiempo. La clave del panel caduca igual en
+    # `segundos_de_bloqueo`, así que su límite no cambia.
+    limites.limpiar_caducados(db, max(ventana, timedelta(minutes=60)))
     sesiones.limpiar_antiguas(db)
     clasificaciones.limpiar_caducadas(db)
     token, csrf, _ = sesiones.crear(db, admin, s.session_hours)

@@ -7,8 +7,23 @@ campos (la 014 rellena `membresia`).
 
 from typing import Any
 
+from pydantic import BaseModel, Field
+
 from app.models import Cuenta
 from app.services.fechas import a_iso
+
+# Topes de tamaño de la petición. Las reglas exactas (longitudes tras recortar, P20) las aplica
+# `services/cuentas.py` con sus mensajes propios; aquí solo se corta lo desmesurado.
+_TEXTO_MAX = 400
+_PASSWORD_MAX = 1024
+
+
+class RegistroEntrada(BaseModel):
+    nombre: str = Field(max_length=_TEXTO_MAX)
+    apellidos: str = Field(max_length=_TEXTO_MAX)
+    correo: str = Field(max_length=_TEXTO_MAX)
+    password: str = Field(max_length=_PASSWORD_MAX)
+    acepta_condiciones: bool
 
 
 def _fecha(valor) -> str | None:
