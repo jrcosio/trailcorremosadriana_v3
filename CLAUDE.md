@@ -12,6 +12,10 @@ en español: la documentación, el código, los identificadores, los mensajes y 
 3. `.specify/memory/constitution.md` prevalece sobre cualquier otra práctica. Las decisiones del
    propietario (P1, P2…) están en `docs/referencia/DISCREPANCIAS.md`.
 
+4. Para el **Área Peñasagra** (sistema de socios, features 013–025; decisión P14), lee además
+   `docs/socios/ROADMAP.md`, `docs/socios/BASE_COMUN.md` y la ficha de la feature en
+   `docs/socios/features/`. El ciclo de cada una se lanza como indica el §3 de ese roadmap.
+
 Orden de autoridad: propietario > decisiones aprobadas (`docs/referencia/`) > código de la
 propuesta > código de producción.
 
@@ -49,8 +53,12 @@ propuesta > código de producción.
 Cada feature pasa por `/speckit-specify` → `clarify` (si procede) → `plan` → `checklist` (si
 aporta) → `tasks` → `analyze` → `implement` → pruebas → `converge`.
 
-- **Ajustes nuevos del propietario**: se añaden como historias (US13, US14…) de la feature 012
-  en `specs/012-ajustes-revision/`:
+- **Área Peñasagra**: cada feature (013–025) tiene su propia rama y su `specs/NNN-nombre/`. Un
+  ajuste de un módulo del área ya construido va como historia nueva en la spec de **su** feature.
+  En el área, los pagos van solo con Stripe alojado y nunca se inventan cuotas, identificadores
+  de precio, empresas, ventajas, importes ni textos legales.
+- **Ajustes nuevos del propietario** sobre la web y el panel aprobados: se añaden como historias
+  (US13, US14…) de la feature 012 en `specs/012-ajustes-revision/`:
   - `spec.md`: escenarios, FR y SC;
   - `research.md`: la decisión técnica (R#);
   - `plan.md`, con el Constitution Check;

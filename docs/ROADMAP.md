@@ -19,6 +19,30 @@ corresponde. Estado: ⏳ pendiente · 🔄 activa · ✅ terminada.
 | 11 | Cierre: accesibilidad, móvil, rendimiento, 404/metadatos, copias, despliegue independiente | 1–10 | ✅ | `011-cierre` |
 | 12 | Ajustes de la revisión del propietario (P6: fotos siempre completas; se irán añadiendo los demás) | 11 | 🔄 activa: US1 ✅ (fotos completas); US2 ✅ (despliegue en la MV de la v2: `www`, HSTS, dominio con «ñ», guía de migración y acceso al panel; ensayo de producción con HTTPS correcto); US3 ✅ (P7: logotipo nuevo en la cabecera; geometría con 0 px de diferencia en 90 vistas, axe 0, capturas); US4 ✅ (P8: logotipo también en el pie, en negativo; cabecera con 0 px de diferencia y columnas del pie en su sitio en 90 vistas, contraste 5,5:1 y 16,2:1, axe 0, capturas); US5 ✅ (P9: frase del pie «Hecho por la Escuela Hacker Cosío», sin enlace; vitest en 13 rutas, 90 vistas, axe 0, capturas: solo cambia esa línea); US6 ✅ (P10: podio en oro, plata y bronce en las clasificaciones; filas y tablas con 0 px de diferencia, contraste ≥ 5,7:1, axe 0, capturas: solo cambian las de clasificaciones); US7 ✅ (barra lateral del panel con desplazamiento: todo se alcanza en 8 ventanas, sin desbordamientos); US8 ✅ (P11: logotipo oficial en la barra lateral y en el acceso del panel; web pública sin cambios); US9 ✅ (P4 en el panel con la sesión iniciada: de 222 incumplimientos AA a 0 en 69 vistas, sin escrituras reales); US10 ✅ (P12: podio masculino, femenino y por categoría calculado en el servidor, con etiqueta junto al nombre; pytest, vitest y verificación contra un oráculo independiente); US11 ✅ (P13: título «TRAIL PEÑASAGRA» con Ñ en la misma caja, constitución 1.0.1; revisión ortográfica de 56 vistas y de los mensajes del código, con 6 tipos de error corregidos; capturas: solo cambian el título y el contacto); US12 ✅ (`deploy.sh`: instala o actualiza la MV con una orden, sustituye a la web anterior con vuelta atrás automática, copia diaria; `.env.produccion` fuera de Git; ensayo local completo) | `012-ajustes-revision` |
 
+## Área Peñasagra (features 013–025)
+
+El sistema de socios entra en alcance por la decisión P14 (constitución 1.1.0). Su roadmap, con
+las dependencias, la trazabilidad, los datos pendientes de la asociación y el protocolo para
+lanzar cada ciclo, está en [`docs/socios/ROADMAP.md`](socios/ROADMAP.md). Las reglas comunes
+están en [`docs/socios/BASE_COMUN.md`](socios/BASE_COMUN.md) y hay una ficha por feature en
+`docs/socios/features/`.
+
+| # | Feature | Depende de | Estado | Rama / spec |
+|---|---|---|---|---|
+| 13 | Cuentas de corredor, acceso y armazón del área; correo transaccional y cola | 12 | ⏳ | `013-area-cuentas` |
+| 14 | Planes, anualidades, carnet con QR y verificador; alta manual (P15) | 13 | ⏳ | `014-membresia-carnet` |
+| 15 | Cuota con pago único en Stripe: Checkout, webhook, Mis pagos | 14 | ⏳ | `015-pagos-stripe` |
+| 16 | Renovación automática: suscripción, portal, reembolsos y conciliación | 15 | ⏳ | `016-renovacion-automatica` |
+| 17 | Recordatorios de vencimiento y proceso periódico | 16 | ⏳ | `017-avisos-vencimiento` |
+| 18 | Empresas colaboradoras y ventajas para socios | 14 | ⏳ | `018-ventajas-colaboradores` |
+| 19 | Pasaporte: vinculación revisada, historial y diploma | 13 | ⏳ | `019-pasaporte` |
+| 20 | Quedadas, inscripción con aforo y archivos privados | 14 | ⏳ | `020-quedadas` |
+| 21 | Biblioteca de rutas (P17) | 20 | ⏳ | `021-rutas` |
+| 22 | Artículos exclusivos: campañas, pedidos y entrega | 15 | ⏳ | `022-articulos-exclusivos` |
+| 23 | Asociación: boletín, documentos y transparencia | 14, 20 | ⏳ | `023-asociacion` |
+| 24 | Envíos masivos de correo (P17) | 13, 14, 17 | ⏳ | `024-comunicaciones` |
+| 25 | Cierre del área: regresión, seguridad, operación y paso a cobros reales | 13–24 | ⏳ | `025-cierre-area` |
+
 ## Detalle de la feature 011-cierre (terminada)
 
 Especificación, plan y tareas: `specs/011-cierre/` (21 tareas). Decisiones del propietario P4
@@ -36,5 +60,11 @@ Especificación, plan y tareas: `specs/011-cierre/` (21 tareas). Decisiones del 
 
 ## Fuera de alcance (salvo nueva instrucción)
 
-Pasarela de pago o inscripción propia, envío de correo desde servidor, cronometraje en directo,
-varias cuentas de administrador con roles, publicación en producción y cambio de dominio.
+Inscripción deportiva propia y pago de inscripciones o del Dorsal Solidario en la web,
+cronometraje en directo, varias cuentas de administrador con roles, publicación en producción y
+cambio de dominio.
+
+Desde la decisión P14, la pasarela de pago y el correo desde el servidor están en alcance **solo
+para el Área Peñasagra** (cuotas de socio, artículos exclusivos y sus avisos). Las ampliaciones
+aplazadas del área (Wallet, insignias, calendario personal, aportaciones voluntarias y planes de
+pago para empresas) están en `docs/socios/ROADMAP.md` §6.
