@@ -143,6 +143,17 @@
     fallo inesperado del transporte guardaba su texto en `ultimo_error` (ahora solo el tipo), y
     shellcheck 0.12 (SC2337) señaló que, con `pipefail`, la comprobación de valores sin rellenar
     del `.env` podía saltarse (línea de la 012, corregida).
+  - **Pulido (T101–T104) ✅**:
+    - **Documentación**: `docs/arquitectura.md` (servicios `worker` y `mailpit` y sección del
+      área), `docs/desarrollo.md` (el área en local) y `docs/operacion.md` (sección 15: encender
+      el área, correo de prueba y cola), más el mapa de pantallas.
+    - **Verificaciones**: `verificar-rutas.mjs` revisa las rutas del área en los dos modos y
+      `verificar-accesibilidad.mjs`, sus pantallas públicas.
+    - **Hallazgos**: los 404 que genera Caddy (`error`) salían sin ninguna cabecera de seguridad,
+      también `/pantallas` en producción desde la 011; ahora las lleva un fragmento importado
+      también en `handle_errors`. `/area-penasagra/index.html` pedido directamente daba 200 en
+      lugar de 404. `verificar-cierre.mjs` apagaba el área local al volver a crear `api` y `web`
+      solo con `compose.yaml`: ahora cambia solo `web` y lo deja con sus archivos de Compose.
   - **Punto de control del MVP ✅** (T056): pytest 502, ruff, vitest 283, typecheck y build (el
     fragmento principal sigue en 298,67 kB); `verificar-area-cuentas.mjs` 22/22 con los datos como
     estaban; axe 0 y sin desbordamiento en la web; `verificar-rutas` 40/42, con los dos fallos ya
@@ -392,9 +403,9 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Cerrar la **013-area-cuentas** con el pulido (T101–T106): documentación de arquitectura,
-     desarrollo y operación; regresión completa; `converge`; retirar el administrador
-     `verificacion013`; 013 ✅ con la continuidad a la 014, y merge `--no-ff` a `main` sin push.
+  1. Cerrar la **013-area-cuentas**: `converge` (T105) y cierre (T106: retirar el
+     administrador `verificacion013`, 013 ✅ con la continuidad a la 014 y merge `--no-ff` a
+     `main`, sin push).
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local.
   3. Los ajustes de la web y del panel aprobados siguen entrando como historias de la 012; para
@@ -675,6 +686,9 @@
 | 2026-12-21 | 013 | US10: pytest (`tests/test_correo.py`, 8 casos nuevos: `correo-prueba` en la cola, con `--ya` y sus tres fallos; SIGTERM real a mitad de un lote; rechazo 550 de un SMTP simulado que repite la dirección; fallo inesperado) y ruff | **614 passed**; ruff correcto (137 archivos). El rechazo queda `fallido` con «Error permanente: SMTPRecipientsRefused (código 550)» y figura en el resumen del panel sin la dirección ni la contraseña del SMTP; tras la señal, los tres correos salen y ninguno queda en `enviando` |
 | 2026-12-21 | 013 | US10: `verificar-area-worker.mjs` en Compose (T099; unos 2 min) | **5/5 OK**: con el `worker` parado el correo espera y no llega nada; al arrancarlo, un solo mensaje y `procesos` con el último éxito; con Mailpit en pausa, «Error temporal: SMTPServerDisconnected» y reintento a 60 s, y al volver sale una vez (2 intentos); `correo-prueba` en la cola y con `--ya`, uno de cada en el buzón; ningún correo cerrado conserva datos; datos como estaban y Mailpit sin reiniciar (buzón intacto) |
 | 2026-12-21 | 013 | US10: `deploy.sh` con shellcheck 0.12.0, `bash -n` en bash 3.2 y los fragmentos nuevos ejecutados con `/bin/bash` 3.2 | shellcheck correcto (tras corregir SC2337); área sin definir, `no`, `quizá` (error), `si` sin correo (error con las 3 variables), `si` con SMTP sin servidor (error), `si` completo con y sin comillas (pasa); `CAMBIAR` en un valor (error) y solo en un comentario (pasa); la consulta del `worker` contra la base local → 1 |
+| 2026-12-21 | 013 | Pulido (T104) · regresión con el área encendida: pytest, ruff, vitest, typecheck y build; `verificar-rutas`, `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-panel --comparar capturas/panel-antes-013.json`, `verificar-logo --area --comparar capturas/logo-antes-013.json`, `verificar-area-cuentas`, `verificar-cierre` y capturas (`capturas/despues-013` frente a `antes-013`) | **614 passed**; ruff correcto; **366 passed**; OK; fragmento principal 302,27 kB. Rutas 55/57: las del área en 200 con `noindex` y `no-referrer`, y `xyz`, `index.html` y `acceso/otra` en 404 con todas las cabeceras de seguridad; los 2 fallos son los conocidos de `proxima-edicion`. axe 0 y sin desbordamiento en 23 rutas (6 del área); panel axe 0 en 81 vistas y grupo al final sin mover nada; cabecera con 0 px salvo el botón en 90 vistas; **57/57** con los datos como estaban; cierre **7/7** con la configuración restaurada, también el área. Capturas: 22 idénticas y 22 que solo cambian en la franja de la cabecera, con el mismo alto |
+| 2026-12-21 | 013 | Pulido (T104) · regresión con `AREA_ACTIVA=no`: `verificar-rutas`, `verificar-logo --comparar capturas/logo-antes-013.json`, `verificar-panel --comparar` y capturas (`capturas/despues-013-apagada`) | Rutas: todo el área y su API en 404 (los 2 fallos conocidos aparte); cabecera y pie con **0 px** en 90 vistas; barra lateral igual que antes (7 ventanas con desplazamiento y 1 sin él); capturas **44/44 idénticas** a `antes-013`. El área vuelve a quedar encendida |
+| 2026-12-21 | 013 | Pulido (T103) · cabeceras con `curl` en 10 rutas, antes y después del fragmento `(cabeceras_seguridad)` | Antes: los 404 de `/area-penasagra/*` sin CSP, HSTS, `nosniff`, `X-Frame-Options` ni `Referrer-Policy`, y `/area-penasagra/index.html` en 200. Después: todas las respuestas (200 y 404, web y API) con las cinco cabeceras y sin `Server`; el área con `no-referrer` también en sus 404; `index.html` en 404 |
 
 ## Bloqueos
 

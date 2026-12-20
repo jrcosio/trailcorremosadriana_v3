@@ -319,10 +319,10 @@ y la auditoría lo registra.
 
 **Purpose**: documentación, verificación completa, regresión, convergencia y cierre.
 
-- [ ] T101 [P] Actualizar `docs/arquitectura.md` (servicio `worker`, cola de correo, sesiones de corredor, `AREA_ACTIVA` y el área en el frontend), `docs/desarrollo.md` (Mailpit, `AREA_ACTIVA`, desbloqueo de límites, `verificar-area-cuentas.mjs`) y `docs/operacion.md` (variables del área y del SMTP, área apagada en producción, `worker`, `correo-prueba`, `procesos`)
-- [ ] T102 [P] Actualizar `docs/referencia/03_MAPA_PANTALLAS.md` con las seis pantallas del área y las tres vistas del panel
-- [ ] T103 [P] Ampliar `frontend/scripts/verificar-rutas.mjs` (rutas del área con 200 y `noindex`, una desconocida con 404 y, con el área apagada, todas 404) y `frontend/scripts/verificar-accesibilidad.mjs` (pantallas públicas del área)
-- [ ] T104 Regresión completa: pytest (`dc --profile test run --rm --build api-test`), ruff `check` y `format --check`, vitest, typecheck y build; `verificar-rutas.mjs`, `verificar-accesibilidad.mjs`, `verificar-panel-aa.mjs`, `verificar-panel.mjs --comparar`, `verificar-logo.mjs` (apagada y encendida), `verificar-area-cuentas.mjs` completo con la limpieza comprobada y `capturas.mjs` en `frontend/capturas/despues-013` comparado con `antes-013`
+- [X] T101 [P] Actualizar `docs/arquitectura.md` (servicio `worker`, cola de correo, sesiones de corredor, `AREA_ACTIVA` y el área en el frontend), `docs/desarrollo.md` (Mailpit, `AREA_ACTIVA`, desbloqueo de límites, `verificar-area-cuentas.mjs`) y `docs/operacion.md` (variables del área y del SMTP, área apagada en producción, `worker`, `correo-prueba`, `procesos`)
+- [X] T102 [P] Actualizar `docs/referencia/03_MAPA_PANTALLAS.md` con las seis pantallas del área y las tres vistas del panel
+- [X] T103 [P] Ampliar `frontend/scripts/verificar-rutas.mjs` (rutas del área con 200 y `noindex`, una desconocida con 404 y, con el área apagada, todas 404) y `frontend/scripts/verificar-accesibilidad.mjs` (pantallas públicas del área)
+- [X] T104 Regresión completa: pytest (`dc --profile test run --rm --build api-test`), ruff `check` y `format --check`, vitest, typecheck y build; `verificar-rutas.mjs`, `verificar-accesibilidad.mjs`, `verificar-panel-aa.mjs`, `verificar-panel.mjs --comparar`, `verificar-logo.mjs` (apagada y encendida), `verificar-area-cuentas.mjs` completo con la limpieza comprobada y `capturas.mjs` en `frontend/capturas/despues-013` comparado con `antes-013`
 - [ ] T105 Ejecutar `/speckit-converge` y completar las tareas que añada hasta cumplir BASE_COMUN §10 y la ficha §11
 - [ ] T106 Cierre: retirar la cuenta temporal `verificacion013` de la base local; marcar 013 ✅ en `docs/socios/ROADMAP.md` y `docs/ROADMAP.md`; mover el punto de continuidad de `docs/ESTADO_PROYECTO.md` a la 014 con las pruebas y sus resultados; commit `docs(013): cierre`; `git merge --no-ff 013-area-cuentas` a `main`, **sin push**
 

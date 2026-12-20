@@ -40,7 +40,8 @@ y, si `deploy.sh` ha cambiado, se relanza con la versión nueva.
 **Qué hace, en orden** (se puede repetir sin riesgo):
 
 1. Comprueba Docker y Compose 2.24 o posterior, el `.env` (lo deja con permisos 600) y la
-   configuración de producción.
+   configuración de producción. Con `AREA_ACTIVA=si`, se detiene si faltan las variables de
+   correo o de condiciones (sección 15).
 2. Descarga el código (`git pull --ff-only`). Se detiene si hay cambios locales en archivos del
    repositorio. `--sin-descargar` se salta este paso.
 3. Si ya hay una base en marcha, hace una copia (`infra/scripts/backup.sh`) en `COPIAS_DIR`.
@@ -65,6 +66,8 @@ y, si `deploy.sh` ha cambiado, se relanza con la versión nueva.
    - HTTP a HTTPS y `www` al dominio principal;
    - las cabeceras de seguridad;
    - 404 en `/no-existe` y en `/pantallas`;
+   - el Área Peñasagra: 404 si está apagada y 200 si está encendida;
+   - el `worker` del correo, con una vuelta registrada en el último minuto;
    - el esquema en `head`;
    - el emisor del certificado.
 10. Programa la copia diaria a las 04:00 en el crontab de quien lo ejecuta y conserva 14 días; el
@@ -72,7 +75,7 @@ y, si `deploy.sh` ha cambiado, se relanza con la versión nueva.
     `COPIAS_PROGRAMADAS=no`, no la programa. Al final, borra las imágenes de Docker huérfanas.
 
 Al terminar muestra la dirección de la web y del panel, el usuario y la orden exacta para volver a
-la web anterior. Cada ejecución deja su registro en `COPIAS_DIR/despliegue-AAAAMMDD-HHMMSS.log`.
+la web anterior. Con el área encendida, también la orden del correo de prueba. Cada ejecución deja su registro en `COPIAS_DIR/despliegue-AAAAMMDD-HHMMSS.log`.
 
 **Variables del `.env` que solo usa `deploy.sh`** (Compose no las pasa a los contenedores):
 
@@ -182,6 +185,8 @@ dc up -d
 | `/admin` | Acceso con la cuenta creada; cookie `penasagra_admin` con `Secure` y `HttpOnly` |
 | Subir una imagen desde el panel | Se ve en la web (`/media/…`) |
 | `dc run --rm api alembic current` | Revisión en la cabeza (`head`) |
+| `dc exec db psql -U trail -c "SELECT ultimo_intento_en, ultimo_exito_en, ultimo_error FROM procesos"` | `ultimo_intento_en` de hace menos de un minuto: el `worker` atiende la cola (sección 15) |
+| `curl -s -o /dev/null -w '%{http_code}' https://<dominio>/area-penasagra` | `404` con `AREA_ACTIVA=no`; `200` con `si` |
 
 ## 7. Copias de seguridad y restauración
 
@@ -240,15 +245,16 @@ copia del paso 1.
 | Nueva cuenta | `dc run --rm api python -m app.cli crear-admin <usuario>` |
 
 Tras 8 intentos fallidos en 15 minutos desde la misma IP, el acceso se bloquea hasta que pasa la
-ventana (`LOGIN_MAX_INTENTOS` y `LOGIN_VENTANA_MINUTOS`). No hay recuperación por correo: la web no
-envía correo (constitución VI).
+ventana (`LOGIN_MAX_INTENTOS` y `LOGIN_VENTANA_MINUTOS`). El panel no tiene recuperación por
+correo: el correo transaccional es solo del Área Peñasagra (sección 15).
 
 ## 10. Mantenimiento
 
 - **Archivos subidos sin uso**: `dc run --rm api python -m app.cli limpiar-archivos` lista los
   archivos sin referencias con más de 24 horas. Con `--borrar` los elimina después de escribir
   `BORRAR`. Haz antes una copia.
-- **Registros**: `dc logs --since 24h api web`.
+- **Registros**: `dc logs --since 24h api web worker`. El `worker` no escribe direcciones ni
+  enlaces.
 - **Vistas de revisión `/pantallas`**: desactivadas en producción. Para revisarlas en local,
   `PANTALLAS=si` (lo hace `compose.dev.yaml`).
 
@@ -375,3 +381,55 @@ Hecho en la máquina de desarrollo, sin servidor ni dominio real:
 
 Resultado en `docs/ESTADO_PROYECTO.md` (pruebas de la 012).
 
+## 15. Área Peñasagra: correo y `worker` (feature 013)
+
+El área de cuentas de corredor está **apagada** en producción (`AREA_ACTIVA=no`) hasta que la
+asociación apruebe su apertura. Apagada, `/area-penasagra` y su API responden 404, la cabecera no
+muestra el acceso y el panel no muestra el grupo «ÁREA PEÑASAGRA». El `worker` arranca igual y
+deja los correos en la cola si no hay transporte.
+
+**Encenderla** exige en el `.env` (sin estos valores la API y el `worker` no arrancan, y
+`deploy.sh` se detiene en el paso 1 diciendo cuáles faltan):
+
+| Variable | Valor |
+|---|---|
+| `AREA_ACTIVA` | `si` |
+| `CORREO_TRANSPORTE` | `smtp` |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_SEGURIDAD` | Servidor de la asociación: `starttls` (587) o `ssl` (465) |
+| `SMTP_USUARIO`, `SMTP_PASSWORD` | Credenciales del buzón remitente. **Nunca** se versionan |
+| `CORREO_REMITENTE` | Por ejemplo `Trail Peñasagra <no-responder@dominio>` |
+| `CONDICIONES_VERSION` | Versión de las condiciones que apruebe la asociación |
+
+Los demás ajustes (`AREA_SESION_DIAS` y los límites `AREA_*`) tienen valores por defecto
+documentados en `.env.example`. Tras cambiar el `.env`: `dc up -d api worker web`.
+
+**Comprobar el correo** después de encenderla:
+
+```bash
+dc run --rm api python -m app.cli correo-prueba <tu-dirección> --ya
+#   «Correo de prueba enviado.»  → ha salido; mira la bandeja (y la de spam)
+#   «No se ha podido enviar: …»  → error permanente (5xx): revisa remitente y credenciales
+#   «… se reintentará: …»        → error temporal: servidor caído o lento; se reintenta solo
+dc exec db psql -U trail -c "SELECT ultimo_intento_en, ultimo_exito_en, ultimo_error, detalle FROM procesos"
+dc exec db psql -U trail -c "SELECT estado, count(*) FROM correos GROUP BY estado"
+```
+
+Sin `--ya`, el correo de prueba entra en la cola y lo envía el `worker` en unos segundos. El
+resumen del panel (`/admin/area-penasagra`) muestra los pendientes, los fallidos, el último envío
+correcto y el último error.
+
+**Cómo funciona la cola**:
+
+- **Reintentos**: un correo que no sale por un fallo pasajero se reintenta a los 1, 5, 15, 60 y
+  240 minutos; tras el sexto fallo queda `fallido`. Un rechazo definitivo del servidor (5xx) lo
+  deja `fallido` al momento.
+- **Reinicios**: un reinicio o una parada del `worker` (`dc restart worker`) no pierde correos.
+  Termina el lote en curso y sale; lo pendiente sale al volver.
+- **Datos**: una vez enviado, fallido o cancelado, la cola ya no guarda los datos del mensaje,
+  como los enlaces de un solo uso.
+- **Registros**: `dc logs --since 24h worker` muestra cuántos se enviaron, reprogramaron o
+  fallaron en cada lote, sin direcciones.
+
+**Cuentas**: el panel permite buscar cuentas, suspenderlas o reactivarlas con motivo, reenviar
+la verificación y consultar la auditoría. Una cuenta que se da de baja queda anonimizada (decisión
+P21). No hay órdenes de operador para las cuentas de corredor: todo se hace desde el panel.

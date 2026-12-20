@@ -501,6 +501,23 @@ constitución o una decisión del propietario (P#).
   Las features siguientes amplían la lista de `@area` y `verificar-rutas.mjs`.
 - **Comprobación**: el orden de las directivas de Caddy (`header`, `rewrite` y después `error`)
   se comprueba con `curl -I` en local.
+- **Hallazgos del pulido (T103–T104, 2026-12-21)**:
+  - **El HTML del área pedido directamente**: `/area-penasagra/index.html` respondía 200 con
+    «no encontrada», y el contrato pide 404 para cualquier otra ruta. La excepción de
+    `@area_desconocida` es necesaria porque `rewrite` corre antes que `error`. `@area_interna`
+    compara la ruta original (`{http.request.orig_uri.path}`) y da 404 si se pidió ese archivo.
+  - **Cabeceras en los errores**: el bloque `header` del sitio no se aplica en `handle_errors`,
+    que escribe una respuesta nueva. Todos los 404 generados con `error` salían sin CSP, HSTS,
+    `nosniff`, `X-Frame-Options` ni `Referrer-Policy`: los del área y, desde la 011, también
+    `/pantallas` en producción. Ahora las cabeceras son el fragmento `(cabeceras_seguridad)`,
+    importado en las dos rutas. Los errores bajo `/area-penasagra` llevan además `no-referrer`.
+    `verificar-rutas.mjs` lo comprueba en cada ruta del área y `verificar-cierre.mjs` sigue con
+    0 violaciones de CSP y la CSP propia de `/media`.
+  - **`verificar-cierre.mjs`** (de la 011) volvía a crear `web` y, por dependencia, `api` solo
+    con `compose.yaml`. Con `compose.dev.yaml` eso apagaba el área y dejaba la API sin el correo
+    de Mailpit, y la comprobación de `/pantallas` se quedaba esperando mientras la API volvía a
+    arrancar. Ahora cambia solo `web` (`--no-deps`) y lo restaura, también si falla, con los
+    archivos de Compose de su etiqueta (`com.docker.compose.project.config_files`).
 
 ## R22. Compose y Mailpit
 
