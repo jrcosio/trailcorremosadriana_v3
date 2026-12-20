@@ -290,4 +290,4 @@ como en `docs/ROADMAP.md`.
 
 | Feature | Historias | Evidencia |
 |---|---|---|
-| 013 | US1–US10 especificadas (`specs/013-area-cuentas/spec.md`) | 2026-12-20: `specify`, `clarify` (P18–P21) y `plan` (R1–R25). Línea base: pytest 399 y vitest 121. Referencias previas de la cabecera (90 vistas) y del panel. |
+| 013 | US1–US10 especificadas (`specs/013-area-cuentas/spec.md`) | 2026-12-20: `specify`, `clarify` (P18–P21), `plan` (R1–R25) y `checklist` de seguridad y privacidad (35 preguntas; 3 huecos corregidos en la spec). Línea base: pytest 399 y vitest 121. Referencias previas de la cabecera (90 vistas) y del panel. |

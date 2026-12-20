@@ -29,7 +29,7 @@ están en [`docs/socios/BASE_COMUN.md`](socios/BASE_COMUN.md) y hay una ficha po
 
 | # | Feature | Depende de | Estado | Rama / spec |
 |---|---|---|---|---|
-| 13 | Cuentas de corredor, acceso y armazón del área; correo transaccional y cola | 12 | 🔄 activa: `specify` ✅ (US1–US10), `clarify` ✅ (P18–P21) y `plan` ✅ (R1–R25, 6 tablas, contratos) | `013-area-cuentas` |
+| 13 | Cuentas de corredor, acceso y armazón del área; correo transaccional y cola | 12 | 🔄 activa: `specify` ✅ (US1–US10), `clarify` ✅ (P18–P21) `plan` ✅ (R1–R25, 6 tablas, contratos) y `checklist` ✅ (seguridad y privacidad, 35 preguntas) | `013-area-cuentas` |
 | 14 | Planes, anualidades, carnet con QR y verificador; alta manual (P15) | 13 | ⏳ | `014-membresia-carnet` |
 | 15 | Cuota con pago único en Stripe: Checkout, webhook, Mis pagos | 14 | ⏳ | `015-pagos-stripe` |
 | 16 | Renovación automática: suscripción, portal, reembolsos y conciliación | 15 | ⏳ | `016-renovacion-automatica` |

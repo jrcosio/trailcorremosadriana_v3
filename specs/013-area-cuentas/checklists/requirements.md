@@ -42,3 +42,11 @@
 - Conflicto entre la ficha §7 (cambio de correo solo verificado) y BASE_COMUN §2 (la cuenta sin
   verificar puede cambiar el correo): resuelto a favor de BASE_COMUN, de mayor autoridad dentro
   del área (FR-010, US6-7). Se justifica en `research.md`.
+- Revisión tras `/speckit-checklist` (2026-12-20). La lista de seguridad y privacidad añadió a la
+  spec:
+  - FR-051: secretos fuera de registros, errores, respuestas y auditoría;
+  - en FR-013, los atributos de las cookies de corredor;
+  - dos supuestos: la excepción de la cuenta suspendida y la conservación provisional de los
+    datos.
+
+  Los 16 puntos siguen cumpliéndose.

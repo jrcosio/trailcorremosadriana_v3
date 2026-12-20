@@ -436,7 +436,13 @@ sale una sola vez y el registro de procesos muestra el último éxito.
 - **FR-012**: La sesión de corredor MUST caducar a los 30 días de entrar, sin renovarse con el
   uso, y ser revocable (decisión P19).
 - **FR-013**: Las sesiones de corredor y de administración MUST convivir en el mismo navegador
-  sin interferir: cerrar una no cierra la otra, y ninguna da acceso al ámbito de la otra.
+  sin interferir: cerrar una no cierra la otra, y ninguna da acceso al ámbito de la otra. Las
+  cookies de la sesión de corredor MUST cumplir tres condiciones:
+  - el identificador de sesión no es legible por scripts;
+  - las cookies solo viajan en peticiones del propio sitio;
+  - en producción solo viajan por HTTPS.
+
+  El servidor guarda solo una huella del identificador.
 - **FR-014**: El registro, el acceso, el reenvío, la recuperación y la verificación MUST tener
   límites de intentos persistentes, independientes de los del panel. Al superarlos se indica el
   tiempo de espera.
@@ -563,6 +569,9 @@ sale una sola vez y el registro de procesos muestra el último éxito.
 - **FR-050**: Las pantallas del área MUST cumplir WCAG 2.1 AA, ser utilizables con el teclado
   (orden lógico, foco visible, diálogos que atrapan el foco y se cierran con Esc) y no desbordar
   en horizontal entre 360 y 1440 px.
+- **FR-051**: Los tokens, las contraseñas y las huellas MUST NOT aparecer en registros, mensajes
+  de error, respuestas de la API, auditoría ni capturas de verificación. Los tokens viajan en el
+  cuerpo de las peticiones, nunca en la ruta ni en la consulta de una llamada a la API.
 
 ### Key Entities
 
@@ -624,6 +633,14 @@ sale una sola vez y el registro de procesos muestra el último éxito.
   (cifras, espacios, «+», guiones y paréntesis).
 - La recuperación no envía enlace a cuentas suspendidas o dadas de baja; la respuesta sigue siendo
   uniforme.
+- Excepción aceptada a la no enumeración (ficha §5): una cuenta suspendida recibe un mensaje
+  propio, pero solo tras acertar la contraseña. Ante cualquier error de credenciales, el mensaje
+  es genérico.
+- La conservación y supresión de los datos personales es una decisión pendiente de la asociación
+  (ROADMAP del área §5). Se cierra en la 025. Hasta entonces, cada parte conserva lo siguiente:
+  - las sesiones caducadas y los tokens caducados se borran a los 7 días;
+  - los correos enviados conservan el destinatario, pero no los datos;
+  - la auditoría se conserva.
 - La baja no tiene aún condiciones adicionales. Las features posteriores añadirán las suyas
   (suscripción activa, pedidos pendientes).
 - Hay un único nivel de administrador; varias cuentas de administración con roles siguen fuera de

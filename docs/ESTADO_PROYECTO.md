@@ -31,6 +31,12 @@
     la cuenta sin verificar también puede darse de baja, la referencia A-010, el campo `area` de
     `/api/session` y las variables. Conflicto resuelto (R10): el cambio de correo se permite sin
     verificar, porque BASE_COMUN prevalece sobre la ficha.
+  - `checklist` ✅: `checklists/seguridad-privacidad.md`, con 35 preguntas sobre la calidad de los
+    requisitos, revisadas por el autor. La revisión encontró tres huecos, ya corregidos en la
+    spec:
+    - FR-051: los secretos no pueden aparecer en registros ni en respuestas;
+    - en FR-013, los atributos de las cookies;
+    - en los supuestos, la conservación de los datos y la excepción de la cuenta suspendida.
 - **012-ajustes-revision** (rama `012-ajustes-revision`), en pausa mientras dura la 013. Recoge
   los ajustes que pide el propietario tras revisar la web.
   - Primero, **P6: las fotos se ven siempre completas**. Capturas del propietario en
@@ -275,8 +281,7 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Continuar el ciclo de la **013-area-cuentas**: `checklist` → `tasks` → `analyze` →
-     `implement`.
+  1. Continuar el ciclo de la **013-area-cuentas**: `tasks` → `analyze` → `implement`.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local.
   3. Los ajustes de la web y del panel aprobados siguen entrando como historias de la 012; para
