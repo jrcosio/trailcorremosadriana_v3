@@ -266,3 +266,75 @@
 .admin-footer {
   color: var(--muted);
 }
+
+/*
+ * A-010 (feature 013, US7, decisión del propietario P18; research R19): acceso al Área Peñasagra
+ * en la cabecera.
+ * - Por encima de 1000 px, botón secundario entre la navegación y «INSCRIPCIONES», con la altura
+ *   de este. `nav` lleva `margin-left: auto`, así que «INSCRIPCIONES» y el menú no se mueven: la
+ *   navegación se desplaza a la izquierda lo que ocupa el botón.
+ * - Forma compacta (solo el icono; el nombre accesible es el rótulo) donde el texto dejaría entre
+ *   el logotipo y el primer enlace menos que el hueco mínimo de la cabecera (20 px hasta 1200 y
+ *   32 px por encima). Medido (2026-12-20): el botón mide 141,4 px con «Área Peñasagra», 83,3 con
+ *   «Mi área» y 46 compacto. El texto largo cabe desde 1082 px y desde 1244 px; los umbrales
+ *   dejan al menos 8 px de margen sobre el hueco mínimo (compacto en 1001-1089 y 1201-1251 px).
+ * - Hasta 1000 px, el botón no se muestra y el acceso va al final del desplegable.
+ */
+.nav-area {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-size: 0.875rem;
+  font-weight: 800;
+  line-height: 1.65;
+  color: var(--forest);
+  background: #fff;
+  border: 1px solid #b9c5bf;
+  border-radius: 3px;
+  padding: 11px 16px;
+  white-space: nowrap;
+}
+
+.nav-area:hover {
+  background: var(--paper);
+}
+
+/* El icono mide lo que la línea de texto, así la forma compacta tiene la altura de «INSCRIPCIONES». */
+.nav-area svg {
+  display: none;
+  width: 20px;
+  height: 1.65em;
+}
+
+@media (min-width: 1001px) and (max-width: 1089px), (min-width: 1201px) and (max-width: 1251px) {
+  .nav-area {
+    padding-inline: 12px;
+  }
+
+  .nav-area svg {
+    display: block;
+  }
+
+  .nav-area span {
+    display: none;
+  }
+}
+
+.nav-area-movil {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+@media (min-width: 1001px) {
+  .header nav > a.nav-area-movil {
+    display: none;
+  }
+}
+
+@media (max-width: 1000px) {
+  .nav-area {
+    display: none;
+  }
+}

@@ -25,12 +25,37 @@ export function leerPista(almacen: Pick<Storage, 'getItem'> | undefined): Pista 
   return null;
 }
 
+/**
+ * Pista tal como estaba al cargar la página, antes de que ninguna consulta la actualice. El área
+ * se carga aparte y, cuando monta, la cabecera puede haberla sobrescrito ya; para saber si había
+ * una sesión (y decir «Tu sesión ha caducado» en lugar de llevar al acceso) vale esta (US3, US7).
+ */
+const pistaAlCargar = leerPista(almacenLocal());
+
+export function pistaInicial(): Pista | null {
+  return pistaAlCargar;
+}
+
+const oyentes = new Set<() => void>();
+
+/**
+ * Avisa cuando cambia la pista en esta pestaña (entrar, salir, confirmar el correo), para que la
+ * cabecera cambie su rótulo sin recargar (US7). Devuelve la función que deja de escuchar.
+ */
+export function escucharPista(oyente: () => void): () => void {
+  oyentes.add(oyente);
+  return () => {
+    oyentes.delete(oyente);
+  };
+}
+
 export function guardarPista(almacen: Almacen | undefined, pista: Pista): void {
   try {
     almacen?.setItem(CLAVE_PISTA, JSON.stringify({ activa: pista.activa, autenticada: pista.autenticada }));
   } catch {
     // Almacenamiento lleno o bloqueado: la pista es opcional.
   }
+  for (const oyente of oyentes) oyente();
 }
 
 export function almacenLocal(): Almacen | undefined {
@@ -52,12 +77,23 @@ export async function estadoDesde(r: Response): Promise<EstadoSesion | null> {
   return { activa: true, autenticada: Boolean(j.autenticada), cuenta: j.cuenta, condicionesPendientes: Boolean(j.condiciones_pendientes) };
 }
 
-export async function consultarSesion(): Promise<EstadoSesion | null> {
-  try {
-    const estado = await estadoDesde(await fetch('/api/area/sesion', { credentials: 'same-origin' }));
-    if (estado) guardarPista(almacenLocal(), estado);
-    return estado;
-  } catch {
-    return null;
-  }
+let enCurso: Promise<EstadoSesion | null> | null = null;
+
+/**
+ * Pregunta al servidor y guarda la pista. La cabecera y la página del área preguntan a la vez al
+ * cargar: mientras una consulta está en curso, las demás reciben la misma respuesta.
+ */
+export function consultarSesion(): Promise<EstadoSesion | null> {
+  enCurso ??= (async () => {
+    try {
+      const estado = await estadoDesde(await fetch('/api/area/sesion', { credentials: 'same-origin' }));
+      if (estado) guardarPista(almacenLocal(), estado);
+      return estado;
+    } catch {
+      return null;
+    } finally {
+      enCurso = null;
+    }
+  })();
+  return enCurso;
 }

@@ -3,9 +3,11 @@
  * (docs/socios/Area_Penasagra.md §1 y §2) y de BASE_COMUN §2. Sin precios, cuotas, empresas,
  * ventajas concretas ni textos legales inventados (FR-028, FR-005).
  */
+import { ROTULO_AREA, ROTULO_MI_AREA } from './rotulos';
+
 export const TEXTOS = {
-  area: 'Área Peñasagra',
-  miArea: 'Mi área',
+  area: ROTULO_AREA,
+  miArea: ROTULO_MI_AREA,
   presentacion:
     'El Área Peñasagra permitirá recuperar tus resultados del Trail, hacerte socio y participar en la asociación durante todo el año.',
   presentacionCuenta: 'Crea tu cuenta gratuita con tu nombre, tus apellidos, tu correo y una contraseña. Después confirma tu correo con el enlace que te enviaremos.',

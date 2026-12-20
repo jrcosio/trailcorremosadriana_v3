@@ -8,7 +8,8 @@ import Site from '@/components/Site';
 import { destinoSeguro, INICIO_AREA, rutaAcceso } from '@/area/lib/destino';
 import { campoDelMensaje, esTalla, normalizarCorreo, primerCampoConError, validarConfirmacion, validarCorreo, validarPassword, validarRegistro, validarTelefono, validarTexto } from '@/area/lib/validacion';
 import { interpretar, textoEspera, MENSAJE_RED } from '@/area/lib/api';
-import { CLAVE_PISTA, estadoDesde, guardarPista, leerPista } from '@/area/lib/sesion';
+import { CLAVE_PISTA, consultarSesion, escucharPista, estadoDesde, guardarPista, leerPista } from '@/area/lib/sesion';
+import { AccesoArea, AccesoAreaMovil } from '@/components/AccesoArea';
 import Estado from '@/area/componentes/Estado';
 import Destinos from '@/area/componentes/Destinos';
 import Campo from '@/area/componentes/Campo';
@@ -625,5 +626,65 @@ describe('US6 · Cambiar el correo o la contraseña (FR-021–FR-024)', () => {
     expect(html).not.toContain('id="contrasena"');
     const inicio = renderToStaticMarkup(<InicioConSesion yo={yo(false)} />);
     expect(inicio).toContain('href="/area-penasagra/perfil#correo"');
+  });
+});
+
+describe('US7 · Acceso «Área Peñasagra» en la cabecera (FR-031, FR-032, P18)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('área apagada o sin saber: no se pinta nada', () => {
+    expect(renderToStaticMarkup(<AccesoArea pista={null} />)).toBe('');
+    expect(renderToStaticMarkup(<AccesoArea pista={{ activa: false, autenticada: false }} />)).toBe('');
+    expect(renderToStaticMarkup(<AccesoAreaMovil pista={{ activa: false, autenticada: true }} />)).toBe('');
+  });
+
+  it('sin sesión: «Área Peñasagra», con nombre accesible y título para la forma compacta', () => {
+    const html = renderToStaticMarkup(<AccesoArea pista={{ activa: true, autenticada: false }} />);
+    expect(html).toMatch(/^<a class="nav-area" href="\/area-penasagra" aria-label="Área Peñasagra" title="Área Peñasagra"><svg[^>]*aria-hidden="true"/);
+    expect(html).toContain('<span>Área Peñasagra</span>');
+  });
+
+  it('con sesión: «Mi área», también en el desplegable, marcado si se está en el área', () => {
+    const pista = { activa: true, autenticada: true };
+    const html = renderToStaticMarkup(<AccesoArea pista={pista} />);
+    expect(html).toContain('aria-label="Mi área" title="Mi área"');
+    expect(html).toContain('<span>Mi área</span>');
+    const movil = renderToStaticMarkup(<AccesoAreaMovil pista={pista} activo />);
+    expect(movil).toMatch(/^<a class="nav-area-movil active" href="\/area-penasagra"><svg[^>]*aria-hidden="true"[^>]*>.*<\/svg> Mi área<\/a>$/);
+    expect(renderToStaticMarkup(<AccesoAreaMovil pista={{ activa: true, autenticada: false }} />)).toContain('class="nav-area-movil" href');
+  });
+
+  it('la cabecera pinta al instante el estado de la pista; sin pista, queda como antes', () => {
+    const sinPista = renderToStaticMarkup(<Site path="/" />);
+    expect(sinPista).not.toContain('nav-area');
+    const almacen = new Map([[CLAVE_PISTA, '{"activa":true,"autenticada":true}']]);
+    vi.stubGlobal('localStorage', { getItem: (k: string) => almacen.get(k) ?? null, setItem: (k: string, v: string) => void almacen.set(k, v) });
+    const conPista = renderToStaticMarkup(<Site path="/carreras" />);
+    // Orden: navegación (con el enlace del desplegable al final), botón del área e «INSCRIPCIONES».
+    expect(conPista).toMatch(/<a class="nav-area-movil" href="\/area-penasagra">.*Mi área<\/a><\/nav><a class="nav-area"[^>]*>.*<\/a><a class="nav-cta" href="\/inscripciones">INSCRIPCIONES<\/a>/);
+    almacen.set(CLAVE_PISTA, '{"activa":false,"autenticada":false}');
+    expect(renderToStaticMarkup(<Site path="/" />)).toBe(sinPista);
+  });
+
+  it('la cabecera y la página del área comparten la consulta en curso', async () => {
+    let llamadas = 0;
+    vi.stubGlobal('fetch', async () => {
+      llamadas++;
+      return json(200, { autenticada: false });
+    });
+    const [a, b] = await Promise.all([consultarSesion(), consultarSesion()]);
+    expect(llamadas).toBe(1);
+    expect(a).toEqual(b);
+    await consultarSesion();
+    expect(llamadas).toBe(2);
+  });
+
+  it('guardar la pista avisa a quien escucha (la cabecera cambia el rótulo sin recargar)', () => {
+    let avisos = 0;
+    const dejar = escucharPista(() => avisos++);
+    guardarPista(undefined, { activa: true, autenticada: true });
+    dejar();
+    guardarPista(undefined, { activa: true, autenticada: false });
+    expect(avisos).toBe(1);
   });
 });

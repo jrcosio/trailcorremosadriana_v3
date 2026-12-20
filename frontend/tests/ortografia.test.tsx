@@ -98,6 +98,7 @@ describe('Área Peñasagra: textos visibles (FR-049)', () => {
 
   it('nombres fijos', () => {
     expect(TEXTOS.area).toBe('Área Peñasagra');
+    expect(TEXTOS.miArea).toBe('Mi área');
     expect(TEXTOS.disponibleProximamente).toBe('Disponible próximamente');
     expect(DESTINOS.map((d) => d.titulo)).toEqual(['Mi perfil y carnet', 'Artículos exclusivos', 'Pasaporte', 'Quedadas', 'Asociación']);
   });

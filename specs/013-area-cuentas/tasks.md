@@ -238,15 +238,15 @@ desplegable hasta 1000 px (P18); con el área apagada, la cabecera queda idénti
 
 ### Tests for User Story 7
 
-- [ ] T078 [P] [US7] Añadir a `frontend/tests/area-cuentas.test.tsx` el marcado de `AccesoArea` (apagada: nada; sin sesión: «Área Peñasagra»; con sesión: «Mi área»; forma compacta con `aria-label` y `title`) y la lectura defensiva de la pista de `localStorage`; añadir los textos nuevos a `frontend/tests/ortografia.test.tsx`
-- [ ] T079 [P] [US7] Ampliar `frontend/scripts/verificar-logo.mjs` con las medidas de `.nav-area` y `.nav-area-movil` y un modo `--area` para el área encendida: logotipo, `.nav-cta` y `.menu-toggle` con 0 px de diferencia respecto a la referencia previa, sin solapes, con el hueco mínimo respetado y sin desbordamiento entre 320 y 1440 px
+- [X] T078 [P] [US7] Añadir a `frontend/tests/area-cuentas.test.tsx` el marcado de `AccesoArea` (apagada: nada; sin sesión: «Área Peñasagra»; con sesión: «Mi área»; forma compacta con `aria-label` y `title`) y la lectura defensiva de la pista de `localStorage`; añadir los textos nuevos a `frontend/tests/ortografia.test.tsx`
+- [X] T079 [P] [US7] Ampliar `frontend/scripts/verificar-logo.mjs` con las medidas de `.nav-area` y `.nav-area-movil` y un modo `--area` para el área encendida: logotipo, `.nav-cta` y `.menu-toggle` con 0 px de diferencia respecto a la referencia previa, sin solapes, con el hueco mínimo respetado y sin desbordamiento entre 320 y 1440 px
 
 ### Implementation for User Story 7
 
-- [ ] T080 [US7] Crear `frontend/src/components/AccesoArea.tsx` (hook que pinta la pista de `localStorage` y la confirma con `GET /api/area/sesion`; 404 → apagada) e insertarlo en el `Header` de `frontend/src/components/Site.tsx`: `a.nav-area` entre `<nav>` y `.nav-cta` y `a.nav-area-movil` al final de `<nav>`
-- [ ] T081 [US7] Añadir A-010 a `frontend/src/styles/ajustes.css` (P18): estilo secundario de `.nav-area` con la altura de `.nav-cta`, la forma compacta con `CircleUserRound` en los anchos que se midan sin hueco suficiente (umbrales anotados en el comentario) y la visibilidad de `.nav-area` y `.nav-area-movil` por encima y por debajo de 1000 px
-- [ ] T082 [US7] Verificar la cabecera: con `AREA_ACTIVA=no`, `verificar-logo.mjs --comparar capturas/logo-antes-013.json` con 0 px; con `AREA_ACTIVA=si`, `verificar-logo.mjs --area --comparar capturas/logo-antes-013.json` y referencia nueva `capturas/logo-area-013.json`; capturas a 320, 360, 768, 1024 y 1440 px en `frontend/capturas/despues-013` (solo cambian la cabecera por encima de 1000 px y el desplegable); `/inscripciones` sigue igual en `verificar-rutas.mjs`; `verificar-accesibilidad.mjs` a 0
-- [ ] T083 [US7] Seguimiento en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md` (con las medidas y los umbrales de A-010); commit `feat(013): acceso al área en la cabecera (US7, decisión P18)`
+- [X] T080 [US7] Crear `frontend/src/components/AccesoArea.tsx` (hook que pinta la pista de `localStorage` y la confirma con `GET /api/area/sesion`; 404 → apagada) e insertarlo en el `Header` de `frontend/src/components/Site.tsx`: `a.nav-area` entre `<nav>` y `.nav-cta` y `a.nav-area-movil` al final de `<nav>`
+- [X] T081 [US7] Añadir A-010 a `frontend/src/styles/ajustes.css` (P18): estilo secundario de `.nav-area` con la altura de `.nav-cta`, la forma compacta con `CircleUserRound` en los anchos que se midan sin hueco suficiente (umbrales anotados en el comentario) y la visibilidad de `.nav-area` y `.nav-area-movil` por encima y por debajo de 1000 px
+- [X] T082 [US7] Verificar la cabecera: con `AREA_ACTIVA=no`, `verificar-logo.mjs --comparar capturas/logo-antes-013.json` con 0 px; con `AREA_ACTIVA=si`, `verificar-logo.mjs --area --comparar capturas/logo-antes-013.json` y referencia nueva `capturas/logo-area-013.json`; capturas a 320, 360, 768, 1024 y 1440 px en `frontend/capturas/despues-013` (solo cambian la cabecera por encima de 1000 px y el desplegable); `/inscripciones` sigue igual en `verificar-rutas.mjs`; `verificar-accesibilidad.mjs` a 0
+- [X] T083 [US7] Seguimiento en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md` (con las medidas y los umbrales de A-010); commit `feat(013): acceso al área en la cabecera (US7, decisión P18)`
 
 ---
 

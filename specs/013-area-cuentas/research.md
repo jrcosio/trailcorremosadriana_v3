@@ -383,6 +383,15 @@ constitución o una decisión del propietario (P#).
   - **Cuándo se usa**: en los anchos en los que el texto completo dejaría entre el logotipo y el
     primer enlace menos espacio que el hueco mínimo actual. Los umbrales exactos se fijan
     midiendo en la implementación (A-010).
+  - **Medida en la implementación** (2026-12-20, `/carreras` y `/`): el botón mide 141,4 px con
+    «Área Peñasagra», 83,3 px con «Mi área» y 46 px compacto, con la altura de «INSCRIPCIONES»
+    (47,1 px). El texto largo cabe desde 1082 px (hueco 20) y desde 1244 px (hueco 32). Los
+    umbrales usan el rótulo largo para los dos estados y dejan al menos 8 px de margen:
+
+    | Tramo | 1001–1089 | 1090–1200 | 1201–1251 | 1252 en adelante |
+    |---|---|---|---|---|
+    | Forma | compacta | texto | compacta | texto |
+    | Hueco que queda (px) | 34,6–122,6 | 28,2–138,2 | 85,3–135,3 | 40,9 o más |
 - **Efecto en la cabecera**:
   - `.nav-cta` no se mueve, porque `nav` tiene `margin-left:auto` y el botón nuevo va antes de
     `.nav-cta`;

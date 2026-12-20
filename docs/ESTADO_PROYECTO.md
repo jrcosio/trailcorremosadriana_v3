@@ -103,6 +103,16 @@
     envía a una dirección que elige quien llama, así que cuenta también en los límites de envío
     (`envios:<correo nuevo>` y `envios-ip`, nota en R23). Perfil con «Correo» (destino de «Usar
     otro correo», que lleva el foco a la dirección nueva) y «Contraseña» en la segunda columna.
+  - **US7 (acceso en la cabecera, decisión P18) ✅** (T078–T083): `components/AccesoArea.tsx`
+    pinta la pista de `localStorage` al instante y la confirma con `GET /api/area/sesion` (la
+    consulta en curso se comparte con la página del área). Botón secundario `.nav-area` por
+    encima de 1000 px y enlace al final del desplegable hasta 1000 px; «Mi área» con sesión y
+    cambio de rótulo sin recargar, también desde otra pestaña. A-010 en `ajustes.css`: altura de
+    «INSCRIPCIONES» (47,1 px); botón de 141,4 px con «Área Peñasagra», 83,3 con «Mi área» y 46
+    compacto; forma compacta en 1001–1089 y 1201–1251 px (el texto cabe desde 1082 y 1244 px;
+    margen de 8 px). **Hallazgo**: el área se carga aparte y la cabecera actualizaba la pista
+    antes de que el área la leyera, con lo que «Tu sesión ha caducado» pasaba a ser «ir al
+    acceso»; `pistaInicial()` guarda la de la carga de la página.
   - **Punto de control del MVP ✅** (T056): pytest 502, ruff, vitest 283, typecheck y build (el
     fragmento principal sigue en 298,67 kB); `verificar-area-cuentas.mjs` 22/22 con los datos como
     estaban; axe 0 y sin desbordamiento en la web; `verificar-rutas` 40/42, con los dos fallos ya
@@ -352,8 +362,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Continuar el ciclo de la **013-area-cuentas**: `implement` de la US7 (acceso «Área
-     Peñasagra» en la cabecera, P18 y A-010, T078–…) y después US8–US10 y el pulido.
+  1. Continuar el ciclo de la **013-area-cuentas**: `implement` de la US8 (grupo «Área
+     Peñasagra» del panel: cuentas, auditoría y resumen, T084–…) y después US9, US10 y el pulido.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local.
   3. Los ajustes de la web y del panel aprobados siguen entrando como historias de la 012; para
@@ -620,6 +630,10 @@
 | 2026-12-20 | 013 | US6: `test_area_perfil.py` | **33 passed** (18 nuevas): enlace de 24 h a la nueva y aviso a la antigua solo si estaba verificada; el correo no cambia hasta confirmar; al confirmar, correo nuevo verificado y auditoría sin direcciones; otra cuenta la registró entre medias → 409 con el enlace gastado; dirección ocupada → misma respuesta y sin enlace; contraseña incorrecta → 400 sin encolar y 429 al noveno fallo (compartido con el cambio de contraseña); límite de envíos de la dirección (5) sin gastarlo con contraseñas incorrectas; formato e igual al actual → 400; solo vale el último enlace; sin verificar cambia el correo y queda verificada sin avisar a la mal escrita; cambio de contraseña: esta sesión sigue, la otra → 401 y aviso por correo; 4 casos de 400; sin verificar → 403; CSRF |
 | 2026-12-20 | 013 | US6: pytest completo, ruff, vitest, typecheck y build | **551 passed**; ruff correcto (136 archivos); **338 passed**; área 46,33 kB + 4,92 kB de CSS aparte, fragmento principal 298,67 kB (sin cambios) |
 | 2026-12-20 | 013 | US6: `verificar-area-cuentas.mjs` (US1–US6), tres pasadas; capturas del perfil a 360 y 1440 px | **37/37 OK** en las tres: contraseña incorrecta con el campo vacío y el foco, sin correo; enlace a la nueva, aviso a la antigua y correo sin cambiar; «Correo cambiado», la nueva entra y la antigua no; contraseña cambiada con la otra sesión en «Tu sesión ha caducado»; «Usar otro correo» con el foco en la dirección nueva; axe 0 y sin desbordamiento del perfil sin verificar a 4 anchos; datos como estaban. Capturas: dos columnas a 1440 px («Tus datos» \| «Correo» y «Contraseña») y una a 360 px |
+| 2026-12-20 | 013 | US7: medida del botón en 19 anchos entre 1001 y 1440 px (`/carreras` y `/`) | Botón de 141,4 px con «Área Peñasagra», 83,3 con «Mi área» y 46 compacto, con la altura de INSCRIPCIONES (47,1 px). El texto largo cabe desde 1082 px (hueco 20) y desde 1244 px (hueco 32): forma compacta en 1001–1089 y 1201–1251 px |
+| 2026-12-20 | 013 | US7: `verificar-logo.mjs --comparar capturas/logo-antes-013.json` con `AREA_ACTIVA=no`, y `--area` con el área encendida (referencia nueva `capturas/logo-area-013.json`) | Apagada: **0 px** en 90 vistas y área → 404. Encendida: logotipo, cabecera, INSCRIPCIONES y menú con 0 px; navegación desplazada solo lo que ocupa el botón; hueco mínimo respetado (el menor, 34,6 px a 1001 px); compacta a 1001, 1024 y 1201 px; desplegable con «Área Peñasagra» al final de 320 a 1000 px |
+| 2026-12-20 | 013 | US7: capturas a 360, 768, 1024 y 1440 px (`capturas/despues-013-apagada` y `capturas/despues-013`) comparadas píxel a píxel con `capturas/antes-013`; desplegable a 360 px | Apagada: 44/44 idénticas. Encendida: 22 idénticas (360 y 768) y 22 que solo cambian en la franja de la cabecera entre el logotipo e INSCRIPCIONES (y 22–90), con el mismo alto; 0 desbordamientos |
+| 2026-12-20 | 013 | US7: vitest, typecheck, build, `verificar-rutas`, `verificar-accesibilidad` y `verificar-area-cuentas.mjs` (US1–US7) | **344 passed**; OK; fragmento principal 301,20 kB (+2,5 kB: acceso, pista e icono) y área 45,18 kB; rutas 40/42 (los dos fallos conocidos de `proxima-edicion`); axe 0 y sin desbordamiento en 17 rutas; **40/40 OK**: «Área Peñasagra» sin sesión e INSCRIPCIONES con su destino, «Mi área» con texto, compacta y en el desplegable, y cambio de rótulo al cerrar la sesión en otra pestaña |
 
 ## Bloqueos
 

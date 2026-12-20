@@ -774,6 +774,62 @@ async function us6({ verificada, password }) {
   return { correo: nuevo, password: TERCERA };
 }
 
+// ── US7 · Acceso «Área Peñasagra» en la cabecera ────────────────────────────────────────────
+// La geometría de la cabecera (0 px, huecos y forma compacta en 90 vistas) está en
+// `verificar-logo.mjs --area`; aquí, los rótulos con y sin sesión y su cambio sin recargar.
+
+async function us7({ correo, password }) {
+  const rotulo = (pg) => pg.getAttribute('.nav-area', 'aria-label');
+
+  // Sin sesión: «Área Peñasagra» lleva al inicio del área; INSCRIPCIONES conserva su destino (escenario 1).
+  const anonimo = await nuevoContexto({ viewport: { width: 1440, height: 900 } });
+  const a = await anonimo.newPage();
+  await a.goto(`${base}/carreras`, { waitUntil: 'networkidle' });
+  await a.waitForSelector('.nav-area');
+  const sinSesion = [await rotulo(a), (await a.textContent('.nav-area span'))?.trim(), await a.getAttribute('.nav-cta', 'href')];
+  await a.click('.nav-area');
+  await a.waitForURL(`${base}/area-penasagra`, { timeout: 10000 }).catch(() => {});
+  const destino = a.url();
+  await anonimo.close();
+  if (JSON.stringify(sinSesion) !== JSON.stringify(['Área Peñasagra', 'Área Peñasagra', '/inscripciones']) || !destino.endsWith('/area-penasagra')) fallo(`US7 sin sesión: ${JSON.stringify(sinSesion)}, ${destino}`);
+  else ok('US7 sin sesión: «Área Peñasagra» lleva al inicio del área e INSCRIPCIONES conserva su destino');
+
+  // Con sesión: «Mi área» con texto a 1440, compacta a 1024 y en el desplegable a 360 (escenarios 2 y 3).
+  const ctx = await contextoConSesion(correo, { viewport: { width: 1440, height: 900 } }, password);
+  const p = await ctx.newPage();
+  await p.goto(`${base}/carreras`, { waitUntil: 'networkidle' });
+  await p.waitForSelector('.nav-area');
+  const ancho1440 = [await rotulo(p), (await p.textContent('.nav-area span'))?.trim()];
+  await p.setViewportSize({ width: 1024, height: 900 });
+  const compacta = await p.evaluate(() => {
+    const a = document.querySelector('.nav-area');
+    return [a.getAttribute('aria-label'), a.getAttribute('title'), getComputedStyle(a.querySelector('span')).display, getComputedStyle(a.querySelector('svg')).display];
+  });
+  await p.setViewportSize({ width: 360, height: 900 });
+  const botonOculto = !(await p.isVisible('.nav-area'));
+  await p.click('.menu-toggle');
+  await p.waitForSelector('.header nav.open .nav-area-movil');
+  const movil = (await p.textContent('.nav-area-movil'))?.trim();
+  if (JSON.stringify(ancho1440) !== JSON.stringify(['Mi área', 'Mi área'])) fallo(`US7 con sesión a 1440 px: ${JSON.stringify(ancho1440)}`);
+  else if (JSON.stringify(compacta) !== JSON.stringify(['Mi área', 'Mi área', 'none', 'block'])) fallo(`US7 forma compacta a 1024 px: ${JSON.stringify(compacta)}`);
+  else if (!botonOculto || movil !== 'Mi área') fallo(`US7 a 360 px: botón oculto ${botonOculto}, desplegable «${movil}»`);
+  else ok('US7 con sesión: «Mi área» con texto a 1440 px, compacta con su nombre accesible a 1024 px y en el desplegable a 360 px');
+
+  // Se cierra la sesión en otra pestaña: esta cambia el rótulo sin recargar.
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await p.reload({ waitUntil: 'networkidle' });
+  await p.waitForSelector('.nav-area[aria-label="Mi área"]');
+  const q = await ctx.newPage();
+  await q.goto(`${base}/area-penasagra`, { waitUntil: 'networkidle' });
+  await q.click('.area-barra-sesion button');
+  await q.waitForSelector('a[href="/area-penasagra/registro"].button');
+  const cambia = await p.waitForFunction(() => document.querySelector('.nav-area')?.getAttribute('aria-label') === 'Área Peñasagra', null, { timeout: 5000 }).then(() => true, () => false);
+  const trasCerrar = await rotulo(q);
+  await ctx.close();
+  if (!cambia || trasCerrar !== 'Área Peñasagra') fallo(`US7 al cerrar la sesión: la otra pestaña cambia ${cambia}, esta «${trasCerrar}»`);
+  else ok('US7 al cerrar la sesión vuelve «Área Peñasagra», también en otra pestaña abierta sin recargarla');
+}
+
 // ── Ejecución ───────────────────────────────────────────────────────────────────────────────
 
 try {
@@ -782,7 +838,8 @@ try {
   await us3({ verificada: alta.correo });
   await us4({ verificada: alta.correo });
   await us5({ verificada: alta.correo, password: NUEVA });
-  await us6({ verificada: alta.correo, password: NUEVA });
+  const tras6 = await us6({ verificada: alta.correo, password: NUEVA });
+  await us7(tras6);
   if (externas.size) fallo(`Peticiones a otros orígenes: ${[...externas].join(', ')}`);
   else ok('Ninguna petición a otros orígenes (FR-029)');
 } catch (e) {

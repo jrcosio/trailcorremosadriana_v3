@@ -14,7 +14,7 @@ import Recuperar from './pantallas/Recuperar';
 import Registro from './pantallas/Registro';
 import Verificacion from './pantallas/Verificacion';
 import { destinoSeguro, INICIO_AREA, rutaAcceso } from './lib/destino';
-import { almacenLocal, consultarSesion, leerPista, type EstadoSesion } from './lib/sesion';
+import { consultarSesion, pistaInicial, type EstadoSesion } from './lib/sesion';
 import { TEXTOS } from './lib/textos';
 
 export type SesionArea = { estado: EstadoSesion | null | 'cargando'; teniaSesion: boolean; recargar: () => void };
@@ -25,7 +25,7 @@ export type SesionArea = { estado: EstadoSesion | null | 'cargando'; teniaSesion
  * caducado» de «todavía no has entrado».
  */
 export function useSesionArea(): SesionArea {
-  const [teniaSesion] = useState(() => leerPista(almacenLocal())?.autenticada ?? false);
+  const [teniaSesion] = useState(() => pistaInicial()?.autenticada ?? false);
   const [estado, setEstado] = useState<EstadoSesion | null | 'cargando'>('cargando');
   const recargar = useCallback(() => {
     setEstado('cargando');

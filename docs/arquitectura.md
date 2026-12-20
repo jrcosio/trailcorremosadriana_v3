@@ -106,6 +106,13 @@ repositorio.
   - A-009: contraste AA del panel con la sesión iniciada (decisión P4; feature 012, US9).
     - Las cabeceras de las tablas de listados y el pie del panel pasan a `--muted`.
     - Lo vigila `scripts/verificar-panel-aa.mjs`.
+  - A-010: acceso al Área Peñasagra en la cabecera (decisión P18; feature 013, US7).
+    - `components/AccesoArea.tsx`: botón secundario `.nav-area` entre `<nav>` y «INSCRIPCIONES»
+      por encima de 1000 px y enlace `.nav-area-movil` al final del desplegable hasta 1000 px.
+      Dice «Mi área» con sesión. Con el área apagada no se pinta y la cabecera queda igual.
+    - El estado sale de la pista de `localStorage` y se confirma con `GET /api/area/sesion`.
+    - Forma compacta (icono con nombre accesible) en 1001–1089 y 1201–1251 px, donde el texto no
+      deja el hueco mínimo junto al logotipo. Lo vigila `verificar-logo.mjs --area`.
 - **Textos del panel por sección** (decisión P13; feature 012, US11): `src/lib/textosPanel.ts`
   da el nombre de la lista y del elemento de cada sección, con tilde, artículo y género. De ahí
   salen el buscador, el enlace de vuelta, el bloque del formulario, la lista vacía y el nombre
