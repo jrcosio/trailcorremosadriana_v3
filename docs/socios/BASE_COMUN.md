@@ -37,7 +37,7 @@ un rol guardado. Se comprueba en el servidor en cada operación protegida.
 | Persona | Cómo se reconoce en el servidor | Puede |
 |---|---|---|
 | Visitante o comercio | Sin sesión | Web pública, crear cuenta, verificar un carnet. |
-| Cuenta sin verificar | Sesión de corredor, `correo_verificado_en` nulo | Ver su inicio, reenviar el enlace, cambiar el correo, cerrar sesión. |
+| Cuenta sin verificar | Sesión de corredor, `correo_verificado_en` nulo | Ver su inicio, reenviar el enlace, cambiar el correo (confirmando la dirección nueva), darse de baja, cerrar sesión. |
 | Corredor verificado | Sesión de corredor con correo verificado | Perfil, Pasaporte, contratar la cuota, ver sus operaciones. |
 | Socio vigente | Lo anterior + anualidad vigente + no suspendido | Carnet, ventajas, quedadas, artículos y publicaciones de su audiencia. |
 | Antiguo socio | Fue socio y no tiene anualidad vigente | Conserva perfil, Pasaporte, recibos y pedidos propios; puede renovar y cancelar su plaza en una quedada. |
@@ -247,7 +247,7 @@ Hechos del código actual que condicionan todo:
 - `Site.tsx` y `components/admin/Admin.tsx` son el código compacto de la propuesta (un
   componente por línea). Se tocan lo mínimo: un `case` nuevo y el botón de la cabecera.
 - `globals.css` no se toca. Los arreglos de pantallas aprobadas van en `ajustes.css`, con su
-  referencia (el último es A-009).
+  referencia (el último es A-010, el botón de la cabecera de la 013).
 
 Estructura nueva:
 
@@ -294,7 +294,8 @@ Panel:
 - `Admin.tsx:17` solo lee dos segmentos tras `/admin`. Para `/admin/area-penasagra/...` delega
   toda la ruta en `AreaAdmin`, que lee `sección` e `id`.
 - La barra lateral gana un grupo «ÁREA PEÑASAGRA» bajo «GESTIONA TU CARRERA», con una entrada
-  por sección a medida que cada feature la crea. `verificar-panel-aa.mjs` recoge las rutas de
+  por sección a medida que cada feature la crea. El grupo se muestra si `GET /api/session`
+  devuelve `area: true` (campo añadido por la 013). `verificar-panel-aa.mjs` recoge las rutas de
   `.admin-sidebar nav a`, así que las revisa solas.
 - Las vistas del área **no** usan `SiteData` ni `guardarCambios`: piden sus datos paginados a
   `/api/admin/area/...` y guardan recurso a recurso. Patrón lista → ficha o editor, con las
@@ -319,7 +320,11 @@ Panel:
 - **Compose**: servicio `worker` (misma imagen que `api`) en `compose.yaml`; Mailpit solo en
   `compose.dev.yaml`. `compose.produccion.yaml` exige las variables nuevas cuando el área esté
   activa.
-- **Variables** (nombres orientativos; se cierran en la feature que las crea): `AREA_ACTIVA`,
+- **Variables** (nombres orientativos; se cierran en la feature que las crea). La 013 cerró
+  `AREA_ACTIVA=si|no` (como `PANTALLAS`; `no` por defecto, `si` en `compose.dev.yaml`), el
+  correo (`CORREO_TRANSPORTE=smtp|memoria|ninguno`, `SMTP_*`, `CORREO_REMITENTE`),
+  `CONDICIONES_VERSION` y los límites `AREA_*`. En producción, la API no arranca con el área
+  encendida si falta el correo o la versión de las condiciones. Lista original: `AREA_ACTIVA`,
   `CORREO_TRANSPORTE`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USUARIO`, `SMTP_PASSWORD`,
   `SMTP_SEGURIDAD`, `CORREO_REMITENTE`, `PAGOS_ACTIVOS`, `STRIPE_SECRET_KEY`,
   `STRIPE_WEBHOOK_SECRET`, `CARNET_SECRETO`. Los identificadores de Price **no** van en variables:

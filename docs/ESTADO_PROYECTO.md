@@ -25,6 +25,12 @@
     - P19: sesión de 30 días fijos;
     - P20: contraseña de 10 a 128 caracteres, sin reglas de composición;
     - P21: baja inmediata.
+  - `plan` ✅: `plan.md` (Constitution Check correcto antes y después del diseño),
+    `research.md` (R1–R25), `data-model.md` (6 tablas), `contracts/` (API del corredor, API del
+    panel y rutas web) y `quickstart.md`. BASE_COMUN se actualiza con lo que concreta el plan:
+    la cuenta sin verificar también puede darse de baja, la referencia A-010, el campo `area` de
+    `/api/session` y las variables. Conflicto resuelto (R10): el cambio de correo se permite sin
+    verificar, porque BASE_COMUN prevalece sobre la ficha.
 - **012-ajustes-revision** (rama `012-ajustes-revision`), en pausa mientras dura la 013. Recoge
   los ajustes que pide el propietario tras revisar la web.
   - Primero, **P6: las fotos se ven siempre completas**. Capturas del propietario en
@@ -269,7 +275,7 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Continuar el ciclo de la **013-area-cuentas**: `plan` → `checklist` → `tasks` → `analyze` →
+  1. Continuar el ciclo de la **013-area-cuentas**: `checklist` → `tasks` → `analyze` →
      `implement`.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local.

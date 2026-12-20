@@ -1,0 +1,330 @@
+openapi: 3.1.0
+info:
+  title: Trail Peñasagra API — Área Peñasagra, ámbito corredor (feature 013)
+  version: 0.13.0
+  description: >
+    Cuentas de corredor, sesión, verificación, recuperación y perfil. Con AREA_ACTIVA distinta de
+    «si», todas las rutas responden 404 {"error": "No encontrado."}. Escrituras con sesión: 1)
+    Origin permitido (403) · 2) sesión de corredor válida (401) · 3) X-CSRF-Token igual a la cookie
+    penasagra_socio_csrf (403). La cookie del panel (penasagra_admin) no abre ninguna de estas
+    rutas. Errores {"error": "..."} en español; la validación responde 400 con el nombre del campo.
+    Límites: 429 con Retry-After. `GET /yo` es el contrato que amplían las features siguientes (la
+    014 rellena `membresia`); nunca se eliminan ni renombran campos.
+components:
+  securitySchemes:
+    sesionCorredor:
+      type: apiKey
+      in: cookie
+      name: penasagra_socio
+      description: Token opaco (HttpOnly, SameSite=Strict, Path=/, Secure en producción, 30 días fijos, P19)
+    csrfCorredor:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: Valor de la cookie legible penasagra_socio_csrf
+  parameters:
+    Origin:
+      name: Origin
+      in: header
+      required: true
+      schema: { type: string }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties: { error: { type: string } }
+    Ok:
+      type: object
+      required: [ok]
+      properties:
+        ok: { type: boolean, const: true }
+        mensaje: { type: string }
+    Talla:
+      type: [string, "null"]
+      enum: [XS, S, M, L, XL, XXL, null]
+    CuentaResumen:
+      type: object
+      required: [nombre, verificada]
+      properties:
+        nombre: { type: string }
+        verificada: { type: boolean }
+    CuentaYo:
+      type: object
+      required: [id, nombre, apellidos, correo, verificada, perfil, membresia, puede]
+      properties:
+        id: { type: integer }
+        nombre: { type: string }
+        apellidos: { type: string }
+        correo: { type: string }
+        verificada: { type: boolean }
+        perfil:
+          type: object
+          required: [nombre, apellidos, telefono, talla_camiseta, talla_sudadera, acepta_comunicaciones, visible_en_listados, version]
+          properties:
+            nombre: { type: string }
+            apellidos: { type: string }
+            telefono: { type: string, description: "Vacío si no hay" }
+            talla_camiseta: { $ref: "#/components/schemas/Talla" }
+            talla_sudadera: { $ref: "#/components/schemas/Talla" }
+            acepta_comunicaciones: { type: boolean }
+            acepta_comunicaciones_en: { type: [string, "null"], format: date-time }
+            visible_en_listados: { type: boolean }
+            visible_en_listados_en: { type: [string, "null"], format: date-time }
+            version: { type: integer }
+        membresia:
+          type: object
+          required: [estado]
+          properties:
+            estado: { type: string, const: sin_membresia, description: "La 014 amplía los valores (BASE_COMUN §3)" }
+        puede:
+          type: object
+          description: Lo que la cuenta puede hacer ahora (navegación; la autorización real es del servidor)
+          required: [editar_perfil, cambiar_password]
+          properties:
+            editar_perfil: { type: boolean }
+            cambiar_password: { type: boolean }
+    PerfilEntrada:
+      type: object
+      required: [nombre, apellidos, telefono, talla_camiseta, talla_sudadera, acepta_comunicaciones, visible_en_listados, version]
+      properties:
+        nombre: { type: string, maxLength: 80 }
+        apellidos: { type: string, maxLength: 120 }
+        telefono: { type: string, maxLength: 25 }
+        talla_camiseta: { $ref: "#/components/schemas/Talla" }
+        talla_sudadera: { $ref: "#/components/schemas/Talla" }
+        acepta_comunicaciones: { type: boolean }
+        visible_en_listados: { type: boolean }
+        version: { type: integer, minimum: 1 }
+  responses:
+    Validacion:
+      description: Entrada no válida
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "Revisa el campo «correo»." } } }
+    OrigenProhibido:
+      description: Origin ausente o no permitido
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "Origen no permitido." } } }
+    SinSesion:
+      description: Sin sesión de corredor válida
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "Sesión no válida o caducada." } } }
+    CsrfInvalido:
+      description: X-CSRF-Token ausente o no corresponde
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "Comprobación de seguridad no válida. Recarga la página." } } }
+    SinVerificar:
+      description: La cuenta no ha confirmado su correo
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "Confirma tu correo para continuar." } } }
+    Limite:
+      description: Demasiados intentos
+      headers: { Retry-After: { schema: { type: integer } } }
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "Demasiados intentos. Espera unos minutos antes de volver a intentarlo." } } }
+    AreaApagada:
+      description: AREA_ACTIVA distinta de «si»
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "No encontrado." } } }
+paths:
+  /api/area/cuentas:
+    post:
+      summary: Crear cuenta (respuesta uniforme exista o no el correo)
+      parameters: [{ $ref: "#/components/parameters/Origin" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nombre, apellidos, correo, password, acepta_condiciones]
+              properties:
+                nombre: { type: string, maxLength: 80 }
+                apellidos: { type: string, maxLength: 120 }
+                correo: { type: string, maxLength: 254 }
+                password: { type: string, minLength: 10, maxLength: 128 }
+                acepta_condiciones: { type: boolean, const: true }
+      responses:
+        "201":
+          description: Siempre el mismo cuerpo. Correo libre → cuenta sin verificar + enlace; correo ocupado → aviso «ya tienes una cuenta»
+          content: { application/json: { schema: { $ref: "#/components/schemas/Ok" }, example: { ok: true, mensaje: "Revisa tu correo: te hemos enviado un enlace para confirmar la dirección." } } }
+        "400": { $ref: "#/components/responses/Validacion" }
+        "403": { $ref: "#/components/responses/OrigenProhibido" }
+        "404": { $ref: "#/components/responses/AreaApagada" }
+        "429": { $ref: "#/components/responses/Limite" }
+  /api/area/sesion:
+    get:
+      summary: Estado de la sesión de corredor (reemite la cookie CSRF si falta)
+      responses:
+        "200":
+          description: Estado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [autenticada, condiciones_pendientes]
+                properties:
+                  autenticada: { type: boolean }
+                  cuenta: { $ref: "#/components/schemas/CuentaResumen" }
+                  condiciones_pendientes: { type: boolean, description: "true mientras CONDICIONES_VERSION esté vacía" }
+        "404": { $ref: "#/components/responses/AreaApagada" }
+    post:
+      summary: Entrar
+      parameters: [{ $ref: "#/components/parameters/Origin" }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [correo, password]
+              properties:
+                correo: { type: string, maxLength: 254 }
+                password: { type: string, maxLength: 1024 }
+      responses:
+        "200":
+          description: Sesión creada. Set-Cookie penasagra_socio (HttpOnly) y penasagra_socio_csrf (legible), Max-Age 30 días
+          content: { application/json: { schema: { type: object, required: [ok, cuenta], properties: { ok: { type: boolean }, cuenta: { $ref: "#/components/schemas/CuentaResumen" } } } } }
+        "401":
+          description: Mensaje genérico para cualquier error de credenciales
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "Correo o contraseña incorrectos." } } }
+        "403":
+          description: Origin no permitido, o cuenta suspendida tras acertar la contraseña
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "Tu cuenta está suspendida. Si crees que es un error, escribe a la organización." } } }
+        "404": { $ref: "#/components/responses/AreaApagada" }
+        "429": { $ref: "#/components/responses/Limite" }
+  /api/area/sesion/cerrar:
+    post:
+      summary: Cerrar la sesión de corredor (la del panel no se toca)
+      security: [{ sesionCorredor: [], csrfCorredor: [] }]
+      parameters: [{ $ref: "#/components/parameters/Origin" }]
+      responses:
+        "200": { description: Sesión revocada y cookies del corredor borradas, content: { application/json: { schema: { $ref: "#/components/schemas/Ok" } } } }
+        "403": { $ref: "#/components/responses/CsrfInvalido" }
+  /api/area/correo/verificar:
+    post:
+      summary: Consumir un enlace de verificación o de cambio de correo
+      parameters: [{ $ref: "#/components/parameters/Origin" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [token], properties: { token: { type: string, maxLength: 128 } } } } }
+      responses:
+        "200":
+          description: Resultado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [resultado]
+                properties:
+                  resultado: { type: string, enum: [verificado, correo_cambiado, ya_verificado] }
+        "400":
+          description: Enlace usado, caducado o no válido (no cambia nada)
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, examples: { usado: { value: { error: "Este enlace ya se ha usado." } }, caducado: { value: { error: "Este enlace ha caducado. Pide uno nuevo." } }, invalido: { value: { error: "El enlace no es válido. Pide uno nuevo." } } } } }
+        "409":
+          description: La dirección nueva la usa ya otra cuenta (cambio de correo)
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "Esa dirección ya la usa otra cuenta." } } }
+        "429": { $ref: "#/components/responses/Limite" }
+  /api/area/correo/reenviar:
+    post:
+      summary: Reenviar el enlace de verificación (con sesión, o con correo sin sesión)
+      parameters: [{ $ref: "#/components/parameters/Origin" }]
+      requestBody:
+        required: false
+        content: { application/json: { schema: { type: object, properties: { correo: { type: string, maxLength: 254 } } } } }
+      responses:
+        "200": { description: Siempre igual, content: { application/json: { schema: { $ref: "#/components/schemas/Ok" } } } }
+        "400": { $ref: "#/components/responses/Validacion" }
+        "403": { $ref: "#/components/responses/CsrfInvalido" }
+        "429": { $ref: "#/components/responses/Limite" }
+  /api/area/password/solicitar:
+    post:
+      summary: Pedir el enlace de recuperación (respuesta uniforme)
+      parameters: [{ $ref: "#/components/parameters/Origin" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [correo], properties: { correo: { type: string, maxLength: 254 } } } } }
+      responses:
+        "200": { description: Siempre igual; solo una cuenta activa recibe el enlace (1 h), content: { application/json: { schema: { $ref: "#/components/schemas/Ok" } } } }
+        "400": { $ref: "#/components/responses/Validacion" }
+        "429": { $ref: "#/components/responses/Limite" }
+  /api/area/password/restablecer:
+    post:
+      summary: Fijar la contraseña nueva con el enlace (revoca todas las sesiones)
+      parameters: [{ $ref: "#/components/parameters/Origin" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [token, password], properties: { token: { type: string, maxLength: 128 }, password: { type: string, minLength: 10, maxLength: 128 } } } } }
+      responses:
+        "200": { description: Contraseña cambiada, content: { application/json: { schema: { $ref: "#/components/schemas/Ok" } } } }
+        "400": { description: Enlace usado, caducado o no válido, o contraseña fuera de la política (P20), content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "429": { $ref: "#/components/responses/Limite" }
+  /api/area/yo:
+    get:
+      summary: Mi cuenta (contrato ampliable por las features siguientes)
+      security: [{ sesionCorredor: [] }]
+      responses:
+        "200": { description: Cuenta, content: { application/json: { schema: { $ref: "#/components/schemas/CuentaYo" } } } }
+        "401": { $ref: "#/components/responses/SinSesion" }
+  /api/area/yo/perfil:
+    patch:
+      summary: Actualizar el perfil (cuenta verificada)
+      security: [{ sesionCorredor: [], csrfCorredor: [] }]
+      parameters: [{ $ref: "#/components/parameters/Origin" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PerfilEntrada" } } } }
+      responses:
+        "200": { description: Perfil guardado con la versión nueva, content: { application/json: { schema: { $ref: "#/components/schemas/CuentaYo" } } } }
+        "400": { $ref: "#/components/responses/Validacion" }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "403": { $ref: "#/components/responses/SinVerificar" }
+        "409":
+          description: Conflicto de versión (no sobrescribe)
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "Otra persona ha modificado estos datos. Recarga la página antes de guardar." } } }
+  /api/area/yo/correo:
+    post:
+      summary: Pedir el cambio de correo (también sin verificar; R10)
+      security: [{ sesionCorredor: [], csrfCorredor: [] }]
+      parameters: [{ $ref: "#/components/parameters/Origin" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [correo_nuevo, password], properties: { correo_nuevo: { type: string, maxLength: 254 }, password: { type: string, maxLength: 1024 } } } } }
+      responses:
+        "200": { description: Igual esté libre u ocupada la dirección nueva, content: { application/json: { schema: { $ref: "#/components/schemas/Ok" } } } }
+        "400": { description: Correo no válido, igual al actual o contraseña incorrecta, content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "La contraseña no es correcta." } } } }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "429": { $ref: "#/components/responses/Limite" }
+  /api/area/yo/password:
+    post:
+      summary: Cambiar la contraseña (cuenta verificada; revoca las demás sesiones)
+      security: [{ sesionCorredor: [], csrfCorredor: [] }]
+      parameters: [{ $ref: "#/components/parameters/Origin" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [actual, nueva], properties: { actual: { type: string, maxLength: 1024 }, nueva: { type: string, minLength: 10, maxLength: 128 } } } } }
+      responses:
+        "200": { description: Contraseña cambiada, content: { application/json: { schema: { $ref: "#/components/schemas/Ok" } } } }
+        "400": { description: Contraseña actual incorrecta o nueva fuera de la política, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "403": { $ref: "#/components/responses/SinVerificar" }
+        "429": { $ref: "#/components/responses/Limite" }
+  /api/area/yo/baja:
+    post:
+      summary: Darse de baja (inmediata, P21)
+      security: [{ sesionCorredor: [], csrfCorredor: [] }]
+      parameters: [{ $ref: "#/components/parameters/Origin" }]
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [password], properties: { password: { type: string, maxLength: 1024 }, motivo: { type: string, maxLength: 500 } } } } }
+      responses:
+        "200": { description: Cuenta anonimizada, sesiones revocadas y cookies del corredor borradas, content: { application/json: { schema: { $ref: "#/components/schemas/Ok" } } } }
+        "400": { description: Contraseña incorrecta, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "429": { $ref: "#/components/responses/Limite" }
+  /api/session:
+    get:
+      summary: (Panel, feature 002) Estado de la sesión de administración — campo aditivo `area`
+      description: Se añade `area` (true si AREA_ACTIVA=si) para mostrar el grupo del panel. El resto no cambia.
+      responses:
+        "200":
+          description: Estado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [authenticated, area]
+                properties:
+                  authenticated: { type: boolean }
+                  usuario: { type: string }
+                  area: { type: boolean }
