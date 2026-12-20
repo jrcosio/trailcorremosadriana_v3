@@ -6,8 +6,27 @@
 
 - **Estado**: features 001–011 terminadas y fusionadas en `main`. Repositorio publicado en
   `origin` (GitHub) el 2026-11-20 a petición del propietario: `main` y todas las ramas de feature.
-- **Feature activa**: 012-ajustes-revision (rama `012-ajustes-revision`). Recoge los ajustes que
-  pide el propietario tras revisar la web.
+- **Feature activa**: **013-area-cuentas** (rama `013-area-cuentas`, `.specify/feature.json` →
+  `specs/013-area-cuentas`), la primera del Área Peñasagra. Ciclo SDD en curso:
+  - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
+    Referencias previas, antes de tocar nada:
+    - `capturas/antes-013`: 44 capturas, sin desbordamiento;
+    - `capturas/logo-antes-013.json`: 90 vistas de la cabecera y el pie;
+    - `capturas/panel-antes-013.json`;
+    - axe del panel: 0 incumplimientos en 69 vistas.
+
+    Las verificaciones del panel usan una cuenta temporal `verificacion013`, que se retira al
+    cerrar la feature.
+  - `specify` ✅: `spec.md` con US1–US10, FR-001–FR-050 y SC-001–SC-011.
+  - `clarify` ✅: cuatro decisiones del propietario, registradas como P18–P21 en
+    `DISCREPANCIAS.md`:
+    - P18: botón junto a «INSCRIPCIONES» por encima de 1000 px y en el desplegable hasta
+      1000 px;
+    - P19: sesión de 30 días fijos;
+    - P20: contraseña de 10 a 128 caracteres, sin reglas de composición;
+    - P21: baja inmediata.
+- **012-ajustes-revision** (rama `012-ajustes-revision`), en pausa mientras dura la 013. Recoge
+  los ajustes que pide el propietario tras revisar la web.
   - Primero, **P6: las fotos se ven siempre completas**. Capturas del propietario en
     `datos_iniciales/` (ignorada por Git): la foto de Adriana sale con la cabeza cortada en la
     portada y en `/solidaridad`.
@@ -250,8 +269,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Lanzar el ciclo SDD de la **013-area-cuentas** en una sesión nueva, con el mensaje de
-     arranque de `docs/socios/ROADMAP.md` §3 y el texto del apartado 14 de su ficha.
+  1. Continuar el ciclo de la **013-area-cuentas**: `plan` → `checklist` → `tasks` → `analyze` →
+     `implement`.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local.
   3. Los ajustes de la web y del panel aprobados siguen entrando como historias de la 012; para
@@ -264,8 +283,9 @@
 | Estado | Features |
 |---|---|
 | Terminadas | 0 y 001–011 (todas) |
-| Activa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
-| Pendientes | 013–025, Área Peñasagra (`docs/socios/ROADMAP.md`); la siguiente es la 013 |
+| Activa | 013-area-cuentas (Área Peñasagra: cuentas de corredor, acceso y armazón) |
+| En pausa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
+| Pendientes | 014–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
 
 ## Decisiones tomadas
 

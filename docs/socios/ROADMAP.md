@@ -21,7 +21,7 @@ Estado: ⏳ pendiente · 🔄 activa · ✅ terminada.
 
 | # | Feature | Entrega | Depende de | Láminas | Estado |
 |---|---|---|---|---|---|
-| 013 | [`area-cuentas`](features/013-area-cuentas.md) — Cuentas de corredor, acceso y armazón del área | 1 | 012 | 01, 02 | ⏳ |
+| 013 | [`area-cuentas`](features/013-area-cuentas.md) — Cuentas de corredor, acceso y armazón del área | 1 | 012 | 01, 02 | 🔄 |
 | 014 | [`membresia-carnet`](features/014-membresia-carnet.md) — Planes, anualidades, carnet y verificador | 1 | 013 | 02, 04, 09, 12 | ⏳ |
 | 015 | [`pagos-stripe`](features/015-pagos-stripe.md) — Cuota con pago único en Stripe | 1 | 014 | 03, 09 | ⏳ |
 | 016 | [`renovacion-automatica`](features/016-renovacion-automatica.md) — Suscripción anual, portal y conciliación | 1 | 015 | 03, 12 | ⏳ |
@@ -290,4 +290,4 @@ como en `docs/ROADMAP.md`.
 
 | Feature | Historias | Evidencia |
 |---|---|---|
-| — | — | Aún no se ha iniciado ninguna. Siguiente acción: lanzar la 013. |
+| 013 | US1–US10 especificadas (`specs/013-area-cuentas/spec.md`) | 2026-12-20: `specify` y `clarify` (P18–P21). Línea base: pytest 399 y vitest 121. Referencias previas de la cabecera (90 vistas) y del panel. |
