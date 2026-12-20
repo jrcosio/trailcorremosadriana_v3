@@ -20,7 +20,7 @@ import Acceso from '@/area/pantallas/Acceso';
 import { InicioConSesion, InicioSinSesion, type CuentaYo } from '@/area/pantallas/Inicio';
 import { ConfirmaAntes } from '@/area/Area';
 import { ContrasenaCambiada, ElegirContrasena, EnlaceNoSirve, PedirEnlace } from '@/area/pantallas/Recuperar';
-import { FormularioDatos, PantallaPerfil } from '@/area/pantallas/Perfil';
+import { FormularioContrasena, FormularioCorreo, FormularioDatos, PantallaPerfil } from '@/area/pantallas/Perfil';
 import { tokenDeUrl } from '@/area/lib/token';
 import AreaAdmin from '@/components/admin/area/AreaAdmin';
 import { consulta, rangoPagina } from '@/components/admin/area/lib/api';
@@ -570,5 +570,60 @@ describe('US5 · Perfil (FR-019, FR-020)', () => {
     expect(validarTelefono('+34 600 11 22 33')).toBeNull();
     expect(validarTelefono('(600) 1-2')).toBe('Revisa el campo «teléfono».');
     expect(validarTelefono('seis-cifras')).toBe('Revisa el campo «teléfono».');
+  });
+});
+
+describe('US6 · Cambiar el correo o la contraseña (FR-021–FR-024)', () => {
+  it('verificada: «Correo» y «Contraseña» junto a «Tus datos»', () => {
+    const html = renderToStaticMarkup(<PantallaPerfil yo={yo(true)} />);
+    const orden = ['id="datos"', 'id="correo"', 'id="contrasena"'].map((s) => html.indexOf(s));
+    expect(orden.every((i) => i > 0)).toBe(true);
+    expect(orden).toEqual([...orden].sort((a, b) => a - b));
+    expect(html).toContain('<div class="area-columna">');
+  });
+
+  it('«Correo»: el actual, la dirección nueva y la contraseña, con su ayuda', () => {
+    const html = renderToStaticMarkup(<FormularioCorreo yo={yo(true)} />);
+    expect(html).toContain('<h2 id="titulo-correo">Correo</h2>');
+    expect(html).toContain('Correo actual: <strong>ana@example.test</strong>');
+    expect(html).not.toContain('sin confirmar');
+    expect(html).toMatch(/<label for="correo-nuevo">Correo nuevo<\/label>/);
+    expect(html).toMatch(/id="correo-nuevo"[^>]*type="email"[^>]*autoComplete="email"/);
+    expect(html).toContain('El correo de tu cuenta no cambia hasta que lo abras.');
+    expect(html).toMatch(/<input id="correo-password" type="password"[^>]*autoComplete="current-password"/);
+    expect(html).toContain('>Cambiar el correo</button>');
+  });
+
+  it('«Correo» enviado: el aviso del servidor se anuncia', () => {
+    const mensaje = 'Si la dirección está disponible, te hemos enviado un enlace para confirmarla.';
+    const html = renderToStaticMarkup(<FormularioCorreo yo={yo(true)} enviado={mensaje} />);
+    expect(html).toContain(`<p class="success-message" role="status">${mensaje}</p>`);
+  });
+
+  it('«Contraseña»: actual, nueva con su ayuda, repetición y aviso de las otras sesiones', () => {
+    const html = renderToStaticMarkup(<FormularioContrasena yo={yo(true)} />);
+    expect(html).toContain('<h2 id="titulo-contrasena">Contraseña</h2>');
+    expect(html).toMatch(/<input id="password-actual" type="password"[^>]*autoComplete="current-password"/);
+    expect(html).toMatch(/<input id="password-nueva" type="password"[^>]*autoComplete="new-password"/);
+    expect(html).toMatch(/<input id="password-confirmacion" type="password"[^>]*autoComplete="new-password"/);
+    expect(html).toContain('Al menos 10 caracteres.');
+    expect(html).toContain('se cerrarán tus otras sesiones abiertas; esta seguirá abierta.');
+    expect(html).toContain('>Cambiar la contraseña</button>');
+    expect(html).toContain('aria-label="Mostrar contraseña actual"');
+  });
+
+  it('«Contraseña» cambiada: se anuncia', () => {
+    const html = renderToStaticMarkup(<FormularioContrasena yo={yo(true)} cambiada />);
+    expect(html).toContain('<p class="success-message" role="status">Contraseña cambiada. Hemos cerrado tus otras sesiones abiertas.</p>');
+  });
+
+  it('sin verificar: «Usar otro correo» lleva a «Correo», que está disponible; «Contraseña» no', () => {
+    const html = renderToStaticMarkup(<PantallaPerfil yo={yo(false)} />);
+    expect(html).toContain('href="/area-penasagra/perfil#correo"');
+    expect(html).toContain('<form id="correo"');
+    expect(html).toContain('<strong>ana@example.test</strong> (sin confirmar)');
+    expect(html).not.toContain('id="contrasena"');
+    const inicio = renderToStaticMarkup(<InicioConSesion yo={yo(false)} />);
+    expect(inicio).toContain('href="/area-penasagra/perfil#correo"');
   });
 });

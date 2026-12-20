@@ -1,20 +1,26 @@
 /**
- * Mi perfil (feature 013, US5, FR-019 y FR-020; lámina 02). Sección «Tus datos»: nombre,
- * apellidos, teléfono, tallas y las dos casillas de preferencias, que parten desactivadas. El
- * guardado lleva la `version` leída: si otra pestaña guardó antes, el servidor responde 409 y la
- * pantalla ofrece «Recargar» sin sobrescribir nada. Una cuenta sin verificar ve que debe confirmar
- * el correo para editar (US5, escenario 6). Las secciones de correo, contraseña (US6) y baja (US9)
- * se añaden en sus historias.
+ * Mi perfil (feature 013, lámina 02).
+ *
+ * - «Tus datos» (US5, FR-019 y FR-020): nombre, apellidos, teléfono, tallas y las dos casillas de
+ *   preferencias, que parten desactivadas. El guardado lleva la `version` leída: si otra pestaña
+ *   guardó antes, el servidor responde 409 y la pantalla ofrece «Recargar» sin sobrescribir nada.
+ *   Una cuenta sin verificar ve que debe confirmar el correo para editar (US5, escenario 6).
+ * - «Correo» (US6, FR-021–FR-023): pide la dirección nueva y la contraseña; el correo no cambia
+ *   hasta abrir el enlace. Está también sin verificar: es el destino de «Usar otro correo».
+ * - «Contraseña» (US6, FR-024): pide la actual y cierra las demás sesiones; solo verificada.
+ *
+ * La baja (US9) se añade en su historia.
  */
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import Campo, { Casilla, Selector } from '../componentes/Campo';
+import CampoPassword from '../componentes/CampoPassword';
 import Estado from '../componentes/Estado';
 import { CabeceraArea, CuerpoArea, ErrorFormulario } from '../componentes/Pagina';
 import Reenvio from '../componentes/Reenvio';
 import { enviar, pedir, MENSAJE_RED, textoEspera, type Resultado } from '../lib/api';
 import type { CuentaYo } from '../lib/cuenta';
 import { TEXTOS } from '../lib/textos';
-import { TALLAS, validarTelefono, validarTexto } from '../lib/validacion';
+import { TALLAS, validarConfirmacion, validarCorreo, validarPassword, validarTelefono, validarTexto } from '../lib/validacion';
 
 export const RUTA_PERFIL = '/area-penasagra/perfil';
 
@@ -171,6 +177,151 @@ export function FormularioDatos({ yo, onGuardado, onRecargar, aviso: avisoInicia
   );
 }
 
+/** Mensaje de un resultado fallido que no corresponde a ningún campo. */
+function mensajeGeneral(r: Exclude<Resultado<unknown>, { tipo: 'ok' }>): string {
+  if (r.tipo === 'limite') return `${r.mensaje} ${textoEspera(r.segundos)}`;
+  if (r.tipo === 'no_disponible') return TEXTOS.noDisponible;
+  return 'mensaje' in r ? r.mensaje : MENSAJE_RED;
+}
+
+function enfocarId(id: string) {
+  requestAnimationFrame(() => document.getElementById(id)?.focus());
+}
+
+/**
+ * «Correo» (US6, R10). La respuesta es la misma tanto si la dirección está libre como si no
+ * (FR-023). Tras un error de contraseña, esta se vacía y recibe el foco.
+ */
+export function FormularioCorreo({ yo, enviado: enviadoInicial = '' }: { yo: CuentaYo; enviado?: string }) {
+  const [correo, setCorreo] = useState('');
+  const [password, setPassword] = useState('');
+  const [errores, setErrores] = useState<{ correo?: string; password?: string }>({});
+  const [general, setGeneral] = useState('');
+  const [enviado, setEnviado] = useState(enviadoInicial);
+  const [caducada, setCaducada] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+
+  async function alEnviar(e: FormEvent) {
+    e.preventDefault();
+    if (enviando) return;
+    setGeneral('');
+    setEnviado('');
+    const locales = {
+      correo: validarCorreo(correo) ? 'Revisa el campo «correo nuevo».' : undefined,
+      password: password ? undefined : TEXTOS.escribePassword,
+    };
+    setErrores(locales);
+    if (locales.correo) return enfocarId('correo-nuevo');
+    if (locales.password) return enfocarId('correo-password');
+    setEnviando(true);
+    const r = await enviar<{ ok: boolean; mensaje: string }>('/api/area/yo/correo', 'POST', { correo_nuevo: correo, password });
+    setEnviando(false);
+    setPassword('');
+    if (r.tipo === 'ok') {
+      setCorreo('');
+      return setEnviado(r.datos.mensaje);
+    }
+    if (r.tipo === 'sin_sesion') return setCaducada(true);
+    if (r.tipo === 'error' && /contraseña/i.test(r.mensaje)) {
+      setErrores({ password: r.mensaje });
+      return enfocarId('correo-password');
+    }
+    if (r.tipo === 'error') {
+      setErrores({ correo: r.mensaje });
+      return enfocarId('correo-nuevo');
+    }
+    setGeneral(mensajeGeneral(r));
+  }
+
+  if (caducada) return <Estado tipo="sesion_caducada" destino={`${RUTA_PERFIL}#correo`} />;
+  return (
+    <form id="correo" className="area-formulario" onSubmit={alEnviar} noValidate aria-busy={enviando || undefined} aria-labelledby="titulo-correo">
+      <h2 id="titulo-correo">{TEXTOS.correo}</h2>
+      <p className="area-correo-actual">
+        {TEXTOS.correoActual}: <strong>{yo.correo}</strong>
+        {!yo.verificada && ` (${TEXTOS.sinConfirmar})`}
+      </p>
+      <Campo id="correo-nuevo" etiqueta={TEXTOS.correoNuevo} type="email" autoComplete="email" inputMode="email" maxLength={254} required ayuda={TEXTOS.cambioCorreoAyuda} value={correo} error={errores.correo} onChange={(e) => setCorreo(e.target.value)} />
+      <CampoPassword id="correo-password" etiqueta={TEXTOS.passwordActual} autoComplete="current-password" maxLength={128} required value={password} error={errores.password} onChange={(e) => setPassword(e.target.value)} />
+      {enviado && (
+        <p className="success-message" role="status">
+          {enviado}
+        </p>
+      )}
+      <ErrorFormulario mensaje={general} />
+      <button type="submit" className="button" disabled={enviando}>
+        {enviando ? TEXTOS.enviandoEnlace : TEXTOS.cambiarCorreo}
+      </button>
+    </form>
+  );
+}
+
+/** «Contraseña» (US6, R11): la sesión actual sigue abierta y las demás se cierran. */
+export function FormularioContrasena({ yo, cambiada: cambiadaInicial = false }: { yo: CuentaYo; cambiada?: boolean }) {
+  const [actual, setActual] = useState('');
+  const [nueva, setNueva] = useState('');
+  const [confirmacion, setConfirmacion] = useState('');
+  const [errores, setErrores] = useState<{ actual?: string; nueva?: string; confirmacion?: string }>({});
+  const [general, setGeneral] = useState('');
+  const [cambiada, setCambiada] = useState(cambiadaInicial);
+  const [caducada, setCaducada] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+
+  async function alEnviar(e: FormEvent) {
+    e.preventDefault();
+    if (enviando) return;
+    setGeneral('');
+    setCambiada(false);
+    const locales = {
+      actual: actual ? undefined : TEXTOS.escribePassword,
+      nueva: validarPassword(nueva, yo.correo) ?? undefined,
+      confirmacion: validarConfirmacion(nueva, confirmacion) ?? undefined,
+    };
+    setErrores(locales);
+    const primero = (['actual', 'nueva', 'confirmacion'] as const).find((c) => locales[c]);
+    if (primero) return enfocarId(`password-${primero}`);
+    setEnviando(true);
+    const r = await enviar<{ ok: boolean }>('/api/area/yo/password', 'POST', { actual, nueva });
+    setEnviando(false);
+    setActual('');
+    if (r.tipo === 'ok') {
+      setNueva('');
+      setConfirmacion('');
+      return setCambiada(true);
+    }
+    if (r.tipo === 'sin_sesion') return setCaducada(true);
+    if (r.tipo === 'error' && /actual/i.test(r.mensaje)) {
+      setErrores({ actual: r.mensaje });
+      return enfocarId('password-actual');
+    }
+    if (r.tipo === 'error' && /contraseña/i.test(r.mensaje)) {
+      setErrores({ nueva: r.mensaje });
+      return enfocarId('password-nueva');
+    }
+    setGeneral(mensajeGeneral(r));
+  }
+
+  if (caducada) return <Estado tipo="sesion_caducada" destino={RUTA_PERFIL} />;
+  return (
+    <form id="contrasena" className="area-formulario" onSubmit={alEnviar} noValidate aria-busy={enviando || undefined} aria-labelledby="titulo-contrasena">
+      <h2 id="titulo-contrasena">{TEXTOS.contrasena}</h2>
+      <CampoPassword id="password-actual" etiqueta={TEXTOS.passwordActual} autoComplete="current-password" maxLength={128} required value={actual} error={errores.actual} onChange={(e) => setActual(e.target.value)} />
+      <CampoPassword id="password-nueva" etiqueta={TEXTOS.nuevaPassword} autoComplete="new-password" maxLength={128} required ayuda={TEXTOS.ayudaPassword} value={nueva} error={errores.nueva} onChange={(e) => setNueva(e.target.value)} />
+      <CampoPassword id="password-confirmacion" etiqueta={TEXTOS.repitePassword} autoComplete="new-password" maxLength={128} required value={confirmacion} error={errores.confirmacion} onChange={(e) => setConfirmacion(e.target.value)} />
+      <p className="form-help">{TEXTOS.cerraranOtras}</p>
+      {cambiada && (
+        <p className="success-message" role="status">
+          {TEXTOS.passwordCambiadaPerfil}
+        </p>
+      )}
+      <ErrorFormulario mensaje={general} />
+      <button type="submit" className="button" disabled={enviando}>
+        {enviando ? TEXTOS.guardando : TEXTOS.cambiarPassword}
+      </button>
+    </form>
+  );
+}
+
 /** Cuenta sin verificar: no edita sus datos; puede reenviar el enlace o corregir el correo. */
 export function DatosSinVerificar() {
   return (
@@ -191,6 +342,10 @@ export function PantallaPerfil({ yo, recargas = 0, onGuardado, onRecargar }: { y
     <div className="area-perfil">
       {/* `key`: «Recargar» rehace el formulario con los datos y la versión del servidor. */}
       {yo.verificada ? <FormularioDatos key={recargas} yo={yo} onGuardado={onGuardado} onRecargar={onRecargar} /> : <DatosSinVerificar />}
+      <div className="area-columna">
+        <FormularioCorreo yo={yo} />
+        {yo.verificada && <FormularioContrasena yo={yo} />}
+      </div>
     </div>
   );
 }
@@ -198,6 +353,7 @@ export function PantallaPerfil({ yo, recargas = 0, onGuardado, onRecargar }: { y
 export default function Perfil() {
   const [resultado, setResultado] = useState<Resultado<CuentaYo> | null>(null);
   const [recargas, setRecargas] = useState(0);
+  const anclaAtendida = useRef(false);
 
   const cargar = useCallback(() => {
     void pedir<CuentaYo>('/api/area/yo').then((r) => {
@@ -206,6 +362,17 @@ export default function Perfil() {
     });
   }, []);
   useEffect(cargar, [cargar]);
+
+  // «Usar otro correo» llega con `#correo`: la sección aparece tras cargar, así que el navegador
+  // no puede desplazarse a ella; se hace aquí, una vez, y el foco va al campo del correo nuevo.
+  useEffect(() => {
+    if (resultado?.tipo !== 'ok' || anclaAtendida.current || location.hash !== '#correo') return;
+    anclaAtendida.current = true;
+    requestAnimationFrame(() => {
+      document.getElementById('correo')?.scrollIntoView();
+      document.getElementById('correo-nuevo')?.focus({ preventScroll: true });
+    });
+  }, [resultado]);
 
   let contenido;
   if (resultado === null) contenido = <Estado tipo="carga" />;

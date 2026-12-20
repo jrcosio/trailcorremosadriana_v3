@@ -93,6 +93,16 @@
     «Recargar» ante el conflicto y la sesión caducada al guardar). La cuenta sin verificar entra
     al perfil pero no edita sus datos: ve «Confirma tu correo» con «Reenviar» y «Usar otro correo»
     (el correo y la baja llegan en US6 y US9).
+  - **US6 (cambio de correo y de contraseña) ✅** (T071–T077): `solicitar_cambio_correo` con la
+    contraseña y también sin verificar (R10): enlace `cambiar_correo` de 24 h a la dirección
+    nueva, aviso a la antigua solo si estaba verificada y la misma respuesta si la nueva está
+    ocupada (no recibe nada). Al confirmar se comprueba otra vez que está libre (409 «Esa
+    dirección ya la usa otra cuenta.», con el enlace gastado) y la cuenta queda verificada con
+    ella. `cambiar_password` (verificada) revoca las demás sesiones y conserva la actual. Los
+    fallos de contraseña cuentan en `area:password:<cuenta_id>`. **Hallazgo**: el cambio de correo
+    envía a una dirección que elige quien llama, así que cuenta también en los límites de envío
+    (`envios:<correo nuevo>` y `envios-ip`, nota en R23). Perfil con «Correo» (destino de «Usar
+    otro correo», que lleva el foco a la dirección nueva) y «Contraseña» en la segunda columna.
   - **Punto de control del MVP ✅** (T056): pytest 502, ruff, vitest 283, typecheck y build (el
     fragmento principal sigue en 298,67 kB); `verificar-area-cuentas.mjs` 22/22 con los datos como
     estaban; axe 0 y sin desbordamiento en la web; `verificar-rutas` 40/42, con los dos fallos ya
@@ -342,8 +352,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Continuar el ciclo de la **013-area-cuentas**: `implement` de la US6 (cambio de correo y de
-     contraseña, T071–T077) y después US7–US10 y el pulido.
+  1. Continuar el ciclo de la **013-area-cuentas**: `implement` de la US7 (acceso «Área
+     Peñasagra» en la cabecera, P18 y A-010, T078–…) y después US8–US10 y el pulido.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local.
   3. Los ajustes de la web y del panel aprobados siguen entrando como historias de la 012; para
@@ -607,6 +617,9 @@
 | 2026-12-20 | 013 | US5: `test_area_perfil.py` | **15 passed**: guardar sube la versión y se ve al recargar; versión vieja → 409 sin sobrescribir; dos conexiones a la vez (bloqueo de la fila) → una guarda y la otra recibe el conflicto; fecha y auditoría de cada consentimiento; 9 datos no válidos → 400 con su campo; sin verificar → 403; sin CSRF u otro Origin → 403 y sin sesión → 401 |
 | 2026-12-20 | 013 | US5: pytest completo, ruff, vitest, typecheck y build | **533 passed**; ruff correcto (136 archivos); **322 passed**; área 41,37 kB + 4,81 kB de CSS aparte, fragmento principal 298,67 kB (sin cambios) |
 | 2026-12-20 | 013 | US5: `verificar-area-cuentas.mjs` (US1–US5), dos pasadas | **31/31 OK** en las dos: casillas desactivadas de partida, «Cambios guardados» y datos al recargar con la fecha del consentimiento, dos pestañas con conflicto y «Recargar», teléfono no válido con el foco en el campo, axe 0 y sin desbordamiento del perfil a 4 anchos; datos como estaban |
+| 2026-12-20 | 013 | US6: `test_area_perfil.py` | **33 passed** (18 nuevas): enlace de 24 h a la nueva y aviso a la antigua solo si estaba verificada; el correo no cambia hasta confirmar; al confirmar, correo nuevo verificado y auditoría sin direcciones; otra cuenta la registró entre medias → 409 con el enlace gastado; dirección ocupada → misma respuesta y sin enlace; contraseña incorrecta → 400 sin encolar y 429 al noveno fallo (compartido con el cambio de contraseña); límite de envíos de la dirección (5) sin gastarlo con contraseñas incorrectas; formato e igual al actual → 400; solo vale el último enlace; sin verificar cambia el correo y queda verificada sin avisar a la mal escrita; cambio de contraseña: esta sesión sigue, la otra → 401 y aviso por correo; 4 casos de 400; sin verificar → 403; CSRF |
+| 2026-12-20 | 013 | US6: pytest completo, ruff, vitest, typecheck y build | **551 passed**; ruff correcto (136 archivos); **338 passed**; área 46,33 kB + 4,92 kB de CSS aparte, fragmento principal 298,67 kB (sin cambios) |
+| 2026-12-20 | 013 | US6: `verificar-area-cuentas.mjs` (US1–US6), tres pasadas; capturas del perfil a 360 y 1440 px | **37/37 OK** en las tres: contraseña incorrecta con el campo vacío y el foco, sin correo; enlace a la nueva, aviso a la antigua y correo sin cambiar; «Correo cambiado», la nueva entra y la antigua no; contraseña cambiada con la otra sesión en «Tu sesión ha caducado»; «Usar otro correo» con el foco en la dirección nueva; axe 0 y sin desbordamiento del perfil sin verificar a 4 anchos; datos como estaban. Capturas: dos columnas a 1440 px («Tus datos» \| «Correo» y «Contraseña») y una a 360 px |
 
 ## Bloqueos
 

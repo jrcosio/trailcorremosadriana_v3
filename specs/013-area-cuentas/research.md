@@ -460,8 +460,8 @@ constitución o una decisión del propietario (P#).
   |---|---|---|---|---|
   | `area:acceso:<ip>` | fallos de acceso | 8 | 15 min | `AREA_ACCESO_MAX_INTENTOS` |
   | `area:registro:<ip>` | todos los intentos | 10 | 60 min | `AREA_REGISTRO_MAX` |
-  | `area:envios:<correo>` | reenvío y recuperación | 5 | 60 min | `AREA_ENVIOS_MAX` |
-  | `area:envios-ip:<ip>` | reenvío y recuperación | 20 | 60 min | — |
+  | `area:envios:<correo>` | reenvío, recuperación y cambio de correo | 5 | 60 min | `AREA_ENVIOS_MAX` |
+  | `area:envios-ip:<ip>` | reenvío, recuperación y cambio de correo | 20 | 60 min | — |
   | `area:verificar:<ip>` | tokens no válidos | 30 | 15 min | — |
   | `area:password:<cuenta_id>` | contraseñas incorrectas en `/yo/*` | 8 | 15 min | — |
 
@@ -472,6 +472,11 @@ constitución o una decisión del propietario (P#).
   área de 60 minutos. `api/sesion.py` limpia ahora con `max(ventana, 60 min)`; la clave del panel
   sigue caducando a los 15 minutos en `segundos_de_bloqueo`, así que su límite no cambia
   (`test_area_registro.py`).
+- **Cambio de correo** (hallado en la implementación, US6): `POST /yo/correo` también envía a
+  una dirección que elige quien llama, así que cuenta en `envios:<correo nuevo>` y en
+  `envios-ip`, tanto si la dirección está libre como si no (FR-023). Solo cuentan las
+  peticiones que prosperan: un error de formato o de contraseña deshace el registro, y los de
+  contraseña cuentan, en su lugar, en `area:password:<cuenta_id>`.
 - **Desbloqueo en local**: las claves son huellas, así que no se puede filtrar por prefijo.
   `docker compose exec db psql -U trail -c 'DELETE FROM limites_login'` vacía también las del
   panel (`docs/desarrollo.md`).

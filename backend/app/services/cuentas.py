@@ -51,6 +51,14 @@ MENSAJE_REENVIO = (
     "Si hay una cuenta pendiente de confirmar con esa dirección, te hemos enviado un enlace nuevo."
 )
 DEBES_ACEPTAR = "Debes aceptar las condiciones del área."
+MENSAJE_CAMBIO_CORREO = (
+    "Si la dirección está disponible, te hemos enviado un enlace para confirmarla. El correo de "
+    "tu cuenta no cambia hasta que lo abras."
+)
+CLAVE_INCORRECTA = "La contraseña no es correcta."
+ACTUAL_INCORRECTA = "La contraseña actual no es correcta."
+CORREO_IGUAL = "El correo nuevo es igual al actual."
+CORREO_OCUPADO = "Esa dirección ya la usa otra cuenta."
 MENSAJE_RECUPERAR = (
     "Si hay una cuenta con esa dirección, te hemos enviado un enlace para elegir una contraseña "
     "nueva."
@@ -73,6 +81,17 @@ class DatoInvalido(ValueError):
 
 class EnlaceNoValido(DatoInvalido):
     """Enlace usado, caducado o no válido (R5): 400 sin cambiar nada; cuenta para el límite."""
+
+
+class PasswordIncorrecta(DatoInvalido):
+    """Contraseña incorrecta en una acción de la cuenta: cuenta en el límite `area:password`."""
+
+
+class CorreoOcupado(Exception):
+    """Al confirmar el cambio, la dirección nueva ya es de otra cuenta (FR-022)."""
+
+    def __init__(self) -> None:
+        super().__init__(CORREO_OCUPADO)
 
 
 class CuentaSuspendida(Exception):
@@ -98,10 +117,10 @@ def normalizar_correo(valor: str) -> str:
     return valor.strip().lower()
 
 
-def validar_correo(valor: str) -> str:
+def validar_correo(valor: str, etiqueta: str = "correo") -> str:
     correo_n = normalizar_correo(valor)
     if not 3 <= len(correo_n) <= CORREO_MAX or not _PATRON_CORREO.match(correo_n):
-        raise DatoInvalido(revisa("correo"))
+        raise DatoInvalido(revisa(etiqueta))
     return correo_n
 
 
@@ -281,8 +300,15 @@ def registrar(db: Session, s: Settings, datos: Registro) -> bool:
 
 
 def verificar_correo(db: Session, token: str) -> str:
-    """`verificado` o `ya_verificado`; la 013 · US6 añade `correo_cambiado` (R10)."""
-    _, cuenta = usar_token(db, token, ("verificar_correo",))
+    """`verificado`, `ya_verificado` o, con un enlace de cambio de correo, `correo_cambiado` (R10).
+
+    Si al confirmar el cambio la dirección ya es de otra cuenta, lanza `CorreoOcupado` con el
+    enlace ya gastado: la ruta confirma la transacción y responde 409 sin más cambios.
+    """
+    fila, cuenta = usar_token(db, token, ("verificar_correo", "cambiar_correo"))
+    if fila.proposito == "cambiar_correo":
+        _confirmar_cambio_correo(db, cuenta, fila.dato or "")
+        return "correo_cambiado"
     if cuenta.correo_verificado_en is not None:
         return "ya_verificado"
     cuenta.correo_verificado_en = _ahora()
@@ -470,3 +496,108 @@ def actualizar_perfil(db: Session, cuenta_id: int, datos: Perfil) -> Cuenta | No
         )
     db.flush()
     return cuenta
+
+
+# ── Cambio de correo y de contraseña (US6, R10 y R11) ────────────────────────────────────
+
+
+def _comprobar_password(cuenta: Cuenta, password: str, mensaje: str) -> None:
+    """Contraseña de la propia cuenta para una acción sensible; con más de 128 caracteres, no."""
+    if not password or len(password) > PASSWORD_MAX:
+        raise PasswordIncorrecta(mensaje)
+    if not verificar_password(cuenta.hash_password, password):
+        raise PasswordIncorrecta(mensaje)
+
+
+def solicitar_cambio_correo(
+    db: Session, s: Settings, cuenta: Cuenta, correo_nuevo: str, password: str
+) -> bool:
+    """Pide el cambio de correo (R10), también sin verificar. `True` si se envió el enlace.
+
+    Si la dirección ya es de otra cuenta no se le envía nada (FR-023) y la respuesta HTTP es la
+    misma. El aviso a la dirección actual solo sale si estaba verificada: si no, puede ser una
+    dirección mal escrita de otra persona.
+    """
+    nuevo = validar_correo(correo_nuevo, "correo nuevo")
+    if nuevo == cuenta.correo:
+        raise DatoInvalido(CORREO_IGUAL)
+    _comprobar_password(cuenta, password, CLAVE_INCORRECTA)
+    ocupado = db.scalar(select(Cuenta.id).where(Cuenta.correo == nuevo)) is not None
+    if cuenta.correo_verificado_en is not None:
+        correo.encolar(
+            db,
+            cuenta.correo,
+            "aviso_cambio_correo",
+            {
+                "nombre": cuenta.nombre,
+                "fecha": a_iso(_ahora()),
+                "correo_nuevo": nuevo,
+                "recuperar": enlace(s, "recuperar"),
+                "area": enlace(s, ""),
+            },
+            cuenta_id=cuenta.id,
+        )
+    if ocupado:
+        return False
+    token, expira = emitir_token(db, cuenta, "cambiar_correo", dato=nuevo)
+    correo.encolar(
+        db,
+        nuevo,
+        "cambiar_correo",
+        {
+            "nombre": cuenta.nombre,
+            "enlace": enlace(s, "verificacion", token),
+            "caduca": a_iso(expira),
+            "area": enlace(s, ""),
+        },
+        cuenta_id=cuenta.id,
+    )
+    return True
+
+
+def _confirmar_cambio_correo(db: Session, cuenta: Cuenta, nuevo: str) -> None:
+    """Sustituye el correo si sigue libre (FR-022); un alta simultánea la para el índice único."""
+    otra = db.scalar(select(Cuenta.id).where(Cuenta.correo == nuevo, Cuenta.id != cuenta.id))
+    if otra is not None or not nuevo:
+        raise CorreoOcupado()
+    try:
+        with db.begin_nested():
+            cuenta.correo = nuevo
+            cuenta.correo_verificado_en = _ahora()
+            db.flush()
+    except IntegrityError:
+        raise CorreoOcupado() from None
+    db.execute(
+        delete(TokenCuenta).where(
+            TokenCuenta.cuenta_id == cuenta.id,
+            TokenCuenta.proposito == "verificar_correo",
+            TokenCuenta.usado_en.is_(None),
+        )
+    )
+    # Sin direcciones en la auditoría: la ficha de la cuenta ya muestra el correo actual.
+    auditoria.registrar(db, "cuenta", cuenta.id, "cuenta.correo_cambiado", "cuenta", cuenta.id)
+
+
+def cambiar_password(
+    db: Session, s: Settings, cuenta: Cuenta, sesion_id: int, actual: str, nueva: str
+) -> None:
+    """Cambia la contraseña (R11): revoca las demás sesiones y conserva la actual."""
+    _comprobar_password(cuenta, actual, ACTUAL_INCORRECTA)
+    validar_password_corredor(nueva, cuenta.correo)
+    ahora = _ahora()
+    cuenta.hash_password = hash_password(nueva)
+    cuenta.password_cambiada_en = ahora
+    sesiones_cuenta.revocar_todas(db, cuenta.id, excepto=sesion_id)
+    auditoria.registrar(db, "cuenta", cuenta.id, "cuenta.password_cambiada", "cuenta", cuenta.id)
+    correo.encolar(
+        db,
+        cuenta.correo,
+        "password_cambiada",
+        {
+            "nombre": cuenta.nombre,
+            "fecha": a_iso(ahora),
+            "recuperar": enlace(s, "recuperar"),
+            "area": enlace(s, ""),
+        },
+        cuenta_id=cuenta.id,
+    )

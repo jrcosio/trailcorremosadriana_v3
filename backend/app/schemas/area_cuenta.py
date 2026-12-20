@@ -93,3 +93,13 @@ class PerfilEntrada(BaseModel):
     acepta_comunicaciones: bool
     visible_en_listados: bool
     version: int
+
+
+class CambioCorreoEntrada(BaseModel):
+    correo_nuevo: str = Field(max_length=_TEXTO_MAX)
+    password: str = Field(max_length=_PASSWORD_MAX)
+
+
+class CambioPasswordEntrada(BaseModel):
+    actual: str = Field(max_length=_PASSWORD_MAX)
+    nueva: str = Field(max_length=_PASSWORD_MAX)

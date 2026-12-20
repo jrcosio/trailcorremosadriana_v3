@@ -215,16 +215,16 @@ nueva, y la antigua (verificada) recibe un aviso.
 
 ### Tests for User Story 6
 
-- [ ] T071 [P] [US6] Ampliar `backend/tests/test_area_perfil.py` (correo y contraseña): la petición encola `cambiar_correo` (24 h) a la nueva y `aviso_cambio_correo` a la antigua solo si estaba verificada; el correo no cambia hasta confirmar; al confirmar, el correo es el nuevo y queda verificado; si otra cuenta registró la dirección entre medias → 409 «Esa dirección ya la usa otra cuenta.» sin cambios; una dirección ocupada da la misma respuesta y no recibe enlace; contraseña incorrecta → 400 sin encolar nada y, al noveno fallo, 429; solo vale el último enlace; una cuenta sin verificar puede cambiar el correo y queda verificada con el nuevo; cambiar la contraseña revoca las demás sesiones, conserva la actual y encola `password_cambiada`; sin verificar → 403
-- [ ] T072 [P] [US6] Añadir a `frontend/tests/area-cuentas.test.tsx` el marcado de las secciones «Correo» y «Contraseña» del perfil y de «Usar otro correo»
+- [X] T071 [P] [US6] Ampliar `backend/tests/test_area_perfil.py` (correo y contraseña): la petición encola `cambiar_correo` (24 h) a la nueva y `aviso_cambio_correo` a la antigua solo si estaba verificada; el correo no cambia hasta confirmar; al confirmar, el correo es el nuevo y queda verificado; si otra cuenta registró la dirección entre medias → 409 «Esa dirección ya la usa otra cuenta.» sin cambios; una dirección ocupada da la misma respuesta y no recibe enlace; contraseña incorrecta → 400 sin encolar nada y, al noveno fallo, 429; solo vale el último enlace; una cuenta sin verificar puede cambiar el correo y queda verificada con el nuevo; cambiar la contraseña revoca las demás sesiones, conserva la actual y encola `password_cambiada`; sin verificar → 403
+- [X] T072 [P] [US6] Añadir a `frontend/tests/area-cuentas.test.tsx` el marcado de las secciones «Correo» y «Contraseña» del perfil y de «Usar otro correo»
 
 ### Implementation for User Story 6
 
-- [ ] T073 [US6] Añadir a `backend/app/services/cuentas.py` `solicitar_cambio_correo` y la confirmación `cambiar_correo` dentro de `usar_token` (R10: `data-model.md` `TokenCuenta.dato`, `Cuenta.correo` y `Cuenta.correo_verificado_en`, nueva comprobación de que está libre) y `cambiar_password` (R11: `data-model.md` `Cuenta.hash_password`, `Cuenta.password_cambiada_en`; límite `area:password:<cuenta_id>`), con la auditoría `cuenta.correo_cambiado` y `cuenta.password_cambiada`
-- [ ] T074 [US6] Añadir `POST /api/area/yo/correo` (sesión y escritura, sin exigir verificación) y `POST /api/area/yo/password` (verificada) a `backend/app/api/area_cuenta.py`
-- [ ] T075 [US6] Añadir a `frontend/src/area/pantallas/Perfil.tsx` las secciones «Correo» y «Contraseña», y enlazar «Usar otro correo» del aviso de verificación (Inicio y Perfil) con la sección «Correo», disponible también sin verificar
-- [ ] T076 [US6] Ampliar `verificar-area-cuentas.mjs`: cambio de correo con el enlace de Mailpit, aviso a la antigua, acceso con la nueva; cambio de contraseña con dos contextos (el otro pasa a sesión caducada); «Usar otro correo» en una cuenta sin verificar
-- [ ] T077 [US6] Ejecutar pytest, ruff, vitest y `verificar-area-cuentas.mjs`; seguimiento en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(013): cambio de correo y de contraseña (US6)`
+- [X] T073 [US6] Añadir a `backend/app/services/cuentas.py` `solicitar_cambio_correo` y la confirmación `cambiar_correo` dentro de `usar_token` (R10: `data-model.md` `TokenCuenta.dato`, `Cuenta.correo` y `Cuenta.correo_verificado_en`, nueva comprobación de que está libre) y `cambiar_password` (R11: `data-model.md` `Cuenta.hash_password`, `Cuenta.password_cambiada_en`; límite `area:password:<cuenta_id>`), con la auditoría `cuenta.correo_cambiado` y `cuenta.password_cambiada`
+- [X] T074 [US6] Añadir `POST /api/area/yo/correo` (sesión y escritura, sin exigir verificación) y `POST /api/area/yo/password` (verificada) a `backend/app/api/area_cuenta.py`
+- [X] T075 [US6] Añadir a `frontend/src/area/pantallas/Perfil.tsx` las secciones «Correo» y «Contraseña», y enlazar «Usar otro correo» del aviso de verificación (Inicio y Perfil) con la sección «Correo», disponible también sin verificar
+- [X] T076 [US6] Ampliar `verificar-area-cuentas.mjs`: cambio de correo con el enlace de Mailpit, aviso a la antigua, acceso con la nueva; cambio de contraseña con dos contextos (el otro pasa a sesión caducada); «Usar otro correo» en una cuenta sin verificar
+- [X] T077 [US6] Ejecutar pytest, ruff, vitest y `verificar-area-cuentas.mjs`; seguimiento en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(013): cambio de correo y de contraseña (US6)`
 
 ---
 

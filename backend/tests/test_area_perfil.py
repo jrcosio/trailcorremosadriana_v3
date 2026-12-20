@@ -1,6 +1,5 @@
-"""Feature 013 · Perfil del corredor (US5, R9, FR-019–FR-021).
-
-El cambio de correo y de contraseña (US6) y la baja (US9) amplían este archivo.
+"""Feature 013 · Perfil del corredor (US5, R9, FR-019–FR-020), cambio de correo y de contraseña
+(US6, R10 y R11, FR-021–FR-024). La baja (US9) amplía este archivo.
 """
 
 import threading
@@ -13,11 +12,15 @@ from sqlalchemy.orm import Session
 from app.services import cuentas
 from app.services.errores import Conflicto
 from tests.conftest import (
+    CORREO_CUENTA,
+    PASSWORD_CUENTA,
     consultar,
+    correos_encolados,
     crear_cliente,
     crear_cuenta,
     entrar_cuenta,
     escribir_cuenta,
+    token_de,
 )
 
 PERFIL = "/api/area/yo/perfil"
@@ -177,3 +180,221 @@ def test_guardar_exige_sesion_origin_y_csrf(cliente_cuenta):
     assert otro_origen.status_code == 403
     cliente_cuenta.cookies.delete("penasagra_socio")
     assert guardar(cliente_cuenta).status_code == 401
+
+
+# --- US6 (T071): cambio de correo y de contraseña (R10, R11, FR-021–FR-024) -------------------
+
+CORREO = "/api/area/yo/correo"
+PASSWORD_URL = "/api/area/yo/password"
+VERIFICAR = "/api/area/correo/verificar"
+NUEVO = "ana.nueva@example.test"
+CAMBIO = {
+    "ok": True,
+    "mensaje": "Si la dirección está disponible, te hemos enviado un enlace para confirmarla. "
+    "El correo de tu cuenta no cambia hasta que lo abras.",
+}
+
+
+def pedir_cambio(c, correo_nuevo: str = NUEVO, password: str = PASSWORD_CUENTA):
+    return escribir_cuenta(
+        c, "POST", CORREO, json={"correo_nuevo": correo_nuevo, "password": password}
+    )
+
+
+def correo_actual(url: str) -> str:
+    return consultar(url, "SELECT correo FROM cuentas ORDER BY id LIMIT 1")[0].correo
+
+
+def test_pedir_el_cambio_envia_el_enlace_a_la_nueva_y_avisa_a_la_antigua(
+    cliente_cuenta, base_con_cuenta
+):
+    r = pedir_cambio(cliente_cuenta, "  ANA.Nueva@example.test ")
+    assert (r.status_code, r.json()) == (200, CAMBIO)
+    assert correo_actual(base_con_cuenta) == CORREO_CUENTA
+    [enlace] = correos_encolados(base_con_cuenta, "cambiar_correo")
+    assert enlace["destinatario"] == NUEVO
+    assert "/area-penasagra/verificacion?token=" in enlace["datos"]["enlace"]
+    [aviso] = correos_encolados(base_con_cuenta, "aviso_cambio_correo")
+    assert aviso["destinatario"] == CORREO_CUENTA and aviso["datos"]["correo_nuevo"] == NUEVO
+    [(horas, dato)] = consultar(
+        base_con_cuenta,
+        "SELECT extract(epoch FROM expira_en - creado_en) / 3600, dato FROM tokens_cuenta "
+        "WHERE proposito = 'cambiar_correo'",
+    )
+    assert (round(float(horas)), dato) == (24, NUEVO)
+
+
+def test_al_confirmar_el_correo_es_el_nuevo_y_queda_verificado(cliente_cuenta, base_con_cuenta):
+    pedir_cambio(cliente_cuenta)
+    token = token_de(correos_encolados(base_con_cuenta, "cambiar_correo")[-1])
+    r = cliente_cuenta.post(VERIFICAR, json={"token": token})
+    assert (r.status_code, r.json()) == (200, {"resultado": "correo_cambiado"})
+    assert correo_actual(base_con_cuenta) == NUEVO
+    yo = cliente_cuenta.get("/api/area/yo").json()
+    assert (yo["correo"], yo["verificada"]) == (NUEVO, True)
+    [fila] = consultar(base_con_cuenta, "SELECT accion, datos FROM auditoria")
+    assert (fila.accion, fila.datos) == ("cuenta.correo_cambiado", {})
+    with crear_cliente(base_con_cuenta, ip="198.51.100.60") as otro:
+        assert entrar_cuenta(otro).status_code == 401
+        assert entrar_cuenta(otro, correo=NUEVO).status_code == 200
+
+
+def test_si_otra_cuenta_tomo_la_direccion_entre_medias_409_sin_cambios(
+    cliente_cuenta, base_con_cuenta
+):
+    pedir_cambio(cliente_cuenta)
+    token = token_de(correos_encolados(base_con_cuenta, "cambiar_correo")[-1])
+    crear_cuenta(base_con_cuenta, correo=NUEVO, nombre="Otra")
+    r = cliente_cuenta.post(VERIFICAR, json={"token": token})
+    assert (r.status_code, r.json()) == (409, {"error": "Esa dirección ya la usa otra cuenta."})
+    assert correo_actual(base_con_cuenta) == CORREO_CUENTA
+    # El enlace queda gastado.
+    r = cliente_cuenta.post(VERIFICAR, json={"token": token})
+    assert r.json() == {"error": "Este enlace ya se ha usado."}
+
+
+def test_una_direccion_ocupada_da_la_misma_respuesta_y_no_recibe_nada(
+    cliente_cuenta, base_con_cuenta
+):
+    crear_cuenta(base_con_cuenta, correo=NUEVO, nombre="Otra")
+    r = pedir_cambio(cliente_cuenta)
+    assert (r.status_code, r.json()) == (200, CAMBIO)
+    assert not correos_encolados(base_con_cuenta, "cambiar_correo")
+    assert not consultar(base_con_cuenta, "SELECT 1 FROM tokens_cuenta")
+
+
+def test_contrasena_incorrecta_no_encola_nada_y_al_noveno_fallo_429(
+    cliente_cuenta, base_con_cuenta
+):
+    r = pedir_cambio(cliente_cuenta, password="otra contraseña larga")
+    assert (r.status_code, r.json()) == (400, {"error": "La contraseña no es correcta."})
+    assert not correos_encolados(base_con_cuenta)
+    for _ in range(4):
+        assert pedir_cambio(cliente_cuenta, password="otra contraseña larga").status_code == 400
+    # Los fallos del cambio de contraseña cuentan en el mismo límite de la cuenta.
+    for _ in range(3):
+        r = escribir_cuenta(
+            cliente_cuenta,
+            "POST",
+            PASSWORD_URL,
+            json={"actual": "otra contraseña larga", "nueva": "una frase nueva larga"},
+        )
+        assert r.status_code == 400
+    r = pedir_cambio(cliente_cuenta)
+    assert r.status_code == 429 and int(r.headers["Retry-After"]) > 0
+    assert not correos_encolados(base_con_cuenta)
+
+
+def test_el_cambio_de_correo_cuenta_en_los_limites_de_envio(cliente_cuenta, base_con_cuenta):
+    for _ in range(5):
+        assert pedir_cambio(cliente_cuenta).status_code == 200
+    r = pedir_cambio(cliente_cuenta)
+    assert r.status_code == 429 and int(r.headers["Retry-After"]) > 0
+    assert len(correos_encolados(base_con_cuenta, "cambiar_correo")) == 5
+    # Los fallos de contraseña no gastan el límite de envíos de la dirección.
+    with crear_cliente(base_con_cuenta, ip="198.51.100.62") as otro:
+        crear_cuenta(base_con_cuenta, correo="otra@example.test", nombre="Otra")
+        entrar_cuenta(otro, correo="otra@example.test")
+        for _ in range(3):
+            r = pedir_cambio(otro, "libre@example.test", password="otra contraseña larga")
+            assert r.status_code == 400
+        for _ in range(5):
+            assert pedir_cambio(otro, "libre@example.test").status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("correo_nuevo", "mensaje"),
+    [
+        ("no-es-correo", "Revisa el campo «correo nuevo»."),
+        (CORREO_CUENTA.upper(), "El correo nuevo es igual al actual."),
+    ],
+)
+def test_correo_nuevo_no_valido_o_igual_400(cliente_cuenta, base_con_cuenta, correo_nuevo, mensaje):
+    r = pedir_cambio(cliente_cuenta, correo_nuevo)
+    assert (r.status_code, r.json()) == (400, {"error": mensaje})
+    assert not correos_encolados(base_con_cuenta)
+
+
+def test_solo_vale_el_ultimo_enlace_de_cambio(cliente_cuenta, base_con_cuenta):
+    pedir_cambio(cliente_cuenta, "primera@example.test")
+    primero = token_de(correos_encolados(base_con_cuenta, "cambiar_correo")[-1])
+    pedir_cambio(cliente_cuenta, "segunda@example.test")
+    segundo = token_de(correos_encolados(base_con_cuenta, "cambiar_correo")[-1])
+    r = cliente_cuenta.post(VERIFICAR, json={"token": primero})
+    assert (r.status_code, r.json()) == (400, {"error": "El enlace no es válido. Pide uno nuevo."})
+    assert cliente_cuenta.post(VERIFICAR, json={"token": segundo}).status_code == 200
+    assert correo_actual(base_con_cuenta) == "segunda@example.test"
+
+
+def test_una_cuenta_sin_verificar_puede_corregir_su_correo(base_migrada):
+    crear_cuenta(base_migrada, verificada=False)
+    with crear_cliente(base_migrada) as c:
+        entrar_cuenta(c)
+        assert pedir_cambio(c).status_code == 200
+        # La dirección antigua no estaba confirmada: puede ser de otra persona, no se le avisa.
+        assert not correos_encolados(base_migrada, "aviso_cambio_correo")
+        token = token_de(correos_encolados(base_migrada, "cambiar_correo")[-1])
+        assert c.post(VERIFICAR, json={"token": token}).json() == {"resultado": "correo_cambiado"}
+        yo = c.get("/api/area/yo").json()
+    assert (yo["correo"], yo["verificada"]) == (NUEVO, True)
+
+
+def test_cambiar_la_contrasena_cierra_las_demas_sesiones_y_conserva_esta(base_con_cuenta):
+    with (
+        crear_cliente(base_con_cuenta) as otra,
+        crear_cliente(base_con_cuenta, ip="198.51.100.61") as c,
+    ):
+        assert entrar_cuenta(otra).status_code == 200
+        assert entrar_cuenta(c).status_code == 200
+        r = escribir_cuenta(
+            c,
+            "POST",
+            PASSWORD_URL,
+            json={"actual": PASSWORD_CUENTA, "nueva": "una frase nueva larga"},
+        )
+        assert (r.status_code, r.json()) == (200, {"ok": True})
+        assert c.get("/api/area/yo").status_code == 200
+        assert otra.get("/api/area/yo").status_code == 401
+        assert entrar_cuenta(otra).status_code == 401
+        assert entrar_cuenta(otra, password="una frase nueva larga").status_code == 200
+    [aviso] = correos_encolados(base_con_cuenta, "password_cambiada")
+    assert aviso["destinatario"] == CORREO_CUENTA
+    acciones = [f.accion for f in consultar(base_con_cuenta, "SELECT accion FROM auditoria")]
+    assert acciones == ["cuenta.password_cambiada"]
+
+
+@pytest.mark.parametrize(
+    ("actual", "nueva", "mensaje"),
+    [
+        ("otra contraseña larga", "una frase nueva larga", "La contraseña actual no es correcta."),
+        ("", "una frase nueva larga", "La contraseña actual no es correcta."),
+        (PASSWORD_CUENTA, "corta", "La contraseña debe tener al menos 10 caracteres."),
+        (PASSWORD_CUENTA, CORREO_CUENTA, "La contraseña no puede ser igual al correo."),
+    ],
+)
+def test_cambiar_la_contrasena_valida_la_actual_y_la_nueva(
+    cliente_cuenta, base_con_cuenta, actual, nueva, mensaje
+):
+    r = escribir_cuenta(
+        cliente_cuenta, "POST", PASSWORD_URL, json={"actual": actual, "nueva": nueva}
+    )
+    assert (r.status_code, r.json()) == (400, {"error": mensaje})
+    assert not correos_encolados(base_con_cuenta)
+
+
+def test_una_cuenta_sin_verificar_no_cambia_la_contrasena(base_migrada):
+    crear_cuenta(base_migrada, verificada=False)
+    with crear_cliente(base_migrada) as c:
+        entrar_cuenta(c)
+        r = escribir_cuenta(
+            c,
+            "POST",
+            PASSWORD_URL,
+            json={"actual": PASSWORD_CUENTA, "nueva": "una frase nueva larga"},
+        )
+    assert (r.status_code, r.json()) == (403, {"error": "Confirma tu correo para continuar."})
+
+
+@pytest.mark.parametrize("ruta", [CORREO, PASSWORD_URL])
+def test_las_dos_acciones_exigen_csrf(cliente_cuenta, ruta):
+    assert cliente_cuenta.post(ruta, json={}).status_code == 403

@@ -101,6 +101,17 @@ export const TEXTOS = {
   visibleListados: 'Quiero figurar con mi nombre en los listados del área.',
   puedesCambiarlo: 'Puedes cambiarlo cuando quieras.',
   confirmaParaEditar: 'Para editar tus datos, confirma antes tu correo con el enlace que te enviamos.',
+  // US6 · Cambiar el correo o la contraseña (FR-021–FR-024).
+  correo: 'Correo',
+  correoActual: 'Correo actual',
+  correoNuevo: 'Correo nuevo',
+  passwordActual: 'Contraseña actual',
+  cambioCorreoAyuda: 'Te enviaremos un enlace a la dirección nueva, válido durante 24 horas. El correo de tu cuenta no cambia hasta que lo abras.',
+  cambiarCorreo: 'Cambiar el correo',
+  contrasena: 'Contraseña',
+  cerraranOtras: 'Al cambiarla se cerrarán tus otras sesiones abiertas; esta seguirá abierta.',
+  cambiarPassword: 'Cambiar la contraseña',
+  passwordCambiadaPerfil: 'Contraseña cambiada. Hemos cerrado tus otras sesiones abiertas.',
 } as const;
 
 export type Destino = { titulo: string; descripcion: string; href?: string };

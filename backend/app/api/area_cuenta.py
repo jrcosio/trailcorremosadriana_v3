@@ -6,6 +6,7 @@ Con el área apagada, todas las rutas responden 404 (dependencia `area_activa`, 
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.deps import SIN_SESION, ajustes, comprobar_csrf, requiere_origen
@@ -22,6 +23,7 @@ from app.api.deps_area import (
     poner_cookie_csrf,
     poner_cookies,
     requiere_cuenta,
+    requiere_escritura_cuenta,
     requiere_escritura_verificada,
 )
 from app.core.db import get_db
@@ -29,6 +31,8 @@ from app.core.seguridad import huella, huellas_iguales
 from app.models import Cuenta
 from app.schemas.area_cuenta import (
     AccesoEntrada,
+    CambioCorreoEntrada,
+    CambioPasswordEntrada,
     CorreoEntrada,
     PerfilEntrada,
     ReenvioEntrada,
@@ -105,6 +109,10 @@ def verificar_correo(datos: TokenEntrada, request: Request, db: Session = Depend
         limites.registrar_fallo(db, clave)
         db.commit()
         raise HTTPException(status_code=400, detail=str(error)) from None
+    except cuentas.CorreoOcupado as error:
+        # FR-022: el enlace queda gastado y el correo de la cuenta no cambia.
+        db.commit()
+        raise HTTPException(status_code=409, detail=str(error)) from None
     db.commit()
     return {"resultado": resultado}
 
@@ -272,3 +280,64 @@ def actualizar_perfil(
     db.commit()
     db.refresh(cuenta)
     return cuenta_yo(cuenta)
+
+
+def _cuenta_de(db: Session, sesion: SesionCuentaValida) -> Cuenta:
+    cuenta = db.scalar(select(Cuenta).where(Cuenta.id == sesion.cuenta_id).with_for_update())
+    if cuenta is None:
+        db.rollback()
+        raise HTTPException(status_code=401, detail=SIN_SESION)
+    return cuenta
+
+
+def _fallo_password(db: Session, clave: str, error: cuentas.DatoInvalido) -> HTTPException:
+    """Deshace la acción y, si la contraseña era incorrecta, lo cuenta en el límite (R23)."""
+    db.rollback()
+    if isinstance(error, cuentas.PasswordIncorrecta):
+        limites.registrar_fallo(db, clave)
+        db.commit()
+    return HTTPException(status_code=400, detail=str(error))
+
+
+@router.post("/yo/correo")
+def solicitar_cambio_correo(
+    datos: CambioCorreoEntrada,
+    request: Request,
+    sesion: SesionCuentaValida = Depends(requiere_escritura_cuenta),
+    db: Session = Depends(get_db),
+) -> dict:
+    """US6 (R10): con la contraseña; no exige verificación. Igual esté libre u ocupada."""
+    s = ajustes(request)
+    clave = clave_limite("password", sesion.cuenta_id)
+    frenar_si_bloqueado(db, clave, s.area_acceso_max_intentos, VENTANA_CORTA)
+    cuenta = _cuenta_de(db, sesion)
+    try:
+        correo_n = cuentas.validar_correo(datos.correo_nuevo, "correo nuevo")
+        # También es un envío a una dirección cualquiera (R23): cuenta en sus límites, libre u
+        # ocupada. Si la petición falla, el rollback de `_fallo_password` deshace este registro.
+        _frenar_envios(db, request, correo_n)
+        cuentas.solicitar_cambio_correo(db, s, cuenta, correo_n, datos.password)
+    except cuentas.DatoInvalido as error:
+        raise _fallo_password(db, clave, error) from None
+    db.commit()
+    return {"ok": True, "mensaje": cuentas.MENSAJE_CAMBIO_CORREO}
+
+
+@router.post("/yo/password")
+def cambiar_password(
+    datos: CambioPasswordEntrada,
+    request: Request,
+    sesion: SesionCuentaValida = Depends(requiere_escritura_verificada),
+    db: Session = Depends(get_db),
+) -> dict:
+    """US6 (R11): cuenta verificada; revoca las demás sesiones y conserva esta."""
+    s = ajustes(request)
+    clave = clave_limite("password", sesion.cuenta_id)
+    frenar_si_bloqueado(db, clave, s.area_acceso_max_intentos, VENTANA_CORTA)
+    cuenta = _cuenta_de(db, sesion)
+    try:
+        cuentas.cambiar_password(db, s, cuenta, sesion.sesion_id, datos.actual, datos.nueva)
+    except cuentas.DatoInvalido as error:
+        raise _fallo_password(db, clave, error) from None
+    db.commit()
+    return {"ok": True}

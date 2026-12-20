@@ -629,6 +629,151 @@ async function us5({ verificada, password }) {
   else ok(`US5 axe 0 incumplimientos y sin desbordamiento en el perfil a ${ANCHOS.join('/')} px`);
 }
 
+// ── US6 · Cambiar el correo o la contraseña ─────────────────────────────────────────────────
+
+const TERCERA = 'una tercera frase bastante larga';
+const ASUNTO_CAMBIO = 'Confirma tu nuevo correo del Área Peñasagra';
+const ASUNTO_AVISO = 'Se ha pedido cambiar el correo de tu cuenta';
+
+const correosA = (destinatario, plantilla) => psql(`SELECT count(*) FROM correos WHERE destinatario = ${literal(destinatario)} AND plantilla = ${literal(plantilla)}`);
+
+async function us6({ verificada, password }) {
+  const id = cuentaDe(verificada).id;
+  const nuevo = correoDe('lucia-nueva');
+  const perfil = `${base}/area-penasagra/perfil`;
+  const ctx = await contextoConSesion(verificada, {}, password);
+  const p = await ctx.newPage();
+  await p.goto(perfil, { waitUntil: 'networkidle' });
+  await p.waitForSelector('#correo-nuevo');
+
+  // Contraseña incorrecta: error junto al campo, que se vacía y recibe el foco; no sale nada (escenario 4).
+  await p.fill('#correo-nuevo', nuevo);
+  await p.fill('#correo-password', 'otra contraseña larga');
+  await p.click('#correo button[type="submit"]');
+  await p.waitForSelector('#correo-password[aria-invalid="true"]');
+  await p.waitForFunction(() => document.activeElement?.id === 'correo-password', null, { timeout: 3000 }).catch(() => {});
+  const errorClave = (await p.textContent('#correo-password-error'))?.trim();
+  const focoClave = await p.evaluate(() => document.activeElement?.id);
+  const vacia = (await p.inputValue('#correo-password')) === '';
+  const nadaEncolado = correosA(nuevo, 'cambiar_correo') === '0';
+  if (errorClave !== 'La contraseña no es correcta.' || focoClave !== 'correo-password' || !vacia || !nadaEncolado) fallo(`US6 contraseña incorrecta: «${errorClave}», foco ${focoClave}, vacía ${vacia}, sin envío ${nadaEncolado}`);
+  else ok('US6 contraseña incorrecta: error junto al campo, campo vacío con el foco y ningún correo');
+
+  // Con la contraseña: enlace a la nueva, aviso a la antigua y el correo sin cambiar (escenario 1).
+  await p.fill('#correo-password', password);
+  await p.click('#correo button[type="submit"]');
+  await p.waitForSelector('#correo .success-message');
+  const enviado = (await p.textContent('#correo .success-message'))?.trim() ?? '';
+  const enlace = enlaceDe(await esperarCorreo(nuevo, ASUNTO_CAMBIO), 'verificacion');
+  const aviso = await esperarCorreo(verificada, ASUNTO_AVISO);
+  const sinCambiar = psql(`SELECT correo FROM cuentas WHERE id = ${id}`);
+  if (!enviado.includes('El correo de tu cuenta no cambia hasta que lo abras.') || !enlace) fallo(`US6 petición: «${enviado}», enlace ${Boolean(enlace)}`);
+  else if (!aviso || !aviso.Text.includes(nuevo)) fallo('US6 la dirección antigua no recibe el aviso con la nueva');
+  else if (sinCambiar !== verificada) fallo(`US6 el correo cambió antes de confirmar: ${sinCambiar}`);
+  else ok('US6 petición: enlace a la dirección nueva, aviso a la antigua y el correo sin cambiar hasta confirmar');
+  if (!enlace) return { correo: verificada, password };
+
+  // El enlace: «Correo cambiado»; se entra con la nueva y no con la antigua (escenario 2).
+  await p.goto(enlace, { waitUntil: 'networkidle' });
+  await p.waitForSelector('.area-enviado h2, .area-estado-error h2', { timeout: 10000 });
+  const titulo = (await p.textContent('.area-enviado h2, .area-estado-error h2'))?.trim();
+  const urlLimpia = !p.url().includes('token');
+  const anonimo = await nuevoContexto();
+  const entrar = async (correo) => (await anonimo.request.post(`${base}/api/area/sesion`, { headers: { Origin: origen }, data: { correo, password } })).status();
+  const [conAntigua, conNueva] = [await entrar(verificada), await entrar(nuevo)];
+  await anonimo.close();
+  const cuenta = cuentaDe(nuevo);
+  if (titulo !== 'Correo cambiado' || !urlLimpia) fallo(`US6 confirmación: «${titulo}», token fuera ${urlLimpia}`);
+  else if (cuenta?.id !== id || !cuenta.verificada || conAntigua !== 401 || conNueva !== 200) fallo(`US6 tras confirmar: ${JSON.stringify(cuenta)}, antigua ${conAntigua}, nueva ${conNueva}`);
+  else ok('US6 enlace abierto: «Correo cambiado», la cuenta usa la nueva ya confirmada; la antigua no entra');
+
+  // Contraseña con dos navegadores: este sigue dentro y el otro pasa a «sesión caducada» (escenario 6).
+  const otro = await contextoConSesion(nuevo, {}, password);
+  const o = await otro.newPage();
+  await o.goto(perfil, { waitUntil: 'networkidle' });
+  await o.waitForSelector('#perfil-nombre');
+  await p.goto(perfil, { waitUntil: 'networkidle' });
+  await p.waitForSelector('#password-actual');
+  await p.fill('#password-actual', password);
+  await p.fill('#password-nueva', TERCERA);
+  await p.fill('#password-confirmacion', `${TERCERA}x`);
+  await p.click('#contrasena button[type="submit"]');
+  await p.waitForSelector('#password-confirmacion[aria-invalid="true"]');
+  const noCoinciden = (await p.textContent('#password-confirmacion-error'))?.trim();
+  await p.fill('#password-confirmacion', TERCERA);
+  await p.click('#contrasena button[type="submit"]');
+  await p.waitForSelector('#contrasena .success-message, #contrasena [aria-invalid="true"], #contrasena .area-error-formulario');
+  const cambiada = (await p.textContent('#contrasena .success-message').catch(() => ''))?.trim();
+  const avisoClave = await esperarCorreo(nuevo, 'Tu contraseña del Área Peñasagra ha cambiado');
+  await p.reload({ waitUntil: 'networkidle' });
+  const sigueDentro = await p.waitForSelector('#perfil-nombre', { timeout: 5000 }).then(() => true, () => false);
+  await o.click('#datos button[type="submit"]');
+  const otroCaduca = await o.waitForSelector('.area-estado-sesion_caducada', { timeout: 5000 }).then(() => true, () => false);
+  await otro.close();
+  if (noCoinciden !== 'Las contraseñas no coinciden.') fallo(`US6 repetición: «${noCoinciden}»`);
+  else if (cambiada !== 'Contraseña cambiada. Hemos cerrado tus otras sesiones abiertas.' || !avisoClave) fallo(`US6 cambio de contraseña: «${cambiada}», aviso ${Boolean(avisoClave)}`);
+  else if (!sigueDentro || !otroCaduca) fallo(`US6 sesiones: esta sigue ${sigueDentro}, la otra caduca ${otroCaduca}`);
+  else ok('US6 contraseña cambiada: aviso por correo; esta sesión sigue y la del otro navegador pasa a «Tu sesión ha caducado»');
+  await ctx.close();
+
+  // Cuenta sin verificar (escenario 7). Primero, axe y desbordamiento de su perfil, con la
+  // columna «Correo» sola, a 360, 768, 1024 y 1440 px.
+  const olga = correoDe('olga');
+  await rellenarRegistro({ correo: olga, nombre: 'Olga' });
+  await textoEnviado();
+  const incidencias = [];
+  for (const ancho of ANCHOS) {
+    const c = await contextoConSesion(olga, { viewport: { width: ancho, height: 900 } });
+    const pg = await c.newPage();
+    await pg.goto(perfil, { waitUntil: 'networkidle' });
+    await pg.waitForSelector('#correo-nuevo');
+    await cargarTodo(pg);
+    const { violations } = await new AxeBuilder({ page: pg }).withTags(ETIQUETAS_AXE).analyze();
+    for (const v of violations) incidencias.push(`${ancho}px: ${v.id} ${v.nodes.map((x) => x.target.join(' ')).slice(0, 3).join(' · ')}`);
+    const anchoDoc = await pg.evaluate(() => document.documentElement.scrollWidth);
+    if (anchoDoc > ancho) incidencias.push(`${ancho}px: desborda (${anchoDoc} px)`);
+    await c.close();
+  }
+  if (incidencias.length) fallo(`US6 axe/desbordamiento del perfil sin verificar:\n  ${incidencias.join('\n  ')}`);
+  else ok(`US6 axe 0 incumplimientos y sin desbordamiento en el perfil sin verificar a ${ANCHOS.join('/')} px`);
+
+  // «Usar otro correo» lleva a «Correo», con el foco en la dirección nueva.
+  const sv = await contextoConSesion(olga);
+  const s = await sv.newPage();
+  await s.goto(`${base}/area-penasagra`, { waitUntil: 'networkidle' });
+  await s.waitForSelector('.area-verificacion');
+  await s.click('.area-verificacion a:has-text("Usar otro correo")');
+  await s.waitForSelector('#correo-nuevo');
+  const urlOtro = s.url();
+  await s.waitForFunction(() => document.activeElement?.id === 'correo-nuevo', null, { timeout: 3000 }).catch(() => {});
+  const focoOlga = await s.evaluate(() => document.activeElement?.id);
+  const sinContrasena = (await s.locator('#contrasena').count()) === 0;
+  const olgaBien = correoDe('olga-bien');
+  await s.fill('#correo-nuevo', olgaBien);
+  await s.fill('#correo-password', PASSWORD);
+  await s.click('#correo button[type="submit"]');
+  await s.waitForSelector('#correo .success-message');
+  const enlaceOlga = enlaceDe(await esperarCorreo(olgaBien, ASUNTO_CAMBIO), 'verificacion');
+  const sinAviso = correosA(olga, 'aviso_cambio_correo') === '0';
+  let tituloOlga = null;
+  if (enlaceOlga) {
+    await s.goto(enlaceOlga, { waitUntil: 'networkidle' });
+    await s.waitForSelector('.area-enviado h2');
+    tituloOlga = (await s.textContent('.area-enviado h2'))?.trim();
+  }
+  await s.goto(`${base}/area-penasagra`, { waitUntil: 'networkidle' });
+  await s.waitForSelector('.area-barra-sesion');
+  const sinAvisoVerificacion = (await s.locator('.area-verificacion').count()) === 0;
+  const olgaCuenta = cuentaDe(olgaBien);
+  if (!urlOtro.endsWith('/area-penasagra/perfil#correo') || focoOlga !== 'correo-nuevo' || !sinContrasena) fallo(`US6 «Usar otro correo»: ${urlOtro}, foco ${focoOlga}, sin «Contraseña» ${sinContrasena}`);
+  else if (!enlaceOlga || !sinAviso || tituloOlga !== 'Correo cambiado') fallo(`US6 sin verificar: enlace ${Boolean(enlaceOlga)}, sin aviso a la mal escrita ${sinAviso}, «${tituloOlga}»`);
+  else if (!olgaCuenta?.verificada || !sinAvisoVerificacion) fallo(`US6 sin verificar: queda verificada ${olgaCuenta?.verificada}, aviso fuera ${sinAvisoVerificacion}`);
+  else ok('US6 sin verificar: «Usar otro correo» lleva a «Correo» con el foco; la dirección nueva queda confirmada y la mal escrita no recibe nada');
+  await sv.close();
+
+  return { correo: nuevo, password: TERCERA };
+}
+
 // ── Ejecución ───────────────────────────────────────────────────────────────────────────────
 
 try {
@@ -637,6 +782,7 @@ try {
   await us3({ verificada: alta.correo });
   await us4({ verificada: alta.correo });
   await us5({ verificada: alta.correo, password: NUEVA });
+  await us6({ verificada: alta.correo, password: NUEVA });
   if (externas.size) fallo(`Peticiones a otros orígenes: ${[...externas].join(', ')}`);
   else ok('Ninguna petición a otros orígenes (FR-029)');
 } catch (e) {
