@@ -94,3 +94,42 @@ p.area-enlaces{font-size:.875rem}
 /* US6: «Correo» y «Contraseña» apiladas en la segunda columna del perfil. */
 .area-columna{display:grid;gap:24px;min-width:0}
 .area-correo-actual{margin-bottom:20px;overflow-wrap:anywhere}
+
+/*
+ * US8 · Panel (R20): las vistas del área en el panel usan sus clases (.admin-card, .admin-table,
+ * .status-pill, .admin-list-filters, .confirm-modal); aquí solo lo que les falta.
+ */
+.status-pill.area-estado-baja{color:var(--muted);background:var(--paper);border-color:var(--line)}
+.area-admin-cargando{display:flex;align-items:center;gap:10px;font-size:.875rem;color:var(--muted)}
+.area-admin-error{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px 20px;margin-bottom:20px}
+.area-admin-error .button,.area-admin-paginacion .button{min-height:40px;padding:8px 14px;font-size:.75rem}
+.area-admin-filtros{flex-wrap:wrap;justify-content:flex-start}
+.area-admin-paginacion{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:0 20px}
+.area-admin-paginacion>div{display:flex;flex-wrap:wrap;gap:10px;padding-top:20px}
+.area-admin-paginacion .button:disabled{cursor:not-allowed}
+.area-admin-nombre{display:inline-block}
+.area-admin-nombre:hover strong,.area-admin-nombre:focus-visible strong{color:var(--orange-dark);text-decoration:underline}
+.area-admin-datos{display:grid;grid-template-columns:minmax(0,210px) minmax(0,1fr);margin:0}
+.area-admin-datos>div{display:contents}
+.area-admin-datos dt,.area-admin-datos dd{padding:12px 0;border-bottom:1px solid #edf1ee;font-size:.8125rem;line-height:1.6}
+.area-admin-datos dt{display:flex;align-items:center;gap:8px;padding-right:16px;font-weight:700}
+.area-admin-datos dd{margin:0;color:var(--muted);overflow-wrap:anywhere}
+.area-admin-correo .area-admin-datos{margin-top:16px}
+.area-admin-nota{margin-top:18px}
+.area-admin-titulo-ficha{font-size:2rem;margin-bottom:20px;overflow-wrap:anywhere}
+.area-admin-columna{display:grid;gap:25px;min-width:0}
+.area-admin-estado>p{font-size:.8125rem;margin-top:14px;overflow-wrap:anywhere}
+.area-admin-estado>.button+.button{margin-top:12px}
+.area-admin-aviso-accion:focus{outline:none}
+.area-admin-aviso-accion>*{margin-bottom:20px}
+.area-admin-auditoria td{vertical-align:top}
+.admin-table-wrap[tabindex]:focus-visible{outline:3px solid #eea17d;outline-offset:2px}
+.area-admin-filtros-auditoria{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:15px;align-items:end;margin-bottom:25px}
+.area-admin-filtros-auditoria label{font-size:.75rem}
+.area-admin-filtros-auditoria>p{grid-column:1/-1;margin:0}
+.area-dialogo-botones{display:flex;flex-wrap:wrap;gap:15px;justify-content:flex-end}
+@media (max-width:560px){
+  .area-admin-datos{grid-template-columns:minmax(0,1fr)}
+  .area-admin-datos dt{border-bottom:0;padding-bottom:0}
+  .area-admin-datos dd{padding-top:4px}
+}

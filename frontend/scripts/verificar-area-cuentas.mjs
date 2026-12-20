@@ -830,6 +830,226 @@ async function us7({ correo, password }) {
   else ok('US7 al cerrar la sesión vuelve «Área Peñasagra», también en otra pestaña abierta sin recargarla');
 }
 
+// ── US8 · Gestionar cuentas desde el panel ──────────────────────────────────────────────────
+
+/** Contexto con la sesión del panel abierta por la API. */
+async function contextoPanel(opciones = {}) {
+  const usuario = process.env.ADMIN_USUARIO;
+  const clave = process.env.ADMIN_PASSWORD;
+  if (!usuario || !clave) throw Error('faltan ADMIN_USUARIO y ADMIN_PASSWORD');
+  const ctx = await nuevoContexto(opciones);
+  const r = await ctx.request.post(`${base}/api/login`, { headers: { Origin: origen }, data: { username: usuario, password: clave } });
+  if (r.status() !== 200) throw Error(`el panel no deja entrar (${r.status()})`);
+  return { ctx, usuario };
+}
+
+const FICHA_LISTA = '.area-admin-ficha, .area-admin-error, .admin-card h2';
+
+async function abrirFicha(pg, id) {
+  await pg.goto(`${base}/admin/area-penasagra/cuentas/${id}`, { waitUntil: 'networkidle' });
+  await pg.waitForSelector(FICHA_LISTA, { timeout: 15000 });
+}
+
+const textoDe = async (pg, selector) => ((await pg.textContent(selector)) ?? '').replace(/\s+/g, ' ').trim();
+/** Estado del acceso del corredor desde un contexto limpio (403 si está suspendida). */
+async function accesoCorredor(correo, password) {
+  const ctx = await nuevoContexto();
+  const r = await ctx.request.post(`${base}/api/area/sesion`, { headers: { Origin: origen }, data: { correo, password } });
+  await ctx.close();
+  return r.status();
+}
+
+async function us8({ correo, password }) {
+  const cuenta = cuentaDe(correo);
+  const nora = correoDe('nora');
+  const sinVerificar = cuentaDe(nora);
+  const { ctx: panel, usuario } = await contextoPanel({ viewport: { width: 1440, height: 900 } });
+  const p = await panel.newPage();
+
+  // Barra lateral con el grupo «ÁREA PEÑASAGRA» (escenario 1).
+  await p.goto(`${base}/admin`, { waitUntil: 'networkidle' });
+  await p.waitForSelector('.admin-sidebar nav[aria-label="Área Peñasagra"]', { timeout: 15000 });
+  const grupo = await p.$$eval('.admin-sidebar nav[aria-label="Área Peñasagra"] a', (as) => as.map((a) => [a.getAttribute('href'), a.textContent.trim()]));
+  const rotuloGrupo = await textoDe(p, '.sidebar-label-area');
+  const esperado = [['/admin/area-penasagra', 'Resumen'], ['/admin/area-penasagra/cuentas', 'Cuentas'], ['/admin/area-penasagra/auditoria', 'Auditoría']];
+  if (rotuloGrupo !== 'ÁREA PEÑASAGRA' || JSON.stringify(grupo) !== JSON.stringify(esperado)) fallo(`US8 barra lateral: «${rotuloGrupo}» ${JSON.stringify(grupo)}`);
+  else ok('US8 barra lateral: grupo «ÁREA PEÑASAGRA» con Resumen, Cuentas y Auditoría');
+
+  // Búsqueda, filtros y paginación en la API (escenario 2).
+  await p.click('.admin-sidebar a[href="/admin/area-penasagra/cuentas"]');
+  await p.waitForSelector('.admin-table, .admin-empty', { timeout: 15000 });
+  await p.fill('input[aria-label="Buscar cuentas"]', correo.toUpperCase());
+  await p.waitForFunction((c) => [...document.querySelectorAll('.admin-table tbody tr')].length === 1 && document.querySelector('.admin-table tbody')?.textContent.includes(c), correo, { timeout: 10000 });
+  const rango = await textoDe(p, '.area-admin-paginacion .table-total');
+  await p.fill('input[aria-label="Buscar cuentas"]', sufijo);
+  await p.waitForFunction(() => document.querySelectorAll('.admin-table tbody tr').length > 1, null, { timeout: 10000 });
+  const deEstaPasada = Number(psql(`SELECT count(*) FROM cuentas WHERE correo LIKE ${literal(`%-${sufijo}@example.test`)}`));
+  const filas = await p.locator('.admin-table tbody tr').count();
+  await p.selectOption('select[aria-label="Filtrar por verificación"]', 'false');
+  // Espera a que la tabla se repinte con el filtro: todas las filas sin verificar y Nora entre ellas.
+  const soloSinVerificar = await p
+    .waitForFunction(
+      (c) => {
+        const trs = [...document.querySelectorAll('.admin-table tbody tr')];
+        return trs.length > 0 && trs.every((tr) => tr.textContent.includes('Sin verificar')) && trs.some((tr) => tr.textContent.includes(c));
+      },
+      nora,
+      { timeout: 10000 },
+    )
+    .then(() => true, () => false);
+  await p.selectOption('select[aria-label="Filtrar por estado"]', 'suspendida');
+  await p.waitForSelector('.admin-empty h3', { timeout: 10000 });
+  const vacia = await textoDe(p, '.admin-empty h3');
+  if (rango !== 'Del 1 al 1 de 1') fallo(`US8 búsqueda por correo en mayúsculas: «${rango}»`);
+  else if (filas !== Math.min(deEstaPasada, 25)) fallo(`US8 búsqueda por el sufijo: ${filas} filas de ${deEstaPasada}`);
+  else if (!soloSinVerificar || vacia !== 'No hay cuentas que coincidan.') fallo(`US8 filtros: sin verificar ${soloSinVerificar}, vacía «${vacia}»`);
+  else ok(`US8 lista: búsqueda sin distinguir mayúsculas (${deEstaPasada} cuentas de esta pasada), filtros de verificación y estado`);
+
+  // Ficha sin secretos y con las sesiones abiertas (escenario 3).
+  const corredor = await contextoConSesion(correo, {}, password);
+  await abrirFicha(p, cuenta.id);
+  const ficha = await textoDe(p, 'main');
+  const sesiones = await textoDe(p, '.area-admin-datos div:has(dt:text-is("Sesiones")) dd');
+  const html = (await p.content()).toLowerCase();
+  if (!/sesi(ón|ones) abiertas?$/.test(sesiones) || sesiones.startsWith('Ninguna')) fallo(`US8 ficha: sesiones «${sesiones}»`);
+  else if (/argon|\$argon2|token=|hash_password/.test(html) || !ficha.includes(correo)) fallo('US8 ficha: muestra datos que no debe o le falta el correo');
+  else ok(`US8 ficha: datos, estado y «${sesiones}», sin contraseña ni enlaces`);
+
+  // Dos pestañas sobre la misma ficha: la segunda queda con la versión vieja (escenario 7).
+  const p2 = await panel.newPage();
+  await abrirFicha(p2, cuenta.id);
+
+  // Suspender con motivo y confirmación: corta la sesión abierta (escenario 4).
+  await p.click('button:has-text("Suspender cuenta")');
+  await p.waitForSelector('[role="dialog"] #motivo-accion');
+  const focoInicial = await p.evaluate(() => document.activeElement?.id);
+  const ordenFoco = [];
+  for (let i = 0; i < 3; i++) {
+    await p.keyboard.press('Tab');
+    ordenFoco.push(await p.evaluate(() => document.activeElement?.id || document.activeElement?.textContent?.trim()));
+  }
+  await p.click('[role="dialog"] button[type="submit"]');
+  await p.waitForSelector('#motivo-accion[aria-invalid="true"]');
+  const errorVacio = await textoDe(p, '#motivo-accion-error');
+  const motivo = 'Prueba de verificación de la US8';
+  await p.fill('#motivo-accion', motivo);
+  await p.click('[role="dialog"] button[type="submit"]');
+  await p.waitForSelector('.success-message', { timeout: 10000 });
+  const hecho = await textoDe(p, '.success-message');
+  const estadoTras = await textoDe(p, '.area-admin-estado .status-pill');
+  const focoAviso = await p.evaluate(() => document.activeElement?.classList.contains('area-admin-aviso-accion'));
+  const trasSuspender = [await estadoApi(corredor, '/api/area/yo'), await accesoCorredor(correo, password)];
+  if (focoInicial !== 'motivo-accion' || JSON.stringify(ordenFoco) !== JSON.stringify(['Cancelar', 'Suspender cuenta', 'motivo-accion'])) fallo(`US8 diálogo: foco ${focoInicial}, orden ${JSON.stringify(ordenFoco)}`);
+  else if (!errorVacio.startsWith('Escribe el motivo')) fallo(`US8 motivo vacío: «${errorVacio}»`);
+  else if (!hecho.startsWith('Cuenta suspendida') || estadoTras !== 'Suspendida' || !focoAviso) fallo(`US8 suspender: «${hecho}», «${estadoTras}», foco en el aviso ${focoAviso}`);
+  else if (trasSuspender.join() !== '401,403') fallo(`US8 tras suspender, el corredor obtiene ${trasSuspender}`);
+  else ok('US8 suspender: diálogo con el foco atrapado, motivo obligatorio y la sesión del corredor deja de valer (401; acceso 403)');
+  await corredor.close();
+
+  // La pestaña vieja intenta suspender: 409, no pisa nada y ofrece recargar (escenario 7).
+  await p2.click('button:has-text("Suspender cuenta")');
+  await p2.fill('#motivo-accion', 'Intento con la ficha vieja');
+  await p2.click('[role="dialog"] button[type="submit"]');
+  await p2.waitForSelector('.area-admin-aviso-accion .error-message', { timeout: 10000 });
+  const conflicto = await textoDe(p2, '.area-admin-aviso-accion .error-message span');
+  const motivoGuardado = psql(`SELECT motivo_suspension FROM cuentas WHERE id = ${cuenta.id}`);
+  await p2.click('button:has-text("Recargar la ficha")');
+  await p2.waitForSelector('button:has-text("Reactivar cuenta")', { timeout: 10000 });
+  if (!conflicto.startsWith('Otra persona ha modificado estos datos') || motivoGuardado !== motivo) fallo(`US8 conflicto: «${conflicto}», motivo guardado «${motivoGuardado}»`);
+  else ok('US8 conflicto con dos pestañas: 409 anunciado, sin pisar el motivo, y «Recargar la ficha» trae el estado nuevo');
+
+  // Esc cierra el diálogo y devuelve el foco al botón.
+  await p2.click('button:has-text("Reactivar cuenta")');
+  await p2.waitForSelector('[role="dialog"]');
+  await p2.keyboard.press('Escape');
+  await p2.waitForSelector('[role="dialog"]', { state: 'detached' });
+  const focoTrasEsc = await p2.evaluate(() => document.activeElement?.textContent?.trim());
+
+  // Reactivar con motivo: puede volver a entrar (escenario 5).
+  await p2.click('button:has-text("Reactivar cuenta")');
+  await p2.fill('#motivo-accion', 'Aclarado con la persona');
+  await p2.click('[role="dialog"] button[type="submit"]');
+  await p2.waitForSelector('.success-message', { timeout: 10000 });
+  const reactivada = [await textoDe(p2, '.area-admin-estado .status-pill'), await accesoCorredor(correo, password)];
+  if (focoTrasEsc !== 'Reactivar cuenta') fallo(`US8 Esc deja el foco en «${focoTrasEsc}»`);
+  else if (reactivada.join() !== 'Activa,200') fallo(`US8 reactivar: ${reactivada}`);
+  else ok('US8 reactivar: Esc cierra el diálogo y devuelve el foco; con motivo, la cuenta vuelve a entrar');
+
+  // Reenviar la verificación desde la ficha de una cuenta sin verificar (escenario 6).
+  const previos = new Set((await mensajesPara(nora)).map((m) => m.ID));
+  if (!sinVerificar || sinVerificar.verificada || sinVerificar.estado !== 'activa') fallo(`US8 reenviar: la cuenta de Nora no sirve (${JSON.stringify(sinVerificar)})`);
+  else {
+    await abrirFicha(p, sinVerificar.id);
+    await p.click('button:has-text("Reenviar verificación")');
+    await p.waitForSelector('[role="dialog"]');
+    const texto = await textoDe(p, '[role="dialog"] p');
+    await p.click('[role="dialog"] button[type="submit"]');
+    await p.waitForSelector('.success-message', { timeout: 10000 });
+    const nuevo = await esperarCorreo(nora, 'Confirma tu correo del Área Peñasagra', { excluir: previos });
+    await p.waitForFunction(() => document.querySelector('.area-admin-auditoria tbody')?.textContent.includes('Verificación reenviada'), null, { timeout: 10000 });
+    if (!texto.includes(nora)) fallo(`US8 reenviar: el diálogo dice «${texto}»`);
+    else if (!enlaceDe(nuevo, 'verificacion')) fallo('US8 reenviar: no llega el enlace nuevo');
+    else ok('US8 reenviar la verificación: enlace nuevo en Mailpit y la acción en las últimas de la ficha');
+  }
+
+  // Auditoría con filtros (escenario 9).
+  await p.goto(`${base}/admin/area-penasagra/auditoria?entidad=cuenta&entidad_id=${cuenta.id}`, { waitUntil: 'networkidle' });
+  await p.waitForSelector('.area-admin-auditoria tbody tr', { timeout: 15000 });
+  const registros = await p.$$eval('.area-admin-auditoria tbody tr', (trs) => trs.map((tr) => [...tr.cells].map((td) => td.textContent.trim())));
+  const suspension = registros.find((r) => r[1] === 'Cuenta suspendida');
+  const reactivacion = registros.find((r) => r[1] === 'Cuenta reactivada');
+  const soloEsta = registros.every((r) => r[2] === `Cuenta n.º ${cuenta.id}`);
+  await p.fill('input[type="date"] >> nth=0', '2026-12-31');
+  await p.fill('input[type="date"] >> nth=1', '2026-12-01');
+  const errorFechas = await p.waitForSelector('#auditoria-fechas-error', { timeout: 5000 }).then((e) => e.textContent());
+  if (!suspension || suspension[3] !== usuario || suspension[4] !== motivo || reactivacion?.[4] !== 'Aclarado con la persona' || !soloEsta) fallo(`US8 auditoría: ${JSON.stringify(registros)}`);
+  else if (errorFechas !== 'La fecha «desde» no puede ser posterior a «hasta».') fallo(`US8 auditoría con fechas al revés: «${errorFechas}»`);
+  else ok(`US8 auditoría: ${registros.length} acciones de la cuenta, con quién y motivo; fechas al revés avisadas sin pedir nada`);
+
+  // Resumen con los totales de la base y el último envío (escenario 8).
+  await p.goto(`${base}/admin/area-penasagra`, { waitUntil: 'networkidle' });
+  await p.waitForSelector('.admin-stat-grid', { timeout: 15000 });
+  const tarjetas = await p.$$eval('.admin-stat-grid a', (as) => as.map((a) => [a.querySelector('span').textContent, a.querySelector('strong').textContent]));
+  const [total, verificadas] = psql("SELECT count(*), count(*) FILTER (WHERE correo_verificado_en IS NOT NULL AND estado <> 'baja') FROM cuentas").split('|');
+  const ultimoEnvio = await textoDe(p, '.area-admin-correo dl div:first-child dd');
+  if (tarjetas[0]?.[1] !== total || tarjetas[1]?.[1] !== verificadas) fallo(`US8 resumen: ${JSON.stringify(tarjetas)} frente a ${total}/${verificadas}`);
+  else if (!/\d{4}, \d{2}:\d{2}$/.test(ultimoEnvio)) fallo(`US8 resumen: último envío «${ultimoEnvio}»`);
+  else ok(`US8 resumen: ${total} cuentas, ${verificadas} verificadas y último envío correcto ${ultimoEnvio}`);
+
+  // Una sesión de corredor no abre el panel ni sus datos (escenario 10).
+  const soloCorredor = await contextoConSesion(correo, {}, password);
+  const denegado = [await estadoApi(soloCorredor, '/api/admin/area/cuentas'), await estadoApi(soloCorredor, '/api/admin/area/resumen')];
+  const pc = await soloCorredor.newPage();
+  await pc.goto(`${base}/admin/area-penasagra/cuentas`, { waitUntil: 'networkidle' });
+  const pideAcceso = await pc.isVisible('.login-page');
+  await soloCorredor.close();
+  if (denegado.join() !== '401,401' || !pideAcceso) fallo(`US8 corredor en el panel: ${denegado}, acceso ${pideAcceso}`);
+  else ok('US8 una sesión de corredor no abre el panel (401 y pantalla de acceso)');
+
+  // axe WCAG 2.1 A/AA y desbordamiento en las cuatro vistas y el diálogo.
+  const incidencias = [];
+  for (const ancho of ANCHOS) {
+    const pg = await panel.newPage();
+    await pg.setViewportSize({ width: ancho, height: 900 });
+    for (const ruta of ['', '/cuentas', `/cuentas/${cuenta.id}`, '/auditoria', `/cuentas/${cuenta.id}#dialogo`]) {
+      await pg.goto(`${base}/admin/area-penasagra${ruta.replace('#dialogo', '')}`, { waitUntil: 'networkidle' });
+      await pg.waitForSelector('.admin-stat-grid, .admin-table, .area-admin-ficha', { timeout: 15000 });
+      if (ruta.endsWith('#dialogo')) {
+        await pg.click('button:has-text("Suspender cuenta")');
+        await pg.waitForSelector('[role="dialog"]');
+      } else await cargarTodo(pg);
+      const { violations } = await new AxeBuilder({ page: pg }).withTags(ETIQUETAS_AXE).analyze();
+      for (const v of violations) incidencias.push(`${ancho}px ${ruta || '/'}: ${v.id} ${v.nodes.map((x) => x.target.join(' ')).slice(0, 3).join(' · ')}`);
+      const anchoDoc = await pg.evaluate(() => document.documentElement.scrollWidth);
+      if (anchoDoc > ancho) incidencias.push(`${ancho}px ${ruta || '/'}: desborda (${anchoDoc} px)`);
+    }
+    await pg.close();
+  }
+  if (incidencias.length) fallo(`US8 axe/desbordamiento:\n  ${incidencias.join('\n  ')}`);
+  else ok(`US8 axe 0 incumplimientos y sin desbordamiento en 4 vistas y el diálogo a ${ANCHOS.join('/')} px`);
+  await panel.close();
+}
+
 // ── Ejecución ───────────────────────────────────────────────────────────────────────────────
 
 try {
@@ -840,6 +1060,7 @@ try {
   await us5({ verificada: alta.correo, password: NUEVA });
   const tras6 = await us6({ verificada: alta.correo, password: NUEVA });
   await us7(tras6);
+  await us8(tras6);
   if (externas.size) fallo(`Peticiones a otros orígenes: ${[...externas].join(', ')}`);
   else ok('Ninguna petición a otros orígenes (FR-029)');
 } catch (e) {

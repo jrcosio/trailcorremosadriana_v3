@@ -29,7 +29,7 @@ están en [`docs/socios/BASE_COMUN.md`](socios/BASE_COMUN.md) y hay una ficha po
 
 | # | Feature | Depende de | Estado | Rama / spec |
 |---|---|---|---|---|
-| 13 | Cuentas de corredor, acceso y armazón del área; correo transaccional y cola | 12 | 🔄 activa: `specify` ✅ (US1–US10), `clarify` ✅ (P18–P21) `plan` ✅ (R1–R25, 6 tablas, contratos) `checklist` ✅ (seguridad y privacidad, 35 preguntas) `tasks` ✅ (106 tareas), `analyze` ✅ (0 críticos; 14 hallazgos corregidos) e `implement` 🔄: base ✅, US1 ✅, US2 ✅, US3 ✅, punto de control del MVP ✅, US4 ✅, US5 ✅, US6 ✅ y US7 ✅ (pytest 551, vitest 344, navegador 40/40; cabecera con 0 px con el área apagada) | `013-area-cuentas` |
+| 13 | Cuentas de corredor, acceso y armazón del área; correo transaccional y cola | 12 | 🔄 activa: `specify` ✅ (US1–US10), `clarify` ✅ (P18–P21) `plan` ✅ (R1–R25, 6 tablas, contratos) `checklist` ✅ (seguridad y privacidad, 35 preguntas) `tasks` ✅ (106 tareas), `analyze` ✅ (0 críticos; 14 hallazgos corregidos) e `implement` 🔄: base ✅, US1 ✅, US2 ✅, US3 ✅, punto de control del MVP ✅, US4 ✅, US5 ✅, US6 ✅, US7 ✅ y US8 ✅ (pytest 600, vitest 354, navegador 51/51; cabecera y barra lateral del panel sin cambios con el área apagada) | `013-area-cuentas` |
 | 14 | Planes, anualidades, carnet con QR y verificador; alta manual (P15) | 13 | ⏳ | `014-membresia-carnet` |
 | 15 | Cuota con pago único en Stripe: Checkout, webhook, Mis pagos | 14 | ⏳ | `015-pagos-stripe` |
 | 16 | Renovación automática: suscripción, portal, reembolsos y conciliación | 15 | ⏳ | `016-renovacion-automatica` |

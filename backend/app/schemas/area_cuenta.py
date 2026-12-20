@@ -5,11 +5,12 @@ contrato de `GET /api/area/yo`, que amplían las features siguientes sin quitar 
 campos (la 014 rellena `membresia`).
 """
 
+from datetime import datetime
 from typing import Any
 
 from pydantic import BaseModel, Field
 
-from app.models import Cuenta
+from app.models import Auditoria, Cuenta, Proceso
 from app.services.fechas import a_iso
 
 # Topes de tamaño de la petición. Las reglas exactas (longitudes tras recortar, P20) las aplica
@@ -103,3 +104,102 @@ class CambioCorreoEntrada(BaseModel):
 class CambioPasswordEntrada(BaseModel):
     actual: str = Field(max_length=_PASSWORD_MAX)
     nueva: str = Field(max_length=_PASSWORD_MAX)
+
+
+# ── Panel de administración (US8, R17; contracts/admin-area.openapi.yaml) ─────────────────
+
+
+class AccionCuentaEntrada(BaseModel):
+    """Suspender o reactivar: el motivo (3–500 tras recortar, lo comprueba el servicio)."""
+
+    motivo: str = Field(max_length=_TEXTO_MAX * 2)
+    version: int = Field(ge=1)
+
+
+def cuenta_panel(cuenta: Cuenta) -> dict[str, Any]:
+    return {
+        "id": cuenta.id,
+        "nombre": cuenta.nombre,
+        "apellidos": cuenta.apellidos,
+        "correo": cuenta.correo,
+        "estado": cuenta.estado,
+        "verificada": cuenta.verificada,
+        "creado_en": _fecha(cuenta.creado_en),
+        "ultimo_acceso_en": _fecha(cuenta.ultimo_acceso_en),
+    }
+
+
+def auditoria_panel(fila: Auditoria, administradores: dict[int, str]) -> dict[str, Any]:
+    """Registro de auditoría con el nombre legible del actor."""
+    if fila.actor_tipo == "administrador":
+        actor = administradores.get(fila.actor_id or 0, f"Administrador n.º {fila.actor_id}")
+    elif fila.actor_tipo == "cuenta":
+        actor = f"Cuenta n.º {fila.actor_id}"
+    else:
+        actor = "Sistema"
+    return {
+        "id": fila.id,
+        "creado_en": _fecha(fila.creado_en),
+        "actor_tipo": fila.actor_tipo,
+        "actor_id": fila.actor_id,
+        "actor": actor,
+        "accion": fila.accion,
+        "entidad": fila.entidad,
+        "entidad_id": fila.entidad_id,
+        "motivo": fila.motivo,
+        "datos": fila.datos or {},
+    }
+
+
+def cuenta_panel_ficha(
+    cuenta: Cuenta,
+    sesiones_activas: int,
+    ultimas: list[Auditoria],
+    administradores: dict[int, str],
+) -> dict[str, Any]:
+    """Ficha del panel: sin `hash_password`, huellas ni enlaces (FR-034, US8 escenario 3)."""
+    return {
+        **cuenta_panel(cuenta),
+        "telefono": cuenta.telefono or "",
+        "talla_camiseta": cuenta.talla_camiseta,
+        "talla_sudadera": cuenta.talla_sudadera,
+        "acepta_comunicaciones": cuenta.acepta_comunicaciones,
+        "visible_en_listados": cuenta.visible_en_listados,
+        "condiciones_version": cuenta.condiciones_version,
+        "condiciones_aceptadas_en": _fecha(cuenta.condiciones_aceptadas_en),
+        "correo_verificado_en": _fecha(cuenta.correo_verificado_en),
+        "suspendida_en": _fecha(cuenta.suspendida_en),
+        "motivo_suspension": cuenta.motivo_suspension,
+        "baja_en": _fecha(cuenta.baja_en),
+        "version": cuenta.version,
+        "sesiones_activas": sesiones_activas,
+        "ultimas_acciones": [auditoria_panel(f, administradores) for f in ultimas],
+    }
+
+
+def _fecha_texto(valor: Any) -> str | None:
+    """Fecha guardada como texto ISO en `procesos.detalle`, en el formato de la API."""
+    try:
+        return _fecha(datetime.fromisoformat(valor)) if isinstance(valor, str) else None
+    except ValueError:
+        return None
+
+
+def resumen_area(
+    cuentas: dict[str, int], correos: dict[str, int], proceso: Proceso | None
+) -> dict[str, Any]:
+    """Resumen del área (lo amplían 014, 015 y 017 con sus propios bloques)."""
+    detalle = (proceso.detalle or {}) if proceso else {}
+    return {
+        "cuentas": cuentas,
+        "correos": {
+            "pendientes": correos.get("pendiente", 0) + correos.get("enviando", 0),
+            "fallidos": correos.get("fallido", 0),
+        },
+        "worker": {
+            "ultimo_intento_en": _fecha(proceso.ultimo_intento_en) if proceso else None,
+            "ultimo_exito_en": _fecha(proceso.ultimo_exito_en) if proceso else None,
+            "ultimo_envio_en": _fecha_texto(detalle.get("ultimo_envio_en")),
+            "ultimo_error": proceso.ultimo_error if proceso else None,
+        },
+    }

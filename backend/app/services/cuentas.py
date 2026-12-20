@@ -8,7 +8,7 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -24,7 +24,7 @@ from app.core.seguridad import (
 )
 from app.models import Cuenta, TokenCuenta
 from app.services import auditoria, correo, sesiones_cuenta
-from app.services.errores import Conflicto
+from app.services.errores import Conflicto, NoEncontrado
 from app.services.fechas import a_iso
 
 PASSWORD_MIN = 10
@@ -601,3 +601,143 @@ def cambiar_password(
         },
         cuenta_id=cuenta.id,
     )
+
+
+# ── Panel de administración (US8, R17) ────────────────────────────────────────────────────
+
+CUENTA_NO_EXISTE = "La cuenta no existe."
+YA_SUSPENDIDA = "La cuenta ya está suspendida."
+YA_ACTIVA = "La cuenta ya está activa."
+DADA_DE_BAJA = "La cuenta está dada de baja."
+YA_VERIFICADA = "La cuenta ya ha confirmado su correo."
+NO_ACTIVA = "La cuenta no está activa."
+MOTIVO_MIN = 3
+MOTIVO_MAX = 500
+BUSQUEDA_MAX = 100
+ESTADOS = ("activa", "suspendida", "baja")
+
+
+def _texto_busqueda():
+    """La misma expresión que el índice `ix_cuentas_busqueda` (pg_trgm), para que lo use."""
+    return func.lower(Cuenta.nombre + " " + Cuenta.apellidos + " " + Cuenta.correo)
+
+
+def listar_cuentas(
+    db: Session,
+    *,
+    q: str | None = None,
+    estado: str | None = None,
+    verificada: bool | None = None,
+    limite: int = 25,
+    desplazamiento: int = 0,
+) -> tuple[list[Cuenta], int]:
+    """Página de cuentas, de la más reciente a la más antigua, y el total con los filtros."""
+    condiciones = []
+    texto = (q or "").strip().lower()[:BUSQUEDA_MAX]
+    if texto:
+        # `%`, `_` y `\` se buscan como texto, no como comodines.
+        escapado = texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        condiciones.append(_texto_busqueda().like(f"%{escapado}%", escape="\\"))
+    if estado:
+        condiciones.append(Cuenta.estado == estado)
+    if verificada is not None:
+        condiciones.append(
+            Cuenta.correo_verificado_en.is_not(None)
+            if verificada
+            else Cuenta.correo_verificado_en.is_(None)
+        )
+    total = db.scalar(select(func.count()).select_from(Cuenta).where(*condiciones)) or 0
+    filas = db.scalars(
+        select(Cuenta)
+        .where(*condiciones)
+        .order_by(Cuenta.creado_en.desc(), Cuenta.id.desc())
+        .limit(limite)
+        .offset(desplazamiento)
+    ).all()
+    return list(filas), total
+
+
+def obtener_cuenta(db: Session, cuenta_id: int, bloquear: bool = False) -> Cuenta:
+    consulta = select(Cuenta).where(Cuenta.id == cuenta_id)
+    cuenta = db.scalar(consulta.with_for_update() if bloquear else consulta)
+    if cuenta is None:
+        raise NoEncontrado(CUENTA_NO_EXISTE)
+    return cuenta
+
+
+def validar_motivo(valor: str) -> str:
+    motivo = (valor or "").strip()
+    if not MOTIVO_MIN <= len(motivo) <= MOTIVO_MAX:
+        raise DatoInvalido(revisa("motivo"))
+    return motivo
+
+
+def _accion_panel(db: Session, cuenta_id: int, motivo: str, version: int) -> tuple[Cuenta, str]:
+    """Bloquea la fila, valida el motivo y comprueba la versión leída (409 si cambió)."""
+    motivo = validar_motivo(motivo)
+    cuenta = obtener_cuenta(db, cuenta_id, bloquear=True)
+    if cuenta.version != version:
+        raise Conflicto()
+    if cuenta.estado == "baja":
+        raise Conflicto(DADA_DE_BAJA)
+    return cuenta, motivo
+
+
+def suspender(db: Session, cuenta_id: int, admin_id: int, motivo: str, version: int) -> Cuenta:
+    """Suspende con motivo y cierra todas las sesiones: la siguiente petición del corredor → 401."""
+    cuenta, motivo = _accion_panel(db, cuenta_id, motivo, version)
+    if cuenta.estado == "suspendida":
+        raise Conflicto(YA_SUSPENDIDA)
+    cuenta.estado = "suspendida"
+    cuenta.suspendida_en = _ahora()
+    cuenta.motivo_suspension = motivo
+    cuenta.version += 1
+    sesiones_cuenta.revocar_todas(db, cuenta.id)
+    auditoria.registrar(
+        db, "administrador", admin_id, "cuenta.suspendida", "cuenta", cuenta.id, motivo=motivo
+    )
+    return cuenta
+
+
+def reactivar(db: Session, cuenta_id: int, admin_id: int, motivo: str, version: int) -> Cuenta:
+    cuenta, motivo = _accion_panel(db, cuenta_id, motivo, version)
+    if cuenta.estado == "activa":
+        raise Conflicto(YA_ACTIVA)
+    cuenta.estado = "activa"
+    cuenta.suspendida_en = None
+    cuenta.motivo_suspension = None
+    cuenta.version += 1
+    auditoria.registrar(
+        db, "administrador", admin_id, "cuenta.reactivada", "cuenta", cuenta.id, motivo=motivo
+    )
+    return cuenta
+
+
+def reenviar_desde_panel(db: Session, s: Settings, cuenta_id: int, admin_id: int) -> None:
+    """Reenvía la verificación a una cuenta activa sin verificar; si no, 409 con el motivo."""
+    cuenta = obtener_cuenta(db, cuenta_id, bloquear=True)
+    if cuenta.estado != "activa":
+        raise Conflicto(NO_ACTIVA)
+    if cuenta.verificada:
+        raise Conflicto(YA_VERIFICADA)
+    reenviar_verificacion(db, s, cuenta)
+    auditoria.registrar(
+        db, "administrador", admin_id, "cuenta.verificacion_reenviada", "cuenta", cuenta.id
+    )
+
+
+def contar_cuentas(db: Session) -> dict[str, int]:
+    """Cuentas por estado, el total y las verificadas, para el resumen del área."""
+    por_estado = dict(db.execute(select(Cuenta.estado, func.count()).group_by(Cuenta.estado)).all())
+    verificadas = (
+        db.scalar(
+            select(func.count())
+            .select_from(Cuenta)
+            .where(Cuenta.correo_verificado_en.is_not(None), Cuenta.estado != "baja")
+        )
+        or 0
+    )
+    cuentas = {"activas": 0, "suspendidas": 0, "bajas": 0}
+    for estado, n in por_estado.items():
+        cuentas[{"activa": "activas", "suspendida": "suspendidas", "baja": "bajas"}[estado]] = n
+    return {"total": sum(por_estado.values()), "verificadas": verificadas, **cuentas}

@@ -4,12 +4,12 @@
  */
 export const RUTA_AREA_PANEL = 'area-penasagra';
 
-export type SeccionArea = { titulo: string; ruta: '' | 'cuentas' | 'auditoria'; descripcion: string };
+export type SeccionArea = { titulo: string; menu: string; ruta: '' | 'cuentas' | 'auditoria'; descripcion: string };
 
 export const SECCIONES_AREA: readonly SeccionArea[] = [
-  { titulo: 'Resumen del área', ruta: '', descripcion: 'Cuentas, correo y servicio de envío del Área Peñasagra.' },
-  { titulo: 'Cuentas', ruta: 'cuentas', descripcion: 'Busca cuentas de corredor, consulta su ficha y suspéndelas o reactívalas.' },
-  { titulo: 'Auditoría', ruta: 'auditoria', descripcion: 'Registro de las acciones sensibles del área.' },
+  { titulo: 'Resumen del área', menu: 'Resumen', ruta: '', descripcion: 'Cuentas, correo y servicio de envío del Área Peñasagra.' },
+  { titulo: 'Cuentas', menu: 'Cuentas', ruta: 'cuentas', descripcion: 'Busca cuentas de corredor, consulta su ficha y suspéndelas o reactívalas.' },
+  { titulo: 'Auditoría', menu: 'Auditoría', ruta: 'auditoria', descripcion: 'Registro de las acciones sensibles del área.' },
 ];
 
 export function seccionArea(ruta: string | undefined): SeccionArea | undefined {

@@ -113,6 +113,17 @@
     margen de 8 px). **Hallazgo**: el área se carga aparte y la cabecera actualizaba la pista
     antes de que el área la leyera, con lo que «Tu sesión ha caducado» pasaba a ser «ir al
     acceso»; `pistaInicial()` guarda la de la carga de la página.
+  - **US8 (gestión de cuentas en el panel) ✅** (T084–T091): siete rutas bajo `/api/admin/area`
+    (resumen, lista, ficha, suspender, reactivar, reenviar la verificación y auditoría), con
+    `requiere_admin` para leer y `requiere_escritura` para actuar. Lista paginada (`limite` de 1
+    a 100, orden `creado_en DESC, id DESC`) con búsqueda que trata `%` y `_` como texto; suspender
+    y reactivar con motivo de 3 a 500 caracteres y versión (409 si cambió o si el estado no lo
+    permite); suspender revoca las sesiones del corredor. Vistas Resumen, Cuentas, Ficha y
+    Auditoría en el panel, con el diálogo de foco atrapado del área. Grupo «ÁREA PEÑASAGRA» en la
+    barra lateral (A-011). **Hallazgos**: con el grupo, la barra lateral ya se desplaza a
+    1440×900 (todo alcanzable; las once opciones anteriores no se mueven; con el área apagada no
+    cambia nada); axe marcaba a 360 px las tablas que se desplazan sin nada enfocable (la de
+    auditoría es ahora una región enfocable y la lista vacía no pinta tabla).
   - **Punto de control del MVP ✅** (T056): pytest 502, ruff, vitest 283, typecheck y build (el
     fragmento principal sigue en 298,67 kB); `verificar-area-cuentas.mjs` 22/22 con los datos como
     estaban; axe 0 y sin desbordamiento en la web; `verificar-rutas` 40/42, con los dos fallos ya
@@ -362,8 +373,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Continuar el ciclo de la **013-area-cuentas**: `implement` de la US8 (grupo «Área
-     Peñasagra» del panel: cuentas, auditoría y resumen, T084–…) y después US9, US10 y el pulido.
+  1. Continuar el ciclo de la **013-area-cuentas**: `implement` de la US9 (baja inmediata con
+     contraseña, decisión P21: T092–…) y después US10 y el pulido.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local.
   3. Los ajustes de la web y del panel aprobados siguen entrando como historias de la 012; para
@@ -634,6 +645,10 @@
 | 2026-12-20 | 013 | US7: `verificar-logo.mjs --comparar capturas/logo-antes-013.json` con `AREA_ACTIVA=no`, y `--area` con el área encendida (referencia nueva `capturas/logo-area-013.json`) | Apagada: **0 px** en 90 vistas y área → 404. Encendida: logotipo, cabecera, INSCRIPCIONES y menú con 0 px; navegación desplazada solo lo que ocupa el botón; hueco mínimo respetado (el menor, 34,6 px a 1001 px); compacta a 1001, 1024 y 1201 px; desplegable con «Área Peñasagra» al final de 320 a 1000 px |
 | 2026-12-20 | 013 | US7: capturas a 360, 768, 1024 y 1440 px (`capturas/despues-013-apagada` y `capturas/despues-013`) comparadas píxel a píxel con `capturas/antes-013`; desplegable a 360 px | Apagada: 44/44 idénticas. Encendida: 22 idénticas (360 y 768) y 22 que solo cambian en la franja de la cabecera entre el logotipo e INSCRIPCIONES (y 22–90), con el mismo alto; 0 desbordamientos |
 | 2026-12-20 | 013 | US7: vitest, typecheck, build, `verificar-rutas`, `verificar-accesibilidad` y `verificar-area-cuentas.mjs` (US1–US7) | **344 passed**; OK; fragmento principal 301,20 kB (+2,5 kB: acceso, pista e icono) y área 45,18 kB; rutas 40/42 (los dos fallos conocidos de `proxima-edicion`); axe 0 y sin desbordamiento en 17 rutas; **40/40 OK**: «Área Peñasagra» sin sesión e INSCRIPCIONES con su destino, «Mi área» con texto, compacta y en el desplegable, y cambio de rótulo al cerrar la sesión en otra pestaña |
+| 2026-12-20 | 013 | US8: pytest (`tests/test_area_admin.py`, 49 casos nuevos) y ruff | **600 passed**; ruff correcto (137 archivos) |
+| 2026-12-20 | 013 | US8: vitest, typecheck y build | **354 passed** (10 nuevos: barra lateral, vista de diseño sin datos, resumen, lista con paginación, ficha sin secretos, conflicto, diálogo y auditoría); OK; fragmento principal 302,26 kB (+1,06 kB: grupo de la barra lateral) y panel del área 24,93 kB aparte |
+| 2026-12-20 | 013 | US8: `verificar-area-cuentas.mjs` (US1–US8) | **51/51 OK**: grupo en la barra lateral; búsqueda sin distinguir mayúsculas y filtros; ficha sin contraseña ni enlaces; suspender con el foco atrapado y motivo obligatorio (sesión del corredor → 401, acceso → 403); 409 con dos pestañas y «Recargar la ficha»; Esc devuelve el foco; reactivar; reenviar con enlace nuevo en Mailpit; auditoría con quién y motivo; resumen igual que la base; sesión de corredor → 401 en el panel; axe 0 y sin desbordamiento en 4 vistas y el diálogo a 4 anchos; datos como estaban |
+| 2026-12-20 | 013 | US8: `verificar-panel-aa.mjs` y `verificar-panel.mjs --comparar capturas/panel-antes-013.json` (encendida y con `AREA_ACTIVA=no`) | axe 0 en 81 vistas (26 rutas, 3 de ellas del área). Encendida: las once opciones anteriores, la barra, el contenido y el logotipo sin moverse; el grupo añade sus tres opciones al final y las 8 ventanas pasan a desplazarse, con todo alcanzable. Apagada: igual que antes (7 ventanas con desplazamiento y 1 sin él) y el área → 404 |
 
 ## Bloqueos
 

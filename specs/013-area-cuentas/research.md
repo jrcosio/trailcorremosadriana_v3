@@ -421,6 +421,26 @@ constitución o una decisión del propietario (P#).
     llaman a la API (BASE_COMUN §11).
 - **Comprobación**: `verificar-panel-aa.mjs` recoge `.admin-sidebar nav a`, así que revisa las
   rutas nuevas sin cambios.
+- **Implementación (US8, 2026-12-20)**:
+  - **Vistas**: `Resumen.tsx`, `Cuentas.tsx`, `FichaCuenta.tsx` y `Auditoria.tsx`, con su parte
+    de presentación separada de la que pide datos (vitest pinta el marcado sin red). `comun.tsx`
+    lleva la carga con sus estados (una respuesta 401 devuelve el panel al acceso y una respuesta
+    tardía se descarta) y la paginación. Los filtros se pueden enlazar por la dirección
+    (`?estado=suspendida`, `?entidad=cuenta&entidad_id=7`): así enlazan el resumen y la ficha.
+  - **Acciones**: el diálogo es `area/componentes/Dialogo.tsx` (foco atrapado, Esc y vuelta del
+    foco). Tras una acción, el botón que lo abrió puede desaparecer, así que el foco pasa al
+    aviso. Un 409 se anuncia con «Recargar la ficha» y no pisa nada.
+  - **Estilos**: las vistas importan `styles/area.css` (todo con prefijo `area-`), que gana su
+    bloque «US8 · Panel». El rótulo del grupo necesita separarse del último enlace del grupo
+    principal: **A-011** en `ajustes.css`.
+  - **Barra lateral**: el texto visible de las entradas es «Resumen», «Cuentas» y «Auditoría»
+    (`menu` en `secciones.ts`); el `nav` lleva `aria-label="Área Peñasagra"`. Con el área
+    encendida, la barra lateral pasa de 7 a 8 ventanas con desplazamiento: a 1440×900 ya no cabe
+    entera. Todo sigue alcanzable con el teclado y con la rueda (A-008), y las once opciones
+    anteriores no se mueven. Con el área apagada, la barra lateral es la de antes.
+  - **Hallazgo de axe** (`scrollable-region-focusable` a 360 px): una tabla que se desplaza en
+    horizontal sin nada enfocable dentro no se puede recorrer con el teclado. La tabla de
+    auditoría es una región enfocable con nombre, y la lista vacía ya no pinta la tabla.
 
 ## R21. Caddy
 

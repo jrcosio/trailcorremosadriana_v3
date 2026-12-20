@@ -10,7 +10,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Auditoria
+from app.models import Administrador, Auditoria
 from app.services.fechas import MADRID
 
 
@@ -88,3 +88,12 @@ def ultimas_de(db: Session, entidad: str, entidad_id: int | str, n: int = 10) ->
             .limit(n)
         ).all()
     )
+
+
+def nombres_administradores(db: Session, filas: list[Auditoria]) -> dict[int, str]:
+    """Usuario del panel de cada administrador que aparece como actor en `filas`."""
+    ids = {f.actor_id for f in filas if f.actor_tipo == "administrador" and f.actor_id is not None}
+    if not ids:
+        return {}
+    consulta = select(Administrador.id, Administrador.usuario).where(Administrador.id.in_(ids))
+    return {i: u for i, u in db.execute(consulta).all()}

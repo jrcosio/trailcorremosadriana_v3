@@ -26,6 +26,13 @@ import { tokenDeUrl } from '@/area/lib/token';
 import AreaAdmin from '@/components/admin/area/AreaAdmin';
 import { consulta, rangoPagina } from '@/components/admin/area/lib/api';
 import { seccionArea } from '@/components/admin/area/secciones';
+import Admin from '@/components/admin/Admin';
+import { VistaResumen } from '@/components/admin/area/Resumen';
+import { filtrosDe, TablaCuentas } from '@/components/admin/area/Cuentas';
+import { DialogoAccion, sesionesTexto, VistaFicha } from '@/components/admin/area/FichaCuenta';
+import { errorFechas, filtrosAuditoriaDe, ListaAuditoria } from '@/components/admin/area/Auditoria';
+import { claseEstado, errorMotivo, fechaHora, nombreAccion } from '@/components/admin/area/lib/formato';
+import type { CuentaPanel, CuentaPanelFicha, RegistroAuditoria, ResumenArea } from '@/components/admin/area/lib/api';
 
 const json = (estado: number, cuerpo: unknown, cabeceras: Record<string, string> = {}) =>
   new Response(JSON.stringify(cuerpo), { status: estado, headers: { 'Content-Type': 'application/json', ...cabeceras } });
@@ -243,9 +250,9 @@ describe('Web y panel: el área va aparte (R18, R20)', () => {
   });
 
   it('panel: vista de demostración, área apagada y sección desconocida', () => {
-    expect(renderToStaticMarkup(<AreaAdmin path="/admin/area-penasagra/cuentas" previewOnly areaActiva={false} />)).toContain('Vista de diseño');
-    expect(renderToStaticMarkup(<AreaAdmin path="/admin/area-penasagra" previewOnly={false} areaActiva={false} />)).toContain('Esta sección no está disponible.');
-    expect(renderToStaticMarkup(<AreaAdmin path="/admin/area-penasagra/otra" previewOnly={false} areaActiva />)).toContain('Esta sección no existe.');
+    expect(renderToStaticMarkup(<AreaAdmin path="/admin/area-penasagra/cuentas" previewOnly areaActiva={false} onSinSesion={() => {}} />)).toContain('Vista de diseño');
+    expect(renderToStaticMarkup(<AreaAdmin path="/admin/area-penasagra" previewOnly={false} areaActiva={false} onSinSesion={() => {}} />)).toContain('Esta sección no está disponible.');
+    expect(renderToStaticMarkup(<AreaAdmin path="/admin/area-penasagra/otra" previewOnly={false} areaActiva onSinSesion={() => {}} />)).toContain('Esta sección no existe.');
     expect(seccionArea(undefined)?.titulo).toBe('Resumen del área');
     expect(seccionArea('auditoria')?.titulo).toBe('Auditoría');
   });
@@ -686,5 +693,164 @@ describe('US7 · Acceso «Área Peñasagra» en la cabecera (FR-031, FR-032, P18
     dejar();
     guardarPista(undefined, { activa: true, autenticada: false });
     expect(avisos).toBe(1);
+  });
+});
+
+describe('US8 · Panel del área (FR-033–FR-039, R20)', () => {
+  const nada = () => {};
+  const cuenta: CuentaPanel = { id: 7, nombre: 'Ana', apellidos: 'Prueba Peñasagra', correo: 'ana@example.test', estado: 'activa', verificada: true, creado_en: '2026-12-01T09:00:00Z', ultimo_acceso_en: null };
+  const registro: RegistroAuditoria = { id: 3, creado_en: '2026-12-20T09:30:00Z', actor_tipo: 'administrador', actor_id: 1, actor: 'organizacion', accion: 'cuenta.suspendida', entidad: 'cuenta', entidad_id: '7', motivo: 'Uso indebido', datos: {} };
+  const ficha: CuentaPanelFicha = {
+    ...cuenta,
+    telefono: '',
+    talla_camiseta: 'M',
+    talla_sudadera: null,
+    acepta_comunicaciones: false,
+    visible_en_listados: false,
+    condiciones_version: 'pendiente',
+    condiciones_aceptadas_en: '2026-12-01T09:00:00Z',
+    correo_verificado_en: '2026-12-01T09:05:00Z',
+    suspendida_en: null,
+    motivo_suspension: null,
+    baja_en: null,
+    version: 4,
+    sesiones_activas: 2,
+    ultimas_acciones: [registro],
+  };
+
+  it('la barra lateral muestra el grupo «ÁREA PEÑASAGRA» en la vista de diseño', () => {
+    const html = renderToStaticMarkup(<Admin path="/admin" previewOnly />);
+    expect(html).toContain('<span class="sidebar-label sidebar-label-area">ÁREA PEÑASAGRA</span><nav aria-label="Área Peñasagra">');
+    for (const [href, texto] of [
+      ['/admin/area-penasagra', 'Resumen'],
+      ['/admin/area-penasagra/cuentas', 'Cuentas'],
+      ['/admin/area-penasagra/auditoria', 'Auditoría'],
+    ])
+      expect(html).toMatch(new RegExp(`<a href="${href}" class="">.*?${texto}</a>`));
+    const enCuentas = renderToStaticMarkup(<Admin path="/admin/area-penasagra/cuentas" previewOnly />);
+    expect(enCuentas).toMatch(/<a href="\/admin\/area-penasagra\/cuentas" class="selected">/);
+  });
+
+  it('en la vista de diseño ninguna vista del área pide datos', () => {
+    for (const ruta of ['', '/cuentas', '/cuentas/7', '/auditoria']) {
+      const html = renderToStaticMarkup(<AreaAdmin path={`/admin/area-penasagra${ruta}`} previewOnly areaActiva onSinSesion={nada} />);
+      expect(html).toContain('Vista de diseño');
+      expect(html).not.toContain('Cargando');
+    }
+    expect(renderToStaticMarkup(<AreaAdmin path="/admin/area-penasagra/auditoria/7" previewOnly={false} areaActiva onSinSesion={nada} />)).toContain('Esta sección no existe.');
+  });
+
+  it('fechas peninsulares, estados y acciones legibles', () => {
+    expect(fechaHora('2026-12-20T09:30:00Z')).toMatch(/^20 dic 2026, 10:30$/);
+    expect(fechaHora('2026-07-01T09:30:00Z')).toContain('11:30');
+    expect(fechaHora(null)).toBe('—');
+    expect([claseEstado('activa'), claseEstado('suspendida'), claseEstado('baja')]).toEqual(['published', 'draft', 'area-estado-baja']);
+    expect(nombreAccion('cuenta.reactivada')).toBe('Cuenta reactivada');
+    expect(nombreAccion('otra.cosa')).toBe('otra.cosa');
+    expect(sesionesTexto(0)).toBe('Ninguna sesión abierta');
+    expect(sesionesTexto(1)).toBe('1 sesión abierta');
+    expect(sesionesTexto(3)).toBe('3 sesiones abiertas');
+  });
+
+  it('el resumen cuenta cuentas y correos y dice cuándo fue el último envío', () => {
+    const r: ResumenArea = { cuentas: { total: 12, verificadas: 9, activas: 10, suspendidas: 1, bajas: 1 }, correos: { pendientes: 2, fallidos: 1 }, worker: { ultimo_intento_en: null, ultimo_exito_en: null, ultimo_envio_en: null, ultimo_error: null } };
+    const html = renderToStaticMarkup(<VistaResumen r={r} />);
+    expect(html).toContain('<strong>12</strong><span>Cuentas registradas</span>');
+    expect(html).toContain('<strong>9</strong><span>Con el correo verificado</span>');
+    expect(html).toContain('href="/admin/area-penasagra/cuentas?estado=suspendida"');
+    expect(html).toContain('<dt>Correos pendientes</dt><dd>2</dd>');
+    expect(html).toContain('Todavía no se ha enviado ningún correo.');
+    expect(html).not.toContain('error-message');
+    const conError = renderToStaticMarkup(<VistaResumen r={{ ...r, worker: { ...r.worker, ultimo_envio_en: '2026-12-20T09:30:00Z', ultimo_error: 'SMTP caído' } }} />);
+    expect(conError).toContain('20 dic 2026, 10:30');
+    expect(conError).toContain('Último error del servicio de envío: SMTP caído');
+  });
+
+  it('la lista enlaza cada ficha y pagina con el total de la API', () => {
+    const pagina = { elementos: [cuenta, { ...cuenta, id: 6, estado: 'suspendida' as const, verificada: false }], total: 27, limite: 25, desplazamiento: 25 };
+    const html = renderToStaticMarkup(<TablaCuentas pagina={pagina} filtrando={false} onPagina={nada} />);
+    expect(html).toContain('<a class="area-admin-nombre" href="/admin/area-penasagra/cuentas/7"><strong>Ana Prueba Peñasagra</strong></a>');
+    expect(html).toContain('<span class="status-pill draft">Suspendida</span><small>Sin verificar</small>');
+    expect(html).toContain('Del 26 al 27 de 27');
+    expect(html).toMatch(/<button type="button" class="button secondary">.*?Anterior<\/button><button type="button" class="button secondary" disabled="">Siguiente/);
+    const vacia = renderToStaticMarkup(<TablaCuentas pagina={{ elementos: [], total: 0, limite: 25, desplazamiento: 0 }} filtrando onPagina={nada} />);
+    expect(vacia).toContain('No hay cuentas que coincidan.');
+    // Sin filas no se pinta la tabla: a 360 px sería una zona desplazable sin nada que enfocar.
+    expect(vacia).not.toContain('<table');
+    expect(vacia).toContain('Sin resultados');
+    expect(vacia).not.toContain('Siguiente');
+  });
+
+  it('los filtros de la dirección solo admiten valores conocidos', () => {
+    expect(filtrosDe(new URLSearchParams('estado=suspendida&verificada=true&q=ana'))).toEqual({ q: 'ana', estado: 'suspendida', verificada: 'true' });
+    expect(filtrosDe(new URLSearchParams('estado=borrada&verificada=si'))).toEqual({ q: '', estado: '', verificada: '' });
+    expect(filtrosAuditoriaDe(new URLSearchParams('entidad=cuenta&entidad_id=7x&actor_tipo=robot&desde=2026-12-01&hasta=ayer'))).toEqual({ entidad: 'cuenta', entidad_id: '7', actor_tipo: '', desde: '2026-12-01', hasta: '' });
+    expect(errorFechas({ desde: '2026-12-02', hasta: '2026-12-01' })).toBe('La fecha «desde» no puede ser posterior a «hasta».');
+    expect(errorFechas({ desde: '2026-12-01', hasta: '2026-12-01' })).toBeNull();
+  });
+
+  it('la ficha muestra datos, sesiones y acciones, nunca la contraseña ni los enlaces', () => {
+    const html = renderToStaticMarkup(<VistaFicha c={ficha} aviso={null} onAccion={nada} onRecargar={nada} />);
+    expect(html).toContain('<dt>Sesiones</dt><dd>2 sesiones abiertas</dd>');
+    expect(html).toContain('<dt>Condiciones</dt><dd>Pendientes de aprobación por la asociación</dd>');
+    expect(html).toContain('<dt>Teléfono</dt><dd>Sin indicar</dd>');
+    expect(html).toContain('Cuenta suspendida');
+    expect(html).toContain('href="/admin/area-penasagra/auditoria?entidad=cuenta&amp;entidad_id=7"');
+    // La tabla puede desplazarse en horizontal: su zona se enfoca con el teclado.
+    expect(html).toContain('<div class="admin-table-wrap" role="region" aria-label="Últimas acciones de la cuenta" tabindex="0">');
+    expect(html).toContain('Suspender cuenta');
+    expect(html).not.toContain('Reactivar cuenta');
+    expect(html).not.toContain('Reenviar verificación');
+    expect(html.toLowerCase()).not.toMatch(/contraseña|password|hash|token|enlace de verificación/);
+
+    const sinVerificar = renderToStaticMarkup(<VistaFicha c={{ ...ficha, verificada: false, correo_verificado_en: null }} aviso={null} onAccion={nada} onRecargar={nada} />);
+    expect(sinVerificar).toContain('Reenviar verificación');
+    expect(sinVerificar).toContain('<dt>Verificación del correo</dt><dd>Sin verificar</dd>');
+
+    const suspendida = renderToStaticMarkup(<VistaFicha c={{ ...ficha, estado: 'suspendida', suspendida_en: '2026-12-20T09:30:00Z', motivo_suspension: 'Uso indebido' }} aviso={null} onAccion={nada} onRecargar={nada} />);
+    expect(suspendida).toContain('Reactivar cuenta');
+    expect(suspendida).toContain('Motivo: «Uso indebido».');
+    expect(suspendida).not.toContain('Suspender cuenta');
+
+    const baja = renderToStaticMarkup(<VistaFicha c={{ ...ficha, estado: 'baja', baja_en: '2026-12-20T09:30:00Z' }} aviso={null} onAccion={nada} onRecargar={nada} />);
+    expect(baja).toContain('Una cuenta dada de baja no admite acciones.');
+    expect(baja).not.toMatch(/Suspender cuenta|Reactivar cuenta|Reenviar verificación/);
+  });
+
+  it('un conflicto se anuncia y ofrece recargar la ficha', () => {
+    const html = renderToStaticMarkup(<VistaFicha c={ficha} aviso={{ tipo: 'error', texto: 'Otra persona ha modificado estos datos. Recarga la página antes de guardar.', recargar: true }} onAccion={nada} onRecargar={nada} />);
+    expect(html).toContain('role="alert"><span>Otra persona ha modificado estos datos.');
+    expect(html).toContain('Recargar la ficha');
+    const hecho = renderToStaticMarkup(<VistaFicha c={ficha} aviso={{ tipo: 'ok', texto: 'Cuenta reactivada. Ya puede volver a entrar.' }} onAccion={nada} onRecargar={nada} />);
+    expect(hecho).toContain('class="success-message" role="status"');
+  });
+
+  it('el diálogo pide el motivo con su etiqueta, ayuda y error', () => {
+    const props = { c: ficha, motivo: '', error: null, enviando: false, onMotivo: nada, onConfirmar: nada, onCerrar: nada };
+    const suspender = renderToStaticMarkup(<DialogoAccion {...props} accion="suspender" />);
+    expect(suspender).toContain('role="dialog" aria-modal="true"');
+    expect(suspender).toContain('¿Suspender esta cuenta?');
+    expect(suspender).toContain('<label for="motivo-accion">Motivo</label><textarea id="motivo-accion" rows="3" maxLength="500" required="" aria-describedby="motivo-accion-ayuda">');
+    expect(suspender).toContain('Se cerrarán sus sesiones abiertas (2).');
+    const conError = renderToStaticMarkup(<DialogoAccion {...props} accion="reactivar" error="Escribe el motivo (al menos 3 caracteres)." />);
+    expect(conError).toContain('aria-invalid="true" aria-describedby="motivo-accion-ayuda motivo-accion-error"');
+    expect(conError).toContain('Reactivar cuenta');
+    const reenviar = renderToStaticMarkup(<DialogoAccion {...props} accion="reenviar" />);
+    expect(reenviar).toContain('Se enviará un enlace nuevo a ana@example.test.');
+    expect(reenviar).not.toContain('textarea');
+    expect(renderToStaticMarkup(<DialogoAccion {...props} accion={null} />)).toBe('');
+    expect(errorMotivo('ab')).toBe('Escribe el motivo (al menos 3 caracteres).');
+    expect(errorMotivo('   abc  ')).toBeNull();
+    expect(errorMotivo('x'.repeat(501))).toBe('El motivo no puede pasar de 500 caracteres.');
+  });
+
+  it('la auditoría enlaza la cuenta afectada y nombra al actor', () => {
+    const html = renderToStaticMarkup(<ListaAuditoria pagina={{ elementos: [registro], total: 1, limite: 25, desplazamiento: 0 }} filtrando={false} onPagina={nada} />);
+    expect(html).toContain('<a href="/admin/area-penasagra/cuentas/7">Cuenta n.º 7</a>');
+    expect(html).toContain('<td><strong>Cuenta suspendida</strong></td>');
+    expect(html).toContain('<td>organizacion</td><td>Uso indebido</td>');
+    expect(html).toContain('Del 1 al 1 de 1');
+    const vacia = renderToStaticMarkup(<ListaAuditoria pagina={{ elementos: [], total: 0, limite: 25, desplazamiento: 0 }} filtrando onPagina={nada} />);
+    expect(vacia).toContain('No hay acciones que coincidan.');
   });
 });

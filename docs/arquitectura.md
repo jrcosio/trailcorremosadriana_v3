@@ -110,6 +110,9 @@ repositorio.
     - `components/AccesoArea.tsx`: botón secundario `.nav-area` entre `<nav>` y «INSCRIPCIONES»
       por encima de 1000 px y enlace `.nav-area-movil` al final del desplegable hasta 1000 px.
       Dice «Mi área» con sesión. Con el área apagada no se pinta y la cabecera queda igual.
+  - A-011: grupo «ÁREA PEÑASAGRA» de la barra lateral del panel (feature 013, US8; research R20).
+    - Segundo rótulo `.sidebar-label-area`, separado 28 px del grupo principal. Con el área
+      apagada no se pinta y la barra lateral queda igual.
     - El estado sale de la pista de `localStorage` y se confirma con `GET /api/area/sesion`.
     - Forma compacta (icono con nombre accesible) en 1001–1089 y 1201–1251 px, donde el texto no
       deja el hueco mínimo junto al logotipo. Lo vigila `verificar-logo.mjs --area`.

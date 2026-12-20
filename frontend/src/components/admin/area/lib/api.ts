@@ -37,3 +37,65 @@ export async function pedirPanel<T>(url: string, init: RequestInit = {}): Promis
 export function enviarPanel<T>(url: string, cuerpo: unknown = {}): Promise<Resultado<T>> {
   return pedirPanel<T>(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
 }
+
+// ── Datos del panel (contracts/admin-area.openapi.yaml) ─────────────────────────────────────
+
+export type EstadoCuenta = 'activa' | 'suspendida' | 'baja';
+
+export type CuentaPanel = {
+  id: number;
+  nombre: string;
+  apellidos: string;
+  correo: string;
+  estado: EstadoCuenta;
+  verificada: boolean;
+  creado_en: string;
+  ultimo_acceso_en: string | null;
+};
+
+export type RegistroAuditoria = {
+  id: number;
+  creado_en: string;
+  actor_tipo: 'administrador' | 'cuenta' | 'sistema';
+  actor_id: number | null;
+  actor: string;
+  accion: string;
+  entidad: string;
+  entidad_id: string;
+  motivo: string | null;
+  datos: Record<string, unknown>;
+};
+
+export type CuentaPanelFicha = CuentaPanel & {
+  telefono: string;
+  talla_camiseta: string | null;
+  talla_sudadera: string | null;
+  acepta_comunicaciones: boolean;
+  visible_en_listados: boolean;
+  condiciones_version: string;
+  condiciones_aceptadas_en: string | null;
+  correo_verificado_en: string | null;
+  suspendida_en: string | null;
+  motivo_suspension: string | null;
+  baja_en: string | null;
+  version: number;
+  sesiones_activas: number;
+  ultimas_acciones: RegistroAuditoria[];
+};
+
+export type ResumenArea = {
+  cuentas: {
+    total: number;
+    verificadas: number;
+    activas: number;
+    suspendidas: number;
+    bajas: number;
+  };
+  correos: { pendientes: number; fallidos: number };
+  worker: {
+    ultimo_intento_en: string | null;
+    ultimo_exito_en: string | null;
+    ultimo_envio_en: string | null;
+    ultimo_error: string | null;
+  };
+};
