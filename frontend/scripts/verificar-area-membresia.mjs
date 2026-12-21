@@ -242,10 +242,143 @@ async function us1() {
   return { lucia, socioId: Number(socioId), numero };
 }
 
+// ── US2 · El carnet en el inicio del área ───────────────────────────────────────────────────
+
+/** Concede una anualidad de cortesía por la API del panel (como el diálogo de alta). */
+async function concederPorApi(panel, cuentaId, motivo = 'Anualidad de la verificación 014') {
+  const csrf = (await panel.cookies()).find((c) => c.name === 'penasagra_csrf')?.value ?? '';
+  const r = await panel.request.post(`${base}/api/admin/area/cuentas/${cuentaId}/anualidades`, {
+    headers: { Origin: origen, 'X-CSRF-Token': csrf },
+    data: { plan: 'base', origen: 'cortesia', importe_centimos: 0, motivo, inicio_previsto: null },
+  });
+  if (r.status() !== 201) throw Error(`no se pudo conceder la anualidad a ${cuentaId}: ${r.status()}`);
+  return (await r.json()).id;
+}
+
+/** Abre el inicio del área y espera al bloque de membresía indicado. */
+async function abrirInicio(pg, selector) {
+  await pg.goto(`${base}/area-penasagra`, { waitUntil: 'networkidle' });
+  await pg.waitForSelector(selector, { timeout: 15000 });
+}
+
+/** Lo que se sale del carnet o de la ventana (el carnet se lee entero, FR-018). */
+async function recortes(pg, ancho) {
+  return pg.evaluate((ancho) => {
+    const carnet = document.querySelector('.area-carnet')?.getBoundingClientRect();
+    if (!carnet) return ['sin carnet'];
+    const fuera = [];
+    if (carnet.left < 0 || carnet.right > ancho) fuera.push(`carnet ${Math.round(carnet.left)}–${Math.round(carnet.right)}`);
+    for (const sel of ['.area-carnet-logo', '.area-carnet-numero', '.area-carnet-nombre', '.area-carnet-etiquetas', '.area-carnet-vigencia', '.area-carnet-qr', '.area-carnet-ampliar', '.area-carnet-lema']) {
+      const r = document.querySelector(sel)?.getBoundingClientRect();
+      if (!r) fuera.push(`${sel} no está`);
+      else if (r.left < carnet.left - 0.5 || r.right > carnet.right + 0.5 || r.width === 0) fuera.push(`${sel} ${Math.round(r.left)}–${Math.round(r.right)}`);
+    }
+    return fuera;
+  }, ancho);
+}
+
+async function us2({ lucia, numero }) {
+  const { ctx: panel } = await contextoPanel();
+  const finCadena = psql(`SELECT to_char(max(a.fin) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') FROM anualidades a JOIN socios s ON s.id = a.socio_id WHERE s.cuenta_id = ${lucia.id}`);
+
+  // Escenario 1: el carnet con todos sus datos, legible entero a cada ancho (escenario 7).
+  const socia = await contextoConSesion(lucia.correo);
+  const pg = await socia.newPage();
+  const incidencias = [];
+  const esperados = [`N.º de socio ${numeroSocio(numero)}`, 'Lucía Prueba Peñasagra', 'Base', 'Activa', `Válida hasta ${fechaHoraPeninsular(finCadena)}`, 'Ampliar QR', 'Corremos por Adriana'];
+  let trazado = '';
+  for (const ancho of ANCHOS) {
+    await pg.setViewportSize({ width: ancho, height: 900 });
+    await abrirInicio(pg, '.area-carnet');
+    const carnet = await textoDe(pg, '.area-carnet');
+    const faltan = esperados.filter((t) => !carnet.includes(t));
+    if (faltan.length) incidencias.push(`${ancho}px carnet sin ${faltan.join(', ')}`);
+    const ventajas = await textoDe(pg, '.area-ventajas');
+    if (!ventajas.includes('Aún no hay ventajas publicadas.')) incidencias.push(`${ancho}px ventajas: «${ventajas}»`);
+    for (const r of await recortes(pg, ancho)) incidencias.push(`${ancho}px recortado: ${r}`);
+    await revisar(pg, ancho, 'inicio con carnet', incidencias);
+    trazado ||= (await pg.getAttribute('.area-carnet-qr path', 'd')) ?? '';
+  }
+  if (incidencias.length) fallo(`US2 carnet:\n  ${incidencias.join('\n  ')}`);
+  else ok(`US2 carnet con número, nombre, modalidad, «Activa», «Válida hasta ${fechaHoraPeninsular(finCadena)}», QR y «Corremos por Adriana»; legible entero, axe 0 y sin desbordamiento a ${ANCHOS.join('/')} px`);
+
+  // Escenario 2: «Ampliar QR» con el teclado; el foco queda dentro, Esc cierra y vuelve al botón.
+  await pg.setViewportSize({ width: 360, height: 740 });
+  await abrirInicio(pg, '.area-carnet');
+  await pg.focus('.area-carnet-ampliar');
+  await pg.keyboard.press('Enter');
+  await pg.waitForSelector('.area-dialogo .area-carnet-qr-grande');
+  const dialogo = [];
+  await revisar(pg, 360, 'QR ampliado', dialogo);
+  const dentro = [];
+  for (let i = 0; i < 4; i++) {
+    await pg.keyboard.press(i % 2 ? 'Shift+Tab' : 'Tab');
+    dentro.push(await pg.evaluate(() => Boolean(document.activeElement?.closest('.area-dialogo'))));
+  }
+  const grande = await pg.evaluate(() => document.querySelector('.area-carnet-qr-grande')?.getBoundingClientRect().width ?? 0);
+  const mismoTrazado = (await pg.getAttribute('.area-carnet-qr-grande path', 'd')) === trazado;
+  await pg.keyboard.press('Escape');
+  await pg.waitForSelector('.area-dialogo', { state: 'detached' });
+  const vuelta = await pg.evaluate(() => document.activeElement?.classList.contains('area-carnet-ampliar'));
+  if (dentro.includes(false) || !vuelta || grande < 250 || !mismoTrazado || dialogo.length) fallo(`US2 «Ampliar QR»: foco dentro ${dentro}, vuelta ${vuelta}, ${Math.round(grande)} px, mismo trazado ${mismoTrazado} ${dialogo.join(' ')}`);
+  else ok(`US2 «Ampliar QR» con el teclado: QR de ${Math.round(grande)} px, el foco no sale del diálogo, Esc cierra y el foco vuelve al botón; axe 0`);
+
+  // Escenario 3: el mismo QR en otro dispositivo (otra sesión).
+  const otro = await contextoConSesion(lucia.correo, { viewport: { width: 1024, height: 900 } });
+  const pg2 = await otro.newPage();
+  await abrirInicio(pg2, '.area-carnet');
+  const trazado2 = await pg2.getAttribute('.area-carnet-qr path', 'd');
+  await otro.close();
+  if (!trazado || trazado2 !== trazado) fallo('US2 el QR cambia entre dispositivos');
+  else ok(`US2 el mismo QR en dos dispositivos (${trazado.length} caracteres de trazado)`);
+  await socia.close();
+
+  // Escenarios 4–6: sin membresía, caducada y suspendida, a cada ancho.
+  const marta = await crearCuenta('Marta');
+  const nuria = await crearCuenta('Nuria');
+  const olga = await crearCuenta('Olga');
+  const socioNuria = await concederPorApi(panel, nuria.id);
+  const socioOlga = await concederPorApi(panel, olga.id);
+  // Nuria: la anualidad se desplaza 13 meses atrás (caducada). Olga: suspendida por SQL.
+  psql(`UPDATE anualidades SET inicio = inicio - interval '13 months', fin = fin - interval '13 months' WHERE socio_id = ${socioNuria}`);
+  psql(`UPDATE socios SET suspendido_en = now(), motivo_suspension = 'Verificación 014' WHERE id = ${socioOlga}`);
+  const caducoNuria = psql(`SELECT to_char(fin AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') FROM anualidades WHERE socio_id = ${socioNuria}`);
+  const numeroNuria = Number(psql(`SELECT numero FROM socios WHERE id = ${socioNuria}`));
+  const casos = [
+    { persona: marta, selector: '#hazte-socio', nombre: '«Hazte socio»', textos: ['Hazte socio', 'Base', 'Colaborador', 'Importe pendiente de aprobación', 'la asociación puede registrar tu cuota a mano', 'Contactar con la asociación'] },
+    { persona: nuria, selector: '#renovar', nombre: '«Renovar»', textos: ['Renovar', `Caducó el ${fechaHoraPeninsular(caducoNuria)}.`, 'Tu carnet ya no es válido.', `número de socio, ${numeroSocio(numeroNuria)}`, 'Contactar con la asociación'] },
+    { persona: olga, selector: '#suspendida', nombre: 'aviso de suspensión', textos: ['Membresía suspendida', 'tu carnet no es válido'] },
+  ];
+  const fallos = [];
+  for (const caso of casos) {
+    const ctx = await contextoConSesion(caso.persona.correo);
+    const p = await ctx.newPage();
+    for (const ancho of ANCHOS) {
+      await p.setViewportSize({ width: ancho, height: 900 });
+      await abrirInicio(p, caso.selector);
+      if (caso.selector === '#hazte-socio') await p.waitForSelector('.area-modalidad', { timeout: 15000 });
+      const region = `section[aria-labelledby="${caso.selector.slice(1)}"]`;
+      const bloque = await textoDe(p, region);
+      const faltan = caso.textos.filter((t) => !bloque.includes(t));
+      if (faltan.length) fallos.push(`${ancho}px ${caso.nombre} sin ${faltan.join(', ')}`);
+      if (/\d+,\d\d\s?€/.test(bloque)) fallos.push(`${ancho}px ${caso.nombre} con un importe`);
+      if (await p.$('.area-carnet')) fallos.push(`${ancho}px ${caso.nombre} con carnet`);
+      const enlace = await p.getAttribute(`${region} a.text-link`, 'href');
+      if (enlace !== '/contacto') fallos.push(`${ancho}px ${caso.nombre}: enlace ${enlace}`);
+      await revisar(p, ancho, caso.nombre, fallos);
+    }
+    await ctx.close();
+  }
+  await panel.close();
+  if (fallos.length) fallo(`US2 inicio según la membresía:\n  ${fallos.join('\n  ')}`);
+  else ok(`US2 «Hazte socio» (modalidades con «Importe pendiente de aprobación»), «Renovar» con «Caducó el …» y aviso de suspensión, sin carnet ni importes; axe 0 y sin desbordamiento a ${ANCHOS.join('/')} px`);
+}
+
 // ── Ejecución ───────────────────────────────────────────────────────────────────────────────
 
 try {
-  await us1();
+  const datos = await us1();
+  await us2(datos);
   if (externas.size) fallo(`Peticiones a otros orígenes: ${[...externas].join(', ')}`);
   else ok('Ninguna petición a otros orígenes');
 } catch (e) {

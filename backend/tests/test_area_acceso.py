@@ -92,7 +92,15 @@ def test_una_cuenta_sin_verificar_entra_y_yo_lo_dice(base_migrada):
         yo = c.get("/api/area/yo").json()
     assert yo["verificada"] is False
     assert yo["puede"] == {"editar_perfil": False, "cambiar_password": False}
-    assert yo["membresia"] == {"estado": "sin_membresia"}
+    # Feature 014 (US2): el bloque completo del esquema Membresia, sin socio.
+    assert yo["membresia"] == {
+        "estado": "sin_membresia",
+        "numero": None,
+        "plan": None,
+        "renovacion": None,
+        "vigente_hasta": None,
+        "caducada_en": None,
+    }
     assert yo["correo"] == CORREO_CUENTA
     assert "hash_password" not in str(yo) and "token" not in str(yo)
 

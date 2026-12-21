@@ -43,7 +43,8 @@ from app.schemas.area_cuenta import (
     cuenta_resumen,
     cuenta_yo,
 )
-from app.services import auditoria, cuentas, limites, sesiones_cuenta
+from app.schemas.area_membresia import membresia_corredor
+from app.services import auditoria, cuentas, limites, membresia, sesiones_cuenta
 from app.services.sesiones_cuenta import SesionCuentaValida
 
 router = APIRouter(prefix="/api/area", tags=["area"], dependencies=[Depends(area_activa)])
@@ -259,7 +260,12 @@ def yo(
     cuenta = db.get(Cuenta, sesion.cuenta_id)
     if cuenta is None:
         raise HTTPException(status_code=401, detail=SIN_SESION)
-    return cuenta_yo(cuenta)
+    return _yo(db, cuenta)
+
+
+def _yo(db: Session, cuenta: Cuenta) -> dict:
+    """`cuenta_yo` con la membresía calculada ahora (feature 014, US2)."""
+    return cuenta_yo(cuenta, membresia_corredor(membresia.estado(db, cuenta.id)))
 
 
 @router.patch("/yo/perfil")
@@ -280,7 +286,7 @@ def actualizar_perfil(
         raise HTTPException(status_code=401, detail=SIN_SESION)
     db.commit()
     db.refresh(cuenta)
-    return cuenta_yo(cuenta)
+    return _yo(db, cuenta)
 
 
 def _cuenta_de(db: Session, sesion: SesionCuentaValida) -> Cuenta:

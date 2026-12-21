@@ -58,7 +58,9 @@ def cuenta_resumen(cuenta: Cuenta) -> dict[str, Any]:
     return {"nombre": cuenta.nombre, "verificada": cuenta.verificada}
 
 
-def cuenta_yo(cuenta: Cuenta) -> dict[str, Any]:
+def cuenta_yo(cuenta: Cuenta, membresia: dict[str, Any]) -> dict[str, Any]:
+    """`GET /api/area/yo`. Feature 014 (US2): `membresia` según el esquema Membresia, calculada
+    en la misma petición (FR-003)."""
     verificada = cuenta.verificada
     return {
         "id": cuenta.id,
@@ -78,7 +80,7 @@ def cuenta_yo(cuenta: Cuenta) -> dict[str, Any]:
             "visible_en_listados_en": _fecha(cuenta.visible_en_listados_en),
             "version": cuenta.version,
         },
-        "membresia": {"estado": "sin_membresia"},
+        "membresia": membresia,
         "puede": {"editar_perfil": verificada, "cambiar_password": verificada},
     }
 

@@ -141,6 +141,46 @@
         socio y axe 0 sin desbordamiento en 4 vistas a 360, 768, 1024 y 1440 px; el alta desde
         la ficha hasta la confirmación tarda 1,0 s con el recorrido automático (SC-008 < 60 s);
         deja los datos y el contador como estaban.
+  - **US2 ✅ · el carnet en el inicio del área (T037–T043)**:
+    - API:
+      - `GET /api/area/yo` rellena `membresia` (estado, número, modalidad, renovación,
+        `vigente_hasta` y `caducada_en`), calculada en la petición;
+      - `GET /api/area/planes` da las modalidades visibles sin referencias de precio, con
+        `contratable: false` y su motivo;
+      - `GET /api/area/yo/carnet` (`requiere_socio`) bloquea el socio, vuelve a calcular el
+        estado, emite el carnet si falta y lo regenera si la huella no es de la clave actual
+        (`carnet.regenerado` con actor `sistema` y `causa: secreto`). El token solo viaja dentro
+        del QR.
+    - Área:
+      - `Carnet.tsx` sigue la lámina 02: logotipo, «N.º de socio 0042», nombre, modalidad,
+        «Activa», «Válida hasta» con fecha y hora peninsulares, QR en un `<svg>` propio,
+        «Corremos por Adriana» y montañas decorativas. «Ampliar QR» abre el `Dialogo` de la 013;
+      - el inicio cambia «Hazte socio» por `BloqueMembresia`, con cuatro estados:
+        - activa: el carnet y «Aún no hay ventajas publicadas»;
+        - sin membresía: «Hazte socio» con las modalidades («Importe pendiente de aprobación»);
+        - caducada: «Renovar» con «Caducó el …»;
+        - suspendida: un aviso.
+      - las tres pantallas sin carnet explican que la cuota se registra a mano y enlazan a
+        `/contacto`; cada petición tiene sus cinco variantes (FR-052).
+    - Pruebas:
+      - pytest completo **731 passed** (+21: `test_carnet.py`) y ruff sin avisos (155 archivos);
+      - vitest **443 passed**, typecheck y build;
+      - el fragmento principal pasa de 303,19 a 303,21 kB: solo cambian los nombres de los
+        fragmentos compartidos y se exporta `LogoImg` al área, sin código nuevo dentro (comparado
+        con un build de US1);
+      - `verificar-area-membresia.mjs` amplía el recorrido con:
+        - el carnet legible entero (ningún elemento sale de la tarjeta) a 360, 768, 1024 y
+          1440 px;
+        - «Ampliar QR» con el teclado: QR de 260 px a 360, foco atrapado, Esc y foco devuelto;
+        - el mismo QR en dos sesiones;
+        - «Hazte socio», «Renovar» (caducada por SQL) y suspensión (por SQL), los tres con axe
+          0 y sin desbordamiento a los 4 anchos;
+      - `verificar-area-cuentas.mjs` adaptado: «Hazte socio» con sus dos modalidades y la barra
+        lateral con Socios y Planes; da 57 OK;
+      - capturas en `capturas/despues-014-area`, comparadas al píxel con `antes-014-area`:
+        - en el inicio del área solo cambia el bloque de membresía;
+        - en el Resumen del panel, la barra lateral (Socios y Planes) y las horas del servicio
+          de envío.
 - **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
@@ -548,9 +588,9 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **014-membresia-carnet**: `implement` del MVP desde T037 (US2, el
-     carnet en el inicio del área), luego US3 y US4 con su punto de control, el resto de
-     historias, pruebas, `converge` y cierre.
+  1. Seguir el ciclo de la **014-membresia-carnet**: `implement` del MVP desde T044 (US3, el
+     verificador público), luego US4 con el punto de control del MVP, el resto de historias,
+     pruebas, `converge` y cierre.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
      apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.

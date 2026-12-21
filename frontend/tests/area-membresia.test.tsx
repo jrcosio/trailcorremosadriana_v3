@@ -13,6 +13,9 @@ import { MembresiaDeCuenta } from '@/components/admin/area/FichaCuenta';
 import { situacionAnualidad, VistaFichaSocio } from '@/components/admin/area/FichaSocio';
 import { ESTADOS_MEMBRESIA, origenTexto } from '@/components/admin/area/lib/formato';
 import type { AnualidadPanel, CuentaPanelFicha, SocioFicha } from '@/components/admin/area/lib/api';
+import { VistaCarnet } from '@/area/componentes/Carnet';
+import { AvisoSuspension, BloqueMembresia, CarnetDelSocio, HazteSocio, Renovar } from '@/area/pantallas/Inicio';
+import type { Carnet, Membresia, PlanArea } from '@/area/lib/cuenta';
 
 const nada = () => {};
 
@@ -320,5 +323,161 @@ describe('US1: ficha del socio', () => {
     const html = renderToStaticMarkup(<VistaFichaSocio s={socio({ nombre: '', apellidos: '', estado_cuenta: 'baja', estado: 'caducada' })} />);
     expect(html).toContain('Socio n.º 0001 · Cuenta dada de baja');
     expect(html).toContain('Caducó el 21/12/2027, 11:32.');
+  });
+});
+
+// ── US2 · Carnet e inicio según la membresía (FR-018–FR-023, FR-052) ─────────────────────────
+
+const CARNET: Carnet = {
+  numero: 42,
+  nombre: 'Ana',
+  apellidos: 'Vega Ruiz',
+  plan: { codigo: 'base', nombre: 'Base' },
+  estado: 'activa',
+  vigente_hasta: '2027-12-21T10:32:00.000Z',
+  emitido_en: '2026-12-21T10:32:00.000Z',
+  qr: { tamano: 29, trazado: 'M4 4h7v1h-7zM4 5h1v1h-1z' },
+};
+
+const SIN_IMPORTE: PlanArea = {
+  codigo: 'base',
+  nombre: 'Base',
+  descripcion: '',
+  importe_centimos: null,
+  moneda: 'EUR',
+  renovacion_manual: true,
+  renovacion_automatica: false,
+  contratable: false,
+  motivo_no_contratable: 'Importe pendiente de aprobación.',
+};
+
+const CON_IMPORTE: PlanArea = {
+  ...SIN_IMPORTE,
+  codigo: 'colaborador',
+  nombre: 'Colaborador',
+  descripcion: 'Descripción de prueba.',
+  importe_centimos: 3000,
+  motivo_no_contratable: 'El pago en línea aún no está disponible.',
+};
+
+const MEMBRESIA: Membresia = { estado: 'sin_membresia', numero: null, plan: null, renovacion: null, vigente_hasta: null, caducada_en: null };
+
+/** Texto visible del marcado, sin etiquetas. */
+const texto = (html: string) => html.replace(/<[^>]+>/g, '');
+
+describe('Carnet (US2, FR-018–FR-020)', () => {
+  it('número, nombre, modalidad, estado, vigencia, QR y «Corremos por Adriana»', () => {
+    const html = renderToStaticMarkup(<VistaCarnet carnet={CARNET} />);
+    expect(texto(html)).toContain('N.º de socio 0042');
+    expect(texto(html)).toContain('Ana Vega Ruiz');
+    expect(html).toContain('<span class="area-carnet-etiqueta">Base</span>');
+    expect(html).toContain('<span class="area-carnet-etiqueta area-carnet-activa">Activa</span>');
+    expect(texto(html)).toContain('Válida hasta 21/12/2027, 11:32');
+    expect(html).toContain('<time dateTime="2027-12-21T10:32:00.000Z">');
+    expect(texto(html)).toContain('Ampliar QR');
+    expect(texto(html)).toContain('Corremos por Adriana');
+    // El género no se guarda: nada de «Socia n.º» (FR-018).
+    expect(html).not.toMatch(/Socia|Socio n\.º/);
+  });
+
+  it('el QR es un <svg role="img"> propio con un único <path>, sin estilos en línea (R11)', () => {
+    const html = renderToStaticMarkup(<VistaCarnet carnet={CARNET} />);
+    expect(html).toMatch(/<svg class="area-carnet-qr" viewBox="0 0 29 29" role="img" aria-label="Código QR del carnet" shape-rendering="crispEdges">/);
+    expect(html).toContain('<path d="M4 4h7v1h-7zM4 5h1v1h-1z" fill="#000"></path>');
+    expect(html.match(/fill="#000"/g)).toHaveLength(1);
+    expect(html).not.toContain('style=');
+    expect(html).not.toContain('role="dialog"');
+  });
+
+  it('«Ampliar QR»: diálogo modal con el QR grande y «Cerrar» (FR-020)', () => {
+    const html = renderToStaticMarkup(<VistaCarnet carnet={CARNET} ampliado />);
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('aria-modal="true"');
+    expect(html).toMatch(/<h2 id="[^"]+">Código QR del carnet<\/h2>/);
+    expect(html).toContain('class="area-carnet-qr-grande"');
+    expect(texto(html)).toContain('Enséñalo en el comercio');
+    expect(html).toContain('>Cerrar</button>');
+  });
+});
+
+describe('Inicio según la membresía (US2, FR-022)', () => {
+  it('activa: el carnet y el hueco «Aún no hay ventajas publicadas»', () => {
+    const html = renderToStaticMarkup(<CarnetDelSocio carnet={{ tipo: 'ok', datos: CARNET }} />);
+    expect(html).toContain('class="area-carnet"');
+    expect(texto(html)).toContain('Ventajas');
+    expect(texto(html)).toContain('Aún no hay ventajas publicadas.');
+    expect(html.indexOf('area-carnet')).toBeLessThan(html.indexOf('Aún no hay ventajas'));
+  });
+
+  it('activa: las cinco variantes de la petición del carnet (FR-052)', () => {
+    const carga = renderToStaticMarkup(<CarnetDelSocio carnet={null} />);
+    expect(carga).toContain('aria-busy="true"');
+    expect(carga).toContain('Cargando tu carnet…');
+    expect(carga).toContain('Aún no hay ventajas publicadas.');
+    const error = renderToStaticMarkup(<CarnetDelSocio carnet={{ tipo: 'red', mensaje: 'Sin conexión.' }} onReintentar={nada} />);
+    expect(error).toContain('role="alert"');
+    expect(error).toContain('Sin conexión.');
+    expect(error).toContain('>Reintentar</button>');
+    const caducada = renderToStaticMarkup(<CarnetDelSocio carnet={{ tipo: 'sin_sesion', mensaje: '' }} />);
+    expect(caducada).toContain('Volver a entrar');
+    const denegado = renderToStaticMarkup(<CarnetDelSocio carnet={{ tipo: 'denegado', mensaje: 'No tienes una membresía activa.' }} />);
+    expect(denegado).toContain('No tienes una membresía activa.');
+    expect(denegado).not.toContain('class="area-carnet"');
+    const apagada = renderToStaticMarkup(<CarnetDelSocio carnet={{ tipo: 'no_disponible' }} />);
+    expect(apagada).toContain('Esta sección no está disponible.');
+  });
+
+  it('sin membresía: «Hazte socio» con «Importe pendiente de aprobación», sin importes inventados', () => {
+    const html = renderToStaticMarkup(<HazteSocio planes={{ tipo: 'ok', datos: { planes: [SIN_IMPORTE] } }} />);
+    expect(html).toContain('<h2 id="hazte-socio">Hazte socio</h2>');
+    expect(html).toContain('<h3>Base</h3>');
+    expect(texto(html)).toContain('Importe pendiente de aprobación');
+    // El motivo coincide con el importe pendiente: aparece una sola vez.
+    expect(texto(html).match(/Importe pendiente de aprobación/g)).toHaveLength(1);
+    expect(html).not.toMatch(/€|\d+,\d\d/);
+    expect(texto(html)).toContain('la asociación puede registrar tu cuota a mano');
+    expect(html).toContain('<a class="text-link" href="/contacto">Contactar con la asociación</a>');
+  });
+
+  it('sin membresía: una modalidad con importe muestra los euros y por qué aún no se contrata', () => {
+    const html = renderToStaticMarkup(<HazteSocio planes={{ tipo: 'ok', datos: { planes: [SIN_IMPORTE, CON_IMPORTE] } }} />);
+    expect(texto(html)).toContain('30,00\u00a0€');
+    expect(texto(html)).toContain('Descripción de prueba.');
+    expect(texto(html)).toContain('El pago en línea aún no está disponible.');
+    expect(html.indexOf('Base')).toBeLessThan(html.indexOf('Colaborador'));
+  });
+
+  it('sin membresía: sin modalidades visibles y variantes de carga y error', () => {
+    expect(texto(renderToStaticMarkup(<HazteSocio planes={{ tipo: 'ok', datos: { planes: [] } }} />))).toContain('La asociación aún no ha publicado las modalidades.');
+    const carga = renderToStaticMarkup(<HazteSocio planes={null} />);
+    expect(carga).toContain('Cargando las modalidades…');
+    expect(carga).toContain('href="/contacto"');
+    const error = renderToStaticMarkup(<HazteSocio planes={{ tipo: 'error', mensaje: 'Fallo.' }} onReintentar={nada} />);
+    expect(error).toContain('>Reintentar</button>');
+  });
+
+  it('caducada: «Renovar» con «Caducó el …», el número que se conserva y el enlace a /contacto', () => {
+    const html = renderToStaticMarkup(<Renovar membresia={{ ...MEMBRESIA, estado: 'caducada', numero: 42, plan: { codigo: 'base', nombre: 'Base' }, caducada_en: '2027-12-21T10:32:00.000Z' }} />);
+    expect(html).toContain('<h2 id="renovar">Renovar</h2>');
+    expect(texto(html)).toContain('Caducó el 21/12/2027, 11:32.');
+    expect(texto(html)).toContain('Tu carnet ya no es válido.');
+    expect(texto(html)).toContain('Al renovar conservas tu número de socio, 0042.');
+    expect(html).toContain('href="/contacto"');
+    expect(html).not.toContain('area-carnet');
+  });
+
+  it('suspendida: aviso sin carnet', () => {
+    const html = renderToStaticMarkup(<AvisoSuspension />);
+    expect(html).toContain('Membresía suspendida');
+    expect(texto(html)).toContain('tu carnet no es válido');
+    expect(html).not.toContain('area-carnet');
+  });
+
+  it('el bloque elige según el estado', () => {
+    const bloque = (estado: Membresia['estado']) => renderToStaticMarkup(<BloqueMembresia membresia={{ ...MEMBRESIA, estado, numero: 7, caducada_en: '2027-12-21T10:32:00.000Z' }} />);
+    expect(bloque('activa')).toContain('Cargando tu carnet…');
+    expect(bloque('sin_membresia')).toContain('Hazte socio');
+    expect(bloque('caducada')).toContain('Renovar');
+    expect(bloque('suspendida')).toContain('Membresía suspendida');
   });
 });

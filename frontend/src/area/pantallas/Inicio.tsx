@@ -2,18 +2,25 @@
  * Inicio del área (feature 013, US3, FR-027 y FR-028).
  * - Sin sesión: qué es el área, «Acceder» y «Crear cuenta», y los cinco destinos.
  * - Con sesión: saludo, aviso «Confirma tu correo» si procede (con «Reenviar» y «Usar otro
- *   correo»), resumen del perfil, «Hazte socio» sin precios, los cinco destinos y «Cerrar sesión».
+ *   correo»), resumen del perfil, el bloque de membresía, los cinco destinos y «Cerrar sesión».
  * Los datos salen de `GET /api/area/yo`; la pantalla resuelve sus cinco estados (FR-030).
+ *
+ * Feature 014 · US2 (FR-022, research R19): el bloque de membresía depende de `yo.membresia`:
+ * carnet y hueco de ventajas (activa), «Hazte socio» con las modalidades (sin membresía),
+ * «Renovar» (caducada) o un aviso sin carnet (suspendida). El carnet y las modalidades se piden
+ * aparte, cada uno con sus cinco variantes de carga y error (FR-052).
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { MailWarning } from 'lucide-react';
+import Carnet from '../componentes/Carnet';
 import Destinos from '../componentes/Destinos';
 import Estado from '../componentes/Estado';
 import { CabeceraArea, CuerpoArea, ErrorFormulario } from '../componentes/Pagina';
 import Reenvio from '../componentes/Reenvio';
 import { enviar, pedir, MENSAJE_RED, type Resultado } from '../lib/api';
 import { INICIO_AREA } from '../lib/destino';
-import type { CuentaYo } from '../lib/cuenta';
+import type { Carnet as DatosCarnet, CuentaYo, Membresia, PlanArea } from '../lib/cuenta';
+import { euros, fechaHoraPeninsular, numeroSocio } from '../lib/formato';
 import { almacenLocal, guardarPista, type EstadoSesion } from '../lib/sesion';
 import { TEXTOS } from '../lib/textos';
 
@@ -89,15 +96,161 @@ function ResumenPerfil({ yo }: { yo: CuentaYo }) {
   );
 }
 
-/** «Hazte socio»: qué habilita la cuota, sin precios ni enlaces de pago (FR-028, P14). */
-function HazteSocio() {
+/**
+ * Las cinco variantes de una petición del bloque de membresía (FR-052): carga, error con
+ * «Reintentar», sesión caducada, acceso denegado y no disponible. `null` si hay datos.
+ */
+export function VarianteCarga<T>({ resultado, cargando, onReintentar }: { resultado: Resultado<T> | null; cargando: string; onReintentar?: () => void }): ReactNode {
+  if (resultado === null) return <Estado tipo="carga" titulo={cargando} />;
+  switch (resultado.tipo) {
+    case 'ok':
+      return null;
+    case 'sin_sesion':
+      return <Estado tipo="sesion_caducada" destino={INICIO_AREA} />;
+    case 'denegado':
+      return <Estado tipo="denegado" mensaje={resultado.mensaje} />;
+    case 'no_disponible':
+      return <Estado tipo="vacio" titulo={TEXTOS.noDisponible} />;
+    default:
+      return <Estado tipo="error" mensaje={'mensaje' in resultado ? resultado.mensaje : MENSAJE_RED} onReintentar={onReintentar} />;
+  }
+}
+
+/** Mientras no exista el pago en línea: la cuota se registra a mano (FR-022, P15). */
+function CuotaAMano() {
+  return (
+    <>
+      <p>{TEXTOS.cuotaAMano}</p>
+      <a className="text-link" href="/contacto">
+        {TEXTOS.contactarAsociacion}
+      </a>
+    </>
+  );
+}
+
+/** Una modalidad: nombre, descripción e importe, o «Importe pendiente de aprobación» (FR-023). */
+function Modalidad({ plan }: { plan: PlanArea }) {
+  const importe = plan.importe_centimos === null ? TEXTOS.importePendiente : euros(plan.importe_centimos);
+  // Sin importe, el motivo es el mismo «Importe pendiente de aprobación»: no se repite.
+  const motivo = !plan.contratable && plan.importe_centimos !== null ? plan.motivo_no_contratable : null;
+  return (
+    <li className="area-modalidad">
+      <h3>{plan.nombre}</h3>
+      {plan.descripcion && <p>{plan.descripcion}</p>}
+      <p className="area-modalidad-importe">{importe}</p>
+      {motivo && <p className="form-help">{motivo}</p>}
+    </li>
+  );
+}
+
+/** «Hazte socio»: qué habilita la cuota y las modalidades visibles, sin importes inventados. */
+export function HazteSocio({ planes, onReintentar }: { planes: Resultado<{ planes: PlanArea[] }> | null; onReintentar?: () => void }) {
+  const variante = VarianteCarga({ resultado: planes, cargando: TEXTOS.cargandoModalidades, onReintentar });
   return (
     <section className="area-formulario area-socio" aria-labelledby="hazte-socio">
       <h2 id="hazte-socio">{TEXTOS.hazteSocio}</h2>
       <p>{TEXTOS.hazteSocioTexto}</p>
-      <p className="form-help">{TEXTOS.hazteSocioPendiente}</p>
+      {variante ??
+        (planes?.tipo === 'ok' && planes.datos.planes.length > 0 ? (
+          <ul className="area-modalidades">
+            {planes.datos.planes.map((p) => (
+              <Modalidad key={p.codigo} plan={p} />
+            ))}
+          </ul>
+        ) : (
+          <p className="form-help">{TEXTOS.sinModalidades}</p>
+        ))}
+      <CuotaAMano />
     </section>
   );
+}
+
+/** «Renovar»: la fecha en que caducó y cómo renovar sin pago en línea (FR-022). */
+export function Renovar({ membresia }: { membresia: Membresia }) {
+  return (
+    <section className="area-formulario area-socio" aria-labelledby="renovar">
+      <h2 id="renovar">{TEXTOS.renovar}</h2>
+      <p>
+        <strong>
+          {TEXTOS.caducoEl} {fechaHoraPeninsular(membresia.caducada_en)}.
+        </strong>{' '}
+        {TEXTOS.carnetNoValido}
+      </p>
+      {membresia.numero !== null && <p>{`${TEXTOS.conservasNumero}, ${numeroSocio(membresia.numero)}.`}</p>}
+      <CuotaAMano />
+    </section>
+  );
+}
+
+/** Membresía suspendida: un aviso, sin carnet (FR-022). */
+export function AvisoSuspension() {
+  return (
+    <section className="area-formulario area-socio area-suspension" aria-labelledby="suspendida">
+      <h2 id="suspendida">{TEXTOS.membresiaSuspendida}</h2>
+      <p>{TEXTOS.suspendidaTexto}</p>
+      <p>{TEXTOS.suspendidaError}</p>
+      <a className="text-link" href="/contacto">
+        {TEXTOS.contactarAsociacion}
+      </a>
+    </section>
+  );
+}
+
+/** Hueco de las ventajas (llegan en la 018): nada inventado (FR-022, FR-023). */
+export function HuecoVentajas() {
+  return (
+    <section className="area-formulario area-ventajas" aria-labelledby="ventajas">
+      <h2 id="ventajas">{TEXTOS.ventajas}</h2>
+      <p>{TEXTOS.sinVentajas}</p>
+    </section>
+  );
+}
+
+/** Carnet del socio vigente con sus variantes de carga y error, y debajo, las ventajas. */
+export function CarnetDelSocio({ carnet, onReintentar }: { carnet: Resultado<DatosCarnet> | null; onReintentar?: () => void }) {
+  const variante = VarianteCarga({ resultado: carnet, cargando: TEXTOS.cargandoCarnet, onReintentar });
+  return (
+    <div className="area-membresia">
+      {variante ?? (carnet?.tipo === 'ok' && <Carnet carnet={carnet.datos} />)}
+      <HuecoVentajas />
+    </div>
+  );
+}
+
+/** Pide lo que necesita el estado de la membresía: el carnet o las modalidades. */
+function usePeticion<T>(url: string | null): [Resultado<T> | null, () => void] {
+  const [resultado, setResultado] = useState<Resultado<T> | null>(null);
+  const cargar = useCallback(() => {
+    if (url === null) return;
+    setResultado(null);
+    void pedir<T>(url).then(setResultado);
+  }, [url]);
+  useEffect(cargar, [cargar]);
+  return [resultado, cargar];
+}
+
+function BloqueActiva() {
+  const [carnet, recargar] = usePeticion<DatosCarnet>('/api/area/yo/carnet');
+  return <CarnetDelSocio carnet={carnet} onReintentar={recargar} />;
+}
+
+function BloqueSinMembresia() {
+  const [planes, recargar] = usePeticion<{ planes: PlanArea[] }>('/api/area/planes');
+  return <HazteSocio planes={planes} onReintentar={recargar} />;
+}
+
+/** El bloque según `yo.membresia.estado` (research R19). «pendiente» llega con el pago (015). */
+export function BloqueMembresia({ membresia }: { membresia: Membresia }) {
+  switch (membresia.estado) {
+    case 'activa':
+      return <BloqueActiva />;
+    case 'caducada':
+      return <Renovar membresia={membresia} />;
+    case 'suspendida':
+      return <AvisoSuspension />;
+    default:
+      return <BloqueSinMembresia />;
+  }
 }
 
 /** Marcado del inicio con sesión, sin efectos (se prueba con `renderToStaticMarkup`). */
@@ -118,7 +271,7 @@ export function InicioConSesion({ yo, onCerrar, cerrando = false, error = '' }: 
         {!yo.verificada && <AvisoVerificacion />}
         <div className="area-rejilla">
           <ResumenPerfil yo={yo} />
-          <HazteSocio />
+          <BloqueMembresia membresia={yo.membresia} />
         </div>
         <h2 className="area-subtitulo">{TEXTOS.seccionesArea}</h2>
         <Destinos />

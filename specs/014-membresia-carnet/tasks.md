@@ -275,7 +275,7 @@ cierra con Esc; una cuenta sin membresía ve «Hazte socio».
 
 ### Tests for User Story 2
 
-- [ ] T037 [P] [US2] Escribir `backend/tests/test_carnet.py`:
+- [X] T037 [P] [US2] Escribir `backend/tests/test_carnet.py`:
   - `GET /api/area/yo` con `membresia` en cada estado (`numero`, `plan`, `vigente_hasta` y `caducada_en`);
   - `GET /api/area/yo/carnet`:
     - 403 sin membresía, caducada o suspendida;
@@ -286,7 +286,7 @@ cierra con Esc; una cuenta sin membresía ve «Hazte socio».
   - con otro `CARNET_SECRETO`, la petición regenera el carnet: el anterior queda revocado y se audita `carnet.regenerado` con actor `sistema`;
   - `GET /api/area/planes`: solo los visibles, sin `stripe_price_*`, `contratable` falso con «Importe pendiente de aprobación.» o «El pago en línea aún no está disponible.»;
   - una cookie del panel no abre estas rutas.
-- [ ] T038 [P] [US2] Añadir a `frontend/tests/area-membresia.test.tsx` el marcado del bloque de membresía:
+- [X] T038 [P] [US2] Añadir a `frontend/tests/area-membresia.test.tsx` el marcado del bloque de membresía:
   - **`Carnet`**: «N.º de socio 0042», nombre, modalidad, «Activa» en `pill`, «Válida hasta 21/12/2027, 11:32», `<svg role="img">` con un `<path>`, «Ampliar QR» y «Corremos por Adriana»;
   - **activa**: el hueco «Aún no hay ventajas publicadas»;
   - **`sin_membresia`**: «Hazte socio» con las modalidades, «Importe pendiente de aprobación» sin ningún importe inventado, el motivo y el enlace a `/contacto`;
@@ -297,18 +297,18 @@ cierra con Esc; una cuenta sin membresía ve «Hazte socio».
 
 ### Implementation for User Story 2
 
-- [ ] T039 [US2] Rellenar `membresia` en `cuenta_yo` (`backend/app/schemas/area_cuenta.py` y `GET /api/area/yo`) con `membresia.estado`. En `backend/app/api/area_membresia.py`, implementar:
+- [X] T039 [US2] Rellenar `membresia` en `cuenta_yo` (`backend/app/schemas/area_cuenta.py` y `GET /api/area/yo`) con `membresia.estado`. En `backend/app/api/area_membresia.py`, implementar:
   - `GET /api/area/planes` (`requiere_cuenta`, `planes.listar(solo_visibles=True)`);
   - `GET /api/area/yo/carnet` (`requiere_socio`), con el socio bloqueado: si no hay carnet vigente, o su huella no coincide con el token derivado del secreto actual, lo emite o regenera (R8) y devuelve `carnet_corredor` con `trazado_qr`.
-- [ ] T040 [US2] Crear `frontend/src/area/componentes/Carnet.tsx` (logotipo con `LogoImg`, datos, QR en `<svg viewBox="0 0 n n">` con `shape-rendering="crispEdges"`, «Ampliar QR» con el `Dialogo` de la 013). En `frontend/src/area/pantallas/Inicio.tsx`, sustituir `HazteSocio` por `BloqueMembresia`, con los cuatro estados y sus cinco variantes de carga y error; pide `/api/area/planes` o `/api/area/yo/carnet` según el estado. Añadir los textos a `frontend/src/area/lib/textos.ts` y los estilos a `frontend/src/styles/area.css`: carnet legible entero a 360 px, sin tocar `globals.css` ni `ajustes.css`
-- [ ] T041 [US2] Ampliar `frontend/scripts/verificar-area-membresia.mjs`:
+- [X] T040 [US2] Crear `frontend/src/area/componentes/Carnet.tsx` (logotipo con `LogoImg`, datos, QR en `<svg viewBox="0 0 n n">` con `shape-rendering="crispEdges"`, «Ampliar QR» con el `Dialogo` de la 013). En `frontend/src/area/pantallas/Inicio.tsx`, sustituir `HazteSocio` por `BloqueMembresia`, con los cuatro estados y sus cinco variantes de carga y error; pide `/api/area/planes` o `/api/area/yo/carnet` según el estado. Añadir los textos a `frontend/src/area/lib/textos.ts` y los estilos a `frontend/src/styles/area.css`: carnet legible entero a 360 px, sin tocar `globals.css` ni `ajustes.css`
+- [X] T041 [US2] Ampliar `frontend/scripts/verificar-area-membresia.mjs`:
   - carnet del socio a 360, 768, 1024 y 1440 px, sin desbordamiento y con axe 0;
   - «Ampliar QR» con teclado: el foco queda dentro, Esc cierra y el foco vuelve al botón;
   - el mismo trazado en dos contextos;
   - «Hazte socio» de una cuenta sin membresía;
   - «Renovar» (anualidad caducada por SQL) y aviso de suspensión (`suspendido_en` por SQL), restaurados al terminar.
-- [ ] T042 [US2] Adaptar `frontend/scripts/verificar-area-cuentas.mjs` al bloque nuevo («Hazte socio» sigue para la cuenta sin membresía; cambian los selectores del bloque) y ejecutarlo completo
-- [ ] T043 [US2] Ejecutar pytest, ruff, vitest, typecheck, build y los dos scripts; capturas del inicio del área en `frontend/capturas/despues-014-area` comparadas con `antes-014-area` (solo cambia el bloque de membresía); seguimiento y commit `feat(014): carnet en el inicio del área (US2)`
+- [X] T042 [US2] Adaptar `frontend/scripts/verificar-area-cuentas.mjs` al bloque nuevo («Hazte socio» sigue para la cuenta sin membresía; cambian los selectores del bloque) y ejecutarlo completo
+- [X] T043 [US2] Ejecutar pytest, ruff, vitest, typecheck, build y los dos scripts; capturas del inicio del área en `frontend/capturas/despues-014-area` comparadas con `antes-014-area` (solo cambia el bloque de membresía); seguimiento y commit `feat(014): carnet en el inicio del área (US2)`
 
 ---
 

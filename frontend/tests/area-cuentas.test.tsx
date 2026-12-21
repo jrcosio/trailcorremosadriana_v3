@@ -434,7 +434,8 @@ describe('US3 · Acceso, inicio y cierre (FR-009–FR-015, FR-027, FR-028)', () 
     expect(html).toContain('Camiseta: M · Sudadera: Sin talla');
     expect(html).toContain('Sin indicar');
     expect(html).toContain('Hazte socio');
-    expect(html).toContain('todavía no está disponible');
+    // Feature 014 (US2, FR-022): sin pago en línea, la cuota se registra a mano.
+    expect(html).toContain('la asociación puede registrar tu cuota a mano');
     expect(html).not.toMatch(/€|\d+ ?euros|precio/i);
     expect(html.match(/class="area-destino[ "]/g)).toHaveLength(5);
     expect(html).toContain('>Cerrar sesión</button>');

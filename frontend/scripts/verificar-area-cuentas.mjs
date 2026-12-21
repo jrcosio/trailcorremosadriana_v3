@@ -288,10 +288,12 @@ async function us3({ verificada }) {
   await p.waitForSelector('.area-barra-sesion');
   const h1 = (await p.textContent('h1'))?.trim();
   const destinos = await p.locator('.area-destino').count();
+  // Feature 014 (US2): «Hazte socio» carga las modalidades visibles, sin importes inventados.
   const socio = await p.isVisible('#hazte-socio');
+  const modalidades = await p.waitForSelector('.area-modalidad', { timeout: 10000 }).then(() => p.locator('.area-modalidad').count(), () => 0);
   const sinAviso = !(await p.isVisible('#aviso-verificacion'));
-  if (h1 !== 'Hola, Lucía' || destinos !== 5 || !socio || !sinAviso) fallo(`US3 inicio: «${h1}», ${destinos} destinos, socio ${socio}, sin aviso ${sinAviso}`);
-  else ok('US3 inicio con sesión: saludo, resumen, «Hazte socio» y los cinco destinos');
+  if (h1 !== 'Hola, Lucía' || destinos !== 5 || !socio || modalidades !== 2 || !sinAviso) fallo(`US3 inicio: «${h1}», ${destinos} destinos, socio ${socio}, ${modalidades} modalidades, sin aviso ${sinAviso}`);
+  else ok('US3 inicio con sesión: saludo, resumen, «Hazte socio» con sus dos modalidades y los cinco destinos');
 
   // Destinos que no son del área → inicio del área (escenario 6).
   const malos = ['//otra-web.example', '/admin', 'https://otra-web.example/area-penasagra', '/area-penasagra/../admin', 'javascript:alert(1)', '/area-penasagra/acceso'];
@@ -871,9 +873,10 @@ async function us8({ correo, password }) {
   await p.waitForSelector('.admin-sidebar nav[aria-label="Área Peñasagra"]', { timeout: 15000 });
   const grupo = await p.$$eval('.admin-sidebar nav[aria-label="Área Peñasagra"] a', (as) => as.map((a) => [a.getAttribute('href'), a.textContent.trim()]));
   const rotuloGrupo = await textoDe(p, '.sidebar-label-area');
-  const esperado = [['/admin/area-penasagra', 'Resumen'], ['/admin/area-penasagra/cuentas', 'Cuentas'], ['/admin/area-penasagra/auditoria', 'Auditoría']];
+  // Feature 014 añade Socios y Planes al grupo (research R20).
+  const esperado = [['/admin/area-penasagra', 'Resumen'], ['/admin/area-penasagra/socios', 'Socios'], ['/admin/area-penasagra/cuentas', 'Cuentas'], ['/admin/area-penasagra/planes', 'Planes'], ['/admin/area-penasagra/auditoria', 'Auditoría']];
   if (rotuloGrupo !== 'ÁREA PEÑASAGRA' || JSON.stringify(grupo) !== JSON.stringify(esperado)) fallo(`US8 barra lateral: «${rotuloGrupo}» ${JSON.stringify(grupo)}`);
-  else ok('US8 barra lateral: grupo «ÁREA PEÑASAGRA» con Resumen, Cuentas y Auditoría');
+  else ok('US8 barra lateral: grupo «ÁREA PEÑASAGRA» con Resumen, Socios, Cuentas, Planes y Auditoría');
 
   // Búsqueda, filtros y paginación en la API (escenario 2).
   await p.click('.admin-sidebar a[href="/admin/area-penasagra/cuentas"]');

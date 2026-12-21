@@ -146,3 +146,48 @@ p.area-enlaces{font-size:.875rem}
 .area-admin-membresia>.button{margin-top:6px}
 .area-admin-anualidades td{vertical-align:top}
 .area-admin-anualidades td small{white-space:normal;max-width:none}
+
+/*
+ * Feature 014 · US2: carnet (lámina 02) e inicio según la membresía (FR-018–FR-023). El carnet se
+ * lee entero a 360 px sin desplazamiento horizontal; el QR se pinta en blanco y negro.
+ */
+.area-membresia{display:grid;gap:24px;min-width:0}
+.area-membresia>.empty-state,.area-socio .empty-state{padding:36px 20px}
+.area-membresia>.empty-state h2,.area-socio .empty-state h2{font-size:1.75rem}
+.area-carnet{position:relative;overflow:hidden;min-width:0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:24px 24px 0;box-shadow:0 10px 30px #172e2814}
+.area-carnet-cabecera{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:8px 16px}
+.area-carnet-logo{display:block;width:150px}
+.area-carnet-logo img{width:100%;height:auto}
+.area-carnet-numero{margin:0;color:var(--forest);font-size:.9375rem}
+.area-carnet-numero strong{font-variant-numeric:tabular-nums}
+.area-carnet-cuerpo{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-top:18px}
+.area-carnet-datos{flex:1 1 auto;min-width:0}
+.area-carnet-nombre{margin:0;font-family:var(--heading);font-weight:700;font-size:2rem;line-height:1.05;color:var(--forest);overflow-wrap:anywhere}
+.area-carnet-etiquetas{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 0}
+.area-carnet-etiqueta{display:inline-block;padding:4px 12px;border-radius:999px;font-size:.8125rem;font-weight:800;line-height:1.5;background:#e3efe7;color:var(--forest)}
+.area-carnet-activa{background:var(--forest);color:#fff}
+.area-carnet-vigencia{margin:12px 0 0;color:var(--forest);font-size:.9375rem}
+.area-carnet-vigencia time{white-space:nowrap}
+.area-carnet-qr{flex:0 0 auto;width:112px;height:112px}
+.area-carnet-pie{position:relative;z-index:1;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px 16px;margin-top:18px}
+.area-carnet-ampliar{min-height:44px;padding:8px 14px;font-size:.8125rem;background:#fff}
+.area-carnet-ampliar svg{width:18px;height:18px}
+.area-carnet-lema{margin:0;font-weight:800;font-size:.875rem;color:var(--forest)}
+.area-carnet-montes{display:block;width:calc(100% + 48px);height:48px;margin:12px -24px 0}
+.area-carnet-monte-fondo{fill:#c9ddd0}
+.area-carnet-monte-frente{fill:#7fa68c}
+.area-carnet-qr-grande{display:block;width:min(100%,320px);height:auto;margin:8px auto 20px}
+.area-modalidades{list-style:none;margin:20px 0;padding:0;display:grid;gap:14px}
+.area-modalidad{padding:16px 18px;background:#fff;border:1px solid var(--line);border-radius:4px}
+.area-modalidad h3{font-size:1.5rem;margin-bottom:6px}
+.area-modalidad>p+p{margin-top:6px}
+.area-modalidad-importe{font-weight:700;color:var(--forest)}
+.area-socio>.text-link{margin-top:10px}
+.area-suspension{border-color:var(--orange)}
+@media (max-width:420px){
+  .area-carnet{padding:18px 16px 0}
+  .area-carnet-logo{width:128px}
+  .area-carnet-nombre{font-size:1.625rem}
+  .area-carnet-qr{width:96px;height:96px}
+  .area-carnet-montes{width:calc(100% + 32px);margin:12px -16px 0}
+}
