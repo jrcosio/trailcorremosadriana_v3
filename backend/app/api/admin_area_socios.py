@@ -19,6 +19,8 @@ from app.models import Administrador, Anualidad, Socio
 from app.schemas.area_cuenta import auditoria_panel
 from app.schemas.area_membresia import (
     AltaAnualidadEntrada,
+    MotivoEntrada,
+    MotivoVersionEntrada,
     anualidad_panel,
     socio_ficha,
     socio_fila,
@@ -155,6 +157,69 @@ def ver_socio(
     socio_id: int, _: SesionValida = Depends(requiere_admin), db: Session = Depends(get_db)
 ) -> dict:
     return ficha_socio(db, socio_id)
+
+
+def _accion_socio(db: Session, socio_id: int, hacer) -> dict:
+    """Ejecuta una acción con motivo: 400 si el motivo no vale; 404 y 409 los da el servicio."""
+    try:
+        hacer()
+    except membresia.DatoInvalido as error:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(error)) from None
+    db.commit()
+    return ficha_socio(db, socio_id)
+
+
+@router.post("/socios/{socio_id}/suspender")
+def suspender_socio(
+    socio_id: int,
+    datos: MotivoVersionEntrada,
+    sesion: SesionValida = Depends(requiere_escritura),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Suspende la membresía con motivo y versión (US6, FR-034, research R6)."""
+    return _accion_socio(
+        db,
+        socio_id,
+        lambda: membresia.suspender(
+            db, socio_id, datos.motivo, datos.version, sesion.administrador_id
+        ),
+    )
+
+
+@router.post("/socios/{socio_id}/reactivar")
+def reactivar_socio(
+    socio_id: int,
+    datos: MotivoVersionEntrada,
+    sesion: SesionValida = Depends(requiere_escritura),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Quita la suspensión; no crea anualidades (FR-034)."""
+    return _accion_socio(
+        db,
+        socio_id,
+        lambda: membresia.reactivar(
+            db, socio_id, datos.motivo, datos.version, sesion.administrador_id
+        ),
+    )
+
+
+@router.post("/socios/{socio_id}/carnet/regenerar")
+def regenerar_carnet(
+    socio_id: int,
+    datos: MotivoEntrada,
+    request: Request,
+    sesion: SesionValida = Depends(requiere_escritura),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Emite otro carnet y el anterior deja de valer al instante (FR-035, research R8)."""
+    return _accion_socio(
+        db,
+        socio_id,
+        lambda: membresia.regenerar_carnet(
+            db, socio_id, datos.motivo, sesion.administrador_id, ajustes(request).secreto_carnet
+        ),
+    )
 
 
 @router.post("/cuentas/{cuenta_id}/anualidades", status_code=201)

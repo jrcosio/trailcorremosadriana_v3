@@ -659,6 +659,118 @@ async function us5({ lucia, numero }) {
   else ok(`US5 lista y ficha (datos, anualidades con su origen, carnet y últimas acciones): axe 0 y sin desbordamiento a ${ANCHOS.join('/')} px`);
 }
 
+// ── US6 · Suspender, reactivar y regenerar el carnet ────────────────────────────────────────
+
+async function abrirFichaSocio(pg, id) {
+  await pg.goto(`${base}/admin/area-penasagra/socios/${id}`, { waitUntil: 'networkidle' });
+  await pg.waitForSelector('.area-admin-anualidades', { timeout: 15000 });
+}
+
+/** Abre el diálogo de una acción de la ficha y lo revisa a los cuatro anchos (constitución I). */
+async function abrirDialogo(pg, boton, incidencias) {
+  await pg.click(`.area-admin-estado button:has-text("${boton}")`);
+  await pg.waitForSelector('.area-dialogo');
+  for (const ancho of ANCHOS) {
+    await pg.setViewportSize({ width: ancho, height: 900 });
+    await revisar(pg, ancho, `diálogo «${boton}»`, incidencias);
+  }
+  await pg.setViewportSize({ width: 1440, height: 900 });
+}
+
+/** Escribe el motivo, confirma y devuelve el aviso de la ficha (que recibe el foco). */
+async function confirmarDialogo(pg, motivo) {
+  await pg.fill('#motivo-socio', motivo);
+  await pg.click('.area-dialogo button[type="submit"]');
+  await pg.waitForSelector('.area-dialogo', { state: 'detached', timeout: 10000 });
+  await pg.waitForSelector('.area-admin-aviso-accion > *', { timeout: 10000 });
+  const foco = await pg.evaluate(() => document.activeElement?.classList.contains('area-admin-aviso-accion') ?? false);
+  return { aviso: await textoDe(pg, '.area-admin-aviso-accion'), foco };
+}
+
+/** Lo que dice el verificador de un token, en la página que abre el comercio. */
+async function verificadorDice(pg, token) {
+  await pg.goto(`${base}/verificar/${token}`);
+  await pg.waitForSelector('.area-verificador-activo, .area-verificador-no_activo', { timeout: 10000 });
+  return textoDe(pg, '.area-verificador-tarjeta');
+}
+
+async function us6() {
+  const { ctx: panel } = await contextoPanel({ viewport: { width: 1440, height: 900 } });
+  const irene = await crearCuenta('Irene');
+  const socioId = await concederPorApi(panel, irene.id, 'Anualidad de las acciones 014');
+  const anualidades = () => psql(`SELECT count(*) || ' ' || coalesce(to_char(max(fin) AT TIME ZONE 'UTC', ${ISO}), '') FROM anualidades WHERE socio_id = ${socioId} AND revocada_en IS NULL`);
+  const anualidadesAntes = anualidades();
+  const token = tokenDe(socioId);
+  const comercio = await nuevoContexto({ viewport: { width: 360, height: 800 } });
+  const verificador = await comercio.newPage();
+  const socia = await contextoConSesion(irene.correo, { viewport: { width: 360, height: 900 } });
+  const inicio = await socia.newPage();
+  const pg = await panel.newPage();
+  const otra = await panel.newPage();
+  await abrirFichaSocio(pg, socioId);
+  await abrirFichaSocio(otra, socioId);
+  const dialogos = [];
+
+  // Escenario 1: suspender con motivo; la siguiente lectura ya dice «Membresía no activa».
+  await abrirDialogo(pg, 'Suspender membresía', dialogos);
+  const efecto = await textoDe(pg, '.area-dialogo');
+  await pg.click('.area-dialogo button[type="submit"]');
+  const sinMotivo = await pg.waitForSelector('#motivo-socio-error', { timeout: 5000 }).then(() => textoDe(pg, '#motivo-socio-error'), () => '');
+  const motivoSuspension = 'Uso indebido del carnet (verificación 014)';
+  const suspendida = await confirmarDialogo(pg, motivoSuspension);
+  const lateral = await textoDe(pg, '.area-admin-estado');
+  const tarjeta = await verificadorDice(verificador, token);
+  await abrirInicio(inicio, '#suspendida');
+  const aviso = await textoDe(inicio, 'section[aria-labelledby="suspendida"]');
+  const carnetApi = (await socia.request.get(`${base}/api/area/yo/carnet`)).status();
+  const auditada = psql(`SELECT count(*) FROM auditoria WHERE accion = 'socio.suspendido' AND entidad_id = '${socioId}' AND motivo = ${literal(motivoSuspension)}`);
+  const problemas = [];
+  if (!efecto.includes('El carnet dejará de valer al instante')) problemas.push(`diálogo «${efecto}»`);
+  if (!sinMotivo.startsWith('Escribe el motivo')) problemas.push(`sin motivo: «${sinMotivo}»`);
+  if (!suspendida.aviso.includes('Membresía suspendida. El carnet ya no es válido.') || !suspendida.foco) problemas.push(`aviso «${suspendida.aviso}», foco ${suspendida.foco}`);
+  if (!lateral.includes('Suspendida') || !lateral.includes('Reactivar membresía') || lateral.includes('Suspender membresía')) problemas.push(`lateral «${lateral}»`);
+  if (!tarjeta.includes('Membresía no activa') || tarjeta.includes(irene.nombre)) problemas.push(`verificador «${tarjeta}»`);
+  if (!aviso.includes('Membresía suspendida') || (await inicio.$('.area-carnet')) || carnetApi !== 403) problemas.push(`inicio «${aviso}», carnet ${carnetApi}`);
+  if (anualidades() !== anualidadesAntes || auditada !== '1') problemas.push(`anualidades ${anualidades()} (antes ${anualidadesAntes}), auditoría ${auditada}`);
+  if (problemas.length) fallo(`US6 suspender:\n  ${problemas.join('\n  ')}`);
+  else ok('US6 suspender: el motivo es obligatorio; aviso con el foco; el verificador dice «Membresía no activa» sin datos, el inicio muestra el aviso y el carnet da 403; anualidades intactas y «socio.suspendido» auditado');
+
+  // Escenario 3: la segunda pestaña, con la ficha anterior, recibe el conflicto y no pisa nada.
+  await otra.click('.area-admin-estado button:has-text("Suspender membresía")');
+  await otra.waitForSelector('.area-dialogo');
+  const conflicto = await confirmarDialogo(otra, 'Segundo intento desde otra pestaña');
+  await otra.waitForSelector('.area-admin-estado button:has-text("Reactivar membresía")', { timeout: 10000 });
+  const guardado = psql(`SELECT motivo_suspension || ' / ' || (SELECT count(*) FROM auditoria WHERE accion = 'socio.suspendido' AND entidad_id = '${socioId}') FROM socios WHERE id = ${socioId}`);
+  if (!conflicto.aviso.includes('Otra persona ha cambiado esta ficha') || !conflicto.aviso.includes('Se ha recargado con los datos actuales') || guardado !== `${motivoSuspension} / 1`) fallo(`US6 conflicto: «${conflicto.aviso}»; guardado «${guardado}»`);
+  else ok('US6 conflicto con dos pestañas: la segunda avisa «Otra persona ha cambiado esta ficha…», recarga la ficha (ya suspendida) y no sobrescribe el motivo ni audita otra suspensión');
+
+  // Escenario 2: reactivar con motivo vuelve a «Socio activo» sin crear anualidades.
+  await abrirDialogo(pg, 'Reactivar membresía', dialogos);
+  const efectoReactivar = await textoDe(pg, '.area-dialogo');
+  const reactivada = await confirmarDialogo(pg, 'Aclarado con la socia (verificación 014)');
+  const activa = await verificadorDice(verificador, token);
+  if (!efectoReactivar.includes('No se crea ninguna anualidad ni equivale a un pago') || !reactivada.aviso.includes('Membresía reactivada.') || !activa.includes('Socio activo') || anualidades() !== anualidadesAntes || !(await textoDe(pg, '.area-admin-estado')).includes('Suspender membresía')) fallo(`US6 reactivar: «${reactivada.aviso}», verificador «${activa}», anualidades ${anualidades()}`);
+  else ok('US6 reactivar: «Membresía reactivada.», el verificador vuelve a «Socio activo» y no se crea ninguna anualidad');
+
+  // Escenario 4: regenerar; el QR anterior deja de valer al instante y el nuevo vale.
+  const qrAntes = (await (await socia.request.get(`${base}/api/area/yo/carnet`)).json()).qr.trazado;
+  await abrirDialogo(pg, 'Regenerar carnet', dialogos);
+  const regenerado = await confirmarDialogo(pg, 'Móvil perdido (verificación 014)');
+  const nuevo = tokenDe(socioId);
+  const anterior = await verificadorDice(verificador, token);
+  const actual = await verificadorDice(verificador, nuevo);
+  const qrDespues = (await (await socia.request.get(`${base}/api/area/yo/carnet`)).json()).qr.trazado;
+  const regeneracion = psql(`SELECT count(*) FROM auditoria WHERE accion = 'carnet.regenerado' AND entidad_id = '${socioId}' AND actor_tipo = 'administrador' AND datos->>'causa' = 'panel' AND motivo = 'Móvil perdido (verificación 014)'`);
+  if (!regenerado.aviso.includes('Carnet regenerado') || nuevo === token || !anterior.includes('Membresía no activa') || !actual.includes('Socio activo') || qrAntes === qrDespues || regeneracion !== '1') fallo(`US6 regenerar: «${regenerado.aviso}»; anterior «${anterior}», nuevo «${actual}», QR cambiado ${qrAntes !== qrDespues}, auditoría ${regeneracion}`);
+  else ok('US6 regenerar: el QR anterior dice «Membresía no activa» al instante, el nuevo «Socio activo», el carnet del área cambia de QR y «carnet.regenerado» queda auditado con causa panel');
+
+  if (dialogos.length) fallo(`US6 diálogos:\n  ${dialogos.join('\n  ')}`);
+  else ok(`US6 los tres diálogos (suspender, reactivar, regenerar): axe 0 y sin desbordamiento a ${ANCHOS.join('/')} px`);
+  await comercio.close();
+  await socia.close();
+  await panel.close();
+}
+
 // ── Ejecución ───────────────────────────────────────────────────────────────────────────────
 
 try {
@@ -667,6 +779,7 @@ try {
   await us3(datos);
   await us4();
   await us5(datos);
+  await us6();
   if (externas.size) fallo(`Peticiones a otros orígenes: ${[...externas].join(', ')}`);
   else ok('Ninguna petición a otros orígenes');
 } catch (e) {

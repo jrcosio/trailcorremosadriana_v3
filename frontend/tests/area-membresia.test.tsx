@@ -10,7 +10,7 @@ import Admin from '@/components/admin/Admin';
 import { CON_FICHA, SECCIONES_AREA, seccionArea } from '@/components/admin/area/secciones';
 import { ALTA_INICIAL, campoDeError, cuerpoAlta, FormularioAnualidad, hoyPeninsular, textoInicio, validarAlta, type DatosAlta } from '@/components/admin/area/FormularioAnualidad';
 import { MembresiaDeCuenta } from '@/components/admin/area/FichaCuenta';
-import { situacionAnualidad, VistaFichaSocio } from '@/components/admin/area/FichaSocio';
+import { AccionesSocio, CONFLICTO_FICHA, DialogoAccionSocio, mensajeConflicto, rutaAccion, situacionAnualidad, TEXTOS_ACCION_SOCIO, VistaFichaSocio, type AccionSocio } from '@/components/admin/area/FichaSocio';
 import { DialogoExportar, errorFiltros, filtrosDeUrl, FiltrosListaSocios, nombreArchivo, SIN_FILTROS, TablaSocios, textoExportar, urlDeFiltros, type FiltrosSocios } from '@/components/admin/area/Socios';
 import { ESTADOS_MEMBRESIA, origenTexto } from '@/components/admin/area/lib/formato';
 import type { AnualidadPanel, CuentaPanelFicha, Pagina, SocioFicha, SocioFila } from '@/components/admin/area/lib/api';
@@ -745,5 +745,85 @@ describe('US5: ficha del socio completa (FR-032)', () => {
     expect(t).toContain('Cortesía');
     expect(t).toContain('Emitido el');
     expect(t).toContain('Una anualidad registrada ahora empezaría el 21/12/2027, 11:32.');
+  });
+});
+
+// ── US6 · Suspender, reactivar y regenerar el carnet (FR-034, FR-035) ─────────────────────────
+
+describe('US6: acciones de la ficha del socio', () => {
+  const dialogo = (accion: AccionSocio | null, cambios: Partial<{ motivo: string; error: string | null; enviando: boolean }> = {}) =>
+    renderToStaticMarkup(<DialogoAccionSocio accion={accion} s={socio()} motivo="" error={null} enviando={false} onMotivo={nada} onConfirmar={nada} onCerrar={nada} {...cambios} />);
+
+  it('una membresía sin suspender ofrece suspender y regenerar, nunca reactivar', () => {
+    const t = texto(renderToStaticMarkup(<VistaFichaSocio s={socio()} onAccion={nada} />));
+    expect(t).toContain('Suspender membresía');
+    expect(t).toContain('Regenerar carnet');
+    expect(t).not.toContain('Reactivar membresía');
+  });
+
+  it('una membresía suspendida ofrece reactivar y regenerar', () => {
+    const s = socio({ estado: 'suspendida', suspendido_en: '2026-12-22T09:00:00.000Z', motivo_suspension: 'Revisión' });
+    const t = texto(renderToStaticMarkup(<AccionesSocio s={s} onAccion={nada} />));
+    expect(t).toContain('Reactivar membresía');
+    expect(t).toContain('Regenerar carnet');
+    expect(t).not.toContain('Suspender membresía');
+  });
+
+  it('una cuenta dada de baja no admite acciones', () => {
+    const html = renderToStaticMarkup(<VistaFichaSocio s={socio({ nombre: '', apellidos: '', estado_cuenta: 'baja', estado: 'caducada' })} onAccion={nada} />);
+    expect(html).toContain('Una cuenta dada de baja no admite acciones.');
+    expect(html).not.toContain('<button');
+  });
+
+  it('sin manejador (vista de solo lectura) no hay botones', () => {
+    expect(renderToStaticMarkup(<VistaFichaSocio s={socio()} />)).not.toContain('Suspender membresía');
+  });
+
+  it('cada diálogo pide el motivo obligatorio y avisa del efecto', () => {
+    for (const accion of ['suspender', 'reactivar', 'regenerar'] as const) {
+      const html = dialogo(accion);
+      expect(html).toContain('role="dialog" aria-modal="true"');
+      expect(html).toContain(TEXTOS_ACCION_SOCIO[accion].titulo);
+      expect(html).toContain('<label for="motivo-socio">Motivo</label>');
+      expect(html).toMatch(/<textarea id="motivo-socio"[^>]* maxLength="500" required=""/);
+      expect(texto(html)).toContain('Socio n.º 0001 · Ana Vega.');
+      expect(texto(html)).toContain(TEXTOS_ACCION_SOCIO[accion].efecto);
+      expect(texto(html)).toContain(TEXTOS_ACCION_SOCIO[accion].boton);
+    }
+    expect(texto(dialogo('suspender'))).toContain('El carnet dejará de valer al instante');
+    expect(texto(dialogo('regenerar'))).toContain('El carnet actual dejará de valer al instante');
+    expect(texto(dialogo('reactivar'))).toContain('No se crea ninguna anualidad ni equivale a un pago.');
+    expect(dialogo(null)).toBe('');
+  });
+
+  it('el error del motivo queda asociado al campo', () => {
+    const html = dialogo('suspender', { error: 'Escribe el motivo (al menos 3 caracteres).' });
+    expect(html).toContain('aria-invalid="true"');
+    expect(html).toMatch(/aria-describedby="[^"]*motivo-socio-error/);
+    expect(texto(html)).toContain('Escribe el motivo (al menos 3 caracteres).');
+  });
+
+  it('mientras se envía no se puede confirmar dos veces', () => {
+    expect(dialogo('regenerar', { enviando: true })).toMatch(/<button type="submit" class="button" disabled="">/);
+  });
+
+  it('el conflicto avisa de que la ficha se ha recargado', () => {
+    expect(mensajeConflicto('Otra persona ha modificado estos datos. Recarga la página antes de guardar.')).toBe(CONFLICTO_FICHA);
+    expect(CONFLICTO_FICHA).toContain('Se ha recargado con los datos actuales');
+    expect(mensajeConflicto('La membresía ya está suspendida.')).toBe('La membresía ya está suspendida. La ficha se ha recargado con los datos actuales.');
+    const t = texto(renderToStaticMarkup(<VistaFichaSocio s={socio()} aviso={{ tipo: 'error', texto: CONFLICTO_FICHA }} onAccion={nada} />));
+    expect(t).toContain(CONFLICTO_FICHA);
+  });
+
+  it('el aviso de lo hecho se anuncia como estado', () => {
+    const html = renderToStaticMarkup(<VistaFichaSocio s={socio()} aviso={{ tipo: 'ok', texto: TEXTOS_ACCION_SOCIO.regenerar.hecho }} onAccion={nada} />);
+    expect(html).toContain('role="status"');
+    expect(texto(html)).toContain('Carnet regenerado. El código QR anterior ya no es válido.');
+  });
+
+  it('cada acción va a su dirección de la API', () => {
+    expect(rutaAccion(7, 'suspender')).toBe('/api/admin/area/socios/7/suspender');
+    expect(rutaAccion(7, 'reactivar')).toBe('/api/admin/area/socios/7/reactivar');
+    expect(rutaAccion(7, 'regenerar')).toBe('/api/admin/area/socios/7/carnet/regenerar');
   });
 });

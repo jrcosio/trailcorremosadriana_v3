@@ -278,6 +278,34 @@
         leído (BOM, cabecera, filas y la celda «=HIPERVINCULO…» con apóstrofo), auditoría única
         sin el texto buscado y lista y ficha con axe 0 a 4 anchos; `verificar-area-cuentas.mjs`
         **57/57**.
+  - **US6 ✅ · suspender, reactivar y regenerar el carnet (T062–T068)**:
+    - API: `POST /api/admin/area/socios/{id}/suspender` y `/reactivar` con `{motivo, version}`
+      (motivo de 3 a 500 caracteres; fila bloqueada; versión distinta → 409 sin tocar nada;
+      suspender una suspendida o reactivar una sin suspender → 409), y
+      `POST /socios/{id}/carnet/regenerar` con `{motivo}` (`carnets.regenerar`, causa `panel`).
+      Una cuenta dada de baja rechaza las tres con 409 «La cuenta está dada de baja.». Cada
+      acción se audita (`socio.suspendido`, `socio.reactivado`, `carnet.regenerado`) con su
+      motivo, y la respuesta es la ficha completa con la versión nueva.
+    - Panel: la ficha del socio ofrece «Suspender membresía» o «Reactivar membresía» y «Regenerar
+      carnet» en el lateral, cada una con su diálogo: efecto avisado («El carnet dejará de valer
+      al instante…»; reactivar «no crea ninguna anualidad ni equivale a un pago»), motivo
+      obligatorio con el error junto al campo y el aviso del resultado con el foco. Ante un 409,
+      el diálogo se cierra, la ficha se recarga y se avisa de que otra persona la ha cambiado.
+    - Pruebas:
+      - pytest completo **813 passed**: la suspensión y la reactivación cambian la siguiente
+        comprobación (verificador y `/yo`) sin crear anualidades; los conflictos no cambian nada;
+        regenerar invalida el QR anterior y el nuevo vale; cuenta de baja → 409; motivos de 2 y
+        501 caracteres, sin `version` o con campos de más → 400; socio inexistente → 404; sin
+        CSRF → 403;
+      - ruff sin avisos; vitest **508 passed** (+24: botones según el estado, diálogos con el
+        motivo obligatorio y el efecto, error asociado al campo, doble envío, conflicto, rutas y
+        ortografía); typecheck; build con el fragmento principal en 303,68 kB (sin cambios);
+      - `verificar-area-membresia.mjs` **31/31**: suspender (motivo obligatorio, «Membresía no
+        activa» en el verificador, aviso en el inicio y carnet en 403, anualidades intactas),
+        conflicto con dos pestañas sin sobrescribir, reactivar («Socio activo» sin anualidades
+        nuevas), regenerar (QR anterior no activo, nuevo activo y otro QR en el área) y los tres
+        diálogos con axe 0 y sin desbordamiento a 360, 768, 1024 y 1440 px;
+        `verificar-area-cuentas.mjs` **57/57 (dos pasadas)**.
 - **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
@@ -685,9 +713,9 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **014-membresia-carnet**: MVP (US1–US4) y US5 terminados;
-     `implement` desde T062 (US6, suspender o reactivar a un socio y regenerar su carnet),
-     después US7, US10, US8, US9, pulido, `converge` y cierre.
+  1. Seguir el ciclo de la **014-membresia-carnet**: MVP (US1–US4), US5 y US6 terminados;
+     `implement` desde T069 (US7, configurar los planes), después US10, US8, US9, pulido,
+     `converge` y cierre.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
      apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.

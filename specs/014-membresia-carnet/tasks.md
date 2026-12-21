@@ -463,21 +463,21 @@ devuelve a «Socio activo»; regenerar invalida el QR anterior.
 
 ### Tests for User Story 6
 
-- [ ] T062 [P] [US6] Ampliar `backend/tests/test_admin_socios.py` con suspender, reactivar y regenerar:
+- [X] T062 [P] [US6] Ampliar `backend/tests/test_admin_socios.py` con suspender, reactivar y regenerar:
   - **Suspender**: guarda `data-model.md` `Socio.suspendido_en` y `Socio.motivo_suspension`, incrementa `Socio.version` y audita `socio.suspendido`. El verificador y `/yo` lo reflejan en la siguiente petición.
   - **Reactivar**: vuelve a activo sin crear anualidades.
   - **409 sin cambios**: una versión vieja, suspender una ya suspendida y reactivar una no suspendida.
   - **Regenerar**: el token anterior da «no activo» y el nuevo «activo»; audita con el motivo; con la cuenta dada de baja da 409.
   - **400**: un motivo de 2 o 501 caracteres.
-- [ ] T063 [P] [US6] Añadir a `frontend/tests/area-membresia.test.tsx` el marcado de los diálogos de suspender, reactivar y regenerar: motivo obligatorio, aviso del efecto («El carnet dejará de valer al instante») y mensaje de conflicto
+- [X] T063 [P] [US6] Añadir a `frontend/tests/area-membresia.test.tsx` el marcado de los diálogos de suspender, reactivar y regenerar: motivo obligatorio, aviso del efecto («El carnet dejará de valer al instante») y mensaje de conflicto
 
 ### Implementation for User Story 6
 
-- [ ] T064 [US6] Implementar `suspender(db, socio_id, motivo, version, admin_id)` y `reactivar(...)` en `backend/app/services/membresia.py` (R6), con `FOR UPDATE`, comparación de `data-model.md` `Socio.version` y auditoría; usar `carnets.regenerar` con `causa: panel`
-- [ ] T065 [US6] Añadir a `backend/app/api/admin_area_socios.py` `POST /socios/{id}/suspender`, `/reactivar` y `/carnet/regenerar` según `contracts/admin-socios.openapi.yaml`
-- [ ] T066 [US6] Añadir a `frontend/src/components/admin/area/FichaSocio.tsx` las acciones «Suspender», «Reactivar» y «Regenerar carnet», cada una con su diálogo y motivo; ante el 409, mensaje y recarga de la ficha. La ficha resuelve los cinco estados de FR-052, también el socio inexistente («Este socio no existe.»)
-- [ ] T067 [US6] Ampliar `frontend/scripts/verificar-area-membresia.mjs`: suspender (verificador «Membresía no activa» e inicio con el aviso), reactivar («Socio activo»), regenerar (QR anterior no activo y nuevo activo) y conflicto con dos pestañas; cada diálogo abierto a 360, 768, 1024 y 1440 px con axe 0 y sin desbordamiento (constitución I, SC-009)
-- [ ] T068 [US6] Ejecutar las pruebas y el script; seguimiento y commit `feat(014): suspender, reactivar y regenerar el carnet (US6)`
+- [X] T064 [US6] Implementar `suspender(db, socio_id, motivo, version, admin_id)` y `reactivar(...)` en `backend/app/services/membresia.py` (R6), con `FOR UPDATE`, comparación de `data-model.md` `Socio.version` y auditoría; usar `carnets.regenerar` con `causa: panel`
+- [X] T065 [US6] Añadir a `backend/app/api/admin_area_socios.py` `POST /socios/{id}/suspender`, `/reactivar` y `/carnet/regenerar` según `contracts/admin-socios.openapi.yaml`
+- [X] T066 [US6] Añadir a `frontend/src/components/admin/area/FichaSocio.tsx` las acciones «Suspender», «Reactivar» y «Regenerar carnet», cada una con su diálogo y motivo; ante el 409, mensaje y recarga de la ficha. La ficha resuelve los cinco estados de FR-052, también el socio inexistente («Este socio no existe.»)
+- [X] T067 [US6] Ampliar `frontend/scripts/verificar-area-membresia.mjs`: suspender (verificador «Membresía no activa» e inicio con el aviso), reactivar («Socio activo»), regenerar (QR anterior no activo y nuevo activo) y conflicto con dos pestañas; cada diálogo abierto a 360, 768, 1024 y 1440 px con axe 0 y sin desbordamiento (constitución I, SC-009)
+- [X] T068 [US6] Ejecutar las pruebas y el script; seguimiento y commit `feat(014): suspender, reactivar y regenerar el carnet (US6)`
 
 ---
 

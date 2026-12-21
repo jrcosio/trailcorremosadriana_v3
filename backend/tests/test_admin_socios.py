@@ -1,5 +1,5 @@
 """Feature 014 · Socios en el panel: alta manual o de cortesía (US1, R3, R16, P15, P23),
-listado, ficha y exportación (US5, R15, R22).
+listado, ficha y exportación (US5, R15, R22), y suspender, reactivar y regenerar (US6, R6, R8).
 
 La primera anualidad crea el socio con el número siguiente y su carnet; las siguientes se
 encadenan. Nunca se presenta como un pago en línea. Escrituras con Origin → sesión → CSRF; una
@@ -18,6 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.models import Cuenta, Socio
 from app.services import membresia
+from app.services.errores import CONFLICTO_VERSION
 from app.services.fechas import MADRID, a_iso
 from app.services.membresia import sumar_meses
 from tests.conftest import (
@@ -30,6 +31,7 @@ from tests.conftest import (
     entrar,
     entrar_cuenta,
     escribir,
+    token_carnet,
 )
 
 BASE = "/api/admin/area"
@@ -357,6 +359,10 @@ RUTAS = [
     # US5: listado y exportación.
     ("GET", f"{BASE}/socios"),
     ("GET", f"{BASE}/socios/exportar"),
+    # US6: suspender, reactivar y regenerar el carnet.
+    ("POST", f"{BASE}/socios/1/suspender"),
+    ("POST", f"{BASE}/socios/1/reactivar"),
+    ("POST", f"{BASE}/socios/1/carnet/regenerar"),
 ]
 
 
@@ -771,3 +777,175 @@ def test_cada_exportacion_queda_auditada_una_vez_sin_el_texto_buscado(base, admi
         {"filtros": {"alta_desde": "2026-01-01", "alta_hasta": "2026-01-31"}, "filas": 1},
     ]
     assert "ana" not in str(registros) and "nadie" not in str(registros)
+
+
+# ── US6 · Suspender, reactivar y regenerar el carnet (FR-034, FR-035, R6, R8) ─────────────
+
+VERIFICAR = "/api/area/verificar/"
+
+
+def accion_socio(admin: TestClient, socio_id: int, que: str, motivo: str = "Impago", **extra):
+    return escribir(admin, "POST", f"{SOCIOS}/{socio_id}/{que}", json={"motivo": motivo, **extra})
+
+
+def resultado(base: str, token: str, ip: str = "198.51.100.60") -> str:
+    with crear_cliente(base, ip=ip) as c:
+        return c.get(VERIFICAR + token).json()["resultado"]
+
+
+def estado_en_yo(base: str) -> str:
+    with crear_cliente(base, ip="203.0.113.40") as c:
+        assert entrar_cuenta(c).status_code == 200
+        return c.get("/api/area/yo").json()["membresia"]["estado"]
+
+
+def fila_socio(base: str, socio_id: int) -> dict:
+    return dict(consultar(base, "SELECT * FROM socios WHERE id = :s", s=socio_id)[0]._mapping)
+
+
+def test_suspender_tiene_efecto_en_la_siguiente_comprobacion(base, admin):
+    s = conceder(base, id_de(base))
+    token = token_carnet(base, s["socio_id"])
+    assert resultado(base, token) == "activo"
+    r = accion_socio(admin, s["socio_id"], "suspender", "  Impago de la cuota  ", version=1)
+    assert r.status_code == 200, r.text
+    ficha = r.json()
+    assert (ficha["estado"], ficha["motivo_suspension"], ficha["version"]) == (
+        "suspendida",
+        "Impago de la cuota",
+        2,
+    )
+    fila = fila_socio(base, s["socio_id"])
+    assert fila["suspendido_en"] is not None and fila["motivo_suspension"] == "Impago de la cuota"
+    assert ficha["suspendido_en"] == a_iso(fila["suspendido_en"])
+    admin_id = consultar(base, "SELECT id FROM administradores WHERE usuario = 'admin'")[0][0]
+    [registro] = auditorias(base, "socio.suspendido")
+    assert registro == {
+        "actor_tipo": "administrador",
+        "actor_id": admin_id,
+        "entidad": "socio",
+        "entidad_id": str(s["socio_id"]),
+        "motivo": "Impago de la cuota",
+        "datos": {},
+    }
+    # El verificador y el área del corredor lo ven en la petición siguiente.
+    assert resultado(base, token) == "no_activo"
+    assert estado_en_yo(base) == "suspendida"
+
+
+def test_reactivar_vuelve_a_activo_sin_crear_anualidades(base, admin):
+    s = conceder(base, id_de(base))
+    token = token_carnet(base, s["socio_id"])
+    assert accion_socio(admin, s["socio_id"], "suspender", version=1).status_code == 200
+    antes = consultar(base, "SELECT id, inicio, fin FROM anualidades ORDER BY id")
+    r = accion_socio(admin, s["socio_id"], "reactivar", "Pagado en mano", version=2)
+    assert r.status_code == 200, r.text
+    ficha = r.json()
+    assert (ficha["estado"], ficha["suspendido_en"], ficha["motivo_suspension"]) == (
+        "activa",
+        None,
+        None,
+    )
+    assert ficha["version"] == 3
+    assert consultar(base, "SELECT id, inicio, fin FROM anualidades ORDER BY id") == antes
+    [registro] = auditorias(base, "socio.reactivado")
+    assert (registro["motivo"], registro["entidad_id"]) == ("Pagado en mano", str(s["socio_id"]))
+    assert resultado(base, token) == "activo"
+    assert estado_en_yo(base) == "activa"
+
+
+def test_los_conflictos_no_cambian_nada(base, admin):
+    s = conceder(base, id_de(base))
+    socio_id = s["socio_id"]
+    # Reactivar una membresía que no está suspendida.
+    r = accion_socio(admin, socio_id, "reactivar", version=1)
+    assert (r.status_code, r.json()) == (409, {"error": "La membresía no está suspendida."})
+    assert accion_socio(admin, socio_id, "suspender", version=1).status_code == 200
+    antes = fila_socio(base, socio_id)
+    # Una versión vieja: otra persona cambió la ficha.
+    r = accion_socio(admin, socio_id, "reactivar", version=1)
+    assert (r.status_code, r.json()) == (409, {"error": CONFLICTO_VERSION})
+    # Suspender una ya suspendida.
+    r = accion_socio(admin, socio_id, "suspender", "Otro motivo", version=2)
+    assert (r.status_code, r.json()) == (409, {"error": "La membresía ya está suspendida."})
+    assert fila_socio(base, socio_id) == antes
+    assert len(auditorias(base, "socio.suspendido")) == 1
+    assert auditorias(base, "socio.reactivado") == []
+
+
+def test_regenerar_invalida_el_qr_anterior(base, admin):
+    s = conceder(base, id_de(base))
+    anterior = token_carnet(base, s["socio_id"])
+    [carnet_anterior] = consultar(base, "SELECT id, creado_en FROM carnets")
+    r = accion_socio(admin, s["socio_id"], "carnet/regenerar", "Ha perdido el móvil")
+    assert r.status_code == 200, r.text
+    nuevo = token_carnet(base, s["socio_id"])
+    assert nuevo != anterior
+    assert resultado(base, anterior) == "no_activo"
+    assert resultado(base, nuevo, ip="198.51.100.61") == "activo"
+    vigente = consultar(base, "SELECT id, creado_en FROM carnets WHERE revocado_en IS NULL")
+    assert [f.id for f in vigente] != [carnet_anterior.id]
+    assert r.json()["carnet_emitido_en"] == a_iso(vigente[0].creado_en)
+    [registro] = auditorias(base, "carnet.regenerado")
+    assert (registro["actor_tipo"], registro["motivo"]) == ("administrador", "Ha perdido el móvil")
+    assert registro["datos"] == {
+        "carnet_anterior": carnet_anterior.id,
+        "carnet_nuevo": vigente[0].id,
+        "causa": "panel",
+    }
+    # La regeneración no toca la membresía ni la versión de la ficha.
+    assert r.json()["version"] == 1 and r.json()["estado"] == "activa"
+
+
+def test_con_la_cuenta_dada_de_baja_no_hay_acciones(base, admin):
+    s = conceder(base, id_de(base))
+    consultar(
+        base,
+        "UPDATE cuentas SET estado = 'baja', baja_en = now(), nombre = '', apellidos = '', "
+        "correo = 'baja-' || id || '@baja.invalid' WHERE id = :c",
+        c=s["cuenta_id"],
+    )
+    esperado = (409, {"error": "La cuenta está dada de baja."})
+    for que, extra in (("carnet/regenerar", {}), ("suspender", {"version": 1})):
+        r = accion_socio(admin, s["socio_id"], que, **extra)
+        assert (r.status_code, r.json()) == esperado, que
+    assert consultar(base, "SELECT count(*) FROM carnets")[0][0] == 1
+    assert fila_socio(base, s["socio_id"])["version"] == 1
+
+
+@pytest.mark.parametrize("motivo", ["ab", "   ab   ", "x" * 501, ""])
+@pytest.mark.parametrize(
+    ("que", "extra"),
+    [("suspender", {"version": 1}), ("reactivar", {"version": 1}), ("carnet/regenerar", {})],
+)
+def test_un_motivo_de_menos_de_3_o_mas_de_500_caracteres_da_400(base, admin, motivo, que, extra):
+    s = conceder(base, id_de(base))
+    antes = fila_socio(base, s["socio_id"])
+    r = accion_socio(admin, s["socio_id"], que, motivo, **extra)
+    assert (r.status_code, r.json()) == (400, {"error": "Revisa el campo «motivo»."})
+    assert fila_socio(base, s["socio_id"]) == antes
+    assert consultar(base, "SELECT count(*) FROM carnets")[0][0] == 1
+
+
+def test_sin_version_o_con_campos_de_mas_da_400(base, admin):
+    s = conceder(base, id_de(base))
+    r = accion_socio(admin, s["socio_id"], "suspender")
+    assert (r.status_code, r.json()) == (400, {"error": "Revisa el campo «versión»."})
+    r = accion_socio(admin, s["socio_id"], "carnet/regenerar", token="x")
+    assert r.status_code == 400
+
+
+@pytest.mark.parametrize(
+    ("que", "extra"),
+    [("suspender", {"version": 1}), ("reactivar", {"version": 1}), ("carnet/regenerar", {})],
+)
+def test_un_socio_que_no_existe_da_404(admin, que, extra):
+    r = accion_socio(admin, 999, que, **extra)
+    assert (r.status_code, r.json()) == (404, {"error": "El socio no existe."})
+
+
+def test_las_acciones_sin_csrf_dan_403(base, admin):
+    s = conceder(base, id_de(base))
+    r = admin.post(f"{SOCIOS}/{s['socio_id']}/suspender", json={"motivo": "Impago", "version": 1})
+    assert r.status_code == 403
+    assert fila_socio(base, s["socio_id"])["suspendido_en"] is None

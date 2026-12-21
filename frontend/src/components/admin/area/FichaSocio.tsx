@@ -1,15 +1,57 @@
 /**
- * Ficha del socio en el panel (feature 014, US1 y US5): datos, estado de la membresía, número,
- * modalidad, historial completo de anualidades con su origen en palabras (una anualidad manual
- * nunca figura como pago en línea, P15) y últimas acciones auditadas. Nunca muestra el código
+ * Ficha del socio en el panel (feature 014, US1, US5 y US6): datos, estado de la membresía,
+ * número, modalidad, historial completo de anualidades con su origen en palabras (una anualidad
+ * manual nunca figura como pago en línea, P15), últimas acciones auditadas y las acciones
+ * suspender, reactivar y regenerar el carnet, cada una con su motivo. Nunca muestra el código
  * del carnet ni su huella.
  */
-import { ChevronLeft, History } from 'lucide-react';
+import { useEffect, useRef, useState, type Ref } from 'react';
+import { ChevronLeft, History, QrCode, ShieldCheck, UserCheck, UserX } from 'lucide-react';
+import Dialogo from '@/area/componentes/Dialogo';
+import { Ayuda, descritoPor } from '@/area/componentes/Campo';
 import { euros, fechaHoraPeninsular, numeroSocio } from '@/area/lib/formato';
-import type { AnualidadPanel, SocioFicha } from './lib/api';
-import { claseMembresia, ESTADOS_CUENTA, ESTADOS_MEMBRESIA, fechaHora, ORIGENES, origenTexto } from './lib/formato';
+import { enviarPanel, type AnualidadPanel, type SocioFicha } from './lib/api';
+import { claseMembresia, errorMotivo, ESTADOS_CUENTA, ESTADOS_MEMBRESIA, fechaHora, MOTIVO_MAX, ORIGENES, origenTexto } from './lib/formato';
 import { Cargando, ErrorCarga, useDatosPanel } from './comun';
 import { TablaAuditoria } from './FichaCuenta';
+
+export type AccionSocio = 'suspender' | 'reactivar' | 'regenerar';
+type Aviso = { tipo: 'ok' | 'error'; texto: string };
+
+/** Título, efecto que se avisa antes de confirmar, botón y mensaje tras hacerlo (FR-034, FR-035). */
+export const TEXTOS_ACCION_SOCIO: Record<AccionSocio, { titulo: string; efecto: string; boton: string; hecho: string }> = {
+  suspender: {
+    titulo: '¿Suspender esta membresía?',
+    efecto: 'El carnet dejará de valer al instante: el verificador dirá «Membresía no activa». Las anualidades no cambian.',
+    boton: 'Suspender membresía',
+    hecho: 'Membresía suspendida. El carnet ya no es válido.',
+  },
+  reactivar: {
+    titulo: '¿Reactivar esta membresía?',
+    efecto: 'El carnet volverá a valer si hay una anualidad en vigor. No se crea ninguna anualidad ni equivale a un pago.',
+    boton: 'Reactivar membresía',
+    hecho: 'Membresía reactivada.',
+  },
+  regenerar: {
+    titulo: '¿Regenerar el carnet?',
+    efecto: 'El carnet actual dejará de valer al instante y el socio verá un código QR nuevo en su área. La membresía no cambia.',
+    boton: 'Regenerar carnet',
+    hecho: 'Carnet regenerado. El código QR anterior ya no es válido.',
+  },
+};
+
+/** Mensaje tras un 409: la ficha ya se ha recargado con los datos actuales (FR-034). */
+export const CONFLICTO_FICHA =
+  'Otra persona ha cambiado esta ficha mientras la tenías abierta. Se ha recargado con los datos actuales: revísala antes de repetir la acción.';
+
+export function mensajeConflicto(mensaje: string): string {
+  return mensaje.startsWith('Otra persona') ? CONFLICTO_FICHA : `${mensaje} La ficha se ha recargado con los datos actuales.`;
+}
+
+/** Dirección de la API de cada acción. */
+export function rutaAccion(id: number, accion: AccionSocio): string {
+  return `/api/admin/area/socios/${id}/${accion === 'regenerar' ? 'carnet/regenerar' : accion}`;
+}
 
 /** Nombre visible del socio; una cuenta dada de baja ya no lo conserva (feature 013). */
 export function nombreSocio(s: Pick<SocioFicha, 'nombre' | 'apellidos'>): string {
@@ -100,7 +142,7 @@ export function DatosSocio({ s }: { s: SocioFicha }) {
   );
 }
 
-export function EstadoSocio({ s }: { s: SocioFicha }) {
+export function EstadoSocio({ s, onAccion }: { s: SocioFicha; onAccion?: (a: AccionSocio) => void }) {
   return (
     <aside className="admin-card publish-card area-admin-estado">
       <h3>Estado de la membresía</h3>
@@ -115,16 +157,114 @@ export function EstadoSocio({ s }: { s: SocioFicha }) {
       )}
       {s.estado === 'sin_membresia' && <p>No tiene ninguna anualidad en vigor ni pasada: conserva su número.</p>}
       {s.inicio_siguiente && <p>Una anualidad registrada ahora empezaría el {fechaHoraPeninsular(s.inicio_siguiente)}.</p>}
+      {onAccion && <AccionesSocio s={s} onAccion={onAccion} />}
     </aside>
   );
 }
 
-export function VistaFichaSocio({ s, ahora }: { s: SocioFicha; ahora?: number }) {
+/**
+ * Botones de las acciones, hijos directos del lateral para compartir el estilo de la ficha de la
+ * cuenta (013); una cuenta dada de baja no admite ninguna.
+ */
+export function AccionesSocio({ s, onAccion }: { s: SocioFicha; onAccion: (a: AccionSocio) => void }) {
+  if (s.estado_cuenta === 'baja') return <p>Una cuenta dada de baja no admite acciones.</p>;
+  return (
+    <>
+      {s.suspendido_en ? (
+        <button type="button" className="button" onClick={() => onAccion('reactivar')}>
+          <UserCheck size={17} aria-hidden="true" /> Reactivar membresía
+        </button>
+      ) : (
+        <button type="button" className="button" onClick={() => onAccion('suspender')}>
+          <UserX size={17} aria-hidden="true" /> Suspender membresía
+        </button>
+      )}
+      <button type="button" className="button secondary" onClick={() => onAccion('regenerar')}>
+        <QrCode size={17} aria-hidden="true" /> Regenerar carnet
+      </button>
+    </>
+  );
+}
+
+type PropsDialogo = {
+  accion: AccionSocio | null;
+  s: SocioFicha;
+  motivo: string;
+  error: string | null;
+  enviando: boolean;
+  onMotivo: (m: string) => void;
+  onConfirmar: () => void;
+  onCerrar: () => void;
+};
+
+export function DialogoAccionSocio({ accion, s, motivo, error, enviando, onMotivo, onConfirmar, onCerrar }: PropsDialogo) {
+  const textos = accion ? TEXTOS_ACCION_SOCIO[accion] : null;
+  return (
+    <Dialogo abierto={accion !== null} titulo={textos?.titulo ?? ''} onCerrar={onCerrar}>
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          onConfirmar();
+        }}
+      >
+        <p>
+          Socio n.º {numeroSocio(s.numero)} · {nombreSocio(s)}. {textos?.efecto}
+        </p>
+        <div className="area-campo">
+          <label htmlFor="motivo-socio">Motivo</label>
+          <textarea
+            id="motivo-socio"
+            rows={3}
+            maxLength={MOTIVO_MAX}
+            required
+            value={motivo}
+            aria-invalid={error ? true : undefined}
+            aria-describedby={descritoPor('motivo-socio', true, Boolean(error))}
+            onChange={(e) => onMotivo(e.target.value)}
+          />
+          <Ayuda id="motivo-socio" ayuda="Queda en el registro de auditoría junto a tu usuario." error={error} />
+        </div>
+        <div className="area-dialogo-botones">
+          <button type="button" className="button secondary" onClick={onCerrar}>
+            Cancelar
+          </button>
+          <button type="submit" className="button" disabled={enviando}>
+            {textos?.boton}
+          </button>
+        </div>
+      </form>
+    </Dialogo>
+  );
+}
+
+/** Aviso tras una acción: lo hecho, o el conflicto con la ficha ya recargada. */
+export function AvisoAccion({ aviso, refAviso }: { aviso: Aviso | null; refAviso?: Ref<HTMLDivElement> }) {
+  return (
+    <div ref={refAviso} tabIndex={-1} className="area-admin-aviso-accion">
+      {aviso?.tipo === 'ok' && (
+        <p className="success-message" role="status">
+          <ShieldCheck size={16} aria-hidden="true" /> {aviso.texto}
+        </p>
+      )}
+      {aviso?.tipo === 'error' && (
+        <p className="error-message area-admin-error" role="alert">
+          {aviso.texto}
+        </p>
+      )}
+    </div>
+  );
+}
+
+type PropsVista = { s: SocioFicha; ahora?: number; aviso?: Aviso | null; onAccion?: (a: AccionSocio) => void; refAviso?: Ref<HTMLDivElement> };
+
+export function VistaFichaSocio({ s, ahora, aviso = null, onAccion, refAviso }: PropsVista) {
   return (
     <>
       <a href="/admin/area-penasagra/socios" className="back-link">
         <ChevronLeft size={17} aria-hidden="true" /> Volver a los socios
       </a>
+      <AvisoAccion aviso={aviso} refAviso={refAviso} />
       <h2 className="area-admin-titulo-ficha">
         Socio n.º {numeroSocio(s.numero)} · {nombreSocio(s)}
       </h2>
@@ -145,7 +285,7 @@ export function VistaFichaSocio({ s, ahora }: { s: SocioFicha; ahora?: number })
             {s.ultimas_acciones.length ? <TablaAuditoria filas={s.ultimas_acciones} etiqueta="Últimas acciones del socio" /> : <p>Sin acciones registradas.</p>}
           </section>
         </div>
-        <EstadoSocio s={s} />
+        <EstadoSocio s={s} onAccion={onAccion} />
       </div>
     </>
   );
@@ -153,7 +293,19 @@ export function VistaFichaSocio({ s, ahora }: { s: SocioFicha; ahora?: number })
 
 export default function FichaSocio({ id, onSinSesion }: { id: string; onSinSesion: () => void }) {
   const valido = /^[1-9][0-9]{0,9}$/.test(id);
-  const { estado, cargar } = useDatosPanel<SocioFicha>(`/api/admin/area/socios/${valido ? id : 0}`, onSinSesion);
+  const { estado, setEstado, cargar } = useDatosPanel<SocioFicha>(`/api/admin/area/socios/${valido ? id : 0}`, onSinSesion);
+  const [accion, setAccion] = useState<AccionSocio | null>(null);
+  const [motivo, setMotivo] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [enviando, setEnviando] = useState(false);
+  const [aviso, setAviso] = useState<Aviso | null>(null);
+  const refAviso = useRef<HTMLDivElement>(null);
+
+  // Tras una acción, el botón que abrió el diálogo puede haber cambiado: el foco va al aviso.
+  useEffect(() => {
+    if (aviso) refAviso.current?.focus();
+  }, [aviso]);
+
   if (estado.tipo === 'carga') return <Cargando texto="Cargando la ficha…" />;
   if (estado.tipo === 'error')
     return estado.noExiste ? (
@@ -164,5 +316,59 @@ export default function FichaSocio({ id, onSinSesion }: { id: string; onSinSesio
     ) : (
       <ErrorCarga mensaje={estado.mensaje} onReintentar={cargar} />
     );
-  return <VistaFichaSocio s={estado.datos} />;
+  const s = estado.datos;
+
+  const abrir = (a: AccionSocio) => {
+    setAccion(a);
+    setMotivo('');
+    setError(null);
+    setAviso(null);
+  };
+
+  async function confirmar() {
+    if (!accion) return;
+    const e = errorMotivo(motivo);
+    setError(e);
+    if (e) {
+      document.getElementById('motivo-socio')?.focus();
+      return;
+    }
+    setEnviando(true);
+    // Regenerar no cambia la membresía: solo suspender y reactivar comprueban la versión.
+    const cuerpo = accion === 'regenerar' ? { motivo: motivo.trim() } : { motivo: motivo.trim(), version: s.version };
+    const r = await enviarPanel<SocioFicha>(rutaAccion(s.id, accion), cuerpo);
+    setEnviando(false);
+    if (r.tipo === 'ok') {
+      setAccion(null);
+      setAviso({ tipo: 'ok', texto: TEXTOS_ACCION_SOCIO[accion].hecho });
+      setEstado({ tipo: 'ok', datos: r.datos });
+    } else if (r.tipo === 'sin_sesion') {
+      onSinSesion();
+    } else if (r.tipo === 'conflicto' || r.tipo === 'no_disponible') {
+      // Otra persona cambió la ficha (o el socio ya no existe): no se pisa nada y se recarga.
+      setAccion(null);
+      setAviso({ tipo: 'error', texto: r.tipo === 'conflicto' ? mensajeConflicto(r.mensaje) : 'Este socio no existe.' });
+      void cargar();
+    } else {
+      setError(r.mensaje);
+    }
+  }
+
+  return (
+    <>
+      <VistaFichaSocio s={s} aviso={aviso} onAccion={abrir} refAviso={refAviso} />
+      <DialogoAccionSocio
+        accion={accion}
+        s={s}
+        motivo={motivo}
+        error={error}
+        enviando={enviando}
+        onMotivo={setMotivo}
+        onConfirmar={() => void confirmar()}
+        onCerrar={() => {
+          if (!enviando) setAccion(null);
+        }}
+      />
+    </>
+  );
 }

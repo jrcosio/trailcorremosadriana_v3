@@ -84,6 +84,20 @@ def verificacion(v: Verificacion) -> dict[str, Any]:
 # ── Panel de administración ────────────────────────────────────────────────────────────────
 
 
+class MotivoEntrada(BaseModel):
+    """Regenerar el carnet: el motivo (3–500 tras recortar, lo comprueba el servicio)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    motivo: str = Field(max_length=1000)
+
+
+class MotivoVersionEntrada(MotivoEntrada):
+    """Suspender o reactivar la membresía: el motivo y la versión leída de la ficha (R6)."""
+
+    version: int = Field(ge=1)
+
+
 class AltaAnualidadEntrada(BaseModel):
     """Alta manual o de cortesía (R16). Las reglas cruzadas (medio, importe y motivo según el
     origen; fecha de cobro no futura) las aplica `membresia.conceder_anualidad`."""

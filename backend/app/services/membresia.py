@@ -24,7 +24,7 @@ from sqlalchemy.orm import Session, aliased
 from app.models import Anualidad, Cuenta, PlanSocio, Socio
 from app.models.membresia import MEDIOS, ORIGENES
 from app.services import auditoria
-from app.services.errores import Conflicto
+from app.services.errores import Conflicto, NoEncontrado
 from app.services.fechas import MADRID, a_iso
 
 ESTADOS = ("sin_membresia", "pendiente", "activa", "caducada", "suspendida")
@@ -721,3 +721,83 @@ def exportar_csv(
         datos={"filtros": datos, "filas": len(filas)},
     )
     return "\ufeff" + salida.getvalue()
+
+
+# ── Suspender, reactivar y regenerar el carnet (US6, research R6, R8 y R13) ─────────────────
+
+SOCIO_NO_EXISTE = "El socio no existe."
+YA_SUSPENDIDA = "La membresía ya está suspendida."
+NO_SUSPENDIDA = "La membresía no está suspendida."
+
+
+def validar_motivo(valor: str | None) -> str:
+    """Motivo de 3 a 500 caracteres tras recortar; si no, 400 nombrando el campo (FR-034)."""
+    motivo = (valor or "").strip()
+    if not MOTIVO_MIN <= len(motivo) <= MOTIVO_MAX:
+        raise DatoInvalido(_revisa("motivo"))
+    return motivo
+
+
+def _socio_para_accion(
+    db: Session, socio_id: int, motivo: str, version: int | None
+) -> tuple[Socio, str]:
+    """Valida el motivo, bloquea al socio y comprueba la versión leída (409 sin sobrescribir).
+
+    Una cuenta dada de baja no admite acciones (como en la 013): su carnet ya está revocado.
+    """
+    motivo_n = validar_motivo(motivo)
+    socio = db.scalar(select(Socio).where(Socio.id == socio_id).with_for_update())
+    if socio is None:
+        raise NoEncontrado(SOCIO_NO_EXISTE)
+    if version is not None and socio.version != version:
+        raise Conflicto()
+    if db.scalar(select(Cuenta.estado).where(Cuenta.id == socio.cuenta_id)) == "baja":
+        raise Conflicto(CUENTA_DE_BAJA)
+    return socio, motivo_n
+
+
+def suspender(
+    db: Session,
+    socio_id: int,
+    motivo: str,
+    version: int,
+    admin_id: int,
+    ahora: datetime | None = None,
+) -> Socio:
+    """Suspende la membresía: la siguiente comprobación del carnet ya da «no activa» (R1)."""
+    socio, motivo_n = _socio_para_accion(db, socio_id, motivo, version)
+    if socio.suspendido_en is not None:
+        raise Conflicto(YA_SUSPENDIDA)
+    socio.suspendido_en = ahora or ahora_utc()
+    socio.motivo_suspension = motivo_n
+    socio.version += 1
+    auditoria.registrar(
+        db, "administrador", admin_id, "socio.suspendido", "socio", socio.id, motivo=motivo_n
+    )
+    db.flush()
+    return socio
+
+
+def reactivar(db: Session, socio_id: int, motivo: str, version: int, admin_id: int) -> Socio:
+    """Quita la suspensión; no crea anualidades ni toca sus fechas (FR-034)."""
+    socio, motivo_n = _socio_para_accion(db, socio_id, motivo, version)
+    if socio.suspendido_en is None:
+        raise Conflicto(NO_SUSPENDIDA)
+    socio.suspendido_en = None
+    socio.motivo_suspension = None
+    socio.version += 1
+    auditoria.registrar(
+        db, "administrador", admin_id, "socio.reactivado", "socio", socio.id, motivo=motivo_n
+    )
+    db.flush()
+    return socio
+
+
+def regenerar_carnet(db: Session, socio_id: int, motivo: str, admin_id: int, secreto: str) -> Socio:
+    """Revoca el carnet vigente y emite otro: el QR anterior deja de valer al instante (FR-035)."""
+    from app.services import carnets  # `carnets` importa este módulo
+
+    socio, motivo_n = _socio_para_accion(db, socio_id, motivo, None)
+    carnets.regenerar(db, socio, secreto, "administrador", admin_id, causa="panel", motivo=motivo_n)
+    db.flush()
+    return socio
