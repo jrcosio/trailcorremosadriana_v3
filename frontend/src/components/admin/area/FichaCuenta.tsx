@@ -5,12 +5,15 @@
  * API responde 409 y no se pisa nada.
  */
 import { useEffect, useRef, useState, type Ref } from 'react';
-import { ChevronLeft, History, MailPlus, RotateCw, ShieldCheck, UserCheck, UserX } from 'lucide-react';
+import { CalendarPlus, ChevronLeft, History, MailPlus, RotateCw, ShieldCheck, UserCheck, UserX } from 'lucide-react';
 import Dialogo from '@/area/componentes/Dialogo';
 import { Ayuda, descritoPor } from '@/area/componentes/Campo';
-import { enviarPanel, type CuentaPanelFicha, type RegistroAuditoria } from './lib/api';
-import { claseEstado, errorMotivo, ESTADOS_CUENTA, fechaHora, MOTIVO_MAX, nombreAccion, nombreCuenta } from './lib/formato';
+import { fechaHoraPeninsular, numeroSocio } from '@/area/lib/formato';
+import { primerCampoConError } from '@/area/lib/validacion';
+import { enviarPanel, type CuentaPanelFicha, type RegistroAuditoria, type SocioFicha } from './lib/api';
+import { claseEstado, claseMembresia, errorMotivo, ESTADOS_CUENTA, ESTADOS_MEMBRESIA, fechaHora, MOTIVO_MAX, nombreAccion, nombreCuenta } from './lib/formato';
 import { Cargando, ErrorCarga, useDatosPanel } from './comun';
+import { ALTA_INICIAL, campoDeError, cuerpoAlta, FormularioAnualidad, hoyPeninsular, ORDEN_ALTA, validarAlta, type CampoAlta, type DatosAlta, type ErroresAlta } from './FormularioAnualidad';
 
 export type AccionCuenta = 'suspender' | 'reactivar' | 'reenviar';
 type Aviso = { tipo: 'ok' | 'error'; texto: string; recargar?: boolean };
@@ -50,6 +53,40 @@ export function DatosCuenta({ c }: { c: CuentaPanelFicha }) {
   );
 }
 
+/**
+ * Bloque «Membresía» de la ficha de la cuenta (feature 014, US1): estado, número con enlace a la
+ * ficha del socio y «Registrar anualidad» si la cuenta está activa.
+ */
+export function MembresiaDeCuenta({ c, onRegistrar }: { c: CuentaPanelFicha; onRegistrar?: () => void }) {
+  const m = c.membresia;
+  const numero = m.numero !== null ? numeroSocio(m.numero) : null;
+  return (
+    <section className="admin-card area-admin-membresia">
+      <div className="admin-card-head">
+        <h3>Membresía</h3>
+        <span className={`status-pill ${claseMembresia(m.estado)}`}>{ESTADOS_MEMBRESIA[m.estado]}</span>
+      </div>
+      {numero && m.socio_id !== null ? (
+        <p>
+          Socio n.º {numero}. <a href={`/admin/area-penasagra/socios/${m.socio_id}`}>Ver socio n.º {numero}</a>
+        </p>
+      ) : (
+        <p>Esta cuenta aún no es socia: lo será con su primera anualidad.</p>
+      )}
+      {m.vigente_hasta && <p>Vigente hasta el {fechaHoraPeninsular(m.vigente_hasta)}.</p>}
+      {c.estado === 'activa' ? (
+        onRegistrar && (
+          <button type="button" className="button" onClick={onRegistrar}>
+            <CalendarPlus size={17} aria-hidden="true" /> Registrar anualidad
+          </button>
+        )
+      ) : (
+        <p>Solo se registran anualidades de cuentas activas.</p>
+      )}
+    </section>
+  );
+}
+
 export function TablaAuditoria({ filas, etiqueta, conEntidad = false }: { filas: RegistroAuditoria[]; etiqueta: string; conEntidad?: boolean }) {
   // La tabla se desplaza en horizontal en pantallas estrechas: la zona se puede enfocar para
   // recorrerla con el teclado aunque sus filas no tengan enlaces (WCAG 2.1.1, axe
@@ -73,7 +110,17 @@ export function TablaAuditoria({ filas, etiqueta, conEntidad = false }: { filas:
               <td>
                 <strong>{nombreAccion(a.accion)}</strong>
               </td>
-              {conEntidad && <td>{a.entidad === 'cuenta' ? <a href={`/admin/area-penasagra/cuentas/${a.entidad_id}`}>Cuenta n.º {a.entidad_id}</a> : `${a.entidad} ${a.entidad_id}`}</td>}
+              {conEntidad && (
+                <td>
+                  {a.entidad === 'cuenta' ? (
+                    <a href={`/admin/area-penasagra/cuentas/${a.entidad_id}`}>Cuenta n.º {a.entidad_id}</a>
+                  ) : a.entidad === 'socio' ? (
+                    <a href={`/admin/area-penasagra/socios/${a.entidad_id}`}>Ficha de socio {a.entidad_id}</a>
+                  ) : (
+                    `${a.entidad} ${a.entidad_id}`
+                  )}
+                </td>
+              )}
               <td>{a.actor}</td>
               <td>{a.motivo || '—'}</td>
             </tr>
@@ -216,12 +263,14 @@ export function VistaFicha({
   aviso,
   onAccion,
   onRecargar,
+  onRegistrar,
   refAviso,
 }: {
   c: CuentaPanelFicha;
   aviso: Aviso | null;
   onAccion: (a: AccionCuenta) => void;
   onRecargar: () => void;
+  onRegistrar?: () => void;
   refAviso?: Ref<HTMLDivElement>;
 }) {
   return (
@@ -249,6 +298,7 @@ export function VistaFicha({
       <h2 className="area-admin-titulo-ficha">{nombreCuenta(c)}</h2>
       <div className="admin-editor area-admin-ficha">
         <div className="area-admin-columna">
+          <MembresiaDeCuenta c={c} onRegistrar={onRegistrar} />
           <DatosCuenta c={c} />
           <UltimasAcciones c={c} />
         </div>
@@ -267,6 +317,8 @@ export default function FichaCuenta({ id, onSinSesion }: { id: string; onSinSesi
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const refAviso = useRef<HTMLDivElement>(null);
+  // Feature 014 (US1): alta manual o de cortesía.
+  const [alta, setAlta] = useState<{ abierto: boolean; datos: DatosAlta; errores: ErroresAlta; error: string | null }>({ abierto: false, datos: ALTA_INICIAL, errores: {}, error: null });
 
   // Tras una acción, el botón que abrió el diálogo puede haber desaparecido: el foco va al aviso.
   useEffect(() => {
@@ -335,6 +387,48 @@ export default function FichaCuenta({ id, onSinSesion }: { id: string; onSinSesi
     }
   }
 
+  const ID_CAMPO_ALTA: Record<CampoAlta, string> = { plan: 'alta-plan', origen: 'alta-origen-manual', medio: 'alta-medio', importe: 'alta-importe', motivo: 'alta-motivo', cobrado_el: 'alta-cobrado' };
+  const enfocarAlta = (errores: ErroresAlta) => {
+    const campo = primerCampoConError(ORDEN_ALTA, errores);
+    // Los campos ya están en el diálogo: el error no los crea ni los quita.
+    if (campo) document.getElementById(ID_CAMPO_ALTA[campo])?.focus();
+  };
+
+  async function registrar() {
+    const errores = validarAlta(alta.datos, hoyPeninsular());
+    if (Object.keys(errores).length) {
+      setAlta((a) => ({ ...a, errores, error: null }));
+      enfocarAlta(errores);
+      return;
+    }
+    setEnviando(true);
+    const r = await enviarPanel<SocioFicha>(`/api/admin/area/cuentas/${c.id}/anualidades`, cuerpoAlta(alta.datos, c.membresia.inicio_siguiente));
+    setEnviando(false);
+    if (r.tipo === 'ok') {
+      setAlta({ abierto: false, datos: ALTA_INICIAL, errores: {}, error: null });
+      setAviso({ tipo: 'ok', texto: `Anualidad registrada: socio n.º ${numeroSocio(r.datos.numero)}.` });
+      void cargar();
+    } else if (r.tipo === 'sin_sesion') {
+      onSinSesion();
+    } else if (r.tipo === 'conflicto') {
+      // Otra alta, un doble envío o un vencimiento cambiaron el inicio (o la cuenta ya no está
+      // activa): se recarga la ficha y se vuelve a confirmar con el inicio nuevo.
+      setAlta((a) => ({ ...a, errores: {}, error: `${r.mensaje} Revisa la fecha y vuelve a confirmar.` }));
+      void cargar();
+    } else if (r.tipo === 'no_disponible') {
+      setAlta((a) => ({ ...a, abierto: false }));
+      setAviso({ tipo: 'error', texto: 'La cuenta no existe.', recargar: true });
+    } else {
+      const mensaje = 'mensaje' in r ? r.mensaje : 'No se ha podido registrar la anualidad.';
+      const campo = r.tipo === 'error' ? campoDeError(mensaje) : null;
+      if (campo) {
+        const errores = { [campo]: mensaje } as ErroresAlta;
+        setAlta((a) => ({ ...a, errores, error: null }));
+        enfocarAlta(errores);
+      } else setAlta((a) => ({ ...a, errores: {}, error: mensaje }));
+    }
+  }
+
   return (
     <>
       <VistaFicha
@@ -345,7 +439,26 @@ export default function FichaCuenta({ id, onSinSesion }: { id: string; onSinSesi
           setAviso(null);
           void cargar();
         }}
+        onRegistrar={() => {
+          setAviso(null);
+          setAlta({ abierto: true, datos: ALTA_INICIAL, errores: {}, error: null });
+        }}
         refAviso={refAviso}
+      />
+      <FormularioAnualidad
+        abierto={alta.abierto}
+        nombre={nombreCuenta(c)}
+        datos={alta.datos}
+        errores={alta.errores}
+        inicio={c.membresia.inicio_siguiente}
+        hoy={hoyPeninsular()}
+        enviando={enviando}
+        errorGeneral={alta.error}
+        onCambio={(datos) => setAlta((a) => ({ ...a, datos }))}
+        onEnviar={() => void registrar()}
+        onCerrar={() => {
+          if (!enviando) setAlta((a) => ({ ...a, abierto: false }));
+        }}
       />
       <DialogoAccion accion={accion} c={c} motivo={motivo} error={error} enviando={enviando} onMotivo={setMotivo} onConfirmar={() => void confirmar()} onCerrar={cerrar} />
     </>

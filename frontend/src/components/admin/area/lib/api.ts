@@ -81,6 +81,8 @@ export type CuentaPanelFicha = CuentaPanel & {
   version: number;
   sesiones_activas: number;
   ultimas_acciones: RegistroAuditoria[];
+  /** Feature 014 (US1): estado de la membresía e inicio de una anualidad registrada ahora. */
+  membresia: MembresiaCuenta;
 };
 
 export type ResumenArea = {

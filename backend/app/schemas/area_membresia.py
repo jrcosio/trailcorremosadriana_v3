@@ -7,8 +7,10 @@ precio en el área del corredor.
 """
 
 from collections.abc import Mapping
-from datetime import datetime
-from typing import Any
+from datetime import date, datetime
+from typing import Any, Literal
+
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from app.models import Anualidad, Carnet, Cuenta, PlanSocio
 from app.services import planes as servicio_planes
@@ -80,6 +82,34 @@ def verificacion(v: Verificacion) -> dict[str, Any]:
 
 
 # ── Panel de administración ────────────────────────────────────────────────────────────────
+
+
+class AltaAnualidadEntrada(BaseModel):
+    """Alta manual o de cortesía (R16). Las reglas cruzadas (medio, importe y motivo según el
+    origen; fecha de cobro no futura) las aplica `membresia.conceder_anualidad`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    plan: Literal["base", "colaborador"]
+    # `stripe` no se acepta desde el panel (P15).
+    origen: Literal["manual", "cortesia"]
+    medio: Literal["efectivo", "bizum", "transferencia"] | None = None
+    importe_centimos: int = Field(ge=0)
+    motivo: str = Field(max_length=1000)
+    cobrado_el: date | None = None
+    # El `inicio_siguiente` que mostró el panel; nulo = «empezará ahora» (FR-013).
+    inicio_previsto: AwareDatetime | None
+
+
+def membresia_cuenta(e: EstadoMembresia) -> dict[str, Any]:
+    """Bloque `membresia` de la ficha de la cuenta (MembresiaCuenta, US1)."""
+    return {
+        "socio_id": e.socio_id,
+        "numero": e.numero,
+        "estado": e.estado,
+        "vigente_hasta": _fecha(e.vigente_hasta),
+        "inicio_siguiente": _fecha(e.inicio_siguiente),
+    }
 
 
 def _nombre_admin(admin_id: int | None, administradores: Mapping[int, str]) -> str | None:

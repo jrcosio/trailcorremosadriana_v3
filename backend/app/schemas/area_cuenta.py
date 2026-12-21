@@ -161,8 +161,13 @@ def cuenta_panel_ficha(
     sesiones_activas: int,
     ultimas: list[Auditoria],
     administradores: dict[int, str],
+    membresia: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Ficha del panel: sin `hash_password`, huellas ni enlaces (FR-034, US8 escenario 3)."""
+    """Ficha del panel: sin `hash_password`, huellas ni enlaces (FR-034, US8 escenario 3).
+
+    Feature 014 (US1): añade el bloque `membresia` (MembresiaCuenta) con el inicio que tendría
+    una anualidad registrada ahora.
+    """
     return {
         **cuenta_panel(cuenta),
         "telefono": cuenta.telefono or "",
@@ -179,6 +184,7 @@ def cuenta_panel_ficha(
         "version": cuenta.version,
         "sesiones_activas": sesiones_activas,
         "ultimas_acciones": [auditoria_panel(f, administradores) for f in ultimas],
+        "membresia": membresia,
     }
 
 

@@ -22,7 +22,8 @@ from app.schemas.area_cuenta import (
     cuenta_panel_ficha,
     resumen_area,
 )
-from app.services import auditoria, correo, cuentas, sesiones_cuenta
+from app.schemas.area_membresia import membresia_cuenta
+from app.services import auditoria, correo, cuentas, membresia, sesiones_cuenta
 from app.services.sesiones import SesionValida
 
 router = APIRouter(
@@ -43,6 +44,8 @@ def _ficha(db: Session, cuenta: Cuenta) -> dict[str, Any]:
         sesiones_cuenta.contar_activas(db, cuenta.id),
         ultimas,
         auditoria.nombres_administradores(db, ultimas),
+        # Feature 014 (US1): estado de la membresía e inicio de una anualidad registrada ahora.
+        membresia_cuenta(membresia.estado(db, cuenta.id)),
     )
 
 

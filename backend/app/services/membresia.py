@@ -12,12 +12,18 @@ Como en `cuentas`, las operaciones no hacen `commit`: lo hace la ruta.
 import calendar
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
+from typing import Any
 
-from sqlalchemy import ColumnElement, Select, case, exists, func, literal, select
+from sqlalchemy import ColumnElement, Select, case, exists, func, literal, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
 from app.models import Anualidad, Cuenta, PlanSocio, Socio
+from app.models.membresia import MEDIOS, ORIGENES
+from app.services import auditoria
+from app.services.errores import Conflicto
+from app.services.fechas import MADRID, a_iso
 
 ESTADOS = ("sin_membresia", "pendiente", "activa", "caducada", "suspendida")
 DURACION_MESES = 12
@@ -270,3 +276,250 @@ def estados_sql(db: Session, ahora: datetime) -> dict[int, dict]:
         }
         for f in filas
     }
+
+
+# ── Concesión de anualidades (R3, R4 y R16) ───────────────────────────────────────────────
+
+
+class DatoInvalido(ValueError):
+    """Dato de una anualidad que no cumple las reglas: la ruta responde 400 con este mensaje."""
+
+
+class _SinComprobar:
+    """Marca de `inicio_previsto` cuando el llamador no mostró ningún inicio (pago de la 015)."""
+
+
+SIN_COMPROBAR: Any = _SinComprobar()
+MOTIVO_MIN = 3
+MOTIVO_MAX = 500
+IMPORTE_MAX = 100_000_000
+CUENTA_SUSPENDIDA = "La cuenta está suspendida."
+CUENTA_DE_BAJA = "La cuenta está dada de baja."
+INICIO_CAMBIADO = (
+    "La membresía ha cambiado mientras registrabas la anualidad: revisa la fecha de inicio."
+)
+SOLAPE = "La anualidad se solapa con otra del socio. Recarga la ficha y vuelve a intentarlo."
+
+
+def _revisa(etiqueta: str) -> str:
+    return f"Revisa el campo «{etiqueta}»."
+
+
+def _validar(
+    db: Session,
+    *,
+    plan: str,
+    origen: str,
+    importe_centimos: int,
+    medio: str | None,
+    motivo: str | None,
+    cobrado_el: date | None,
+    pago_id: int | None,
+    ahora: datetime,
+) -> tuple[PlanSocio, str | None]:
+    """Reglas de data-model «Validación»: 400 nombrando el campo; las CHECK las repiten."""
+    plan_socio = db.scalar(select(PlanSocio).where(PlanSocio.codigo == plan))
+    if plan_socio is None:
+        raise DatoInvalido(_revisa("modalidad"))
+    if origen not in ORIGENES:
+        raise DatoInvalido(_revisa("origen"))
+    if not isinstance(importe_centimos, int) or not 0 <= importe_centimos <= IMPORTE_MAX:
+        raise DatoInvalido(_revisa("importe"))
+    motivo_n = (motivo or "").strip() or None
+    if origen == "stripe":
+        # Feature 015: solo con el pago confirmado; nunca desde el panel (P15).
+        if pago_id is None or medio is not None or cobrado_el is not None:
+            raise DatoInvalido(_revisa("origen"))
+    else:
+        if pago_id is not None:
+            raise DatoInvalido(_revisa("origen"))
+        if origen == "manual":
+            if medio not in MEDIOS:
+                raise DatoInvalido(_revisa("medio de pago"))
+            if importe_centimos <= 0:
+                raise DatoInvalido(_revisa("importe"))
+        else:  # cortesia
+            if medio is not None:
+                raise DatoInvalido(_revisa("medio de pago"))
+            if importe_centimos != 0:
+                raise DatoInvalido(_revisa("importe"))
+            if cobrado_el is not None:
+                raise DatoInvalido(_revisa("fecha de cobro"))
+        if motivo_n is None or not MOTIVO_MIN <= len(motivo_n) <= MOTIVO_MAX:
+            raise DatoInvalido(_revisa("motivo"))
+    # P23: la fecha real del cobro es informativa y puede ser antigua, pero no futura.
+    if cobrado_el is not None and cobrado_el > ahora.astimezone(MADRID).date():
+        raise DatoInvalido(_revisa("fecha de cobro"))
+    if motivo_n is not None and len(motivo_n) > MOTIVO_MAX:
+        raise DatoInvalido(_revisa("motivo"))
+    return plan_socio, motivo_n
+
+
+def _bloquear_cuenta(db: Session, cuenta_id: int) -> Cuenta:
+    """La fila de la cuenta ordena las concesiones simultáneas, exista o no el socio (R3)."""
+    from app.services.cuentas import obtener_cuenta  # `cuentas` importa este módulo
+
+    cuenta = obtener_cuenta(db, cuenta_id, bloquear=True)
+    if cuenta.estado == "suspendida":
+        raise Conflicto(CUENTA_SUSPENDIDA)
+    if cuenta.estado != "activa":
+        raise Conflicto(CUENTA_DE_BAJA)
+    return cuenta
+
+
+def _nuevo_numero(db: Session) -> int:
+    """Siguiente número de socio. El `UPDATE` bloquea el contador hasta el `commit`; si la
+    transacción se deshace, el incremento también: no quedan huecos (P16, R4)."""
+    return db.scalar(
+        text("UPDATE contadores SET valor = valor + 1 WHERE nombre = 'socios' RETURNING valor")
+    )
+
+
+def conceder_anualidad(
+    db: Session,
+    cuenta_id: int,
+    *,
+    plan: str,
+    origen: str,
+    importe_centimos: int,
+    secreto: str,
+    medio: str | None = None,
+    motivo: str | None = None,
+    cobrado_el: date | None = None,
+    registrada_por: int | None = None,
+    pago_id: int | None = None,
+    inicio_previsto: Any = SIN_COMPROBAR,
+    ahora: datetime | None = None,
+) -> Anualidad:
+    """Único punto que crea anualidades (FR-010); lo reutilizan las features 015 y 016.
+
+    1. Bloquea la cuenta y exige que esté activa (puede estar sin verificar o con la invitación
+       pendiente, P22).
+    2. La primera vez crea el socio con el número siguiente y su carnet.
+    3. Calcula `[inicio, fin)`: empieza ahora, o al terminar la última no revocada si aún no ha
+       terminado (renovación anticipada encadenada). Si el panel mostró otro inicio, 409.
+    4. Guarda la anualidad, la modalidad elegida para renovar y la auditoría. No hace `commit`.
+    """
+    from app.services import carnets  # `carnets` importa este módulo
+
+    ahora = _ms(ahora or ahora_utc())
+    plan_socio, motivo_n = _validar(
+        db,
+        plan=plan,
+        origen=origen,
+        importe_centimos=importe_centimos,
+        medio=medio,
+        motivo=motivo,
+        cobrado_el=cobrado_el,
+        pago_id=pago_id,
+        ahora=ahora,
+    )
+    _bloquear_cuenta(db, cuenta_id)
+    actor_tipo = "administrador" if registrada_por is not None else "sistema"
+    socio = socio_de_cuenta(db, cuenta_id, bloquear=True)
+    if socio is None:
+        socio = Socio(cuenta_id=cuenta_id, numero=_nuevo_numero(db), plan_id=plan_socio.id)
+        db.add(socio)
+        db.flush()
+        carnets.emitir(db, socio.id, secreto)
+        auditoria.registrar(
+            db,
+            actor_tipo,
+            registrada_por,
+            "socio.creado",
+            "socio",
+            socio.id,
+            datos={"numero": socio.numero, "cuenta_id": cuenta_id},
+        )
+    mayor_fin = db.scalar(
+        select(func.max(Anualidad.fin)).where(
+            Anualidad.socio_id == socio.id, Anualidad.revocada_en.is_(None)
+        )
+    )
+    inicio_siguiente = mayor_fin if mayor_fin is not None and mayor_fin > ahora else None
+    if inicio_previsto is not SIN_COMPROBAR:
+        previsto = _ms(inicio_previsto) if inicio_previsto is not None else None
+        if previsto != inicio_siguiente:
+            raise Conflicto(INICIO_CAMBIADO)
+    inicio = inicio_siguiente or ahora
+    anualidad = Anualidad(
+        socio_id=socio.id,
+        plan_id=plan_socio.id,
+        inicio=inicio,
+        fin=sumar_meses(inicio, DURACION_MESES),
+        origen=origen,
+        medio=medio,
+        importe_centimos=importe_centimos,
+        motivo=motivo_n,
+        cobrado_el=cobrado_el,
+        registrada_por=registrada_por,
+        pago_id=pago_id,
+    )
+    db.add(anualidad)
+    try:
+        with db.begin_nested():
+            db.flush()
+    except IntegrityError as error:
+        # Exclusión de solapes (23P01): la base es la última garantía (R5).
+        if getattr(error.orig, "sqlstate", None) == "23P01":
+            raise Conflicto(SOLAPE) from None
+        raise
+    socio.plan_id = plan_socio.id
+    auditoria.registrar(
+        db,
+        actor_tipo,
+        registrada_por,
+        "anualidad.registrada",
+        "socio",
+        socio.id,
+        motivo=motivo_n,
+        datos={
+            "anualidad_id": anualidad.id,
+            "plan": plan_socio.codigo,
+            "origen": origen,
+            "medio": medio,
+            "importe_centimos": importe_centimos,
+            "inicio": a_iso(anualidad.inicio),
+            "fin": a_iso(anualidad.fin),
+            "cobrado_el": cobrado_el.isoformat() if cobrado_el else None,
+        },
+    )
+    db.flush()
+    return anualidad
+
+
+# ── Consulta de socios para el panel (R15) ────────────────────────────────────────────────
+
+
+def consulta_socios(ahora: datetime) -> Select:
+    """Filas del listado y de la ficha con el estado y la modalidad calculados en la base.
+
+    Las columnas llevan los nombres que espera `schemas.area_membresia.socio_fila`.
+    """
+    plan_mostrado = aliased(PlanSocio)
+    return (
+        select(
+            Socio.id.label("id"),
+            Socio.cuenta_id.label("cuenta_id"),
+            Socio.numero.label("numero"),
+            Cuenta.nombre.label("nombre"),
+            Cuenta.apellidos.label("apellidos"),
+            Cuenta.correo.label("correo"),
+            plan_mostrado.codigo.label("plan_codigo"),
+            plan_mostrado.nombre.label("plan_nombre"),
+            expr_estado(ahora).label("estado"),
+            Cuenta.estado.label("estado_cuenta"),
+            Socio.creado_en.label("alta"),
+            expr_vencimiento(ahora).label("vencimiento"),
+            Socio.renovacion.label("renovacion"),
+            expr_origen_alta().label("origen_alta"),
+            Socio.motivo_suspension.label("motivo_suspension"),
+        )
+        .join(Cuenta, Cuenta.id == Socio.cuenta_id)
+        .join(plan_mostrado, plan_mostrado.id == expr_plan_mostrado(ahora))
+    )
+
+
+def fila_socio(db: Session, socio_id: int, ahora: datetime) -> dict[str, Any] | None:
+    fila = db.execute(consulta_socios(ahora).where(Socio.id == socio_id)).first()
+    return dict(fila._mapping) if fila else None

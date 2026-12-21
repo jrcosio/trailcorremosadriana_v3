@@ -109,6 +109,38 @@
       - con `AREA_ACTIVA=no`, todo el área, `/verificar` y las rutas de API nuevas dan 404 y la
         web pública sigue con 200;
       - el registro real de uvicorn escribe `GET /api/area/verificar/… HTTP/1.1`, sin el token.
+  - **US1 ✅ · alta manual o de cortesía (T028–T036)**:
+    - `conceder_anualidad`, el único punto que crea anualidades:
+      - bloquea la cuenta y exige que esté activa (409 «La cuenta está suspendida.» o «… dada
+        de baja.»);
+      - la primera vez crea el socio con el número del contador y su carnet;
+      - encadena la renovación al final de la última no revocada;
+      - con `inicio_previsto` distinto del calculado, 409 sin crear nada (un doble envío crea
+        una sola);
+      - traduce el `23P01` de la exclusión a 409;
+      - audita `socio.creado` y `anualidad.registrada`.
+    - API: `POST /api/admin/area/cuentas/{id}/anualidades` (201 con la ficha del socio) y
+      `GET /api/admin/area/socios/{id}`; la ficha de la cuenta gana el bloque `membresia` con
+      `inicio_siguiente`; etiquetas «modalidad», «origen», «medio de pago», «importe», «fecha de
+      cobro» y «fecha de inicio».
+    - Panel: bloque «Membresía» en la ficha de la cuenta, diálogo «Registrar anualidad» (modalidad,
+      origen, medio, importe en euros, motivo, fecha de cobro y «Empezará ahora / el …») que ante
+      un 409 recarga la ficha y pide confirmar de nuevo, y ficha inicial del socio con las
+      anualidades y su origen en palabras («Registrada por administración · Efectivo»,
+      «Cortesía»; nunca «Pago en línea»).
+    - Pruebas:
+      - pytest completo **710 passed** (+41) y ruff sin avisos (154 archivos);
+      - `test_admin_socios.py` (alta, 18 casos de 400 con el campo, 409, aislamiento y área
+        apagada) y `test_membresia_concurrencia.py` (20 rondas de dos altas simultáneas de la
+        misma cuenta: un socio y dos anualidades encadenadas; 8 cuentas a la vez: números 1–8 sin
+        huecos; transacción deshecha sin consumir número; `INSERT` solapado → `23P01`);
+      - vitest **409 passed** (+14: formulario, validación, cuerpo, bloque de la cuenta y ficha
+        del socio); typecheck y build sin cambios en el fragmento principal (303,19 kB);
+      - `verificar-area-membresia.mjs` (nuevo): validación y foco, alta 0001 «Empezará ahora»,
+        segunda alta con 409 provocado por otra pestaña, recarga y nueva confirmación, ficha del
+        socio y axe 0 sin desbordamiento en 4 vistas a 360, 768, 1024 y 1440 px; el alta desde
+        la ficha hasta la confirmación tarda 1,0 s con el recorrido automático (SC-008 < 60 s);
+        deja los datos y el contador como estaban.
 - **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
@@ -516,9 +548,9 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **014-membresia-carnet**: `implement` del MVP desde T028 (US1, alta
-     manual o de cortesía), luego US2–US4 con su punto de control, el resto de historias,
-     pruebas, `converge` y cierre.
+  1. Seguir el ciclo de la **014-membresia-carnet**: `implement` del MVP desde T037 (US2, el
+     carnet en el inicio del área), luego US3 y US4 con su punto de control, el resto de
+     historias, pruebas, `converge` y cierre.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
      apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.

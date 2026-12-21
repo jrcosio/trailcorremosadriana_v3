@@ -204,7 +204,7 @@ termina la primera.
 
 ### Tests for User Story 1
 
-- [ ] T028 [P] [US1] Escribir la parte del alta de `backend/tests/test_admin_socios.py`:
+- [X] T028 [P] [US1] Escribir la parte del alta de `backend/tests/test_admin_socios.py`:
   - **Alta manual**: crea el socio con el número 1 y el carnet; la anualidad cubre `[ahora, ahora + 12 meses)`; audita `socio.creado` y `anualidad.registrada` con administrador, origen, medio, importe, modalidad, fechas y motivo.
   - **Cortesía**: importe 0, sin medio.
   - **Renovación con una vigente**: empieza en su `fin` y el número no cambia. Tras caducar: empieza ahora.
@@ -221,12 +221,12 @@ termina la primera.
     - `inicio_previsto` distinto del calculado (un doble envío con `null` crea una sola anualidad).
   - **Ficha de la cuenta**: devuelve `membresia` con `inicio_siguiente`.
   - **Aislamiento**: una cookie de corredor da 401 y sin Origin o CSRF da 403.
-- [ ] T029 [P] [US1] Escribir `backend/tests/test_membresia_concurrencia.py` con dos conexiones reales (SC-005):
+- [X] T029 [P] [US1] Escribir `backend/tests/test_membresia_concurrencia.py` con dos conexiones reales (SC-005):
   - 20 repeticiones de dos altas simultáneas para la misma cuenta dan un solo socio y un solo número, y dos anualidades encadenadas sin solape;
   - altas simultáneas de cuentas distintas dan números consecutivos sin huecos;
   - una transacción deshecha no consume número;
   - un `INSERT` directo solapado lo rechaza la base.
-- [ ] T030 [P] [US1] Añadir a `frontend/tests/area-membresia.test.tsx` el marcado del formulario de alta:
+- [X] T030 [P] [US1] Añadir a `frontend/tests/area-membresia.test.tsx` el marcado del formulario de alta:
   - campos con etiqueta;
   - el medio y la fecha de cobro solo con «Registrada por administración»;
   - el importe fijo en 0 con «Cortesía»;
@@ -235,7 +235,7 @@ termina la primera.
 
 ### Implementation for User Story 1
 
-- [ ] T031 [US1] Implementar `conceder_anualidad` en `backend/app/services/membresia.py` (R3, R4, R16):
+- [X] T031 [US1] Implementar `conceder_anualidad` en `backend/app/services/membresia.py` (R3, R4, R16):
   - bloquea la cuenta (`FOR UPDATE`) y exige `cuentas.estado = 'activa'` (`CuentaNoActiva` con el motivo);
   - la primera vez crea el socio con `data-model.md` `Socio.numero` del `UPDATE contadores … RETURNING` (`data-model.md` `Contador.valor`) y su carnet (`carnets.emitir`);
   - calcula `data-model.md` `Anualidad.inicio` y `Anualidad.fin` y compara `inicio_previsto` (409);
@@ -243,25 +243,25 @@ termina la primera.
   - actualiza `data-model.md` `Socio.plan_id`;
   - traduce el `23P01` de la exclusión a 409;
   - audita `socio.creado` y `anualidad.registrada` (R13).
-- [ ] T032 [US1] Añadir a `backend/app/api/admin_area_socios.py`:
+- [X] T032 [US1] Añadir a `backend/app/api/admin_area_socios.py`:
   - `POST /api/admin/area/cuentas/{id}/anualidades` (`requiere_escritura`, 201 con la ficha del socio);
   - `GET /api/admin/area/socios/{id}` con la ficha de `contracts/admin-socios.openapi.yaml` (`SocioFicha`, que US5 completa).
 
   Registrar las etiquetas «modalidad», «origen», «medio de pago», «importe», «motivo», «fecha de cobro» y «fecha de inicio» en `ETIQUETAS_POR_RUTA`.
-- [ ] T033 [US1] Ampliar la ficha de la cuenta de la 013 (`_ficha` en `backend/app/api/admin_area_cuentas.py` y `cuenta_panel_ficha` en `backend/app/schemas/area_cuenta.py`) con el bloque `membresia` (`socio_id`, `numero`, `estado`, `vigente_hasta`, `inicio_siguiente`) de `MembresiaCuenta`
-- [ ] T034 [US1] Crear en el panel:
+- [X] T033 [US1] Ampliar la ficha de la cuenta de la 013 (`_ficha` en `backend/app/api/admin_area_cuentas.py` y `cuenta_panel_ficha` en `backend/app/schemas/area_cuenta.py`) con el bloque `membresia` (`socio_id`, `numero`, `estado`, `vigente_hasta`, `inicio_siguiente`) de `MembresiaCuenta`
+- [X] T034 [US1] Crear en el panel:
   - `frontend/src/components/admin/area/FormularioAnualidad.tsx`: diálogo `confirm-modal` con modalidad, origen, medio, importe en euros, motivo y fecha de cobro, la confirmación con `inicio_siguiente` y los errores por campo; ante el 409, recarga la ficha y vuelve a confirmar;
   - en `FichaCuenta.tsx`, «Registrar anualidad» y «Ver socio n.º 0042»;
   - `FichaSocio.tsx` inicial: datos, estado, número, modalidad y anualidades con el origen en palabras;
   - la ruta `socios/{id}` en `AreaAdmin.tsx`.
-- [ ] T035 [US1] Crear `frontend/scripts/verificar-area-membresia.mjs` con su infraestructura:
+- [X] T035 [US1] Crear `frontend/scripts/verificar-area-membresia.mjs` con su infraestructura:
   - instantánea previa de `limites_login` y de `contadores`;
   - cuentas `@example.test` y lectura de Mailpit;
   - `contextoPanel` y `contextoConSesion`, como en `verificar-area-cuentas.mjs`;
   - limpieza final, en orden: carnets, anualidades, socios, cuentas, auditoría de esas entidades, correos, claves nuevas de límites, valor anterior del contador y mensajes de Mailpit.
 
   Primer recorrido: alta manual desde la ficha de la cuenta (confirmación «Empezará ahora»), número asignado y segunda alta («Empezará el …») a 360, 768, 1024 y 1440 px, con axe 0 y sin desbordamiento. Medir el alta desde la ficha de la cuenta hasta la confirmación: menos de 1 minuto (SC-008).
-- [ ] T036 [US1] Ejecutar pytest, ruff, vitest, typecheck y `verificar-area-membresia.mjs`; seguimiento en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(014): alta manual y de cortesía (US1)`
+- [X] T036 [US1] Ejecutar pytest, ruff, vitest, typecheck y `verificar-area-membresia.mjs`; seguimiento en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(014): alta manual y de cortesía (US1)`
 
 ---
 

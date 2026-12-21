@@ -114,6 +114,13 @@ ETIQUETAS_AREA = {
     "desplazamiento": "página",
     "desde": "desde",
     "hasta": "hasta",
+    # Feature 014 · US1 (research R16): alta manual o de cortesía.
+    "plan": "modalidad",
+    "origen": "origen",
+    "medio": "medio de pago",
+    "importe_centimos": "importe",
+    "cobrado_el": "fecha de cobro",
+    "inicio_previsto": "fecha de inicio",
 }
 ETIQUETAS_POR_RUTA = {
     "/api/admin/entidades/": {"image": "logotipo", "url": "web de la entidad"},

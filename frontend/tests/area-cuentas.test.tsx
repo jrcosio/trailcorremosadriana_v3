@@ -718,6 +718,8 @@ describe('US8 · Panel del área (FR-033–FR-039, R20)', () => {
     version: 4,
     sesiones_activas: 2,
     ultimas_acciones: [registro],
+    // Feature 014 (US1): bloque de la membresía.
+    membresia: { socio_id: null, numero: null, estado: 'sin_membresia', vigente_hasta: null, inicio_siguiente: null },
   };
 
   it('la barra lateral muestra el grupo «ÁREA PEÑASAGRA» en la vista de diseño', () => {

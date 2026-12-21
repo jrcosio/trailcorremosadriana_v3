@@ -133,3 +133,16 @@ p.area-enlaces{font-size:.875rem}
   .area-admin-datos dt{border-bottom:0;padding-bottom:0}
   .area-admin-datos dd{padding-top:4px}
 }
+
+/*
+ * Feature 014 · US1: alta manual o de cortesía (diálogo) y ficha del socio. Las tablas y tarjetas
+ * usan las clases del panel; aquí solo lo que les falta.
+ */
+.area-alta-origen{border:0;padding:0;margin:0 0 20px;min-width:0;display:grid;gap:10px}
+.area-alta-origen legend{font-size:.75rem;font-weight:700;padding:0;margin-bottom:8px}
+.area-alta-origen input[type=radio]{margin:2px 0 0;flex:0 0 auto}
+.area-alta-inicio{border-top:1px solid var(--line);padding-top:16px}
+.area-admin-membresia>p{font-size:.8125rem;margin:0 0 12px;overflow-wrap:anywhere}
+.area-admin-membresia>.button{margin-top:6px}
+.area-admin-anualidades td{vertical-align:top}
+.area-admin-anualidades td small{white-space:normal;max-width:none}
