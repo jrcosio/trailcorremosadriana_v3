@@ -131,6 +131,9 @@ for (const ruta of [`/verificar/${DESCONOCIDO}`, ...VERIFICAR_404]) {
   else ok(`${ruta.replace(DESCONOCIDO, '<43>')} → ${admitida ? '«Membresía no activa», noindex, no-referrer y no-store, sin cabecera ni pie' : '404 «no encontrada» con cabeceras de seguridad y no-referrer'}`);
   comprobadas++;
 }
+// Feature 015 · T056 (punto de control del MVP): Mi membresía, el resultado de un pago, el
+// inicio del pago (sin Origin ni CSRF, 403) y el aviso de Stripe sin firma: 503 sin
+// configuración o 400 con ella, nunca 2xx. Con el área apagada, todas en 404.
 const API_AREA = {
   '/api/area/sesion': 200,
   '/api/admin/area/resumen': 401,
@@ -138,12 +141,18 @@ const API_AREA = {
   [`/api/area/verificar/${DESCONOCIDO}`]: 200,
   '/api/admin/area/socios': 401,
   '/api/admin/area/planes': 401,
+  '/api/area/yo/membresia': 401,
+  '/api/area/yo/pagos/1': 401,
+  'POST /api/area/yo/checkout': 403,
+  'POST /api/stripe/webhook': [400, 503],
 };
-for (const [ruta, encendida] of Object.entries(API_AREA)) {
-  const estado = (await fetch(base + ruta)).status;
-  const esperado = areaActiva ? encendida : 404;
-  if (estado !== esperado) fallo(`${ruta}: HTTP ${estado} (esperado ${esperado})`);
-  else ok(`${ruta.replace(DESCONOCIDO, '<43>')} → ${estado}`);
+for (const [clave, encendida] of Object.entries(API_AREA)) {
+  const [metodo, ruta] = clave.includes(' ') ? clave.split(' ') : ['GET', clave];
+  const opciones = metodo === 'POST' ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' } : {};
+  const estado = (await fetch(base + ruta, opciones)).status;
+  const esperados = areaActiva ? [encendida].flat() : [404];
+  if (!esperados.includes(estado)) fallo(`${clave}: HTTP ${estado} (esperado ${esperados.join(' o ')})`);
+  else ok(`${clave.replace(DESCONOCIDO, '<43>')} → ${estado}`);
   comprobadas++;
 }
 await browser.close();

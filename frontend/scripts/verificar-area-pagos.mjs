@@ -11,7 +11,9 @@
 //     Stripe) y los envía a `/api/stripe/webhook` a través de Caddy, sobre un pago sembrado por SQL;
 //   - resultado del pago (US3): «Verificando el pago» y su paso a «Pago confirmado» con el aviso,
 //     «Sigue pendiente de confirmar» con el reloj simulado de Playwright, `cancelado=1`, un pago
-//     ajeno y la vuelta desde otro origen con y sin sesión.
+//     ajeno y la vuelta desde otro origen con y sin sesión;
+//   - renovación (US4): el resumen de un socio vigente con su fecha de inicio y, tras el aviso,
+//     la vigencia nueva con el mismo número.
 // Deja los datos como estaban: retira los pagos, avisos, incidencias, anualidades, socios,
 // carnets, correos, auditoría y cuentas de esta pasada (`*-<sufijo>@example.test`), las claves
 // nuevas de `limites_login`, devuelve el contador de socios y los planes a su valor anterior y
@@ -549,6 +551,40 @@ async function us3Resultado(cuentas) {
   else ok(`US3 inicio y resultado (verificando, confirmado, sigue pendiente, no completado y no encontrado) a ${ANCHOS.join(', ')} px: axe 0 incumplimientos A/AA y sin desbordamiento`);
 }
 
+// ── US4 · Renovar sin perder días (R8, SC-005) ──────────────────────────────────────────────
+
+const fechaMadrid = (expresion) => psql(`SELECT to_char((${expresion}) AT TIME ZONE 'Europe/Madrid', 'DD/MM/YYYY, HH24:MI')`);
+
+async function us4Renovacion(sofia) {
+  const socio = hacerSocio(sofia.id);
+  const finVigente = `(SELECT fin FROM anualidades WHERE socio_id = ${socio} ORDER BY id LIMIT 1)`;
+  const numero = psql(`SELECT lpad(numero::text, 4, '0') FROM socios WHERE id = ${socio}`);
+  // El resumen dice cuándo empezaría la anualidad nueva: al terminar la vigente (US4.3).
+  const ctx = await contextoConSesion(sofia.correo, { viewport: { width: 1440, height: 900 } });
+  const pg = await abrirMembresia(ctx);
+  await pg.check('#modalidad-base');
+  await pg.waitForSelector('.area-pago-resumen');
+  const empieza = await textoDe(pg, '.area-pago-resumen dt:text-is("Empieza") + dd');
+  const conceptoR = await textoDe(pg, '.area-pago-resumen dt:text-is("Concepto") + dd');
+  const esperado = `El ${fechaMadrid(finVigente)}, cuando termina tu anualidad vigente.`;
+  if (empieza !== esperado || conceptoR !== 'Cuota anual de socio · Base · Renovación') fallo(`US4 resumen: «${conceptoR}», «${empieza}» (esperado «${esperado}»)`);
+  else ok(`US4 el resumen de un socio vigente: «${conceptoR}» y «${empieza}» (US4.3)`);
+
+  // Tras el aviso firmado, el resultado muestra la vigencia nueva y el mismo número (US4.1).
+  const pago = sembrarPago(sofia, 'cuota_renovacion');
+  await enviarAviso(avisoDeCobro(pago, sofia, `evt_verificacion_${sufijo}_us4`));
+  const titulo = await abrirResultado(pg, pago.id);
+  const dato = (nombre) => textoDe(pg, `.area-resultado-datos dt:text-is("${nombre}") + dd`).catch(() => '');
+  const [visto, vigencia] = [await dato('N.º de socio'), await dato('Vigente hasta')];
+  const nueva = psql(`SELECT (a.inicio = ${finVigente})::text || '|' || to_char(a.fin AT TIME ZONE 'Europe/Madrid', 'DD/MM/YYYY, HH24:MI') || '|' || (SELECT count(*) FROM socios WHERE cuenta_id = ${sofia.id}) FROM anualidades a WHERE a.pago_id = ${pago.id}`);
+  const plantilla = psql(`SELECT plantilla FROM correos WHERE clave_unica = 'pago-${pago.id}-confirmacion'`);
+  await ctx.close();
+  const [encadenada, finNueva, socios] = nueva.split('|');
+  if (titulo !== 'Pago confirmado' || visto !== numero || encadenada !== 'true' || vigencia !== finNueva || socios !== '1' || plantilla !== 'cuota_renovacion')
+    fallo(`US4 renovación: «${titulo}», n.º ${visto} (era ${numero}), encadenada ${encadenada}, vigente hasta «${vigencia}» (anualidad ${finNueva}), ${socios} socios, correo ${plantilla}`);
+  else ok(`US4 tras el aviso, «Pago confirmado» con el mismo n.º ${numero} y la vigencia nueva (${vigencia}); la anualidad empieza en el fin exacto de la vigente y el correo es «cuota_renovacion» (SC-005)`);
+}
+
 // ── Recorrido ────────────────────────────────────────────────────────────────────────────────
 
 let limitesBorrados = 0;
@@ -563,6 +599,7 @@ try {
     marta: await crearCuenta('marta'),
     nora: await crearCuenta('nora'),
     rita: await crearCuenta('rita'),
+    sofia: await crearCuenta('sofia'),
   };
   hacerSocio(cuentas.olga.id, { suspendido: true });
   hacerSocio(cuentas.fede.id, { futura: true });
@@ -570,6 +607,7 @@ try {
   await us1ConCredenciales(cuentas);
   await us2Avisos(cuentas.lucia);
   await us3Resultado(cuentas);
+  await us4Renovacion(cuentas.sofia);
   if (erroresJs.length) fallo(`errores de JavaScript: ${[...new Set(erroresJs)].join(' | ')}`);
   else ok('sin errores de JavaScript en las páginas');
   if (externas.size) fallo(`peticiones a otros orígenes: ${[...externas].join(', ')}`);

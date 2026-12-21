@@ -345,20 +345,27 @@ empieza exactamente en esa fecha; un socio caducado la empieza al confirmarse.
 
 ### Tests for User Story 4
 
-- [ ] T052 [P] [US4] Ampliar `backend/tests/test_pagos_consulta.py` con la renovación (SC-005):
+- [X] T052 [P] [US4] Ampliar `backend/tests/test_pagos_consulta.py` con la renovación (SC-005):
   - socio vigente → `cuota_renovacion`; la anualidad nueva empieza en el `fin` exacto de la vigente (0 s), dura doce meses, el número no cambia y se encola `cuota_renovacion`;
   - socio caducado → empieza en el instante de la confirmación;
   - la vigente se revoca entre el inicio y la confirmación → empieza en la confirmación (US4.4);
   - un pago de alta cuya cuenta pasa a ser socia por un alta manual antes de confirmarse → correo de renovación (FR-010);
   - cuenta que ya fue socia → finalidad `cuota_renovacion` (US4.5).
-- [ ] T053 [P] [US4] Añadir a `frontend/tests/area-pagos.test.tsx` el inicio previsto del resumen: la fecha de fin de la vigente para un socio vigente y «el día en que se confirme el pago» en otro caso, y el concepto de renovación
+
+  Evidencia (2026-12-21): 5 pruebas nuevas, correctas: la vigente encadena con 0 s de diferencia, doce meses, el mismo número, el correo `cuota_renovacion` y la vigencia nueva en el resultado; tras caducar empieza en la confirmación (igual a `pagado_en`); con la vigente revocada antes de confirmar, también; un alta confirmada tras un alta manual encadena tras ella con correo de renovación y conserva la finalidad `cuota_alta`; con todas las anualidades revocadas, Mi membresía propone `cuota_renovacion` (el caso caducado ya lo cubre `test_pagos_checkout.py`)
+- [X] T053 [P] [US4] Añadir a `frontend/tests/area-pagos.test.tsx` el inicio previsto del resumen: la fecha de fin de la vigente para un socio vigente y «el día en que se confirme el pago» en otro caso, y el concepto de renovación
+
+  Evidencia (2026-12-21): la renovación con vigente ya la cubría US1; se añade la renovación tras caducar y el alta («El día en que se confirme el pago.», concepto con «Renovación» o «Alta») y `textoInicio` en hora peninsular; vitest 741 correctas
 
 ### Implementation for User Story 4
 
-- [ ] T054 [US4] Comprobar y ajustar en `backend/app/services/pagos.py` que `aplicar_cobro` no pasa `inicio_previsto` (R8), que el correo se elige por si el socio se acaba de crear y que `datos_membresia` devuelve el inicio previsto de la 014
-- [ ] T055 [US4] Ampliar `frontend/scripts/verificar-area-pagos.mjs` con un socio vigente: el resumen muestra la fecha de inicio; tras el aviso firmado, el resultado muestra la vigencia nueva y el mismo número
-- [ ] T056 [US4] **Punto de control del MVP**: pytest completo, ruff, vitest, typecheck, build, `verificar-area-pagos.mjs` (US1–US4), `verificar-area-membresia.mjs`, `verificar-area-cuentas.mjs` y `verificar-rutas.mjs`; con `AREA_ACTIVA=no`, las rutas nuevas y el webhook en 404
-- [ ] T057 [US4] Seguimiento de US4 y del MVP en los tres documentos; commit `feat(015): renovación en línea sin perder días (US4)`
+- [X] T054 [US4] Comprobar y ajustar en `backend/app/services/pagos.py` que `aplicar_cobro` no pasa `inicio_previsto` (R8), que el correo se elige por si el socio se acaba de crear y que `datos_membresia` devuelve el inicio previsto de la 014
+  Comprobado (2026-12-21), sin cambios en el código: `_conceder` no pasa `inicio_previsto` (la 014 lo deja sin comprobar), `alta` se decide por si la cuenta tenía socio justo antes de conceder y `datos_membresia` devuelve `inicio_siguiente` de la 014; lo demuestran las pruebas de T052
+- [X] T055 [US4] Ampliar `frontend/scripts/verificar-area-pagos.mjs` con un socio vigente: el resumen muestra la fecha de inicio; tras el aviso firmado, el resultado muestra la vigencia nueva y el mismo número
+  Evidencia (2026-12-21): 26 OK y salida 0; el resumen de un socio vigente dice «Cuota anual de socio · Base · Renovación» y «El <fin de la vigente>, cuando termina tu anualidad vigente.»; tras el aviso, «Pago confirmado» con el mismo número, la anualidad empieza en el fin exacto de la vigente, la vigencia mostrada es la de la anualidad nueva y el correo es `cuota_renovacion`
+- [X] T056 [US4] **Punto de control del MVP**: pytest completo, ruff, vitest, typecheck, build, `verificar-area-pagos.mjs` (US1–US4), `verificar-area-membresia.mjs`, `verificar-area-cuentas.mjs` y `verificar-rutas.mjs`; con `AREA_ACTIVA=no`, las rutas nuevas y el webhook en 404
+  Evidencia (2026-12-21): pytest **1102 passed** (2 avisos de pydantic sobre un alias en las dos pruebas que lanzan varios hilos a la vez, del arranque concurrente, no del código de la 015); ruff correcto (175 archivos); vitest 741; typecheck; build (`index` 304,97 kB, `Area` 71,51 kB); `verificar-area-pagos.mjs` 26/26; `verificar-area-membresia.mjs` 51/51; `verificar-area-cuentas.mjs` 57/57; `verificar-rutas.mjs` 82/84 con el área encendida y 82/84 apagada (los 2 fallos conocidos de `/noticias`). `API_AREA` suma `/api/area/yo/membresia` y `/api/area/yo/pagos/1` (401), `POST /api/area/yo/checkout` (403 sin Origin) y `POST /api/stripe/webhook` (503 sin configuración, 400 con ella); con `AREA_ACTIVA=no`, todas en 404. Mis pagos y las rutas del panel entran en `API_AREA` con US5, US7 y US8, cuando existan
+- [X] T057 [US4] Seguimiento de US4 y del MVP en los tres documentos; commit `feat(015): renovación en línea sin perder días (US4)`
 
 **Checkpoint**: MVP listo (inicio del pago, confirmación por aviso, resultado y renovación).
 

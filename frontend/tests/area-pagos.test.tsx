@@ -8,7 +8,7 @@ import { esFinal, esperasConsulta } from '@/area/lib/consulta';
 import { destinoSeguro, INICIO_AREA, rutaAcceso } from '@/area/lib/destino';
 import { rutaResultado, type MembresiaPagos, type PagoResultado, type PlanMembresia } from '@/area/lib/pagos';
 import type { Membresia as DatosMembresia } from '@/area/lib/cuenta';
-import Membresia, { CuerpoMembresia, estadoEnUnaLinea, modalidadInicial, VistaMembresia } from '@/area/pantallas/Membresia';
+import Membresia, { CuerpoMembresia, estadoEnUnaLinea, modalidadInicial, textoInicio, VistaMembresia } from '@/area/pantallas/Membresia';
 import { CuerpoResultado, leerRetorno, siguienteVista, sigueEsperando, type VistaResultado } from '@/area/pantallas/ResultadoPago';
 import { BloqueMembresia, HazteSocio, Renovar } from '@/area/pantallas/Inicio';
 import { concepto, ESTADOS_PAGO } from '@/area/lib/textos';
@@ -247,6 +247,19 @@ describe('Mi membresía: modalidades y resumen antes de pagar (FR-001, FR-002, P
     expect(t).toContain('Cuota anual de socio · Base · Renovación');
     expect(t).toContain('EmpiezaEl 21/12/2027, 11:32, cuando termina tu anualidad vigente.');
     expect(t).toContain('N.º de socio 0042 · Base · Activa hasta el 21/12/2027, 11:32.');
+  });
+
+  // US4 (T053, US4.2 y US4.3): sin vigente, la anualidad empieza el día en que se confirme.
+  it('una renovación tras caducar y un alta empiezan al confirmarse el pago', () => {
+    const caducada = texto(vista({ finalidad: 'cuota_renovacion', inicio_previsto: null, membresia: { ...SIN_MEMBRESIA, estado: 'caducada', numero: 42, plan: { codigo: 'base', nombre: 'Base' }, caducada_en: '2026-12-01T09:00:00.000Z' } }, form({ elegido: 'base' })));
+    expect(caducada).toContain('Cuota anual de socio · Base · Renovación');
+    expect(caducada).toContain('EmpiezaEl día en que se confirme el pago.');
+    expect(caducada).not.toContain('cuando termina tu anualidad vigente');
+    const alta = texto(vista({}, form({ elegido: 'colaborador' })));
+    expect(alta).toContain('Cuota anual de socio · Colaborador · Alta');
+    expect(alta).toContain('EmpiezaEl día en que se confirme el pago.');
+    expect(textoInicio(null)).toBe('El día en que se confirme el pago.');
+    expect(textoInicio('2027-06-30T22:00:00.000Z')).toBe('El 01/07/2027, 00:00, cuando termina tu anualidad vigente.');
   });
 
   it('mientras se envía: todo deshabilitado; tras un error: el aviso y «Reintentar»', () => {

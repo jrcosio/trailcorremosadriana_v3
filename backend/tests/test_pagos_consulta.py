@@ -7,14 +7,17 @@ reglas que el aviso; la petición en sí, sus parámetros o el retorno de Stripe
 """
 
 import threading
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from app.pagos.pasarela import PasarelaCaida
+from app.services.membresia import sumar_meses
 from tests.conftest import (
     CORREO_CUENTA,
     aviso_sesion,
     cliente_pagos,
+    conceder,
     consultar,
     crear_admin,
     crear_cliente,
@@ -368,3 +371,133 @@ def test_el_aviso_pide_el_recibo_despues_de_responder(base, cuenta, pasarela, st
     # Repetido, ya no lo pide.
     assert enviar(stripe, aviso_sesion(COMPLETADA, sesion)).status_code == 200
     assert len(pasarela.llamadas_a("obtener_sesion")) == 1
+
+
+# ── US4 · Renovar sin perder días (T052, SC-005, research R8) ────────────────────────────────
+
+
+def confirmar(base, cuenta, pasarela, corredor, finalidad="cuota_renovacion") -> tuple[int, dict]:
+    """Abre un pago, lo cobra en el doble y lo confirma con la consulta del resultado."""
+    pago_id, cs = abrir_pago(base, cuenta, pasarela, finalidad=finalidad)
+    pasarela.completar(cs)
+    antes = datetime.now(UTC)
+    cuerpo = ver(corredor, pago_id).json()
+    despues = datetime.now(UTC)
+    assert cuerpo["estado"] == "pagado", cuerpo
+    [fila] = filas_de(
+        base,
+        "SELECT a.inicio, a.fin, a.origen, s.numero FROM anualidades a "
+        "JOIN socios s ON s.id = a.socio_id WHERE a.pago_id = :i",
+        i=pago_id,
+    )
+    return pago_id, {**fila, "antes": antes, "despues": despues, "respuesta": cuerpo}
+
+
+def filas_de(base, sql, **p) -> list[dict]:
+    return [dict(f._mapping) for f in consultar(base, sql, **p)]
+
+
+def plantilla(base, pago_id) -> str:
+    [(nombre,)] = consultar(
+        base,
+        "SELECT plantilla FROM correos WHERE clave_unica = :c",
+        c=f"pago-{pago_id}-confirmacion",
+    )
+    return nombre
+
+
+def test_un_socio_vigente_renueva_desde_el_fin_exacto_de_su_anualidad(
+    base, cuenta, pasarela, corredor
+):
+    vigente = conceder(base, cuenta)
+    pago_id, nueva = confirmar(base, cuenta, pasarela, corredor)
+    # 0 s de diferencia con el fin de la vigente, doce meses y el mismo número (US4.1).
+    assert nueva["inicio"] == vigente["fin"]
+    assert nueva["fin"] == sumar_meses(vigente["fin"], 12)
+    assert (nueva["origen"], nueva["numero"]) == ("stripe", vigente["numero"])
+    assert plantilla(base, pago_id) == "cuota_renovacion"
+    # El resultado muestra el mismo número y la vigencia nueva: el fin de la cadena.
+    membresia = nueva["respuesta"]["membresia"]
+    assert membresia["numero"] == vigente["numero"]
+    assert membresia["vigente_hasta"] == nueva["fin"].isoformat(timespec="milliseconds").replace(
+        "+00:00", "Z"
+    )
+    assert consultar(base, "SELECT count(*) FROM socios")[0][0] == 1
+
+
+def test_un_socio_caducado_renueva_desde_la_confirmacion(base, cuenta, pasarela, corredor):
+    caducada = conceder(base, cuenta, ahora=datetime.now(UTC) - timedelta(days=400))
+    assert caducada["fin"] < datetime.now(UTC)
+    pago_id, nueva = confirmar(base, cuenta, pasarela, corredor)
+    # Empieza en el instante de la confirmación (US4.2), con precisión de milisegundos.
+    margen = timedelta(milliseconds=1)
+    assert nueva["antes"] - margen <= nueva["inicio"] <= nueva["despues"]
+    assert nueva["fin"] == sumar_meses(nueva["inicio"], 12)
+    [(pagado_en,)] = consultar(base, "SELECT pagado_en FROM pagos WHERE id = :i", i=pago_id)
+    assert abs(nueva["inicio"] - pagado_en) < margen
+    assert nueva["numero"] == caducada["numero"]
+    assert plantilla(base, pago_id) == "cuota_renovacion"
+
+
+def test_si_la_vigente_se_revoca_antes_de_confirmar_empieza_en_la_confirmacion(
+    base, cuenta, pasarela, corredor
+):
+    vigente = conceder(base, cuenta)
+    pago_id, cs = abrir_pago(base, cuenta, pasarela, finalidad="cuota_renovacion")
+    # Entre el inicio del pago y su confirmación, la asociación revoca la vigente (US4.4).
+    consultar(
+        base,
+        "UPDATE anualidades SET revocada_en = now(), motivo_revocacion = 'Prueba' WHERE id = :i",
+        i=vigente["anualidad_id"],
+    )
+    pasarela.completar(cs)
+    antes = datetime.now(UTC)
+    assert ver(corredor, pago_id).json()["estado"] == "pagado"
+    [(inicio, numero)] = consultar(
+        base,
+        "SELECT a.inicio, s.numero FROM anualidades a JOIN socios s ON s.id = a.socio_id "
+        "WHERE a.pago_id = :i",
+        i=pago_id,
+    )
+    assert antes - timedelta(milliseconds=1) <= inicio < vigente["fin"]
+    assert numero == vigente["numero"]
+
+
+def test_un_alta_que_llega_tras_un_alta_manual_es_una_renovacion(base, cuenta, pasarela, corredor):
+    # El pago se inició como alta; antes de confirmarse, la asociación registró una anualidad a
+    # mano: el pago encadena tras ella y el correo es de renovación (FR-010).
+    pago_id, cs = abrir_pago(base, cuenta, pasarela, finalidad="cuota_alta")
+    manual = conceder(base, cuenta, origen="manual")
+    pasarela.completar(cs)
+    assert ver(corredor, pago_id).json()["estado"] == "pagado"
+    [(inicio, numero)] = consultar(
+        base,
+        "SELECT a.inicio, s.numero FROM anualidades a JOIN socios s ON s.id = a.socio_id "
+        "WHERE a.pago_id = :i",
+        i=pago_id,
+    )
+    assert (inicio, numero) == (manual["fin"], manual["numero"])
+    assert plantilla(base, pago_id) == "cuota_renovacion"
+    assert consultar(base, "SELECT finalidad FROM pagos WHERE id = :i", i=pago_id) == [
+        ("cuota_alta",)
+    ]
+
+
+def test_quien_ya_fue_socio_paga_una_renovacion_aunque_no_tenga_ninguna_vigente(
+    base, cuenta, corredor
+):
+    # Con todas sus anualidades revocadas queda sin membresía, pero conserva el número: la
+    # operación es una renovación, no un alta (US4.5).
+    s = conceder(base, cuenta)
+    consultar(
+        base,
+        "UPDATE anualidades SET revocada_en = now(), motivo_revocacion = 'Prueba' WHERE id = :i",
+        i=s["anualidad_id"],
+    )
+    d = corredor.get("/api/area/yo/membresia").json()
+    assert (d["membresia"]["estado"], d["membresia"]["numero"], d["finalidad"]) == (
+        "sin_membresia",
+        s["numero"],
+        "cuota_renovacion",
+    )
+    assert d["inicio_previsto"] is None
