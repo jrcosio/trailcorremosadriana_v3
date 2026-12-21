@@ -12,6 +12,8 @@ from starlette.formparsers import MultiPartException
 from app.api import (
     admin_albumes,
     admin_area_cuentas,
+    admin_area_planes,
+    admin_area_socios,
     admin_carreras,
     admin_clasificaciones,
     admin_contacto,
@@ -22,6 +24,8 @@ from app.api import (
     admin_reglamento,
     archivos,
     area_cuenta,
+    area_membresia,
+    area_verificar,
     clasificaciones,
     contenido,
     media,
@@ -29,6 +33,7 @@ from app.api import (
     salud,
     sesion,
 )
+from app.core import registros
 from app.core.config import Settings, get_settings
 from app.core.db import crear_engine
 from app.services.contenido import cargar_contenido
@@ -109,6 +114,31 @@ ETIQUETAS_AREA = {
     "desplazamiento": "página",
     "desde": "desde",
     "hasta": "hasta",
+    # Feature 014 · US1 (research R16): alta manual o de cortesía.
+    "plan": "modalidad",
+    "origen": "origen",
+    "medio": "medio de pago",
+    "importe_centimos": "importe",
+    "cobrado_el": "fecha de cobro",
+    "inicio_previsto": "fecha de inicio",
+    # Feature 014 · US5 (research R15): filtros del listado de socios.
+    "estado_cuenta": "estado de la cuenta",
+    "renovacion": "renovación",
+    "origen_alta": "origen del alta",
+    "alta_desde": "alta desde",
+    "alta_hasta": "alta hasta",
+    "vence_desde": "vencimiento desde",
+    "vence_hasta": "vencimiento hasta",
+    "caducan_en_dias": "caducan en días",
+    # Feature 014 · US7 (research R14): editor de planes; los cinco últimos no se aceptan.
+    "descripcion": "descripción",
+    "visible": "visibilidad",
+    "renovacion_manual": "renovación manual",
+    "codigo": "código",
+    "moneda": "moneda",
+    "renovacion_automatica": "renovación automática",
+    "stripe_price_unico": "referencia de precio único",
+    "stripe_price_recurrente": "referencia de precio recurrente",
 }
 ETIQUETAS_POR_RUTA = {
     "/api/admin/entidades/": {"image": "logotipo", "url": "web de la entidad"},
@@ -119,6 +149,8 @@ ETIQUETAS_POR_RUTA = {
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
+    # Feature 014 (research R10): el código del carnet nunca llega al registro de acceso.
+    registros.instalar()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -215,6 +247,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(clasificaciones.router)
     app.include_router(area_cuenta.router)
     app.include_router(admin_area_cuentas.router)
+    # Feature 014 (research R17): membresía, carnet, verificador, socios y planes.
+    app.include_router(area_membresia.router)
+    app.include_router(area_verificar.router)
+    app.include_router(admin_area_socios.router)
+    app.include_router(admin_area_planes.router)
     return app
 
 

@@ -50,6 +50,14 @@ class RestablecerEntrada(BaseModel):
     password: str = Field(max_length=_PASSWORD_MAX)
 
 
+class AceptarInvitacionEntrada(BaseModel):
+    """Feature 014 · US10 (P22, R12): contraseña y condiciones con el enlace de invitación."""
+
+    token: str = Field(max_length=_PASSWORD_MAX)
+    password: str = Field(max_length=_PASSWORD_MAX)
+    acepta_condiciones: bool
+
+
 def _fecha(valor) -> str | None:
     return a_iso(valor) if valor else None
 
@@ -58,7 +66,9 @@ def cuenta_resumen(cuenta: Cuenta) -> dict[str, Any]:
     return {"nombre": cuenta.nombre, "verificada": cuenta.verificada}
 
 
-def cuenta_yo(cuenta: Cuenta) -> dict[str, Any]:
+def cuenta_yo(cuenta: Cuenta, membresia: dict[str, Any]) -> dict[str, Any]:
+    """`GET /api/area/yo`. Feature 014 (US2): `membresia` según el esquema Membresia, calculada
+    en la misma petición (FR-003)."""
     verificada = cuenta.verificada
     return {
         "id": cuenta.id,
@@ -78,7 +88,7 @@ def cuenta_yo(cuenta: Cuenta) -> dict[str, Any]:
             "visible_en_listados_en": _fecha(cuenta.visible_en_listados_en),
             "version": cuenta.version,
         },
-        "membresia": {"estado": "sin_membresia"},
+        "membresia": membresia,
         "puede": {"editar_perfil": verificada, "cambiar_password": verificada},
     }
 
@@ -131,6 +141,8 @@ def cuenta_panel(cuenta: Cuenta) -> dict[str, Any]:
         "verificada": cuenta.verificada,
         "creado_en": _fecha(cuenta.creado_en),
         "ultimo_acceso_en": _fecha(cuenta.ultimo_acceso_en),
+        # Feature 014 · US10 (P22): creada desde el panel y sin activar todavía.
+        "invitacion_pendiente": cuenta.invitacion_pendiente,
     }
 
 
@@ -161,8 +173,14 @@ def cuenta_panel_ficha(
     sesiones_activas: int,
     ultimas: list[Auditoria],
     administradores: dict[int, str],
+    membresia: dict[str, Any] | None = None,
+    invitada_por: str | None = None,
 ) -> dict[str, Any]:
-    """Ficha del panel: sin `hash_password`, huellas ni enlaces (FR-034, US8 escenario 3)."""
+    """Ficha del panel: sin `hash_password`, huellas ni enlaces (FR-034, US8 escenario 3).
+
+    Feature 014 (US1): añade el bloque `membresia` (MembresiaCuenta) con el inicio que tendría
+    una anualidad registrada ahora. US10 (P22): cuándo y quién la invitó.
+    """
     return {
         **cuenta_panel(cuenta),
         "telefono": cuenta.telefono or "",
@@ -179,6 +197,9 @@ def cuenta_panel_ficha(
         "version": cuenta.version,
         "sesiones_activas": sesiones_activas,
         "ultimas_acciones": [auditoria_panel(f, administradores) for f in ultimas],
+        "membresia": membresia,
+        "invitada_en": _fecha(cuenta.invitada_en),
+        "invitada_por": invitada_por,
     }
 
 

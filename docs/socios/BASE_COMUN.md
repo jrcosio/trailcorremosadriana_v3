@@ -37,6 +37,7 @@ un rol guardado. Se comprueba en el servidor en cada operación protegida.
 | Persona | Cómo se reconoce en el servidor | Puede |
 |---|---|---|
 | Visitante o comercio | Sin sesión | Web pública, crear cuenta, verificar un carnet. |
+| Cuenta invitada (014, P22) | Sin sesión posible: `condiciones_aceptadas_en` nulo | Solo activarse con el enlace de invitación (contraseña y condiciones). Puede recibir anualidades antes. |
 | Cuenta sin verificar | Sesión de corredor, `correo_verificado_en` nulo | Ver su inicio, reenviar el enlace, cambiar el correo (confirmando la dirección nueva), darse de baja, cerrar sesión. |
 | Corredor verificado | Sesión de corredor con correo verificado | Perfil, Pasaporte, contratar la cuota, ver sus operaciones. |
 | Socio vigente | Lo anterior + anualidad vigente + no suspendido | Carnet, ventajas, quedadas, artículos y publicaciones de su audiencia. |
@@ -73,6 +74,7 @@ de su feature, pero las tablas, los estados y los prefijos de esta sección no s
 | memberships | `socios` | 014 |
 | membership_periods | `anualidades` | 014 |
 | membership_card_tokens | `carnets` | 014 |
+| contador del número de socio | `contadores` (fila `socios`) | 014 |
 | payments | `pagos` | 015 |
 | stripe_webhook_events | `eventos_stripe` | 015 |
 | incidencias de pago | `incidencias_pago` | 015 |
@@ -99,6 +101,8 @@ Estados (texto en minúsculas, con `CHECK` en la tabla):
 | Modalidad | código del plan: `base`, `colaborador` |
 | Renovación | `manual`, `automatica` |
 | Origen de una anualidad | `stripe`, `manual`, `cortesia` |
+| Medio de una anualidad manual | `efectivo`, `bizum`, `transferencia` |
+| Propósito de un enlace de cuenta | `verificar_correo`, `restablecer`, `cambiar_correo`, `invitacion` (014) |
 | Pago | `pendiente`, `procesando`, `pagado`, `fallido`, `expirado`, `cancelado`, `reembolsado_parcial`, `reembolsado`, `disputado` |
 | Finalidad de un pago | `cuota_alta`, `cuota_renovacion`, `pedido_articulo` (`aportacion` queda reservada, sin implementar) |
 | Aviso | `pendiente`, `enviado`, `fallido`, `omitido` |
@@ -126,6 +130,7 @@ cambian (constitución I y IV).
 | `/area-penasagra` | Inicio: Mi perfil y carnet (o invitación a acceder) | 013, 014 |
 | `/area-penasagra/acceso`, `/registro`, `/verificacion`, `/recuperar` | Cuenta | 013 |
 | `/area-penasagra/perfil` | Editar perfil, correo, contraseña y baja | 013 |
+| `/area-penasagra/invitacion` | Activar una cuenta creada por el panel (con token) | 014 |
 | `/area-penasagra/membresia` | Contratar, renovar y gestionar la renovación | 015, 016 |
 | `/area-penasagra/pagos`, `/pagos/resultado` | Mis pagos y retorno de Stripe | 015 |
 | `/area-penasagra/pasaporte`, `/pasaporte/vincular` | Historial y solicitud | 019 |
@@ -188,12 +193,18 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
 - Límites persistentes con `backend/app/services/limites.py`. La tabla `limites_login` no tiene
   columna de ámbito: la clave lleva prefijo, por ejemplo `huella("area:acceso:" + ip)`,
   `huella("area:registro:" + ip)`, `huella("area:reenvio:" + correo)`,
-  `huella("area:verificar:" + ip)`. La clave del panel (`huella(ip)`) no se toca.
+  `huella("area:verificar:" + ip)` (enlaces del correo, 013) y `huella("area:verificar-carnet:" + ip)`
+  (verificador del carnet, 014). La clave del panel (`huella(ip)`) no se toca.
 - Las respuestas de registro, reenvío y recuperación son **uniformes**: no revelan si un correo
   existe.
 - Tokens de un solo uso (`tokens_cuenta`): por propósito (`verificar_correo`, `restablecer`,
-  `cambiar_correo`), con huella, caducidad y consumo único. Restablecer la contraseña invalida
-  todas las sesiones de la cuenta.
+  `cambiar_correo` e `invitacion`, de 7 días, que añade la 014), con huella, caducidad y consumo
+  único. Restablecer la contraseña invalida todas las sesiones de la cuenta.
+- Una cuenta creada por el panel (014, P22) no puede entrar hasta aceptar la invitación: el
+  acceso la trata como un correo inexistente y la recuperación o el registro con su correo le
+  reenvían la invitación, con la respuesta uniforme de siempre.
+- El token del carnet (014) se deriva con HMAC de `CARNET_SECRETO` y el identificador del carnet;
+  solo se guarda su huella y nunca se escribe en registros.
 - Nada de DNI. El correo nunca aparece en páginas públicas, tokens ni metadatos de Stripe.
 - Ningún secreto en Git, Markdown, registros, capturas ni respuestas. Las claves van en variables
   de entorno (`.env` fuera de Git; `.env.example` sin valores).
@@ -210,8 +221,8 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
   `services/fechas.py` en el backend).
 - Dinero: `importe_centimos` entero y `moneda` (`EUR`). Nunca coma flotante.
 - Recursos editables: `version` entera con `server_default="1"`.
-- Migraciones Alembic a mano, `NNNN_nombre.py`, sobre la cabeza vigente (hoy
-  `0010_reglamento_contacto`), con `downgrade` completo y nombres con `op.f(...)`. Solo aditivas:
+- Migraciones Alembic a mano, `NNNN_nombre.py`, sobre la cabeza vigente
+  (`0011_area_cuentas` tras la 013; `0012_membresia` tras la 014), con `downgrade` completo y nombres con `op.f(...)`. Solo aditivas:
   ninguna migración del área modifica ni borra datos de las tablas existentes. Se prueban sobre
   una base **poblada**.
 - No se borra historial: perfil, resultados vinculados, pagos, anualidades, pedidos y auditoría
@@ -323,8 +334,12 @@ Panel:
 - **Variables** (nombres orientativos; se cierran en la feature que las crea). La 013 cerró
   `AREA_ACTIVA=si|no` (como `PANTALLAS`; `no` por defecto, `si` en `compose.dev.yaml`), el
   correo (`CORREO_TRANSPORTE=smtp|memoria|ninguno`, `SMTP_*`, `CORREO_REMITENTE`),
-  `CONDICIONES_VERSION` y los límites `AREA_*`. En producción, la API no arranca con el área
-  encendida si falta el correo o la versión de las condiciones. Lista original: `AREA_ACTIVA`,
+  `CONDICIONES_VERSION` y los límites `AREA_*`. La 014 cerró `CARNET_SECRETO`: al menos 32
+  caracteres (`openssl rand -hex 32`), obligatorio en producción con el área encendida; fuera de
+  producción se usa una constante de desarrollo. Cambiarlo invalida todos los QR (cada carnet se
+  regenera al abrirlo), así que solo se cambia ante un compromiso. En producción, la API no
+  arranca con el área encendida si falta el correo, la versión de las condiciones o
+  `CARNET_SECRETO`. Lista original: `AREA_ACTIVA`,
   `CORREO_TRANSPORTE`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USUARIO`, `SMTP_PASSWORD`,
   `SMTP_SEGURIDAD`, `CORREO_REMITENTE`, `PAGOS_ACTIVOS`, `STRIPE_SECRET_KEY`,
   `STRIPE_WEBHOOK_SECRET`, `CARNET_SECRETO`. Los identificadores de Price **no** van en variables:

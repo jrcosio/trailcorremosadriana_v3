@@ -54,30 +54,40 @@ Cada ficha describe objetivo, composición, datos, acciones, estados y criterios
 | Reglamento | `/admin/reglamento` | [Abrir](screens/admin/23-reglamento.md) |
 | Contacto y ajustes | `/admin/ajustes` | [Abrir](screens/admin/24-ajustes.md) |
 
-## Área Peñasagra (feature 013)
+## Área Peñasagra (features 013 y 014)
 
-Añadidas por la feature 013 (decisión P14). No tienen ficha en este paquete: su referencia es la
-especificación (`specs/013-area-cuentas/spec.md`, por historia) y las láminas del área. Solo
-existen con el área encendida (`AREA_ACTIVA=si`); apagada, todas responden 404. Son `noindex` y
-`robots.txt` las excluye.
+Añadidas por las features 013 y 014 (decisión P14). No tienen ficha en este paquete: su
+referencia es la especificación de cada una (`specs/013-area-cuentas/spec.md` y
+`specs/014-membresia-carnet/spec.md`, por historia) y las láminas del área. Solo existen con el
+área encendida (`AREA_ACTIVA=si`); apagada, todas responden 404. Son `noindex` y `robots.txt`
+las excluye.
 
 | Pantalla | URL | Referencia |
 |---|---|---|
-| Inicio del área (cinco destinos) | `/area-penasagra` | US3 · [lámina 01](../socios/imagen_mockup/01-cuenta.png) |
+| Inicio del área (cinco destinos) | `/area-penasagra` | 013 US3 · [lámina 01](../socios/imagen_mockup/01-cuenta.png) |
+| Inicio del área · bloque de membresía: carnet con «Ampliar QR», «Hazte socio», «Renovar» o aviso de suspensión | `/area-penasagra` | 014 US2 · [lámina 02](../socios/imagen_mockup/02-carnet.png) |
 | Acceso | `/area-penasagra/acceso` | US3 |
 | Registro | `/area-penasagra/registro` | US1 · [lámina 01](../socios/imagen_mockup/01-cuenta.png) |
 | Verificación del correo | `/area-penasagra/verificacion` | US2 y US6 |
 | Recuperar la contraseña | `/area-penasagra/recuperar` | US4 |
 | Mi perfil (datos, correo, contraseña y baja) | `/area-penasagra/perfil` | US5, US6 y US9 · [lámina 02](../socios/imagen_mockup/02-carnet.png) («Editar perfil») |
+| Activa tu cuenta (invitación desde el panel) | `/area-penasagra/invitacion` | 014 US10 (decisión P22) |
+| Verificador del carnet, sin cabecera ni pie: «Socio activo», «Membresía no activa», «No se ha podido verificar» o el límite | `/verificar/:codigo` (43 caracteres) | 014 US3 · [lámina 04](../socios/imagen_mockup/04-verificar.png) |
 
-En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (US8):
+Las referencias sin número de feature son de la 013.
+
+En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (013 US8; la 014 añade Socios y Planes):
 
 | Pantalla | URL | Referencia |
 |---|---|---|
-| Resumen del área | `/admin/area-penasagra` | US8 |
-| Cuentas · listado | `/admin/area-penasagra/cuentas` | US8 |
-| Cuentas · ficha | `/admin/area-penasagra/cuentas/:id` | US8 |
-| Auditoría | `/admin/area-penasagra/auditoria` | US8 |
+| Resumen del área (con el bloque de socios y las altas del periodo) | `/admin/area-penasagra` | 013 US8 y 014 US8 |
+| Socios · listado (filtros en la dirección y exportación CSV) | `/admin/area-penasagra/socios` | 014 US5 |
+| Socios · ficha (anualidades, suspender, reactivar, regenerar el carnet y revocar) | `/admin/area-penasagra/socios/:id` | 014 US1, US5, US6 y US9 |
+| Cuentas · listado (con «Crear cuenta e invitar») | `/admin/area-penasagra/cuentas` | 013 US8 y 014 US10 |
+| Cuentas · ficha (con «Registrar anualidad» y «Reenviar invitación») | `/admin/area-penasagra/cuentas/:id` | 013 US8 y 014 US1 y US10 |
+| Planes · listado | `/admin/area-penasagra/planes` | 014 US7 |
+| Planes · editor | `/admin/area-penasagra/planes/:id` | 014 US7 |
+| Auditoría | `/admin/area-penasagra/auditoria` | 013 US8 |
 
 Sus vistas de diseño (`/pantallas/admin/area-penasagra/…`) muestran un aviso y no llaman a la API.
 

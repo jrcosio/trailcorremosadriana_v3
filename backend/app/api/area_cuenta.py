@@ -31,6 +31,7 @@ from app.core.seguridad import huella, huellas_iguales
 from app.models import Cuenta
 from app.schemas.area_cuenta import (
     AccesoEntrada,
+    AceptarInvitacionEntrada,
     BajaEntrada,
     CambioCorreoEntrada,
     CambioPasswordEntrada,
@@ -43,7 +44,8 @@ from app.schemas.area_cuenta import (
     cuenta_resumen,
     cuenta_yo,
 )
-from app.services import auditoria, cuentas, limites, sesiones_cuenta
+from app.schemas.area_membresia import membresia_corredor
+from app.services import auditoria, cuentas, limites, membresia, sesiones_cuenta
 from app.services.sesiones_cuenta import SesionCuentaValida
 
 router = APIRouter(prefix="/api/area", tags=["area"], dependencies=[Depends(area_activa)])
@@ -235,6 +237,41 @@ def entrar(
     return {"ok": True, "cuenta": resumen}
 
 
+@router.post("/invitacion/aceptar", dependencies=[Depends(requiere_origen)])
+def aceptar_invitacion(
+    datos: AceptarInvitacionEntrada,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Feature 014 · US10 (P22, R12): contraseña y condiciones con el enlace de invitación.
+
+    Los enlaces no válidos cuentan en el límite de verificación por IP, como en
+    `/password/restablecer`; una contraseña fuera de P20 o sin aceptar las condiciones no consume
+    el enlace. Al activar la cuenta abre la sesión y responde como `POST /sesion` (FR-043).
+    """
+    s = ajustes(request)
+    clave = clave_limite("verificar", ip_cliente(request))
+    frenar_si_bloqueado(db, clave, VERIFICAR_MAX, VENTANA_CORTA)
+    try:
+        cuenta = cuentas.aceptar_invitacion(
+            db, s, datos.token, datos.password, datos.acepta_condiciones
+        )
+    except cuentas.EnlaceNoValido as error:
+        db.rollback()
+        limites.registrar_fallo(db, clave)
+        db.commit()
+        raise HTTPException(status_code=400, detail=str(error)) from None
+    except cuentas.DatoInvalido as error:
+        raise _invalido(db, error) from None
+    sesiones_cuenta.limpiar_antiguas(db)
+    token, csrf, _ = sesiones_cuenta.crear(db, cuenta.id, s.area_sesion_dias)
+    resumen = cuenta_resumen(cuenta)
+    db.commit()
+    poner_cookies(response, token, csrf, s.area_sesion_dias * 86400, s)
+    return {"ok": True, "cuenta": resumen}
+
+
 @router.post("/sesion/cerrar", dependencies=[Depends(requiere_origen)])
 def cerrar_sesion(
     request: Request,
@@ -259,7 +296,12 @@ def yo(
     cuenta = db.get(Cuenta, sesion.cuenta_id)
     if cuenta is None:
         raise HTTPException(status_code=401, detail=SIN_SESION)
-    return cuenta_yo(cuenta)
+    return _yo(db, cuenta)
+
+
+def _yo(db: Session, cuenta: Cuenta) -> dict:
+    """`cuenta_yo` con la membresía calculada ahora (feature 014, US2)."""
+    return cuenta_yo(cuenta, membresia_corredor(membresia.estado(db, cuenta.id)))
 
 
 @router.patch("/yo/perfil")
@@ -280,7 +322,7 @@ def actualizar_perfil(
         raise HTTPException(status_code=401, detail=SIN_SESION)
     db.commit()
     db.refresh(cuenta)
-    return cuenta_yo(cuenta)
+    return _yo(db, cuenta)
 
 
 def _cuenta_de(db: Session, sesion: SesionCuentaValida) -> Cuenta:

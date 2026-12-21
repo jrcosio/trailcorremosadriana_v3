@@ -111,6 +111,23 @@ def _password_cambiada(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
     ]
 
 
+def _invitacion(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
+    """Feature 014 · US10 (decisión P22, research R12): cuenta creada desde el panel."""
+    return "Activa tu cuenta del Área Peñasagra", [
+        _saludo(d),
+        "La Asociación Peñasagra ha creado una cuenta a tu nombre en el Área Peñasagra del Trail "
+        "Peñasagra. Para activarla, elige tu contraseña y acepta las condiciones del área en este "
+        "enlace:",
+        Enlace("Activar mi cuenta", d["enlace"]),
+        f"El enlace solo se puede usar una vez y caduca el {fecha_peninsular(d['caduca'])} "
+        "(hora peninsular). Si caduca, escribe esta dirección de correo en esta página y te "
+        "llegará otro:",
+        Enlace("Pedir un enlace nuevo", d["recuperar"]),
+        "Si no esperabas este mensaje, puedes ignorarlo: nadie puede entrar en la cuenta sin "
+        "abrir este enlace.",
+    ]
+
+
 def _prueba(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
     return "Correo de prueba del Trail Peñasagra", [
         "Hola:",
@@ -126,6 +143,7 @@ PLANTILLAS: dict[str, Plantilla] = {
     "cambiar_correo": _cambiar_correo,
     "aviso_cambio_correo": _aviso_cambio_correo,
     "password_cambiada": _password_cambiada,
+    "invitacion": _invitacion,
     "prueba": _prueba,
 }
 

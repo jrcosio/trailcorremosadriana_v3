@@ -210,7 +210,11 @@ for (const ancho of ACCESO) {
 
 // Barra lateral (US7 y US8).
 const GRUPO_AREA = ['Resumen', 'Cuentas', 'Auditoría'];
-let conDesplazamiento = 0, sinDesplazamiento = 0, conArea = 0;
+// Feature 014 (T095): el grupo pasa a Resumen, Socios, Cuentas, Planes y Auditoría. Frente a una
+// referencia de la 013 con el área encendida, las opciones anteriores a «Socios» no se mueven y
+// las demás conservan su orden.
+const NUEVAS_014 = ['Socios', 'Planes'];
+let conDesplazamiento = 0, sinDesplazamiento = 0, conArea = 0, conSociosYPlanes = 0;
 for (const [ancho, alto] of VISTAS) {
   const clave = `${ancho}x${alto}`, m = lateral[clave], a = ref.lateral[clave];
   const p = (t) => problemas.push(`panel ${clave}: ${t}`);
@@ -243,12 +247,20 @@ for (const [ancho, alto] of VISTAS) {
   // opciones al final; las anteriores se comparan igual que antes.
   const extra = m.enlaces.slice(a.enlaces.length).map((e) => e.texto);
   const conGrupoArea = extra.length === GRUPO_AREA.length && extra.every((t, k) => t === GRUPO_AREA[k]);
-  if (m.enlaces.length !== a.enlaces.length && !conGrupoArea) { p(`cambia el número de opciones (${a.enlaces.length} → ${m.enlaces.length})`); continue; }
+  const sinNuevas = m.enlaces.filter((e) => !NUEVAS_014.includes(e.texto));
+  const con014 = m.enlaces.length === a.enlaces.length + NUEVAS_014.length && sinNuevas.every((e, k) => e.texto === a.enlaces[k].texto);
+  if (m.enlaces.length !== a.enlaces.length && !conGrupoArea && !con014) { p(`cambia el número de opciones (${a.enlaces.length} → ${m.enlaces.length})`); continue; }
   if (conGrupoArea) conArea++;
   const crece = Math.max(0, m.marca.h - a.marca.h);
+  if (con014) {
+    conSociosYPlanes++;
+    const fijas = m.enlaces.findIndex((e) => NUEVAS_014.includes(e.texto));
+    m.enlaces.slice(0, fijas).forEach((e, k) => baja(e, a.enlaces[k], crece, p, `opción «${e.texto}»`));
+    continue;
+  }
   m.enlaces.slice(0, a.enlaces.length).forEach((e, k) => { if (e.texto !== a.enlaces[k].texto) p(`opción ${k + 1}: «${e.texto}»`); baja(e, a.enlaces[k], crece, p, `opción «${e.texto}»`); });
 }
-if (!problemas.length) ok(`panel: barra lateral en ${VISTAS.length} ventanas (${conDesplazamiento} con desplazamiento: todas las opciones y «Cerrar sesión» se alcanzan con el teclado y con la rueda, sin mover la página; ${sinDesplazamiento} sin él, como antes); «Ajustes» a la vista al abrirla; sin desplazamiento horizontal. Logotipo oficial en la barra lateral (con «ADMINISTRACIÓN» y el mismo estilo) y en el acceso (${ACCESO.length} anchos), no más ancho que la marca anterior; barra, contenido y formulario en su sitio; lo de debajo baja como mucho ${maxBajada.toFixed(1)} px (≤ lo que crece el logotipo)${conArea ? `; en ${conArea} ventanas, el grupo «ÁREA PEÑASAGRA» añade ${GRUPO_AREA.join(', ')} al final sin mover las opciones anteriores` : ''}`);
+if (!problemas.length) ok(`panel: barra lateral en ${VISTAS.length} ventanas (${conDesplazamiento} con desplazamiento: todas las opciones y «Cerrar sesión» se alcanzan con el teclado y con la rueda, sin mover la página; ${sinDesplazamiento} sin él, como antes); «Ajustes» a la vista al abrirla; sin desplazamiento horizontal. Logotipo oficial en la barra lateral (con «ADMINISTRACIÓN» y el mismo estilo) y en el acceso (${ACCESO.length} anchos), no más ancho que la marca anterior; barra, contenido y formulario en su sitio; lo de debajo baja como mucho ${maxBajada.toFixed(1)} px (≤ lo que crece el logotipo)${conArea ? `; en ${conArea} ventanas, el grupo «ÁREA PEÑASAGRA» añade ${GRUPO_AREA.join(', ')} al final sin mover las opciones anteriores` : ''}${conSociosYPlanes ? `; en ${conSociosYPlanes} ventanas, el grupo añade ${NUEVAS_014.join(' y ')} sin mover las opciones anteriores a «Socios» y con las demás en su orden` : ''}`);
 else fallo(`${problemas.length} problemas:\n  ${problemas.slice(0, 30).join('\n  ')}`);
 
 const lineas = Object.entries(densidad);

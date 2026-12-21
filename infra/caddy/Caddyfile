@@ -48,8 +48,9 @@ import /etc/caddy/sitios/*.caddy
 	# Errores generados por Caddy en la API, en JSON (el panel muestra el campo `error`).
 	handle_errors {
 		import cabeceras_seguridad
-		# Las rutas del área tampoco envían su dirección (con un posible token) al dar 404.
-		@area_error path /area-penasagra /area-penasagra/*
+		# Las rutas del área y del verificador (feature 014) tampoco envían su dirección (con un
+		# posible token) al dar 404.
+		@area_error path /area-penasagra /area-penasagra/* /verificar /verificar/*
 		header @area_error Referrer-Policy "no-referrer"
 		@demasiado_grande expression `{err.status_code} == 413`
 		handle @demasiado_grande {
@@ -86,6 +87,33 @@ import /etc/caddy/sitios/*.caddy
 		}
 	}
 
+	# Verificador público del carnet (feature 014, research R18; specs/014-membresia-carnet/
+	# contracts/rutas-web.md). Bloque propio, excluyente con el general: solo
+	# `/verificar/<43 caracteres base64url>` con el área encendida sirve su HTML (noindex, sin
+	# datos), sin enviar la dirección con el token a terceros y sin guardarse en caché. Cualquier
+	# otra `/verificar*` (también `/verificar/index.html` pedido directamente, que no cumple el
+	# patrón) y todo `/verificar*` con el área apagada dan 404 real.
+	@verificar path /verificar /verificar/*
+	handle @verificar {
+		@verificador_admitido {
+			path_regexp ^/verificar/[A-Za-z0-9_-]{43}$
+			expression `{env.AREA_ACTIVA} == "si"`
+		}
+		handle @verificador_admitido {
+			root * /srv
+			header {
+				Referrer-Policy "no-referrer"
+				X-Robots-Tag "noindex"
+				Cache-Control "no-store"
+			}
+			rewrite * /verificar/index.html
+			file_server
+		}
+		handle {
+			error 404
+		}
+	}
+
 	handle {
 		root * /srv
 
@@ -106,7 +134,7 @@ import /etc/caddy/sitios/*.caddy
 		# Solo las rutas admitidas sirven el HTML del área (noindex, sin datos), y sin enviar el
 		# token de la URL a terceros. Con AREA_ACTIVA distinta de «si», todo el área da 404 real.
 		@area {
-			path /area-penasagra /area-penasagra/ /area-penasagra/acceso /area-penasagra/registro /area-penasagra/verificacion /area-penasagra/recuperar /area-penasagra/perfil
+			path /area-penasagra /area-penasagra/ /area-penasagra/acceso /area-penasagra/registro /area-penasagra/verificacion /area-penasagra/recuperar /area-penasagra/perfil /area-penasagra/invitacion
 			expression `{env.AREA_ACTIVA} == "si"`
 		}
 		header @area Referrer-Policy "no-referrer"

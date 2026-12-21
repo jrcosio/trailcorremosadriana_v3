@@ -1,0 +1,248 @@
+openapi: 3.1.0
+info:
+  title: Trail Peñasagra API — Área Peñasagra, membresía, carnet, verificador e invitación (feature 014)
+  version: 0.14.0
+  description: >
+    Amplía specs/013-area-cuentas/contracts/area-cuenta.openapi.yaml sin eliminar ni renombrar
+    campos. Con AREA_ACTIVA distinta de «si», todas las rutas responden 404 {"error": "No
+    encontrado."}. Las rutas con sesión usan la cookie penasagra_socio (la del panel no abre
+    ninguna). El verificador es público: sin sesión, siempre 200 con uno de dos cuerpos, nunca un
+    dato personal salvo el titular abreviado de un socio vigente (P24), con X-Robots-Tag noindex,
+    Referrer-Policy no-referrer y Cache-Control no-store. El token del carnet nunca se escribe en
+    registros (research R10). Errores {"error": "..."} en español; la validación responde 400 con
+    el nombre del campo; 429 con Retry-After.
+components:
+  securitySchemes:
+    sesionCorredor: { type: apiKey, in: cookie, name: penasagra_socio }
+    csrfCorredor: { type: apiKey, in: header, name: X-CSRF-Token }
+  parameters:
+    Origin: { name: Origin, in: header, required: true, schema: { type: string } }
+  headers:
+    RobotsNoindex: { schema: { type: string, const: noindex } }
+    SinReferrer: { schema: { type: string, const: no-referrer } }
+    SinCache: { schema: { type: string, const: no-store } }
+    RetryAfter: { schema: { type: integer }, description: Segundos hasta poder repetir }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties: { error: { type: string } }
+    EstadoMembresia:
+      type: string
+      enum: [sin_membresia, pendiente, activa, caducada, suspendida]
+      description: Calculado en cada petición (research R1). La 014 nunca produce «pendiente».
+    PlanResumen:
+      type: object
+      required: [codigo, nombre]
+      properties:
+        codigo: { type: string, enum: [base, colaborador] }
+        nombre: { type: string }
+    Membresia:
+      type: object
+      description: Campo `membresia` de GET /api/area/yo, que la 013 dejó en {"estado":"sin_membresia"}.
+      required: [estado, numero, plan, renovacion, vigente_hasta, caducada_en]
+      properties:
+        estado: { $ref: "#/components/schemas/EstadoMembresia" }
+        numero: { type: [integer, "null"], description: "Número de socio; nulo sin socio. El cliente lo muestra con cuatro cifras" }
+        plan: { oneOf: [{ $ref: "#/components/schemas/PlanResumen" }, { type: "null" }], description: "Modalidad mostrada (data-model, valores derivados)" }
+        renovacion: { type: [string, "null"], enum: [manual, automatica, null] }
+        vigente_hasta: { type: [string, "null"], format: date-time, description: "Solo con estado activa o suspendida con anualidad vigente" }
+        caducada_en: { type: [string, "null"], format: date-time, description: "Solo con estado caducada" }
+      example: { estado: activa, numero: 42, plan: { codigo: base, nombre: Base }, renovacion: manual, vigente_hasta: "2027-12-21T10:32:00Z", caducada_en: null }
+    PlanArea:
+      type: object
+      required: [codigo, nombre, descripcion, importe_centimos, moneda, renovacion_manual, renovacion_automatica, contratable, motivo_no_contratable]
+      properties:
+        codigo: { type: string, enum: [base, colaborador] }
+        nombre: { type: string }
+        descripcion: { type: string }
+        importe_centimos: { type: [integer, "null"], description: "Nulo = «Importe pendiente de aprobación»" }
+        moneda: { type: string, const: EUR }
+        renovacion_manual: { type: boolean }
+        renovacion_automatica: { type: boolean }
+        contratable: { type: boolean, description: "Siempre false en la 014 (FR-040)" }
+        motivo_no_contratable: { type: [string, "null"], examples: ["Importe pendiente de aprobación.", "El pago en línea aún no está disponible."] }
+    Carnet:
+      type: object
+      required: [numero, nombre, apellidos, plan, estado, vigente_hasta, emitido_en, qr]
+      properties:
+        numero: { type: integer }
+        nombre: { type: string }
+        apellidos: { type: string }
+        plan: { $ref: "#/components/schemas/PlanResumen" }
+        estado: { type: string, const: activa }
+        vigente_hasta: { type: string, format: date-time }
+        emitido_en: { type: string, format: date-time }
+        qr:
+          type: object
+          description: >
+            Matriz del QR (corrección M, zona tranquila de 4 módulos) como trazado SVG. Codifica solo
+            «<origen público>/verificar/<token>» (FR-019). El token no se devuelve aparte.
+          required: [tamano, trazado]
+          properties:
+            tamano: { type: integer, description: "Lado en módulos, zona tranquila incluida (viewBox 0 0 tamano tamano)" }
+            trazado: { type: string, description: "Atributo d de un único <path>, solo con M, h, v y z" }
+    Verificacion:
+      oneOf:
+        - type: object
+          required: [resultado, titular, valido_hasta]
+          additionalProperties: false
+          properties:
+            resultado: { type: string, const: activo }
+            titular: { type: string, description: "Nombre e inicial del primer apellido (P24)", example: "Ana V." }
+            valido_hasta: { type: string, format: date-time }
+        - type: object
+          required: [resultado]
+          additionalProperties: false
+          properties:
+            resultado: { type: string, const: no_activo }
+    AceptarInvitacion:
+      type: object
+      required: [token, password, acepta_condiciones]
+      properties:
+        token: { type: string, maxLength: 128 }
+        password: { type: string, minLength: 10, maxLength: 128, description: "Política P20" }
+        acepta_condiciones: { type: boolean, const: true }
+  responses:
+    NoEncontrada:
+      description: Área apagada o recurso inexistente
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "No encontrado." } } }
+    SinSesion:
+      description: Sin sesión de corredor válida
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+paths:
+  /api/area/yo:
+    get:
+      summary: Cuenta de la sesión (013), con `membresia` rellena (014)
+      security: [{ sesionCorredor: [] }]
+      responses:
+        "200":
+          description: >
+            El cuerpo de la 013 con `membresia` según el esquema Membresia. Los demás campos no
+            cambian.
+          content: { application/json: { schema: { type: object, required: [membresia], properties: { membresia: { $ref: "#/components/schemas/Membresia" } } } } }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+  /api/area/planes:
+    get:
+      summary: Modalidades visibles para «Hazte socio» y «Renovar»
+      security: [{ sesionCorredor: [] }]
+      responses:
+        "200":
+          description: Solo los planes visibles, en el orden base, colaborador. Nunca las referencias de precio.
+          content: { application/json: { schema: { type: object, required: [planes], properties: { planes: { type: array, items: { $ref: "#/components/schemas/PlanArea" } } } } } }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+  /api/area/yo/carnet:
+    get:
+      summary: Carnet del socio vigente (requiere_socio)
+      description: >
+        Si el carnet guardado no corresponde al secreto actual, se regenera en esta petición
+        (auditoría carnet.regenerado con actor sistema, research R8). Si un socio vigente no tiene
+        carnet, se crea.
+      security: [{ sesionCorredor: [] }]
+      responses:
+        "200": { description: Datos del carnet y QR, content: { application/json: { schema: { $ref: "#/components/schemas/Carnet" } } } }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "403":
+          description: La membresía no está activa
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "No tienes una membresía activa." } } }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+  /api/area/verificar/{token}:
+    get:
+      summary: Verificador público del carnet (sin sesión)
+      description: >
+        Una sola consulta y un HMAC en todos los casos (research R9). Activo solo si el carnet
+        existe, no está revocado, corresponde al secreto actual, la membresía está activa y la
+        cuenta está activa. Caducada, suspendida, carnet revocado o regenerado, cuenta suspendida
+        o dada de baja y token desconocido producen exactamente la misma respuesta (FR-026). Las
+        respuestas no_activo cuentan en el límite por IP (30 cada 15 minutos, clave
+        area:verificar-carnet).
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+      responses:
+        "200":
+          description: Resultado actual
+          headers:
+            X-Robots-Tag: { $ref: "#/components/headers/RobotsNoindex" }
+            Referrer-Policy: { $ref: "#/components/headers/SinReferrer" }
+            Cache-Control: { $ref: "#/components/headers/SinCache" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Verificacion" }
+              examples:
+                activo: { value: { resultado: activo, titular: "Ana V.", valido_hasta: "2027-12-21T10:32:00Z" } }
+                no_activo: { value: { resultado: no_activo } }
+        "404":
+          description: Token mal formado (cuenta en el límite) o área apagada
+          headers:
+            X-Robots-Tag: { $ref: "#/components/headers/RobotsNoindex" }
+            Referrer-Policy: { $ref: "#/components/headers/SinReferrer" }
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "No encontrado." } } }
+        "429":
+          description: Límite superado; no revela nada del token
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+            X-Robots-Tag: { $ref: "#/components/headers/RobotsNoindex" }
+            Referrer-Policy: { $ref: "#/components/headers/SinReferrer" }
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "Demasiadas comprobaciones. Prueba de nuevo en 12 minutos." } } }
+  /api/area/invitacion/aceptar:
+    post:
+      summary: Activar una cuenta invitada (P22)
+      description: >
+        Consume el enlace `invitacion` (7 días), fija la contraseña (P20), registra la aceptación
+        de las condiciones, marca el correo como confirmado y abre la sesión de corredor, como
+        POST /api/area/sesion. Un error de contraseña o de condiciones no consume el enlace. Los
+        enlaces no válidos cuentan en el límite area:verificar por IP de la 013. Auditoría
+        cuenta.invitacion_aceptada.
+      parameters: [{ $ref: "#/components/parameters/Origin" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AceptarInvitacion" } } } }
+      responses:
+        "200":
+          description: Cuenta activada y sesión abierta (Set-Cookie penasagra_socio y penasagra_socio_csrf)
+          content: { application/json: { schema: { type: object, required: [ok, cuenta], properties: { ok: { type: boolean, const: true }, cuenta: { type: object, description: "CuentaResumen de la 013" } } } } }
+        "400":
+          description: Enlace no válido, usado o caducado, o contraseña o condiciones no válidas
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                usado: { value: { error: "Este enlace ya se ha usado." } }
+                caducado: { value: { error: "Este enlace ha caducado. Pide uno nuevo." } }
+                condiciones: { value: { error: "Debes aceptar las condiciones del área." } }
+        "403": { description: Origin no permitido, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+        "429": { description: Demasiados enlaces no válidos desde la IP, headers: { Retry-After: { $ref: "#/components/headers/RetryAfter" } }, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/area/sesion:
+    post:
+      summary: Acceso (013), sin cambios en la forma
+      description: >
+        Una cuenta con la invitación pendiente se trata como un correo inexistente: mismo cálculo
+        con HASH_FICTICIO y el mismo 401 genérico (FR-044).
+      parameters: [{ $ref: "#/components/parameters/Origin" }]
+      responses:
+        "401": { description: "Correo o contraseña incorrectos.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/area/password/solicitar:
+    post:
+      summary: Recuperación (013), sin cambios en la respuesta
+      description: Si la cuenta tiene la invitación pendiente, se reenvía la invitación (enlace nuevo) en lugar del enlace de restablecer.
+      parameters: [{ $ref: "#/components/parameters/Origin" }]
+      responses:
+        "200": { description: La misma respuesta uniforme de la 013 }
+  /api/area/cuentas:
+    post:
+      summary: Registro (013), sin cambios en la respuesta
+      description: Si el correo es de una cuenta con la invitación pendiente, se reenvía la invitación en lugar de «ya tienes cuenta».
+      parameters: [{ $ref: "#/components/parameters/Origin" }]
+      responses:
+        "201": { description: La misma respuesta uniforme de la 013 }
+  /api/area/correo/reenviar:
+    post:
+      summary: Reenvío de la verificación (013), sin cambios en la respuesta
+      description: Si la cuenta tiene la invitación pendiente, se reenvía la invitación.
+      parameters: [{ $ref: "#/components/parameters/Origin" }]
+      responses:
+        "200": { description: La misma respuesta uniforme de la 013 }

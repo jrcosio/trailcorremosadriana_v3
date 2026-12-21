@@ -30,6 +30,9 @@ x-area-env: &area-env
   SMTP_SEGURIDAD: ${SMTP_SEGURIDAD:-starttls}
   CORREO_REMITENTE: ${CORREO_REMITENTE:-}
   CONDICIONES_VERSION: ${CONDICIONES_VERSION:-}
+  # Clave del código QR del carnet (feature 014, research R21). Vacía fuera de producción: se usa
+  # la de desarrollo. En producción con el área encendida, obligatoria y de 32 caracteres o más.
+  CARNET_SECRETO: ${CARNET_SECRETO:-}
 
 services:
   db:

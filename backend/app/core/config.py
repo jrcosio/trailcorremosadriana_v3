@@ -7,6 +7,12 @@ from urllib.parse import urlsplit
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
+# Clave del carnet solo para desarrollo y pruebas (feature 014, research R21). Fuera de
+# producción, si `CARNET_SECRETO` está vacía, los tokens del carnet se derivan de esta constante,
+# que está en el repositorio y por eso nunca vale en producción.
+SECRETO_CARNET_DESARROLLO = "desarrollo-carnet-no-usar-en-produccion-014"
+CARNET_SECRETO_MIN = 32
+
 
 def normalizar_origen(valor: str) -> str:
     """`Esquema://host[:puerto]` en minúsculas, host en *punycode* y sin barra final.
@@ -72,10 +78,16 @@ class Settings(BaseSettings):
     correo_remitente: str = ""
     # Versión de las condiciones del área aprobadas por la asociación; vacía = «pendiente» (FR-005).
     condiciones_version: str = ""
+    # Feature 014 (research R8 y R21): clave con la que se derivan los códigos de los carnets.
+    # Cambiarla deja sin valor al instante todos los QR emitidos; solo ante un compromiso.
+    carnet_secreto: str = ""
 
     @model_validator(mode="after")
     def _area_en_produccion(self) -> "Settings":
-        """En producción, el área no se enciende sin correo ni condiciones (FR-047, research R3)."""
+        """En producción, el área no se enciende sin correo, condiciones ni clave del carnet.
+
+        Feature 013 (FR-047, research R3) y 014 (FR-051, research R21).
+        """
         if self.entorno == "produccion" and self.area_encendida:
             faltan = []
             if self.correo_transporte != "smtp" or not self.smtp_host:
@@ -84,6 +96,9 @@ class Settings(BaseSettings):
                 faltan.append("CORREO_REMITENTE")
             if not self.condiciones_version:
                 faltan.append("CONDICIONES_VERSION")
+            if len(self.carnet_secreto) < CARNET_SECRETO_MIN:
+                # Feature 014 (FR-051): sin ella no se pueden emitir ni verificar carnets.
+                faltan.append(f"CARNET_SECRETO de {CARNET_SECRETO_MIN} caracteres o más")
             if faltan:
                 raise ValueError(
                     "Con AREA_ACTIVA=si en producción hace falta configurar: "
@@ -99,6 +114,17 @@ class Settings(BaseSettings):
     @property
     def area_encendida(self) -> bool:
         return self.area_activa == "si"
+
+    @property
+    def secreto_carnet(self) -> str:
+        """La clave configurada o, solo fuera de producción, la de desarrollo (research R21)."""
+        if self.carnet_secreto:
+            return self.carnet_secreto
+        if self.entorno == "produccion":
+            # El validador ya impide arrancar así con el área encendida; con ella apagada no se
+            # emite ni se verifica ningún carnet, pero nunca se usa la constante del repositorio.
+            raise RuntimeError("Falta CARNET_SECRETO.")
+        return SECRETO_CARNET_DESARROLLO
 
     @property
     def origen_publico(self) -> str:

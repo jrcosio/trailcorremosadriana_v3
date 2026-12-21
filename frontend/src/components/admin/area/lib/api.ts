@@ -51,6 +51,8 @@ export type CuentaPanel = {
   verificada: boolean;
   creado_en: string;
   ultimo_acceso_en: string | null;
+  /** Feature 014 (US10, P22): creada desde el panel y sin activar todavía. */
+  invitacion_pendiente: boolean;
 };
 
 export type RegistroAuditoria = {
@@ -72,7 +74,8 @@ export type CuentaPanelFicha = CuentaPanel & {
   talla_sudadera: string | null;
   acepta_comunicaciones: boolean;
   visible_en_listados: boolean;
-  condiciones_version: string;
+  /** Nulas mientras la invitación está pendiente (feature 014, research R12). */
+  condiciones_version: string | null;
   condiciones_aceptadas_en: string | null;
   correo_verificado_en: string | null;
   suspendida_en: string | null;
@@ -81,6 +84,11 @@ export type CuentaPanelFicha = CuentaPanel & {
   version: number;
   sesiones_activas: number;
   ultimas_acciones: RegistroAuditoria[];
+  /** Feature 014 (US1): estado de la membresía e inicio de una anualidad registrada ahora. */
+  membresia: MembresiaCuenta;
+  /** Feature 014 (US10): cuándo y quién creó la cuenta desde el panel. */
+  invitada_en: string | null;
+  invitada_por: string | null;
 };
 
 export type ResumenArea = {
@@ -98,4 +106,149 @@ export type ResumenArea = {
     ultimo_envio_en: string | null;
     ultimo_error: string | null;
   };
+  /** Feature 014 · US8: bloque de socios con su periodo (research R15). */
+  socios: ResumenSocios;
+};
+
+// ── Socios, anualidades, planes e invitaciones (feature 014; contracts/admin-socios.openapi.yaml) ──
+
+export type EstadoMembresia = 'sin_membresia' | 'pendiente' | 'activa' | 'caducada' | 'suspendida';
+export type CodigoPlan = 'base' | 'colaborador';
+/** `stripe` = «Pago en línea»; `manual` = «Registrada por administración»; `cortesia` = «Cortesía». */
+export type OrigenAnualidad = 'stripe' | 'manual' | 'cortesia';
+export type MedioPago = 'efectivo' | 'bizum' | 'transferencia';
+export type Renovacion = 'manual' | 'automatica';
+export type PlanResumen = { codigo: CodigoPlan; nombre: string };
+
+export type SocioFila = {
+  id: number;
+  cuenta_id: number;
+  numero: number;
+  nombre: string;
+  apellidos: string;
+  correo: string;
+  plan: PlanResumen;
+  estado: EstadoMembresia;
+  estado_cuenta: EstadoCuenta;
+  alta: string;
+  vencimiento: string | null;
+  renovacion: Renovacion;
+  origen_alta: OrigenAnualidad;
+};
+
+export type AnualidadPanel = {
+  id: number;
+  plan: PlanResumen;
+  inicio: string;
+  fin: string;
+  origen: OrigenAnualidad;
+  medio: MedioPago | null;
+  importe_centimos: number;
+  moneda: 'EUR';
+  motivo: string | null;
+  cobrado_el: string | null;
+  registrada_por: string | null;
+  registrada_en: string;
+  vigente: boolean;
+  revocada_en: string | null;
+  motivo_revocacion: string | null;
+  revocada_por: string | null;
+};
+
+export type SocioFicha = SocioFila & {
+  telefono: string | null;
+  verificada: boolean;
+  invitacion_pendiente: boolean;
+  vigente_hasta: string | null;
+  /** Inicio de una anualidad registrada ahora; nulo = «ahora» (research R16). */
+  inicio_siguiente: string | null;
+  suspendido_en: string | null;
+  motivo_suspension: string | null;
+  version: number;
+  anualidades: AnualidadPanel[];
+  carnet_emitido_en: string | null;
+  ultimas_acciones: RegistroAuditoria[];
+};
+
+export type AltaAnualidad = {
+  plan: CodigoPlan;
+  origen: 'manual' | 'cortesia';
+  medio?: MedioPago | null;
+  importe_centimos: number;
+  motivo: string;
+  cobrado_el?: string | null;
+  inicio_previsto: string | null;
+};
+
+export type PlanPanel = {
+  id: number;
+  codigo: CodigoPlan;
+  nombre: string;
+  descripcion: string;
+  importe_centimos: number | null;
+  moneda: 'EUR';
+  visible: boolean;
+  renovacion_manual: boolean;
+  /** Solo lectura hasta la feature 016. */
+  renovacion_automatica: boolean;
+  /** Solo lectura hasta la feature 015. */
+  stripe_price_unico: string | null;
+  /** Solo lectura hasta la feature 016. */
+  stripe_price_recurrente: string | null;
+  contratable: boolean;
+  motivo_no_contratable: string | null;
+  version: number;
+  actualizado_en: string;
+};
+
+export type PlanCambio = {
+  nombre?: string;
+  descripcion?: string;
+  importe_centimos?: number | null;
+  visible?: boolean;
+  renovacion_manual?: boolean;
+  version: number;
+};
+
+export type Invitar = { nombre: string; apellidos: string; correo: string };
+
+/** Resultado de crear e invitar: el 409 trae el `cuenta_id` de la cuenta que ya usa el correo. */
+export type ResultadoInvitar = Resultado<CuentaPanelFicha> | { tipo: 'existe'; mensaje: string; cuenta_id: number | null };
+
+/** `POST /api/admin/area/cuentas/invitar` (feature 014, US10, decisión P22, FR-042). */
+export async function invitarCuenta(datos: Invitar): Promise<ResultadoInvitar> {
+  try {
+    const r = await apiFetch('/api/admin/area/cuentas/invitar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) });
+    if (r.status !== 409) return await interpretar<CuentaPanelFicha>(r);
+    const cuerpo = (await r.json().catch(() => ({}))) as { error?: unknown; cuenta_id?: unknown };
+    return {
+      tipo: 'existe',
+      mensaje: typeof cuerpo.error === 'string' ? cuerpo.error : 'Ya existe una cuenta con ese correo.',
+      cuenta_id: typeof cuerpo.cuenta_id === 'number' ? cuerpo.cuenta_id : null,
+    };
+  } catch {
+    return { tipo: 'red', mensaje: MENSAJE_RED };
+  }
+}
+
+/** Bloque `membresia` de la ficha de la cuenta (feature 014). */
+export type MembresiaCuenta = {
+  socio_id: number | null;
+  numero: number | null;
+  estado: EstadoMembresia;
+  vigente_hasta: string | null;
+  inicio_siguiente: string | null;
+};
+
+/** Total de un indicador y los filtros exactos de `GET /socios` que lo reproducen (R15). */
+export type Indicador = { total: number; filtro: Record<string, string | number> };
+
+export type ResumenSocios = {
+  vigentes: Indicador;
+  caducan_7: Indicador;
+  caducan_30: Indicador;
+  caducados: Indicador;
+  suspendidos: Indicador;
+  periodo: { desde: string; hasta: string };
+  altas: Record<OrigenAnualidad, Indicador>;
 };

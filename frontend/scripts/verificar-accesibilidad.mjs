@@ -2,7 +2,7 @@
 // desbordamiento horizontal a 320, 340, 360, 768, 1024 y 1440 px.
 // Uso: node scripts/verificar-accesibilidad.mjs [url-base]
 import AxeBuilder from '@axe-core/playwright';
-import { cargarTodo, fallo, navegador, ok } from './comun.mjs';
+import { cargarTodo, fallo, limpiezaDeLimites, navegador, ok } from './comun.mjs';
 
 const base = process.argv[2] ?? 'http://localhost:8080';
 const ETIQUETAS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'];
@@ -15,7 +15,12 @@ const RUTAS = [
 // «perfil» lleva al acceso). Con sesión las revisa verificar-area-cuentas.mjs.
 if ((await fetch(base + '/api/area/sesion')).status === 200) {
   RUTAS.push('/area-penasagra', '/area-penasagra/acceso', '/area-penasagra/registro', '/area-penasagra/verificacion', '/area-penasagra/recuperar', '/area-penasagra/xyz');
+  // Feature 014 (T094): la invitación sin enlace y el verificador con un código desconocido
+  // («Membresía no activa»). Cada carga del verificador cuenta en su límite: al terminar se
+  // borran las claves que haya abierto la pasada.
+  RUTAS.push('/area-penasagra/invitacion', `/verificar/${'desconocido'.padEnd(43, 'x')}`);
 }
+const limpiarLimites = limpiezaDeLimites();
 const browser = await navegador();
 
 // 1. Revisión automática a 360 y 1440 px.
@@ -53,3 +58,5 @@ for (const ancho of ANCHOS) {
 if (!desbordes.length) ok(`sin desbordamiento horizontal en ${RUTAS.length} rutas a ${ANCHOS.join('/')} px`);
 else fallo(`desbordamiento: ${desbordes.join(', ')}`);
 await browser.close();
+const claves = limpiarLimites();
+if (claves) ok(`${claves} claves de límite nuevas borradas`);

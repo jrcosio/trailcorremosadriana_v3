@@ -4,12 +4,519 @@
 
 ## Punto de continuidad
 
-- **Estado**: features 001–011 y 013 terminadas y fusionadas en `main` (la 013, el 2026-12-21).
-  Repositorio publicado en `origin` (GitHub) a petición del propietario: `main` y las ramas de
-  feature el 2026-11-20; `main` y `013-area-cuentas`, el 2026-12-21.
-- **Siguiente feature**: **014-membresia-carnet** (planes, anualidades, carnet y verificador), sin
-  empezar. Se lanza como indica el §3 de `docs/socios/ROADMAP.md`. `.specify/feature.json` sigue
-  apuntando a `specs/013-area-cuentas` hasta que `/speckit-specify` cree la 014.
+- **Estado**: features 001–011, 013 y 014 terminadas y fusionadas en `main` (la 013 y la 014, el
+  2026-12-21; la 014, sin push). Repositorio publicado en `origin` (GitHub) a petición del
+  propietario: `main` y las ramas de feature el 2026-11-20; `main` y `013-area-cuentas`, el
+  2026-12-21.
+- **Siguiente feature**: **015-pagos-stripe** (cuota con pago único en Stripe: Checkout, webhook y
+  «Mis pagos»), sin empezar. Se lanza como indica el §3 de `docs/socios/ROADMAP.md`, sobre el
+  mismo `conceder_anualidad` de la 014. Necesita de la asociación las cuotas, las credenciales y
+  los identificadores de precio de Stripe (`docs/socios/ROADMAP.md` §5); mientras falten, los
+  planes siguen sin poder contratarse. `.specify/feature.json` sigue apuntando a
+  `specs/014-membresia-carnet` hasta que `/speckit-specify` cree la 015.
+- **014-membresia-carnet ✅** (rama `014-membresia-carnet`, fusionada en `main` con `--no-ff` el
+  2026-12-21, sin push): planes, anualidades, carnet y verificador. Ciclo SDD completo:
+  - Preparación: rama creada desde `main` limpio (`ba04b49`). Línea base: pytest 614, vitest 366,
+    ruff, typecheck y build (fragmento principal 302,27 kB). Referencias previas, antes de tocar
+    nada:
+    - `capturas/antes-014`: 44 capturas, sin desbordamiento;
+    - `capturas/logo-antes-014.json`: 90 vistas de la cabecera y el pie, con el área encendida;
+    - `capturas/panel-antes-014.json`: acceso a 7 anchos y barra lateral en 8 ventanas;
+    - axe del panel: 0 incumplimientos en 81 vistas;
+    - `capturas/antes-014-area`: inicio del área con sesión y Resumen del panel a 360, 768, 1024
+      y 1440 px (las dos pantallas existentes que cambian).
+
+    Las verificaciones del panel usaron una cuenta temporal `verificacion014`, retirada en el
+    cierre (T098).
+  - `specify` ✅: `spec.md` con US1–US10 (US10, «Crear cuenta e invitar», por P22), FR-001–FR-055
+    y SC-001–SC-012. MVP: US1–US4 (alta manual, carnet, verificador y vencimiento exacto).
+  - `clarify` ✅: tres decisiones del propietario, registradas como P22–P24 en `DISCREPANCIAS.md`:
+    - P22: el panel puede crear la cuenta de un vecino e invitarlo a activarla;
+    - P23: el alta manual no admite un inicio anterior; la fecha del cobro se anota;
+    - P24: el comercio ve el nombre y la inicial del primer apellido («Ana V.»).
+
+    Cerradas con la recomendación de la ficha: código del carnet derivado de una clave del
+    servidor, QR generado en el servidor y número con cuatro cifras (P16).
+  - `plan` ✅: `plan.md`, `research.md` (R1–R24), `data-model.md`, contratos
+    (`area-membresia.openapi.yaml`, `admin-socios.openapi.yaml` y `rutas-web.md`) y
+    `quickstart.md`. Claves del diseño:
+    - migración `0012_membresia`: cinco tablas, exclusión de solapes con `btree_gist`, contador
+      sin huecos, propósito `invitacion` y condiciones nulas solo para la cuenta invitada;
+    - `conceder_anualidad`, el único punto que crea anualidades, con la cuenta bloqueada;
+    - estado de la membresía calculado en cada petición, en Python y en SQL;
+    - token del carnet derivado con HMAC de `CARNET_SECRETO` (≥ 32 caracteres en producción) y
+      QR generado con `segno` como trazado SVG (dependencia nueva);
+    - verificador siempre 200, con respuesta idéntica en los casos no activos, límite
+      `area:verificar-carnet` y el token fuera del registro de uvicorn.
+
+    BASE_COMUN actualizada en el mismo commit (§2, §3, §4.1, §5, §6 y §9).
+  - `checklist` ✅: `checklists/seguridad-privacidad.md`, 36 preguntas revisadas por el autor.
+    Nueve huecos corregidos en la spec antes de marcar:
+    - SC-004: el tiempo del verificador (menos de 100 ms en 20 comprobaciones de cada caso);
+    - FR-028: qué cuenta en el límite y que el bloqueo frena también un código vigente;
+    - FR-051: la clave del carnet con 32 caracteres o más; «Assumptions»: cambiarla invalida los
+      QR al instante;
+    - FR-035 y FR-036: motivos de 3 a 500 caracteres;
+    - FR-033: columnas mínimas del CSV y auditoría sin el texto buscado;
+    - FR-042–FR-044: la invitación, indistinguible en el acceso (también en el tiempo) y
+      protegida en la URL.
+  - `tasks` ✅: `tasks.md` con 98 tareas (T001–T004, la preparación, ya hechas):
+    - base bloqueante T005–T027;
+    - MVP US1–US4 en T028–T054, con punto de control al final;
+    - US5, US6, US7, US10, US8 y US9 en T055–T091;
+    - pulido T092–T098: documentación, verificación en navegador, regresión, capturas
+      «después», área apagada, `converge` y cierre.
+  - `analyze` ✅: 17 hallazgos, todos corregidos antes de implementar:
+    - crítico (constitución I): Planes, los diálogos de la ficha del socio y el Resumen se
+      revisan también a 360, 768, 1024 y 1440 px con axe 0 (T067, T073, T086 y T091);
+    - altos: campos del modelo sin citar (T007), la cuenta invitada con `invitada_*` rellenas
+      (T075) y el tiempo del acceso de una invitada cuantificado (FR-044: menos de 100 ms en
+      20 intentos, como en la 013);
+    - medios y bajos: los cinco estados en las vistas nuevas, las vistas de demostración sin
+      API, los 2 s del verificador (SC-002) y el minuto del alta (SC-008), el origen del alta en
+      el listado (FR-031), `no-referrer` en la invitación y casos límite del alta.
+
+    Cobertura: 65 de 67 requisitos con tareas antes de corregir; ahora, todos.
+  - `implement` ✅ · **base (T005–T027) ✅**:
+    - backend:
+      - `segno` 1.6.6 fijado;
+      - `CARNET_SECRETO` en `Settings`: obligatorio con 32 caracteres o más en producción con el
+        área encendida; fuera de producción, una clave de desarrollo;
+      - migración `0012_membresia` y modelos (`PlanSocio`, `Socio`, `Anualidad`, `Carnet`,
+        `Contador`; propósito `invitacion` y `cuentas.invitada_*`);
+      - servicios `membresia` (fechas y estado en Python y en SQL), `carnets` (token HMAC, QR
+        como trazado SVG, titular «Ana V.» y verificación con una consulta y siempre un HMAC) y
+        `planes` (nunca contratables en la 014);
+      - filtro `OcultarTokens` instalado desde `create_app`;
+      - esquemas por audiencia, `requiere_socio` y cuatro routers vacíos;
+      - ayudantes `conceder`, `socio_vigente` y `token_carnet` en `conftest.py`.
+    - infraestructura:
+      - `CARNET_SECRETO` en `compose.yaml`, `compose.produccion.yaml` y `.env.example`;
+      - `deploy.sh` lo exige con el área encendida (shellcheck sin avisos; probado con bash 3.2);
+      - Caddyfile con un bloque `handle` propio para `/verificar*`, excluyente con el general.
+        Así no hacen falta `orig_uri` ni excluirlo de `@plantilla`: solo
+        `/verificar/<43 caracteres>` con el área encendida sirve el HTML.
+    - frontend:
+      - `/verificar` en `RUTAS_NOINDEX` y `robots.txt`;
+      - `area/lib/formato.ts`;
+      - tipos de membresía, plan, carnet y verificación;
+      - «Socios» y «Planes» en la barra lateral, con vistas provisionales;
+      - `tests/area-membresia.test.tsx`.
+    - Pruebas del punto de control (T026):
+      - pytest **669 passed** (614 + 55); ruff sin avisos (152 archivos);
+      - vitest **395 passed** (366 + 29); typecheck y build sin errores;
+      - fragmento principal 303,19 kB (+0,92 kB: las dos secciones nuevas de la barra lateral y
+        sus iconos, porque `Admin.tsx` va en el fragmento principal); `Area` sin cambios
+        (44,51 kB);
+      - `dist/verificar/index.html` con `noindex, nofollow`;
+      - con `curl`, `/verificar/<43>` da 200 con `no-referrer`, `noindex`, `no-store` y la CSP;
+      - `/verificar`, `/verificar/`, `/verificar/abc`, `/verificar/index.html`, `…/<43>/x`, 44
+        caracteres y caracteres no válidos dan 404, todos con `no-referrer`;
+      - `/area-penasagra/invitacion` da 200 con `no-referrer`;
+      - con `AREA_ACTIVA=no`, todo el área, `/verificar` y las rutas de API nuevas dan 404 y la
+        web pública sigue con 200;
+      - el registro real de uvicorn escribe `GET /api/area/verificar/… HTTP/1.1`, sin el token.
+  - **US1 ✅ · alta manual o de cortesía (T028–T036)**:
+    - `conceder_anualidad`, el único punto que crea anualidades:
+      - bloquea la cuenta y exige que esté activa (409 «La cuenta está suspendida.» o «… dada
+        de baja.»);
+      - la primera vez crea el socio con el número del contador y su carnet;
+      - encadena la renovación al final de la última no revocada;
+      - con `inicio_previsto` distinto del calculado, 409 sin crear nada (un doble envío crea
+        una sola);
+      - traduce el `23P01` de la exclusión a 409;
+      - audita `socio.creado` y `anualidad.registrada`.
+    - API: `POST /api/admin/area/cuentas/{id}/anualidades` (201 con la ficha del socio) y
+      `GET /api/admin/area/socios/{id}`; la ficha de la cuenta gana el bloque `membresia` con
+      `inicio_siguiente`; etiquetas «modalidad», «origen», «medio de pago», «importe», «fecha de
+      cobro» y «fecha de inicio».
+    - Panel: bloque «Membresía» en la ficha de la cuenta, diálogo «Registrar anualidad» (modalidad,
+      origen, medio, importe en euros, motivo, fecha de cobro y «Empezará ahora / el …») que ante
+      un 409 recarga la ficha y pide confirmar de nuevo, y ficha inicial del socio con las
+      anualidades y su origen en palabras («Registrada por administración · Efectivo»,
+      «Cortesía»; nunca «Pago en línea»).
+    - Pruebas:
+      - pytest completo **710 passed** (+41) y ruff sin avisos (154 archivos);
+      - `test_admin_socios.py` (alta, 18 casos de 400 con el campo, 409, aislamiento y área
+        apagada) y `test_membresia_concurrencia.py` (20 rondas de dos altas simultáneas de la
+        misma cuenta: un socio y dos anualidades encadenadas; 8 cuentas a la vez: números 1–8 sin
+        huecos; transacción deshecha sin consumir número; `INSERT` solapado → `23P01`);
+      - vitest **409 passed** (+14: formulario, validación, cuerpo, bloque de la cuenta y ficha
+        del socio); typecheck y build sin cambios en el fragmento principal (303,19 kB);
+      - `verificar-area-membresia.mjs` (nuevo): validación y foco, alta 0001 «Empezará ahora»,
+        segunda alta con 409 provocado por otra pestaña, recarga y nueva confirmación, ficha del
+        socio y axe 0 sin desbordamiento en 4 vistas a 360, 768, 1024 y 1440 px; el alta desde
+        la ficha hasta la confirmación tarda 1,0 s con el recorrido automático (SC-008 < 60 s);
+        deja los datos y el contador como estaban.
+  - **US2 ✅ · el carnet en el inicio del área (T037–T043)**:
+    - API:
+      - `GET /api/area/yo` rellena `membresia` (estado, número, modalidad, renovación,
+        `vigente_hasta` y `caducada_en`), calculada en la petición;
+      - `GET /api/area/planes` da las modalidades visibles sin referencias de precio, con
+        `contratable: false` y su motivo;
+      - `GET /api/area/yo/carnet` (`requiere_socio`) bloquea el socio, vuelve a calcular el
+        estado, emite el carnet si falta y lo regenera si la huella no es de la clave actual
+        (`carnet.regenerado` con actor `sistema` y `causa: secreto`). El token solo viaja dentro
+        del QR.
+    - Área:
+      - `Carnet.tsx` sigue la lámina 02: logotipo, «N.º de socio 0042», nombre, modalidad,
+        «Activa», «Válida hasta» con fecha y hora peninsulares, QR en un `<svg>` propio,
+        «Corremos por Adriana» y montañas decorativas. «Ampliar QR» abre el `Dialogo` de la 013;
+      - el inicio cambia «Hazte socio» por `BloqueMembresia`, con cuatro estados:
+        - activa: el carnet y «Aún no hay ventajas publicadas»;
+        - sin membresía: «Hazte socio» con las modalidades («Importe pendiente de aprobación»);
+        - caducada: «Renovar» con «Caducó el …»;
+        - suspendida: un aviso.
+      - las tres pantallas sin carnet explican que la cuota se registra a mano y enlazan a
+        `/contacto`; cada petición tiene sus cinco variantes (FR-052).
+    - Pruebas:
+      - pytest completo **731 passed** (+21: `test_carnet.py`) y ruff sin avisos (155 archivos);
+      - vitest **443 passed**, typecheck y build;
+      - el fragmento principal pasa de 303,19 a 303,21 kB: solo cambian los nombres de los
+        fragmentos compartidos y se exporta `LogoImg` al área, sin código nuevo dentro (comparado
+        con un build de US1);
+      - `verificar-area-membresia.mjs` amplía el recorrido con:
+        - el carnet legible entero (ningún elemento sale de la tarjeta) a 360, 768, 1024 y
+          1440 px;
+        - «Ampliar QR» con el teclado: QR de 260 px a 360, foco atrapado, Esc y foco devuelto;
+        - el mismo QR en dos sesiones;
+        - «Hazte socio», «Renovar» (caducada por SQL) y suspensión (por SQL), los tres con axe
+          0 y sin desbordamiento a los 4 anchos;
+      - `verificar-area-cuentas.mjs` adaptado: «Hazte socio» con sus dos modalidades y la barra
+        lateral con Socios y Planes; da 57 OK;
+      - capturas en `capturas/despues-014-area`, comparadas al píxel con `antes-014-area`:
+        - en el inicio del área solo cambia el bloque de membresía;
+        - en el Resumen del panel, la barra lateral (Socios y Planes) y las horas del servicio
+          de envío.
+  - **US3 ✅ · verificador público (T044–T050)**:
+    - API `GET /api/area/verificar/{token}`:
+      - el límite (30 no activos cada 15 minutos por IP) se comprueba antes de consultar: durante
+        el bloqueo, también un carnet vigente da 429, con «Demasiadas comprobaciones. Prueba de
+        nuevo en N minutos.»;
+      - un código mal formado da 404 y cuenta en el límite;
+      - activo da `{resultado, titular, valido_hasta}`; cualquier otro caso, `{resultado:
+        "no_activo"}`, que también cuenta;
+      - `noindex` y `no-referrer` en 200, 404 (también con el área apagada) y 429.
+    - Página `/verificar/<token>` (`Verificador.tsx`, lámina 04):
+      - fragmento propio de 4,05 kB, sin la cabecera ni el pie y sin pedir `/api/content`;
+      - la petición sale sin cookies, sin `Referer` y sin caché;
+      - estados: carga, «Socio activo — Asociación Peñasagra» con titular y «Válida hasta»,
+        «Membresía no activa», «No se ha podido verificar» con «Reintentar» y el límite;
+      - el resultado va en `role="status"`, con el enlace «trailpeñasagra.com» a `/`.
+    - Pruebas:
+      - pytest completo **752 passed** (+21, `test_verificador.py`):
+        - titular P24;
+        - siete casos no activos con cuerpo y cabeceras idénticos;
+        - SC-004: 20 comprobaciones de cada caso, con una diferencia de medias inferior a 100 ms;
+        - límite, códigos mal formados, cookies cualesquiera y área apagada;
+        - `/api/content` sin nada del área;
+      - ruff sin avisos (156 archivos);
+      - vitest **468 passed** (marcado de los cinco estados, petición y ortografía de
+        `TEXTOS_VERIFICADOR`);
+      - el fragmento principal pasa de 303,21 a 303,67 kB solo por el cargador dinámico (la
+        llamada diferida, sus dependencias y el texto de espera);
+      - `verificar-area-membresia.mjs` amplía el recorrido con:
+        - «Socio activo», «Lucía P.» y la vigencia a los 4 anchos, con axe 0, en 819 ms como
+          máximo (SC-002 < 2 s);
+        - peticiones solo al mismo origen y ninguna a `/api/content`;
+        - cabeceras de la página y de la API;
+        - un código alterado da «Membresía no activa» sin datos, y `/verificar/abc` da 404;
+        - con la API interceptada con un 500, «No se ha podido verificar»; «Reintentar» lo
+          resuelve;
+        - T049: `docker compose logs api` escribe `/api/area/verificar/…` (6 líneas) y ninguna
+          con el token;
+      - capturas `verificador-*` en `capturas/despues-014-area`.
+  - **US4 ✅ · vencimiento exacto y baja que revoca el carnet (T051–T054)**:
+    - `dar_de_baja` revoca el carnet vigente en la misma transacción y audita `carnet.revocado`
+      (actor la cuenta, entidad el socio, `{"carnet", "causa": "baja"}`). El número y las
+      anualidades se conservan (FR-047).
+    - R1 comprobado: el estado se calcula en cada petición; la única caché del backend
+      (`revisiones_cabeza`, las migraciones) no toca la membresía.
+    - Pruebas (+6):
+      - en el servicio, activo 1 ms antes del `fin` y no activo en el `fin` (verificador y
+        estado); la renovación anticipada sigue activa al cruzar el primer `fin`;
+      - en tiempo real, con el `fin` a 2 s por SQL, `/yo`, `/yo/carnet` y el verificador
+        cambian dentro del segundo siguiente (SC-003);
+      - suspender la cuenta desde el panel da «no activo» en la comprobación siguiente y
+        reactivarla lo devuelve (el carnet no se revoca);
+      - la baja por la API revoca el carnet con la misma hora que `baja_en`, audita exactamente
+        y deja el token anterior en «no activo»; sin socio, no audita nada del carnet.
+    - `verificar-area-membresia.mjs`: con el `fin` a 15 s por SQL, «Socio activo» y el carnet
+      «Activa» antes; después, «Membresía no activa» sin datos, «Renovar» con «Caducó el …» y
+      el carnet en 403, sin ejecutar nada; la baja por la API revoca el carnet (número y
+      anualidad conservados). Las cuentas dadas de baja se limpian por su id.
+    - **Punto de control del MVP (US1–US4)**:
+      - pytest completo **758 passed**; ruff sin avisos (156 archivos);
+      - vitest **468 passed**; typecheck y build (fragmento principal 303,67 kB, sin cambios);
+      - `verificar-area-membresia.mjs` **22/22** y `verificar-area-cuentas.mjs` **57/57**, con
+        los datos como estaban;
+      - con `AREA_ACTIVA=no`: `/verificar/<token>`, `/area-penasagra`,
+        `/area-penasagra/invitacion`, `/api/area/planes`, `/api/area/yo/carnet`,
+        `/api/area/verificar/<token>` (con `noindex`, `no-referrer` y `no-store`),
+        `/api/admin/area/socios/1` y `POST /api/admin/area/cuentas/1/anualidades` dan 404; `/` y
+        `/admin`, 200. El área se vuelve a encender después (`AREA_ACTIVA=si`).
+  - **US5 ✅ · listado, ficha y exportación de socios (T055–T061)**:
+    - API:
+      - `GET /api/admin/area/socios`: búsqueda por nombre, apellidos o correo (sin comodines)
+        y, si son cifras, también por número; filtros por estado, estado de la cuenta,
+        modalidad mostrada, renovación, origen del alta, fechas de alta y de vencimiento (días
+        peninsulares) y `caducan_en_dias`; total, página y orden por número en la base;
+      - `GET /api/admin/area/socios/exportar`: los mismos filtros sin paginar; CSV UTF-8 con BOM,
+        `;` y CRLF, `socios-AAAA-MM-DD.csv`, once columnas sin teléfono ni tallas, estados en
+        palabras y fechas dd/mm/aaaa; las celdas que empiezan por `=`, `+`, `-`, `@`, tabulador
+        o retorno llevan un apóstrofo; un `socios.exportados` por petición (entidad
+        `exportacion`) con los filtros, `busqueda: true` sin el texto y el número de filas;
+      - 400 nombrando el campo (etiquetas nuevas en `ETIQUETAS_AREA`).
+    - Panel: `Socios.tsx` con búsqueda, nueve filtros con etiqueta, intervalos al revés avisados
+      sin pedir nada, la dirección con los filtros aplicados (`replaceState`, enlazable desde el
+      resumen), tabla paginada (número con cuatro cifras, estado y origen en palabras, «Cuenta
+      dada de baja») y «Exportar CSV» con un diálogo que dice cuántas filas lleva. La ficha del
+      socio dice además quién revocó cada anualidad.
+    - Pruebas:
+      - pytest completo **785 passed** (+27): cada filtro da el mismo total y las mismas filas
+        que un recuento hecho con `calcular` en Python; comodines como texto; orden estable entre
+        páginas; 13 casos de 400; ficha con la anualidad revocada; CSV seguro y auditoría exacta;
+        las rutas nuevas, 401 con la cookie del corredor y 404 con el área apagada;
+      - ruff sin avisos; vitest **484 passed** (+16: filtros en la dirección de ida y vuelta,
+        valores desconocidos descartados, tabla, diálogo y ortografía);
+      - build: fragmento principal 303,68 kB (Socios va en el fragmento del área del panel);
+      - `verificar-area-membresia.mjs` **26/26**: búsqueda por número y por correo, filtros con
+        el total de la API, la dirección que conserva los filtros al recargar, CSV descargado y
+        leído (BOM, cabecera, filas y la celda «=HIPERVINCULO…» con apóstrofo), auditoría única
+        sin el texto buscado y lista y ficha con axe 0 a 4 anchos; `verificar-area-cuentas.mjs`
+        **57/57**.
+  - **US6 ✅ · suspender, reactivar y regenerar el carnet (T062–T068)**:
+    - API: `POST /api/admin/area/socios/{id}/suspender` y `/reactivar` con `{motivo, version}`
+      (motivo de 3 a 500 caracteres; fila bloqueada; versión distinta → 409 sin tocar nada;
+      suspender una suspendida o reactivar una sin suspender → 409), y
+      `POST /socios/{id}/carnet/regenerar` con `{motivo}` (`carnets.regenerar`, causa `panel`).
+      Una cuenta dada de baja rechaza las tres con 409 «La cuenta está dada de baja.». Cada
+      acción se audita (`socio.suspendido`, `socio.reactivado`, `carnet.regenerado`) con su
+      motivo, y la respuesta es la ficha completa con la versión nueva.
+    - Panel: la ficha del socio ofrece «Suspender membresía» o «Reactivar membresía» y «Regenerar
+      carnet» en el lateral, cada una con su diálogo: efecto avisado («El carnet dejará de valer
+      al instante…»; reactivar «no crea ninguna anualidad ni equivale a un pago»), motivo
+      obligatorio con el error junto al campo y el aviso del resultado con el foco. Ante un 409,
+      el diálogo se cierra, la ficha se recarga y se avisa de que otra persona la ha cambiado.
+    - Pruebas:
+      - pytest completo **813 passed**: la suspensión y la reactivación cambian la siguiente
+        comprobación (verificador y `/yo`) sin crear anualidades; los conflictos no cambian nada;
+        regenerar invalida el QR anterior y el nuevo vale; cuenta de baja → 409; motivos de 2 y
+        501 caracteres, sin `version` o con campos de más → 400; socio inexistente → 404; sin
+        CSRF → 403;
+      - ruff sin avisos; vitest **508 passed** (+24: botones según el estado, diálogos con el
+        motivo obligatorio y el efecto, error asociado al campo, doble envío, conflicto, rutas y
+        ortografía); typecheck; build con el fragmento principal en 303,68 kB (sin cambios);
+      - `verificar-area-membresia.mjs` **31/31**: suspender (motivo obligatorio, «Membresía no
+        activa» en el verificador, aviso en el inicio y carnet en 403, anualidades intactas),
+        conflicto con dos pestañas sin sobrescribir, reactivar («Socio activo» sin anualidades
+        nuevas), regenerar (QR anterior no activo, nuevo activo y otro QR en el área) y los tres
+        diálogos con axe 0 y sin desbordamiento a 360, 768, 1024 y 1440 px;
+        `verificar-area-cuentas.mjs` **57/57 (dos pasadas)**.
+  - **US7 ✅ · configurar los planes (T069–T074)**:
+    - API: `GET /api/admin/area/planes` (Base y Colaborador, en ese orden, visibles u ocultos),
+      `GET /planes/{id}` y `PATCH /planes/{id}` con los campos recibidos y `version`: nombre
+      (1–60), descripción (0–1000), importe (nulo o de 1 a 100 000 000 céntimos, entero
+      estricto), visibilidad y renovación manual. Versión distinta → 409 sin tocar nada;
+      `codigo`, `moneda`, `renovacion_automatica` y `stripe_price_*` → 400 nombrando el campo
+      (llegan con la 015 y la 016); sin `POST`, `PUT` ni `DELETE` (405). Solo sube la versión y
+      audita `plan.actualizado` (con el valor anterior y el nuevo de cada campo) si algo cambia.
+      Cambiar el importe no toca las anualidades; ningún plan es contratable en línea.
+    - Panel: «Planes» con dos tarjetas (lámina 10 sin «Nuevo plan» ni importes inventados):
+      importe o «Importe pendiente de aprobación», visibilidad, renovación manual y por qué no se
+      contrata en línea. Editor (lámina 12, patrón `admin-editor`): importe en euros enviado en
+      céntimos, errores junto a su campo con el foco en el primero, referencias de precio y
+      renovación automática desactivadas con «Llegan con el pago en línea…», y ante el 409 un
+      aviso con «Recargar el plan». Estilos nuevos solo en `area.css`.
+    - Pruebas:
+      - pytest completo **854 passed** (+41 en `test_admin_planes.py`: lectura, edición y
+        auditoría de los cambios, guardar sin cambios, 409, 20 casos de 400, 404, 403 sin CSRF,
+        405 sin alta ni borrado, anualidades intactas, plan oculto fuera del área, importe sin
+        contratar, 401 con la cookie del corredor y 404 con el área apagada); ruff sin avisos;
+      - vitest **527 passed** (+19: tarjetas, importe nunca como 0 €, editor con los campos
+        desactivados, validación igual que la API, cuerpo en céntimos, errores asociados,
+        conflicto y ortografía); typecheck; build con el fragmento principal en 303,70 kB y el
+        del área del panel en 62,03 kB;
+      - `verificar-area-membresia.mjs` **38/38**: dos tarjetas sin «Nuevo plan», lista y
+        editor con axe 0 y sin desbordamiento a 4 anchos, campos del pago en línea
+        desactivados, importe no válido avisado con el foco, importe «20» y descripción
+        guardados y auditados, «Hazte socio» de una cuenta sin membresía con «20,00 €» y sin
+        opción de contratar, conflicto con dos pestañas y «Recargar el plan», y los planes
+        restaurados como estaban (también en la limpieza final);
+      - `verificar-area-cuentas.mjs` **57/57**. Con pytest en paralelo falló una vez la
+        comprobación del foco del registro (la leía antes de que llegara); ahora la espera, y
+        sin carga da 57/57 en tres pasadas.
+    - Revisión visual de la lista y del editor a 360 y 1440 px: se corrigieron la separación
+      de los títulos de las tarjetas, la alineación de las etiquetas y el texto repetido del
+      lateral.
+  - **US10 ✅ · crear cuenta e invitar, decisión P22 (T075–T081)**:
+    - API: `POST /api/admin/area/cuentas/invitar` (nombre, apellidos y correo; 201 con la ficha
+      de la cuenta; correo ya usado → 409 con el `cuenta_id` para abrir su ficha), `POST
+      /api/admin/area/cuentas/{id}/reenviar-invitacion` y `POST /api/area/invitacion/aceptar`
+      (Origin obligatorio, límite de enlaces no válidos antes de consultar, contraseña P20 y
+      condiciones obligatorias; cuenta verificada y sesión abierta). La cuenta invitada nace sin
+      contraseña utilizable ni condiciones aceptadas, con `invitada_en` e `invitada_por`, y no
+      puede entrar (mismo tiempo que una cuenta inexistente, < 100 ms de diferencia, FR-044).
+      Registrarse, pedir otra verificación o recuperar la contraseña con su correo reenvía la
+      invitación con la misma respuesta uniforme; una invitada suspendida no recibe nada. Se
+      puede registrar la anualidad sin esperar y el carnet sale en cuanto acepta. Correo
+      `invitacion` con enlace de 7 días, caducidad en hora peninsular y «Pedir un enlace nuevo».
+    - Área: `/area-penasagra/invitacion` con el token retirado de la URL, «Mostrar contraseña»,
+      condiciones, errores junto a su campo y, si el enlace no sirve, cómo pedir otro.
+    - Panel: «Crear cuenta e invitar» en Cuentas (diálogo con la confirmación «Cuenta creada» y
+      «Abrir la ficha»; si el correo existe, enlace a su ficha), «Invitación pendiente» en la
+      lista y en la ficha, «Reenviar invitación» y «creada desde el panel por …» en el alta.
+      Estilos nuevos solo en `area.css` (píldora con contraste 6,5:1).
+    - Pruebas:
+      - pytest completo **892 passed** (+38 en `test_invitacion.py`; la prueba de la 013 con el
+        conjunto exacto de claves del listado incluye el campo aditivo `invitacion_pendiente`);
+        ruff sin avisos (158 archivos);
+      - vitest **573 passed** (+46: formulario y estados de la invitación, diálogo del panel con
+        su validación y el 409, píldora y acciones de la ficha, ortografía); typecheck; build
+        con el fragmento principal en 303,70 kB (sin cambios), el del panel del área en
+        67,61 kB y el del área en 53,37 kB;
+      - `verificar-area-membresia.mjs` **44/44**: invitación desde el panel, correo en Mailpit,
+        acceso imposible antes de aceptar, anualidad registrada sin esperar, activación con la
+        sesión abierta y el carnet a la vista en 3,2 s (SC-012, < 180 s), enlace ya usado,
+        diálogo e invitación con axe 0 y sin desbordamiento a 360, 768, 1024 y 1440 px, y datos
+        y Mailpit como estaban; `verificar-area-cuentas.mjs` **57/57**.
+    - Revisión visual (Cuentas, diálogo, 409, ficha, reenviar, invitación, errores y enlaces que
+      no sirven, a 360 y 1440 px): sin recortes; se subrayó el enlace del error del diálogo.
+  - **US8 ✅ · resumen del área con los socios (T082–T087)**:
+    - API: `GET /api/admin/area/resumen` pasa a `admin_area_socios.py` y añade, sin tocar lo de
+      la 013, el bloque `socios`: vigentes (membresía activa y cuenta activa), caducan en 7 y en
+      30 días, caducados, suspendidos y las altas del periodo por el origen de la primera
+      anualidad (pago en línea, registradas por administración y cortesía). Cada indicador lleva
+      su `total` y el `filtro` exacto de `GET /socios` que lo reproduce: los totales salen de una
+      sola consulta con las mismas condiciones que el listado. Periodo por defecto, los últimos
+      30 días en hora peninsular; `desde` posterior a `hasta` o una fecha no válida → 400
+      nombrando el campo.
+    - Panel: cinco tarjetas de socios encima de las de cuentas (en una fila desde 1201 px; por
+      debajo, «Socios vigentes» ocupa la fila y las demás van de dos en dos) y la tarjeta «Altas
+      de socios del periodo» con «Desde», «Hasta» y «Ver el periodo» (aviso junto a su campo con
+      el foco; sin pedir nada si el intervalo está al revés). Cada número abre el listado
+      filtrado. El subtítulo dice ahora «Socios, cuentas, correo y servicio de envío…». Estilos
+      solo en `area.css`.
+    - Pruebas:
+      - pytest completo **899 passed** (+7 en `test_admin_socios.py`: lo de la 013 se
+        conserva, cada indicador igual a un recuento directo en Python y al total del listado con
+        su filtro, periodo por defecto y elegido, y 400 con el periodo al revés o una fecha no
+        válida); ruff sin avisos;
+      - vitest **591 passed** (+18: tarjetas con sus enlaces, el filtro que el listado lee igual,
+        altas por origen, formulario del periodo, su validación y ortografía); typecheck; build
+        con el fragmento principal en 303,72 kB (+0,02 kB por el subtítulo de la barra lateral) y
+        el del panel del área en 72,56 kB;
+      - `verificar-area-membresia.mjs` **47/47**: cada tarjeta coincide con la API, las
+        altas con un recuento en la base y su enlace abre un listado con el mismo total; el
+        periodo al revés se avisa junto a «Hasta» con el foco y sin pedir nada; del 01/01/2020 a
+        ayer las altas se recalculan (las de la pasada quedan fuera) y los vigentes no cambian;
+        el resumen, también con el aviso, con axe 0, sin desbordamiento ni recortes a 360, 768,
+        1024 y 1440 px; `verificar-area-cuentas.mjs` **57/57** (su comprobación del
+        resumen busca ahora las tarjetas de cuentas por su título).
+    - Capturas `capturas/despues-014-area/panel-resumen-*` frente a `antes-014-area`: el
+      contenido anterior queda intacto debajo del bloque nuevo. A 768 px coincide al píxel con
+      un desplazamiento de 1065 px, salvo el subtítulo y las horas del servicio de envío; a 360,
+      1024 y 1440 px el desplazamiento es fraccionario (1307,42, 816,47 y 532,48 px) y solo
+      difiere además el suavizado de las líneas de texto, sin bordes ni fondos (revisado a la
+      vista).
+      En la revisión visual se movió cada aviso del periodo debajo de su campo y se alineó el
+      botón con los campos de fecha (0 px de diferencia a 1024 y 1440 px).
+  - **US9 ✅ · revocar una anualidad (T088–T091)**:
+    - API: `POST /api/admin/area/anualidades/{id}/revocar` con `{motivo}` (3 a 500 caracteres;
+      campos de más → 400). Bloquea el socio, marca `revocada_en`, `motivo_revocacion` y
+      `revocada_por`, audita `anualidad.revocada` con el id de la anualidad y devuelve la ficha.
+      Revocarla otra vez → 409 «La anualidad ya está revocada.»; una que no existe → 404; con la
+      cuenta dada de baja → 409. La fila nunca se borra ni cambia de fechas: la vigencia, el
+      estado y el inicio de la siguiente concesión se recalculan sin ella.
+    - Panel: «Revocar» en la columna «Situación» de cada anualidad no revocada, con un nombre
+      accesible que dice cuál («Revocar la anualidad del …»), salvo con la cuenta de baja. El
+      diálogo dice qué anualidad se revoca, pide el motivo y avisa del efecto; con la vigente,
+      también de que el carnet deja de valer. La revocada se queda en el historial con
+      «Revocada el … · Por … · Motivo: «…»». Ante el 409, la ficha se recarga y lo explica.
+    - Hallazgo corregido: al revocar la vigente con otra registrada a continuación, el socio
+      queda «Caducada» sin fecha de caducidad (spec, casos límite). La ficha dice ahora «Sin
+      anualidad en vigor: la siguiente empieza el …», y el «Renovar» del área ya no muestra
+      «Caducó el .» con la fecha vacía.
+    - Pruebas:
+      - pytest completo **913 passed** (+14, en `test_admin_socios.py`: revocar la vigente
+        conservando la fila, auditada y con el verificador en «no activo»; con una anterior
+        terminada queda caducado; revocar una intermedia corta `vigente_hasta` y la concesión
+        siguiente empieza tras el mayor fin no revocado; todas revocadas → sin membresía con el
+        número conservado; 409 sin cambios; motivo de 2 o 501 caracteres, campos de más y sin
+        CSRF → nada cambia; 404; cuenta de baja; y la ruta nueva en el aislamiento y con el
+        área apagada); ruff sin avisos;
+      - vitest **606 passed** (+15: botones por anualidad, sin manejador o con la cuenta de baja,
+        diálogo con el efecto y el aviso de la vigente, dirección de la API, el hueco tras
+        revocar la vigente y ortografía); typecheck; build con el fragmento principal sin cambios
+        (303,72 kB), el panel del área en 74,20 kB y el área en 53,42 kB;
+      - `verificar-area-membresia.mjs` **51/51**: revocar la vigente (motivo obligatorio, aviso
+        con el foco, fila marcada sin botón, «Caducada» con la siguiente indicada, verificador
+        «Membresía no activa» sin datos, «Renovar» sin fecha vacía y «anualidad.revocada»
+        auditada), conflicto con dos pestañas sin una segunda auditoría, todas revocadas con «Sin
+        membresía» y el número conservado; ficha con «Revocar» y su diálogo con axe 0 y sin
+        desbordamiento a 360, 768, 1024 y 1440 px. El script libera ahora solo la clave del
+        límite de registros que abre su propia pasada, porque crea más de diez cuentas;
+        `verificar-area-cuentas.mjs` **57/57**.
+    - Revisión visual (ficha con dos anualidades y tras revocar la vigente a 360 y 1440 px; el
+      diálogo a los cuatro anchos): sin recortes; a 360 px la tabla se desplaza en horizontal,
+      como antes.
+  - **Pulido ✅ (T092–T096)**:
+    - Documentación:
+      - `docs/arquitectura.md`: sección de la 014 (datos, estado calculado, un solo punto de
+        alta, carnet, verificador, invitación, API y frontend);
+      - `docs/desarrollo.md`: la clave del carnet en local, cómo hacer socio a una cuenta y cómo
+        obtener el código de un carnet para abrir el verificador;
+      - `docs/operacion.md` §16: `CARNET_SECRETO` (obligatoria, cómo generarla y qué pasa si se
+        cambia), el verificador sin el código en ningún registro, su límite y los socios desde el
+        panel; el paso 1 de `deploy.sh` y la tabla de §15 la citan;
+      - `docs/referencia/03_MAPA_PANTALLAS.md`: bloque de membresía, invitación, verificador,
+        Socios, ficha, Planes y su editor.
+    - Scripts:
+      - `verificar-rutas.mjs`: la invitación, el verificador con un código desconocido (200,
+        «Membresía no activa», `noindex`, `no-referrer` y `no-store`, sin cabecera ni pie), seis
+        variantes de `/verificar*` con 404 y cuatro rutas nuevas de la API;
+      - `verificar-accesibilidad.mjs`: la invitación y el verificador;
+      - los dos borran al terminar las claves de límite que abren (`limpiezaDeLimites` en
+        `comun.mjs`);
+      - `verificar-panel.mjs` admite Socios y Planes dentro del grupo del área: las opciones
+        anteriores a «Socios» no se mueven y las demás conservan su orden.
+    - Regresión con el área encendida (T095):
+      - pytest 913, ruff, vitest 606, typecheck y build tras el último cambio de código;
+        fragmento principal en 303,72 kB (+1,45 kB sobre la línea base de 302,27 kB; 0,92 de
+        ellos, por Socios y Planes en la barra lateral);
+      - `verificar-rutas.mjs` 70/72 (los 2 fallos conocidos de `proxima-edicion`);
+        `verificar-accesibilidad.mjs`: axe 0 en 25 rutas y sin desbordamiento a 6 anchos;
+        `verificar-panel-aa.mjs`: axe 0 en 90 vistas (29 rutas);
+      - `verificar-panel.mjs --comparar capturas/panel-antes-014.json`: 8 ventanas con todo
+        alcanzable y nada movido; `verificar-logo.mjs --comparar capturas/logo-antes-014.json`:
+        0 px en 90 vistas (sin `--area`, porque la referencia ya tiene el botón del área);
+      - `verificar-area-membresia.mjs` 51/51, `verificar-area-cuentas.mjs` 57/57,
+        `verificar-area-worker.mjs` 5/5 y `verificar-cierre.mjs` 7/7, todos con los datos como
+        estaban;
+      - `capturas/despues-014`: 44/44 idénticas a `antes-014`; shellcheck de `deploy.sh` y de
+        `infra/scripts` sin avisos.
+    - Con `AREA_ACTIVA=no` (T096): las rutas nuevas de la web (invitación y todo `/verificar*`) y
+      de la API dan 404; cabecera y pie con 0 px en 90 vistas frente a `logo-antes-013.json`;
+      barra lateral igual que en `panel-antes-013.json` (7 ventanas con desplazamiento y 1 sin
+      él); `capturas/despues-014-apagada`: 44/44 idénticas a `antes-013`. Área encendida de
+      nuevo al terminar.
+  - **`converge` ✅** (T097): sin tareas nuevas. Se revisaron:
+    - US1–US10, FR-001–FR-055, SC-001–SC-012 y los 14 casos límite de la spec;
+    - las decisiones del plan (R1–R24) y los contratos (`area-membresia`, `admin-socios` y
+      `rutas-web`);
+    - la constitución;
+    - los criterios de BASE_COMUN §10 y de la ficha §11, todos con evidencia: migración sobre una
+      base poblada, concurrencia, estado calculado, verificador indistinguible y `/api/content`
+      sin datos privados.
+
+    Comprobado otra vez en vivo: el registro de la API escribe `/api/area/verificar/…` y no el
+    código, y la clave de límite que abrió la prueba se borró.
+  - **Cierre ✅** (T098):
+    - cuenta temporal `verificacion014` retirada de la base local, con sus 173 sesiones en
+      cascada (un archivo de prueba queda con `subido_por` vacío), y su contraseña borrada del
+      *scratchpad*;
+    - la base queda sin cuentas ni socios del área, como antes de la feature;
+    - 014 ✅ en los dos roadmaps y merge `--no-ff` a `main`, sin push.
 - **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
@@ -417,9 +924,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Lanzar la **014-membresia-carnet** con el ciclo SDD (§3 de `docs/socios/ROADMAP.md`).
-     Lectura obligatoria: `docs/socios/BASE_COMUN.md` y la ficha 013, §6 y §7. Los datos que
-     debe facilitar la asociación están en el §5 de ese roadmap.
+  1. Seguir el ciclo de la **014-membresia-carnet**: todas las historias y el pulido (T092–T096)
+     terminados; quedan `converge` (T097) y el cierre (T098).
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
      apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.
@@ -432,10 +938,10 @@
 
 | Estado | Features |
 |---|---|
-| Terminadas | 0, 001–011 y 013 |
-| Siguiente | 014-membresia-carnet (Área Peñasagra: planes, anualidades, carnet y verificador) |
+| Terminadas | 0, 001–011, 013 y 014 |
+| Siguiente | 015-pagos-stripe (Área Peñasagra: cuota con pago único en Stripe) |
 | En pausa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
-| Pendientes | 014–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
+| Pendientes | 016–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
 
 ## Decisiones tomadas
 
@@ -706,6 +1212,9 @@
 | 2026-12-21 | 013 | Pulido (T103) · cabeceras con `curl` en 10 rutas, antes y después del fragmento `(cabeceras_seguridad)` | Antes: los 404 de `/area-penasagra/*` sin CSP, HSTS, `nosniff`, `X-Frame-Options` ni `Referrer-Policy`, y `/area-penasagra/index.html` en 200. Después: todas las respuestas (200 y 404, web y API) con las cinco cabeceras y sin `Server`; el área con `no-referrer` también en sus 404; `index.html` en 404 |
 | 2026-12-21 | 013 | `converge` (T105): spec, plan, research, contratos y tareas frente al código; BASE_COMUN §10 y ficha §11 | *Converged*: 0 hallazgos, sin tareas nuevas. Rutas del corredor 13/13 y del panel 7/7 como en `contracts/`; validador de producción probado (`test_area_aislamiento.py`, tres variables) |
 | 2026-12-21 | 013 | Cierre (T106): retirar `verificacion013` y comprobar | `administradores` solo con `admin`; sus 43 sesiones borradas en cascada; 3 archivos de prueba con `subido_por` vacío; `git merge --no-ff` a `main` sin conflictos |
+| 2026-12-21 | 014 | Regresión final (T095 y T096; detalle en el punto de continuidad) | pytest **913 passed**; ruff correcto; vitest **606 passed**; typecheck y build (fragmento principal 303,72 kB); navegador 51/51 y 57/57; rutas 70/72 (los 2 fallos conocidos de `proxima-edicion`); axe 0 en 25 rutas y en 90 vistas del panel; cabecera y pie con 0 px; capturas 44/44 idénticas; con el área apagada, todo lo nuevo en 404 y la web y el panel como antes de la 013 |
+| 2026-12-21 | 014 | `converge` (T097): spec, plan, research, contratos y tareas frente al código; BASE_COMUN §10 y ficha §11; `curl` al verificador y `docker compose logs api` | *Converged*: 0 hallazgos, sin tareas nuevas. FR-001–FR-055, SC-001–SC-012 y los 14 casos límite con su prueba; el registro de la API escribe `/api/area/verificar/…` y no el código; la clave de límite de la prueba se borró |
+| 2026-12-21 | 014 | Cierre (T098): retirar `verificacion014` y comprobar | `administradores` solo con `admin`; sus 173 sesiones borradas en cascada; 1 archivo de prueba más con `subido_por` vacío; base sin cuentas ni socios del área; `git merge --no-ff` a `main` |
 
 ## Bloqueos
 

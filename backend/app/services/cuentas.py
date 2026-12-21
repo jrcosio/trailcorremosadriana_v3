@@ -9,7 +9,7 @@ import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, null, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -39,6 +39,8 @@ VIGENCIA_TOKEN = {
     "verificar_correo": timedelta(hours=48),
     "restablecer": timedelta(hours=1),
     "cambiar_correo": timedelta(hours=24),
+    # Feature 014 (P22, research R12): la persona invitada puede no mirar el correo a diario.
+    "invitacion": timedelta(days=7),
 }
 CONSERVAR_TOKENS = timedelta(days=7)
 
@@ -73,6 +75,13 @@ ENLACE_CADUCADO = "Este enlace ha caducado. Pide uno nuevo."
 TOKEN_MAX = 128
 
 CREDENCIALES_INCORRECTAS = "Correo o contraseña incorrectos."
+
+# Feature 014 · US10 (decisión P22, research R12): crear la cuenta desde el panel e invitar.
+# Una cuenta invitada no tiene contraseña: el mismo hash que la baja, que nunca verifica.
+HASH_INVITADA = "!"
+YA_EXISTE_CUENTA = "Ya existe una cuenta con ese correo."
+SIN_INVITACION = "La cuenta no tiene una invitación pendiente."
+INVITACION_PENDIENTE = "La cuenta tiene una invitación pendiente: reenvía la invitación."
 CUENTA_SUSPENDIDA = (
     "Tu cuenta está suspendida. Si crees que es un error, escribe a la organización."
 )
@@ -91,10 +100,15 @@ class PasswordIncorrecta(DatoInvalido):
 
 
 class CorreoOcupado(Exception):
-    """Al confirmar el cambio, la dirección nueva ya es de otra cuenta (FR-022)."""
+    """Al confirmar el cambio, la dirección nueva ya es de otra cuenta (FR-022).
 
-    def __init__(self) -> None:
-        super().__init__(CORREO_OCUPADO)
+    Feature 014 · US10 (R12): al crear e invitar desde el panel lleva el `id` de la cuenta que ya
+    usa el correo, para que el panel enlace a su ficha. Solo el panel lo sabe (FR-042).
+    """
+
+    def __init__(self, mensaje: str = CORREO_OCUPADO, cuenta_id: int | None = None) -> None:
+        super().__init__(mensaje)
+        self.cuenta_id = cuenta_id
 
 
 class CuentaSuspendida(Exception):
@@ -295,7 +309,11 @@ def registrar(db: Session, s: Settings, datos: Registro) -> bool:
             auditoria.registrar(db, "cuenta", cuenta.id, "cuenta.creada", "cuenta", cuenta.id)
             return True
     if existente is not None and existente.estado != "baja":
-        _encolar_ya_tienes_cuenta(db, s, existente)
+        if not existente.invitacion_pendiente:
+            _encolar_ya_tienes_cuenta(db, s, existente)
+        elif existente.estado == "activa":
+            # Feature 014 · US10 (FR-044): la misma respuesta, y a ese correo vuelve la invitación.
+            reenviar_invitacion(db, s, existente, causa="registro")
     return False
 
 
@@ -319,8 +337,16 @@ def verificar_correo(db: Session, token: str) -> str:
 
 
 def reenviar_verificacion(db: Session, s: Settings, cuenta: Cuenta | None) -> bool:
-    """Solo una cuenta activa y sin verificar recibe un enlace nuevo; el anterior deja de valer."""
-    if cuenta is None or cuenta.estado != "activa" or cuenta.correo_verificado_en is not None:
+    """Solo una cuenta activa y sin verificar recibe un enlace nuevo; el anterior deja de valer.
+
+    Feature 014 · US10 (FR-044): si la invitación está pendiente, se reenvía la invitación.
+    """
+    if cuenta is None or cuenta.estado != "activa":
+        return False
+    if cuenta.invitacion_pendiente:
+        reenviar_invitacion(db, s, cuenta, causa="reenvio")
+        return True
+    if cuenta.correo_verificado_en is not None:
         return False
     encolar_verificacion(db, s, cuenta)
     return True
@@ -339,12 +365,15 @@ def autenticar(db: Session, correo_recibido: str, password: str) -> Cuenta | Non
     Sin cuenta se verifica contra `HASH_FICTICIO` para igualar el tiempo (FR-009); una
     contraseña vacía o de más de 128 caracteres no calcula el hash. Una cuenta suspendida que
     acierta lanza `CuentaSuspendida`; una sin verificar entra (BASE_COMUN §2).
+
+    Feature 014 · US10 (FR-044): una cuenta con la invitación pendiente no tiene contraseña y se
+    trata como un correo inexistente, con el mismo tiempo y el mismo 401.
     """
     correo_n = normalizar_correo(correo_recibido)
     cuenta = buscar_por_correo(db, correo_n) if 0 < len(correo_n) <= CORREO_MAX else None
     if not password or len(password) > PASSWORD_MAX:
         return None
-    if cuenta is None or cuenta.estado == "baja":
+    if cuenta is None or cuenta.estado == "baja" or cuenta.invitacion_pendiente:
         verificar_password(HASH_FICTICIO, password)
         return None
     if not verificar_password(cuenta.hash_password, password):
@@ -361,9 +390,16 @@ def autenticar(db: Session, correo_recibido: str, password: str) -> Cuenta | Non
 
 
 def solicitar_restablecimiento(db: Session, s: Settings, cuenta: Cuenta | None) -> bool:
-    """Solo una cuenta activa recibe el enlace (1 h); la respuesta HTTP es siempre la misma."""
+    """Solo una cuenta activa recibe el enlace (1 h); la respuesta HTTP es siempre la misma.
+
+    Feature 014 · US10 (FR-044): si la invitación está pendiente, se reenvía la invitación: así
+    nadie fija una contraseña sin aceptar las condiciones.
+    """
     if cuenta is None or cuenta.estado != "activa":
         return False
+    if cuenta.invitacion_pendiente:
+        reenviar_invitacion(db, s, cuenta, causa="recuperar")
+        return True
     token, expira = emitir_token(db, cuenta, "restablecer")
     correo.encolar(
         db,
@@ -417,6 +453,139 @@ def restablecer_password(db: Session, s: Settings, token: str, password: str) ->
         },
         cuenta_id=cuenta.id,
     )
+    return cuenta
+
+
+# ── Crear cuenta e invitar (feature 014 · US10, decisión P22, research R12) ──────────────
+
+
+@dataclass(frozen=True)
+class Invitacion:
+    nombre: str
+    apellidos: str
+    correo: str
+
+
+def _encolar_invitacion(db: Session, s: Settings, cuenta: Cuenta) -> None:
+    """Enlace de 7 días a `/area-penasagra/invitacion`; los anteriores dejan de valer (R5)."""
+    token, expira = emitir_token(db, cuenta, "invitacion")
+    correo.encolar(
+        db,
+        cuenta.correo,
+        "invitacion",
+        {
+            "nombre": cuenta.nombre,
+            "enlace": enlace(s, "invitacion", token),
+            "caduca": a_iso(expira),
+            "recuperar": enlace(s, "recuperar"),
+            "area": enlace(s, ""),
+        },
+        cuenta_id=cuenta.id,
+    )
+
+
+def crear_e_invitar(db: Session, s: Settings, datos: Invitacion, admin_id: int) -> Cuenta:
+    """Crea la cuenta activa, sin verificar, sin contraseña y sin condiciones, y la invita.
+
+    Si el correo ya tiene cuenta lanza `CorreoOcupado` con su `id` (FR-042). Un alta simultánea
+    con el mismo correo la resuelve el índice único.
+    """
+    correo_n = validar_correo(datos.correo)
+    nombre = validar_texto(datos.nombre, NOMBRE_MAX, "nombre")
+    apellidos = validar_texto(datos.apellidos, APELLIDOS_MAX, "apellidos")
+    existente = buscar_por_correo(db, correo_n)
+    if existente is not None:
+        raise CorreoOcupado(YA_EXISTE_CUENTA, existente.id)
+    ahora = _ahora()
+    cuenta = Cuenta(
+        correo=correo_n,
+        hash_password=HASH_INVITADA,
+        nombre=nombre,
+        apellidos=apellidos,
+        acepta_comunicaciones=False,
+        visible_en_listados=False,
+        condiciones_version=None,
+        # La columna tiene `now()` por defecto (013): con `None`, SQLAlchemy omitiría el campo y
+        # la base anotaría una aceptación que no ha ocurrido. `null()` lo deja nulo de verdad.
+        condiciones_aceptadas_en=null(),
+        password_cambiada_en=ahora,
+        invitada_en=ahora,
+        invitada_por=admin_id,
+    )
+    try:
+        with db.begin_nested():
+            db.add(cuenta)
+            db.flush()
+    except IntegrityError:
+        existente = buscar_por_correo(db, correo_n)
+        raise CorreoOcupado(YA_EXISTE_CUENTA, existente.id if existente else None) from None
+    _encolar_invitacion(db, s, cuenta)
+    auditoria.registrar(db, "administrador", admin_id, "cuenta.invitada", "cuenta", cuenta.id)
+    return cuenta
+
+
+def reenviar_invitacion(
+    db: Session, s: Settings, cuenta: Cuenta, admin_id: int | None = None, causa: str = "panel"
+) -> None:
+    """Envía un enlace nuevo (el anterior deja de valer) y lo audita (FR-045, FR-046).
+
+    Sin `admin_id`, lo ha provocado un formulario público (registro, recuperar o reenviar) y el
+    actor es el sistema, con la causa.
+    """
+    _encolar_invitacion(db, s, cuenta)
+    if admin_id is None:
+        auditoria.registrar(
+            db,
+            "sistema",
+            None,
+            "cuenta.invitacion_reenviada",
+            "cuenta",
+            cuenta.id,
+            datos={"causa": causa},
+        )
+    else:
+        auditoria.registrar(
+            db, "administrador", admin_id, "cuenta.invitacion_reenviada", "cuenta", cuenta.id
+        )
+
+
+def reenviar_invitacion_desde_panel(
+    db: Session, s: Settings, cuenta_id: int, admin_id: int
+) -> Cuenta:
+    """Reenvía la invitación de una cuenta activa con la invitación pendiente; si no, 409."""
+    cuenta = obtener_cuenta(db, cuenta_id, bloquear=True)
+    if not cuenta.invitacion_pendiente:
+        raise Conflicto(SIN_INVITACION)
+    if cuenta.estado != "activa":
+        raise Conflicto(NO_ACTIVA)
+    reenviar_invitacion(db, s, cuenta, admin_id=admin_id)
+    return cuenta
+
+
+def aceptar_invitacion(
+    db: Session, s: Settings, token: str, password: str, acepta_condiciones: bool
+) -> Cuenta:
+    """Activa la cuenta invitada: contraseña P20, condiciones y correo confirmado (FR-043).
+
+    El enlace se comprueba primero; si la contraseña o las condiciones no valen, la ruta deshace
+    la transacción y el enlace sigue sirviendo. La ruta abre después la sesión de corredor.
+    """
+    _, cuenta = usar_token(db, token, ("invitacion",))
+    if not cuenta.invitacion_pendiente:
+        raise EnlaceNoValido(ENLACE_NO_VALIDO)
+    validar_password_corredor(password, cuenta.correo)
+    if not acepta_condiciones:
+        raise DatoInvalido(DEBES_ACEPTAR)
+    ahora = _ahora()
+    cuenta.hash_password = hash_password(password)
+    cuenta.password_cambiada_en = ahora
+    cuenta.condiciones_version = s.condiciones_version or CONDICIONES_PENDIENTES
+    cuenta.condiciones_aceptadas_en = ahora
+    if cuenta.correo_verificado_en is None:
+        cuenta.correo_verificado_en = ahora
+    cuenta.ultimo_acceso_en = ahora
+    cuenta.version += 1
+    auditoria.registrar(db, "cuenta", cuenta.id, "cuenta.invitacion_aceptada", "cuenta", cuenta.id)
     return cuenta
 
 
@@ -624,6 +793,10 @@ def dar_de_baja(db: Session, cuenta: Cuenta, password: str, motivo: str | None =
     que no existe y una contraseña que nunca verifica. Se revocan sus sesiones, se borran sus
     enlaces y la cola deja de enviarle nada y olvida su dirección (FR-026). El correo original
     queda libre para una cuenta nueva e independiente.
+
+    Feature 014 · US4 (FR-047, research R8 y R13): si la cuenta es de un socio, su carnet vigente
+    se revoca en la misma transacción (`carnet.revocado`, causa `baja`). El número y las
+    anualidades se conservan.
     """
     _comprobar_password(cuenta, password, CLAVE_INCORRECTA)
     motivo_n = (motivo or "").strip()
@@ -652,6 +825,28 @@ def dar_de_baja(db: Session, cuenta: Cuenta, password: str, motivo: str | None =
     auditoria.registrar(
         db, "cuenta", cuenta.id, "cuenta.baja", "cuenta", cuenta.id, motivo=motivo_n or None
     )
+    _revocar_carnet_por_baja(db, cuenta.id, ahora)
+
+
+def _revocar_carnet_por_baja(db: Session, cuenta_id: int, ahora: datetime) -> None:
+    """Revoca el carnet vigente del socio de la cuenta, si lo hay (feature 014, US4)."""
+    # Importación local: `membresia` y `carnets` importan este módulo para el alta (R3).
+    from app.services import carnets, membresia
+
+    socio = membresia.socio_de_cuenta(db, cuenta_id, bloquear=True)
+    if socio is None:
+        return
+    carnet_id = carnets.revocar_de_socio(db, socio.id, ahora)
+    if carnet_id is not None:
+        auditoria.registrar(
+            db,
+            "cuenta",
+            cuenta_id,
+            "carnet.revocado",
+            "socio",
+            socio.id,
+            datos={"carnet": carnet_id, "causa": "baja"},
+        )
 
 
 # ── Panel de administración (US8, R17) ────────────────────────────────────────────────────
@@ -769,6 +964,8 @@ def reenviar_desde_panel(db: Session, s: Settings, cuenta_id: int, admin_id: int
     cuenta = obtener_cuenta(db, cuenta_id, bloquear=True)
     if cuenta.estado != "activa":
         raise Conflicto(NO_ACTIVA)
+    if cuenta.invitacion_pendiente:
+        raise Conflicto(INVITACION_PENDIENTE)
     if cuenta.verificada:
         raise Conflicto(YA_VERIFICADA)
     reenviar_verificacion(db, s, cuenta)

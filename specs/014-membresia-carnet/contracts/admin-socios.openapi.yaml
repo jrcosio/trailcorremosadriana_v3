@@ -1,0 +1,465 @@
+openapi: 3.1.0
+info:
+  title: Trail Peñasagra API — Área Peñasagra, panel de socios, planes e invitaciones (feature 014)
+  version: 0.14.0
+  description: >
+    Amplía specs/013-area-cuentas/contracts/admin-area.openapi.yaml. Lectura con la sesión del
+    panel (requiere_admin); escritura con Origin → sesión → CSRF (requiere_escritura). Una cookie
+    de corredor responde 401. Con AREA_ACTIVA distinta de «si», todo responde 404. Listados:
+    limite (1–100, por defecto 25), desplazamiento, total y orden estable por número. Todo se
+    filtra en el servidor (FR-031). Nunca se devuelven huellas, tokens ni el QR. Una anualidad
+    manual o de cortesía nunca se presenta como pago confirmado en línea (P15, FR-016).
+components:
+  securitySchemes:
+    sesion: { type: apiKey, in: cookie, name: penasagra_admin }
+    csrf: { type: apiKey, in: header, name: X-CSRF-Token }
+  parameters:
+    Origin: { name: Origin, in: header, required: true, schema: { type: string } }
+    Limite: { name: limite, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+    Desplazamiento: { name: desplazamiento, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+    Id: { name: id, in: path, required: true, schema: { type: integer } }
+    Q: { name: q, in: query, schema: { type: string, maxLength: 100 }, description: "Nombre, apellidos o correo (texto); si son solo cifras, también el número" }
+    Estado: { name: estado, in: query, schema: { $ref: "#/components/schemas/EstadoMembresia" } }
+    EstadoCuenta: { name: estado_cuenta, in: query, schema: { type: string, enum: [activa, suspendida, baja] } }
+    Plan: { name: plan, in: query, schema: { type: string, enum: [base, colaborador] }, description: "Modalidad mostrada" }
+    Renovacion: { name: renovacion, in: query, schema: { type: string, enum: [manual, automatica] } }
+    OrigenAlta: { name: origen_alta, in: query, schema: { $ref: "#/components/schemas/Origen" }, description: "Origen de la primera anualidad" }
+    AltaDesde: { name: alta_desde, in: query, schema: { type: string, format: date }, description: "Día de alta (Europe/Madrid), incluido" }
+    AltaHasta: { name: alta_hasta, in: query, schema: { type: string, format: date } }
+    VenceDesde: { name: vence_desde, in: query, schema: { type: string, format: date }, description: "Día del vencimiento (Europe/Madrid), incluido" }
+    VenceHasta: { name: vence_hasta, in: query, schema: { type: string, format: date } }
+    CaducanEnDias: { name: caducan_en_dias, in: query, schema: { type: integer, minimum: 1, maximum: 366 }, description: "Activa y vencimiento ≤ ahora + N días" }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties: { error: { type: string } }
+    EstadoMembresia: { type: string, enum: [sin_membresia, pendiente, activa, caducada, suspendida] }
+    Origen: { type: string, enum: [stripe, manual, cortesia], description: "stripe = «Pago en línea»; manual = «Registrada por administración»; cortesia = «Cortesía»" }
+    Medio: { type: string, enum: [efectivo, bizum, transferencia] }
+    PlanResumen:
+      type: object
+      required: [codigo, nombre]
+      properties: { codigo: { type: string, enum: [base, colaborador] }, nombre: { type: string } }
+    Pagina:
+      type: object
+      required: [elementos, total, limite, desplazamiento]
+      properties:
+        elementos: { type: array }
+        total: { type: integer }
+        limite: { type: integer }
+        desplazamiento: { type: integer }
+    SocioFila:
+      type: object
+      required: [id, cuenta_id, numero, nombre, apellidos, correo, plan, estado, estado_cuenta, alta, vencimiento, renovacion, origen_alta]
+      properties:
+        id: { type: integer }
+        cuenta_id: { type: integer }
+        numero: { type: integer }
+        nombre: { type: string, description: "Vacío si la cuenta está dada de baja" }
+        apellidos: { type: string }
+        correo: { type: string, description: "Dirección anonimizada si la cuenta está dada de baja" }
+        plan: { $ref: "#/components/schemas/PlanResumen" }
+        estado: { $ref: "#/components/schemas/EstadoMembresia" }
+        estado_cuenta: { type: string, enum: [activa, suspendida, baja] }
+        alta: { type: string, format: date-time, description: "Alta inicial (socios.creado_en)" }
+        vencimiento: { type: [string, "null"], format: date-time }
+        renovacion: { type: string, enum: [manual, automatica] }
+        origen_alta: { $ref: "#/components/schemas/Origen" }
+    Anualidad:
+      type: object
+      required: [id, plan, inicio, fin, origen, medio, importe_centimos, moneda, motivo, cobrado_el, registrada_por, registrada_en, vigente, revocada_en, motivo_revocacion, revocada_por]
+      properties:
+        id: { type: integer }
+        plan: { $ref: "#/components/schemas/PlanResumen" }
+        inicio: { type: string, format: date-time }
+        fin: { type: string, format: date-time }
+        origen: { $ref: "#/components/schemas/Origen" }
+        medio: { oneOf: [{ $ref: "#/components/schemas/Medio" }, { type: "null" }] }
+        importe_centimos: { type: integer }
+        moneda: { type: string, const: EUR }
+        motivo: { type: [string, "null"] }
+        cobrado_el: { type: [string, "null"], format: date }
+        registrada_por: { type: [string, "null"], description: "Usuario del panel; nulo si se borró o si la registró el sistema" }
+        registrada_en: { type: string, format: date-time }
+        vigente: { type: boolean, description: "inicio ≤ ahora < fin y no revocada" }
+        revocada_en: { type: [string, "null"], format: date-time }
+        motivo_revocacion: { type: [string, "null"] }
+        revocada_por: { type: [string, "null"] }
+    SocioFicha:
+      allOf:
+        - $ref: "#/components/schemas/SocioFila"
+        - type: object
+          required: [telefono, verificada, invitacion_pendiente, vigente_hasta, inicio_siguiente, suspendido_en, motivo_suspension, version, anualidades, carnet_emitido_en, ultimas_acciones]
+          properties:
+            telefono: { type: [string, "null"] }
+            verificada: { type: boolean }
+            invitacion_pendiente: { type: boolean }
+            vigente_hasta: { type: [string, "null"], format: date-time }
+            inicio_siguiente: { type: [string, "null"], format: date-time, description: "Inicio de una anualidad registrada ahora; nulo = «ahora» (research R16)" }
+            suspendido_en: { type: [string, "null"], format: date-time }
+            motivo_suspension: { type: [string, "null"] }
+            version: { type: integer }
+            anualidades: { type: array, items: { $ref: "#/components/schemas/Anualidad" }, description: "Todas, también las revocadas, de la más reciente a la más antigua" }
+            carnet_emitido_en: { type: [string, "null"], format: date-time }
+            ultimas_acciones: { type: array, items: { type: object, description: "Auditoria de la 013 (entidad socio)" } }
+    AltaAnualidad:
+      type: object
+      required: [plan, origen, importe_centimos, motivo, inicio_previsto]
+      additionalProperties: false
+      properties:
+        plan: { type: string, enum: [base, colaborador] }
+        origen: { type: string, enum: [manual, cortesia] }
+        medio: { oneOf: [{ $ref: "#/components/schemas/Medio" }, { type: "null" }], description: "Obligatorio si manual; ausente o nulo si cortesia" }
+        importe_centimos: { type: integer, minimum: 0, description: "> 0 si manual; 0 si cortesia" }
+        motivo: { type: string, minLength: 3, maxLength: 500 }
+        cobrado_el: { type: [string, "null"], format: date, description: "Solo manual; no futura (Europe/Madrid); informativa (P23)" }
+        inicio_previsto: { type: [string, "null"], format: date-time, description: "El inicio_siguiente que mostró el panel; nulo = «ahora»" }
+      example: { plan: base, origen: manual, medio: efectivo, importe_centimos: 2000, motivo: "Cuota cobrada en la asamblea", cobrado_el: "2026-12-20", inicio_previsto: null }
+    Motivo:
+      type: object
+      required: [motivo]
+      properties: { motivo: { type: string, minLength: 3, maxLength: 500 } }
+    MotivoVersion:
+      type: object
+      required: [motivo, version]
+      properties:
+        motivo: { type: string, minLength: 3, maxLength: 500 }
+        version: { type: integer, minimum: 1 }
+    PlanPanel:
+      type: object
+      required: [id, codigo, nombre, descripcion, importe_centimos, moneda, visible, renovacion_manual, renovacion_automatica, stripe_price_unico, stripe_price_recurrente, contratable, motivo_no_contratable, version, actualizado_en]
+      properties:
+        id: { type: integer }
+        codigo: { type: string, enum: [base, colaborador] }
+        nombre: { type: string }
+        descripcion: { type: string }
+        importe_centimos: { type: [integer, "null"] }
+        moneda: { type: string, const: EUR }
+        visible: { type: boolean }
+        renovacion_manual: { type: boolean }
+        renovacion_automatica: { type: boolean, description: "Solo lectura hasta la 016" }
+        stripe_price_unico: { type: [string, "null"], description: "Solo lectura hasta la 015" }
+        stripe_price_recurrente: { type: [string, "null"], description: "Solo lectura hasta la 016" }
+        contratable: { type: boolean }
+        motivo_no_contratable: { type: [string, "null"] }
+        version: { type: integer }
+        actualizado_en: { type: string, format: date-time }
+    PlanCambio:
+      type: object
+      required: [version]
+      additionalProperties: false
+      description: Cualquier otro campo (codigo, moneda, renovacion_automatica, stripe_price_*) responde 400 nombrándolo.
+      properties:
+        nombre: { type: string, minLength: 1, maxLength: 60 }
+        descripcion: { type: string, maxLength: 1000 }
+        importe_centimos: { type: [integer, "null"], minimum: 1, maximum: 100000000 }
+        visible: { type: boolean }
+        renovacion_manual: { type: boolean }
+        version: { type: integer, minimum: 1 }
+    Invitar:
+      type: object
+      required: [nombre, apellidos, correo]
+      properties:
+        nombre: { type: string, maxLength: 80 }
+        apellidos: { type: string, maxLength: 120 }
+        correo: { type: string, maxLength: 254, description: "Se normaliza como en el registro" }
+    MembresiaCuenta:
+      type: object
+      description: Bloque nuevo de CuentaPanelFicha (013)
+      required: [socio_id, numero, estado, vigente_hasta, inicio_siguiente]
+      properties:
+        socio_id: { type: [integer, "null"] }
+        numero: { type: [integer, "null"] }
+        estado: { $ref: "#/components/schemas/EstadoMembresia" }
+        vigente_hasta: { type: [string, "null"], format: date-time }
+        inicio_siguiente: { type: [string, "null"], format: date-time }
+    CuentaPanelFichaAmpliada:
+      type: object
+      description: >
+        CuentaPanelFicha de la 013 más estos campos (aditivos). CuentaPanel (filas del listado de
+        cuentas) gana `invitacion_pendiente`.
+      required: [invitacion_pendiente, invitada_en, invitada_por, membresia]
+      properties:
+        invitacion_pendiente: { type: boolean }
+        invitada_en: { type: [string, "null"], format: date-time }
+        invitada_por: { type: [string, "null"] }
+        membresia: { $ref: "#/components/schemas/MembresiaCuenta" }
+    Indicador:
+      type: object
+      required: [total, filtro]
+      properties:
+        total: { type: integer }
+        filtro: { type: object, additionalProperties: { type: [string, integer] }, description: "Parámetros exactos de GET /socios que reproducen el total (research R15)" }
+    ResumenSocios:
+      type: object
+      required: [vigentes, caducan_7, caducan_30, caducados, suspendidos, periodo, altas]
+      properties:
+        vigentes: { $ref: "#/components/schemas/Indicador" }
+        caducan_7: { $ref: "#/components/schemas/Indicador" }
+        caducan_30: { $ref: "#/components/schemas/Indicador" }
+        caducados: { $ref: "#/components/schemas/Indicador" }
+        suspendidos: { $ref: "#/components/schemas/Indicador" }
+        periodo:
+          type: object
+          required: [desde, hasta]
+          properties: { desde: { type: string, format: date }, hasta: { type: string, format: date } }
+        altas:
+          type: object
+          required: [stripe, manual, cortesia]
+          properties:
+            stripe: { $ref: "#/components/schemas/Indicador" }
+            manual: { $ref: "#/components/schemas/Indicador" }
+            cortesia: { $ref: "#/components/schemas/Indicador" }
+  responses:
+    SinSesion:
+      description: Sin sesión del panel (también con una cookie de corredor)
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    SinPermiso:
+      description: Origin o CSRF no válidos
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    NoEncontrada:
+      description: Área apagada o recurso inexistente
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "No encontrado." } } }
+    Invalido:
+      description: Validación, con el nombre del campo
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "Revisa el campo «motivo»." } } }
+    Conflicto:
+      description: Versión, estado o membresía cambiados; no se sobrescribe nada
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+paths:
+  /api/admin/area/resumen:
+    get:
+      summary: Resumen del área (013) con el bloque `socios` (014)
+      security: [{ sesion: [] }]
+      parameters:
+        - { name: desde, in: query, schema: { type: string, format: date }, description: "Por defecto, hoy − 29 días (Europe/Madrid)" }
+        - { name: hasta, in: query, schema: { type: string, format: date }, description: "Por defecto, hoy" }
+      responses:
+        "200":
+          description: "{cuentas, correos, worker} de la 013 más socios"
+          content: { application/json: { schema: { type: object, required: [cuentas, correos, worker, socios], properties: { socios: { $ref: "#/components/schemas/ResumenSocios" } } } } }
+        "400": { description: "«desde» posterior a «hasta» o fecha no válida", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+  /api/admin/area/socios:
+    get:
+      summary: Listado de socios con búsqueda, filtros y paginación (US5)
+      security: [{ sesion: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/Q" }
+        - { $ref: "#/components/parameters/Estado" }
+        - { $ref: "#/components/parameters/EstadoCuenta" }
+        - { $ref: "#/components/parameters/Plan" }
+        - { $ref: "#/components/parameters/Renovacion" }
+        - { $ref: "#/components/parameters/OrigenAlta" }
+        - { $ref: "#/components/parameters/AltaDesde" }
+        - { $ref: "#/components/parameters/AltaHasta" }
+        - { $ref: "#/components/parameters/VenceDesde" }
+        - { $ref: "#/components/parameters/VenceHasta" }
+        - { $ref: "#/components/parameters/CaducanEnDias" }
+        - { $ref: "#/components/parameters/Limite" }
+        - { $ref: "#/components/parameters/Desplazamiento" }
+      responses:
+        "200":
+          description: Página ordenada por número ascendente
+          content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/Pagina" }, { properties: { elementos: { items: { $ref: "#/components/schemas/SocioFila" } } } }] } } }
+        "400": { $ref: "#/components/responses/Invalido" }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+  /api/admin/area/socios/exportar:
+    get:
+      summary: Exportación CSV del filtro (auditada, socios.exportados)
+      description: >
+        Los mismos filtros que el listado, sin paginar. UTF-8 con BOM, separador «;», líneas CRLF.
+        Columnas: Número; Nombre; Apellidos; Correo; Modalidad; Estado de la membresía; Estado de
+        la cuenta; Alta inicial; Vencimiento; Renovación; Origen del alta. Estados en palabras,
+        fechas dd/mm/aaaa (Europe/Madrid). Las celdas que empiezan por =, +, -, @, tabulador o
+        retorno llevan un apóstrofo delante. Exactamente un registro de auditoría por petición,
+        con los filtros (de q solo consta busqueda: true) y el número de filas, también si solo hay
+        cabecera.
+      security: [{ sesion: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/Q" }
+        - { $ref: "#/components/parameters/Estado" }
+        - { $ref: "#/components/parameters/EstadoCuenta" }
+        - { $ref: "#/components/parameters/Plan" }
+        - { $ref: "#/components/parameters/Renovacion" }
+        - { $ref: "#/components/parameters/OrigenAlta" }
+        - { $ref: "#/components/parameters/AltaDesde" }
+        - { $ref: "#/components/parameters/AltaHasta" }
+        - { $ref: "#/components/parameters/VenceDesde" }
+        - { $ref: "#/components/parameters/VenceHasta" }
+        - { $ref: "#/components/parameters/CaducanEnDias" }
+      responses:
+        "200":
+          description: Archivo
+          headers:
+            Content-Disposition: { schema: { type: string, example: 'attachment; filename="socios-2026-12-21.csv"' } }
+          content: { text/csv; charset=utf-8: { schema: { type: string } } }
+        "400": { $ref: "#/components/responses/Invalido" }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+  /api/admin/area/socios/{id}:
+    get:
+      summary: Ficha del socio
+      security: [{ sesion: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: Ficha, content: { application/json: { schema: { $ref: "#/components/schemas/SocioFicha" } } } }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+  /api/admin/area/socios/{id}/suspender:
+    post:
+      summary: Suspender la membresía con motivo (auditoría socio.suspendido)
+      security: [{ sesion: [], csrf: [] }]
+      parameters: [{ $ref: "#/components/parameters/Origin" }, { $ref: "#/components/parameters/Id" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/MotivoVersion" } } } }
+      responses:
+        "200": { description: Ficha actualizada, content: { application/json: { schema: { $ref: "#/components/schemas/SocioFicha" } } } }
+        "400": { $ref: "#/components/responses/Invalido" }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "403": { $ref: "#/components/responses/SinPermiso" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+        "409":
+          description: Versión distinta o ya suspendida
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "La membresía ya está suspendida." } } }
+  /api/admin/area/socios/{id}/reactivar:
+    post:
+      summary: Reactivar la membresía con motivo (no crea anualidades; auditoría socio.reactivado)
+      security: [{ sesion: [], csrf: [] }]
+      parameters: [{ $ref: "#/components/parameters/Origin" }, { $ref: "#/components/parameters/Id" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/MotivoVersion" } } } }
+      responses:
+        "200": { description: Ficha actualizada, content: { application/json: { schema: { $ref: "#/components/schemas/SocioFicha" } } } }
+        "400": { $ref: "#/components/responses/Invalido" }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "403": { $ref: "#/components/responses/SinPermiso" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+        "409": { $ref: "#/components/responses/Conflicto" }
+  /api/admin/area/socios/{id}/carnet/regenerar:
+    post:
+      summary: Regenerar el carnet con motivo (el anterior deja de valer al instante; auditoría carnet.regenerado)
+      security: [{ sesion: [], csrf: [] }]
+      parameters: [{ $ref: "#/components/parameters/Origin" }, { $ref: "#/components/parameters/Id" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/Motivo" } } } }
+      responses:
+        "200": { description: Ficha con la fecha de emisión nueva, content: { application/json: { schema: { $ref: "#/components/schemas/SocioFicha" } } } }
+        "400": { $ref: "#/components/responses/Invalido" }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "403": { $ref: "#/components/responses/SinPermiso" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+        "409":
+          description: La cuenta está dada de baja
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+  /api/admin/area/cuentas/{id}/anualidades:
+    post:
+      summary: Registrar una anualidad manual o de cortesía (P15, P23; auditoría anualidad.registrada y, la primera vez, socio.creado)
+      description: >
+        Llama a membresia.conceder_anualidad, el único punto que crea anualidades. La primera vez
+        crea el socio con el número siguiente y su carnet. El inicio lo calcula el servidor (R2).
+        Si no coincide con inicio_previsto, 409 sin crear nada.
+      security: [{ sesion: [], csrf: [] }]
+      parameters: [{ $ref: "#/components/parameters/Origin" }, { $ref: "#/components/parameters/Id" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/AltaAnualidad" } } } }
+      responses:
+        "201": { description: Ficha del socio, content: { application/json: { schema: { $ref: "#/components/schemas/SocioFicha" } } } }
+        "400": { $ref: "#/components/responses/Invalido" }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "403": { $ref: "#/components/responses/SinPermiso" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+        "409":
+          description: Cuenta suspendida o dada de baja, o inicio distinto del previsto
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+              examples:
+                suspendida: { value: { error: "La cuenta está suspendida." } }
+                inicio: { value: { error: "La membresía ha cambiado mientras registrabas la anualidad: revisa la fecha de inicio." } }
+  /api/admin/area/anualidades/{id}/revocar:
+    post:
+      summary: Revocar una anualidad con motivo (se conserva; auditoría anualidad.revocada)
+      security: [{ sesion: [], csrf: [] }]
+      parameters: [{ $ref: "#/components/parameters/Origin" }, { $ref: "#/components/parameters/Id" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/Motivo" } } } }
+      responses:
+        "200": { description: Ficha del socio, content: { application/json: { schema: { $ref: "#/components/schemas/SocioFicha" } } } }
+        "400": { $ref: "#/components/responses/Invalido" }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "403": { $ref: "#/components/responses/SinPermiso" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+        "409":
+          description: Ya revocada
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "La anualidad ya está revocada." } } }
+  /api/admin/area/cuentas/invitar:
+    post:
+      summary: Crear una cuenta e invitarla (P22; auditoría cuenta.invitada)
+      description: >
+        Crea la cuenta activa, sin verificar, con la invitación pendiente y una contraseña que no
+        verifica; encola el correo `invitacion` con un enlace de 7 días.
+      security: [{ sesion: [], csrf: [] }]
+      parameters: [{ $ref: "#/components/parameters/Origin" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/Invitar" } } } }
+      responses:
+        "201": { description: Ficha de la cuenta (CuentaPanelFicha ampliada), content: { application/json: { schema: { $ref: "#/components/schemas/CuentaPanelFichaAmpliada" } } } }
+        "400": { $ref: "#/components/responses/Invalido" }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "403": { $ref: "#/components/responses/SinPermiso" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+        "409":
+          description: El correo ya tiene cuenta (no dada de baja); el panel enlaza a su ficha
+          content:
+            application/json:
+              schema: { type: object, required: [error, cuenta_id], properties: { error: { type: string }, cuenta_id: { type: integer } } }
+              example: { error: "Ya existe una cuenta con ese correo.", cuenta_id: 17 }
+  /api/admin/area/cuentas/{id}/reenviar-invitacion:
+    post:
+      summary: Reenviar la invitación (el enlace anterior deja de valer; auditoría cuenta.invitacion_reenviada)
+      security: [{ sesion: [], csrf: [] }]
+      parameters: [{ $ref: "#/components/parameters/Origin" }, { $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: Ficha de la cuenta, content: { application/json: { schema: { $ref: "#/components/schemas/CuentaPanelFichaAmpliada" } } } }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "403": { $ref: "#/components/responses/SinPermiso" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+        "409":
+          description: La cuenta no tiene la invitación pendiente o no está activa
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "La cuenta no tiene una invitación pendiente." } } }
+  /api/admin/area/cuentas/{id}/reenviar-verificacion:
+    post:
+      summary: Reenviar la verificación (013); 409 si la invitación está pendiente
+      security: [{ sesion: [], csrf: [] }]
+      parameters: [{ $ref: "#/components/parameters/Origin" }, { $ref: "#/components/parameters/Id" }]
+      responses:
+        "409":
+          description: Además de los casos de la 013
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "La cuenta tiene una invitación pendiente: reenvía la invitación." } } }
+  /api/admin/area/planes:
+    get:
+      summary: Los dos planes (sin alta ni borrado)
+      security: [{ sesion: [] }]
+      responses:
+        "200": { description: "base y colaborador, en ese orden", content: { application/json: { schema: { type: object, required: [planes], properties: { planes: { type: array, items: { $ref: "#/components/schemas/PlanPanel" } } } } } } }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+  /api/admin/area/planes/{id}:
+    get:
+      summary: Un plan
+      security: [{ sesion: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: Plan, content: { application/json: { schema: { $ref: "#/components/schemas/PlanPanel" } } } }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+    patch:
+      summary: Editar un plan (auditoría plan.actualizado; no toca las anualidades)
+      security: [{ sesion: [], csrf: [] }]
+      parameters: [{ $ref: "#/components/parameters/Origin" }, { $ref: "#/components/parameters/Id" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PlanCambio" } } } }
+      responses:
+        "200": { description: Plan con la versión incrementada, content: { application/json: { schema: { $ref: "#/components/schemas/PlanPanel" } } } }
+        "400": { $ref: "#/components/responses/Invalido" }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "403": { $ref: "#/components/responses/SinPermiso" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+        "409": { $ref: "#/components/responses/Conflicto" }

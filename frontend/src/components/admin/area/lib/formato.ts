@@ -2,7 +2,7 @@
  * Textos y formatos de las vistas del área en el panel (feature 013, US8). Funciones puras, para
  * que las pruebas pinten el marcado sin red.
  */
-import type { CuentaPanel, EstadoCuenta } from './api';
+import type { CuentaPanel, EstadoCuenta, EstadoMembresia, MedioPago, OrigenAnualidad } from './api';
 
 const FECHA_HORA = new Intl.DateTimeFormat('es-ES', {
   day: 'numeric',
@@ -42,6 +42,19 @@ const ACCIONES: Record<string, string> = {
   'cuenta.suspendida': 'Cuenta suspendida',
   'cuenta.reactivada': 'Cuenta reactivada',
   'cuenta.baja': 'Baja de la cuenta',
+  // Feature 014 (research R13).
+  'socio.creado': 'Alta como socio',
+  'anualidad.registrada': 'Anualidad registrada',
+  'anualidad.revocada': 'Anualidad revocada',
+  'socio.suspendido': 'Membresía suspendida',
+  'socio.reactivado': 'Membresía reactivada',
+  'carnet.regenerado': 'Carnet regenerado',
+  'carnet.revocado': 'Carnet revocado',
+  'plan.actualizado': 'Plan modificado',
+  'socios.exportados': 'Socios exportados',
+  'cuenta.invitada': 'Cuenta creada e invitada',
+  'cuenta.invitacion_reenviada': 'Invitación reenviada',
+  'cuenta.invitacion_aceptada': 'Invitación aceptada',
 };
 
 /** Nombre legible de una acción auditada; si no se conoce, su código. */
@@ -73,4 +86,39 @@ export function errorMotivo(motivo: string): string | null {
 export function nombreCuenta(c: Pick<CuentaPanel, 'id' | 'nombre' | 'apellidos'>): string {
   const nombre = `${c.nombre} ${c.apellidos}`.trim();
   return nombre || `Cuenta n.º ${c.id}`;
+}
+
+// ── Membresía (feature 014) ───────────────────────────────────────────────────────────────
+
+export const ESTADOS_MEMBRESIA: Record<EstadoMembresia, string> = {
+  sin_membresia: 'Sin membresía',
+  pendiente: 'Pendiente de pago',
+  activa: 'Activa',
+  caducada: 'Caducada',
+  suspendida: 'Suspendida',
+};
+
+/** Clase de `status-pill`: verde si está activa, ocre si está suspendida y gris en los demás. */
+export function claseMembresia(estado: EstadoMembresia): string {
+  return estado === 'activa' ? 'published' : estado === 'suspendida' ? 'draft' : 'area-estado-baja';
+}
+
+export const MEDIOS_PAGO: Record<MedioPago, string> = {
+  efectivo: 'Efectivo',
+  bizum: 'Bizum',
+  transferencia: 'Transferencia',
+};
+
+export const ORIGENES: Record<OrigenAnualidad, string> = {
+  stripe: 'Pago en línea',
+  manual: 'Registrada por administración',
+  cortesia: 'Cortesía',
+};
+
+/**
+ * Origen de una anualidad en palabras (research R16, FR-016): una anualidad manual nunca se
+ * presenta como un pago en línea, y lleva el medio con que se cobró.
+ */
+export function origenTexto(origen: OrigenAnualidad, medio?: MedioPago | null): string {
+  return origen === 'manual' && medio ? `${ORIGENES.manual} · ${MEDIOS_PAGO[medio]}` : ORIGENES[origen];
 }

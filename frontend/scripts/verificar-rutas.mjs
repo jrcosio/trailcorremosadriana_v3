@@ -3,15 +3,19 @@
 // Feature 013 (T103): rutas del Área Peñasagra según AREA_ACTIVA (contracts/rutas-web.md): las
 // admitidas, 200 con noindex y Referrer-Policy no-referrer; cualquier otra, 404 con las cabeceras
 // de seguridad. Con el área apagada, todas 404.
+// Feature 014 (T094): la invitación, el verificador `/verificar/<43 caracteres>` (200 con
+// noindex, no-referrer y no-store; cualquier otra `/verificar*`, 404) y las rutas nuevas de la API.
+// El verificador cuenta cada «no activo» en `limites_login`: al terminar se borran las claves que
+// haya abierto la pasada.
 // Uso: node scripts/verificar-rutas.mjs [url-base]
-import { fallo, navegador, ok } from './comun.mjs';
+import { fallo, limpiezaDeLimites, navegador, ok } from './comun.mjs';
 
 const base = process.argv[2] ?? 'http://localhost:8080';
 // /pantallas solo existe con PANTALLAS=si (revisión local, decisión P5); si no, 404 real.
 const pantallasActivas = (await fetch(base + '/pantallas')).status === 200;
 const areaActiva = (await fetch(base + '/api/area/sesion')).status === 200;
 const NO_ENCONTRADA = 'Este sendero no está en el mapa.';
-const ADMIN = ['/area-penasagra', '/area-penasagra/cuentas', '/area-penasagra/auditoria', '', '/noticias', '/noticias/nuevo', '/noticias/proxima-edicion', '/clasificaciones', '/clasificaciones/nuevo', '/galeria', '/galeria/nuevo', '/galeria/edicion-2026', '/recorridos', '/recorridos/nuevo', '/recorridos/trail-27k', '/patrocinadores', '/patrocinadores/nuevo', '/colaboradores', '/colaboradores/nuevo', '/inscripciones', '/evento', '/reglamento', '/ajustes'];
+const ADMIN = ['/area-penasagra', '/area-penasagra/socios', '/area-penasagra/cuentas', '/area-penasagra/planes', '/area-penasagra/auditoria', '', '/noticias', '/noticias/nuevo', '/noticias/proxima-edicion', '/clasificaciones', '/clasificaciones/nuevo', '/galeria', '/galeria/nuevo', '/galeria/edicion-2026', '/recorridos', '/recorridos/nuevo', '/recorridos/trail-27k', '/patrocinadores', '/patrocinadores/nuevo', '/colaboradores', '/colaboradores/nuevo', '/inscripciones', '/evento', '/reglamento', '/ajustes'];
 // [ruta, texto que debe aparecer]
 const RUTAS = [
   ['/', 'PEÑASAGRA'],
@@ -39,6 +43,7 @@ const RUTAS = [
   ...ADMIN.map((s) => ['/pantallas/admin' + s, 'Vista de diseño']),
 ];
 
+const limpiarLimites = limpiezaDeLimites();
 const browser = await navegador();
 const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
 let comprobadas = 0;
@@ -67,6 +72,7 @@ const AREA = [
   ['/area-penasagra/verificacion', 'Confirma tu correo'],
   ['/area-penasagra/recuperar', 'Recuperar la contraseña'],
   ['/area-penasagra/perfil', 'Acceder'],
+  ['/area-penasagra/invitacion', 'Activa tu cuenta'],
 ];
 const AREA_404 = ['/area-penasagra/xyz', '/area-penasagra/index.html', '/area-penasagra/acceso/otra'];
 const SEGURIDAD = ['content-security-policy', 'strict-transport-security', 'x-content-type-options', 'x-frame-options'];
@@ -93,12 +99,48 @@ for (const [ruta, previsto] of [...AREA, ...AREA_404.map((r) => [r, null])]) {
   else ok(`${ruta} → ${admitida ? `«${previsto}», noindex y no-referrer` : '404 «no encontrada» con cabeceras de seguridad y no-referrer'}`);
   comprobadas++;
 }
-for (const ruta of ['/api/area/sesion', '/api/admin/area/resumen']) {
+// Verificador (feature 014): un código bien formado pero desconocido abre la página, sin cabecera ni
+// pie, con «Membresía no activa»; cualquier otra `/verificar*` da 404 real.
+const DESCONOCIDO = 'desconocido'.padEnd(43, 'x');
+const CABECERAS_VERIFICADOR = { 'x-robots-tag': 'noindex', 'referrer-policy': 'no-referrer', 'cache-control': 'no-store' };
+const VERIFICAR_404 = ['/verificar', '/verificar/', '/verificar/abc', '/verificar/index.html', `/verificar/${DESCONOCIDO}x`, `/verificar/${DESCONOCIDO}/otra`];
+for (const ruta of [`/verificar/${DESCONOCIDO}`, ...VERIFICAR_404]) {
+  const admitida = areaActiva && !VERIFICAR_404.includes(ruta);
+  const respuesta = await page.goto(base + ruta, { waitUntil: 'networkidle' });
+  const cabeceras = respuesta?.headers() ?? {};
+  const problemas = [];
+  if (respuesta?.status() !== (admitida ? 200 : 404)) problemas.push(`HTTP ${respuesta?.status()} (esperado ${admitida ? 200 : 404})`);
+  if (cabeceras['referrer-policy'] !== 'no-referrer') problemas.push(`Referrer-Policy «${cabeceras['referrer-policy']}»`);
+  const faltan = SEGURIDAD.filter((c) => !cabeceras[c]);
+  if (faltan.length) problemas.push(`faltan ${faltan.join(', ')}`);
+  if (admitida) {
+    const distintas = Object.entries(CABECERAS_VERIFICADOR).filter(([c, v]) => !(cabeceras[c] ?? '').includes(v)).map(([c]) => c);
+    if (distintas.length) problemas.push(`sin ${distintas.join(', ')}`);
+    await page.waitForFunction(() => document.querySelector('#verificador-titulo')?.textContent === 'Membresía no activa', null, { timeout: 10000 }).catch(() => {});
+    const t = await page.evaluate(() => document.querySelector('main h1')?.textContent?.trim() ?? '');
+    if (t !== 'Membresía no activa') problemas.push(`título «${t}»`);
+    if (await page.$('header.header, footer')) problemas.push('lleva la cabecera o el pie de la web');
+  } else if (!(await page.evaluate(() => document.body.innerText)).includes(NO_ENCONTRADA)) problemas.push(`no aparece «${NO_ENCONTRADA}»`);
+  if (problemas.length) fallo(`${ruta}: ${problemas.join('; ')}`);
+  else ok(`${ruta.replace(DESCONOCIDO, '<43>')} → ${admitida ? '«Membresía no activa», noindex, no-referrer y no-store, sin cabecera ni pie' : '404 «no encontrada» con cabeceras de seguridad y no-referrer'}`);
+  comprobadas++;
+}
+const API_AREA = {
+  '/api/area/sesion': 200,
+  '/api/admin/area/resumen': 401,
+  '/api/area/planes': 401,
+  [`/api/area/verificar/${DESCONOCIDO}`]: 200,
+  '/api/admin/area/socios': 401,
+  '/api/admin/area/planes': 401,
+};
+for (const [ruta, encendida] of Object.entries(API_AREA)) {
   const estado = (await fetch(base + ruta)).status;
-  const esperado = areaActiva ? (ruta.includes('/admin/') ? 401 : 200) : 404;
+  const esperado = areaActiva ? encendida : 404;
   if (estado !== esperado) fallo(`${ruta}: HTTP ${estado} (esperado ${esperado})`);
-  else ok(`${ruta} → ${estado}`);
+  else ok(`${ruta.replace(DESCONOCIDO, '<43>')} → ${estado}`);
   comprobadas++;
 }
 await browser.close();
+const claves = limpiarLimites();
+if (claves) ok(`${claves} claves de límite nuevas borradas`);
 console.log(`\n${comprobadas} rutas comprobadas (/pantallas ${pantallasActivas ? 'activas' : 'retiradas'}; área ${areaActiva ? 'encendida' : 'apagada'})`);

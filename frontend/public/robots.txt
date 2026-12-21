@@ -3,3 +3,4 @@ Disallow: /admin
 Disallow: /api/
 Disallow: /pantallas
 Disallow: /area-penasagra
+Disallow: /verificar

@@ -7,9 +7,13 @@ import { Eye, LockKeyhole } from 'lucide-react';
 import '@/styles/area.css';
 import Auditoria from './Auditoria';
 import Cuentas from './Cuentas';
+import EditorPlan from './EditorPlan';
 import FichaCuenta from './FichaCuenta';
+import FichaSocio from './FichaSocio';
+import Planes from './Planes';
 import Resumen from './Resumen';
-import { seccionArea } from './secciones';
+import Socios from './Socios';
+import { CON_FICHA, seccionArea } from './secciones';
 
 type Props = { path: string; previewOnly: boolean; areaActiva: boolean; onSinSesion: () => void };
 
@@ -30,10 +34,13 @@ export default function AreaAdmin({ path, previewOnly, areaActiva, onSinSesion }
   const seccion = seccionArea(ruta);
   if (previewOnly) return <Aviso demostracion titulo="Vista de diseño" texto="Las secciones del Área Peñasagra trabajan con cuentas reales, así que aquí no se consultan ni se guardan datos. Entra en el panel real para usarlas." />;
   if (!areaActiva) return <Aviso titulo="Esta sección no está disponible." texto="El Área Peñasagra está apagada en este servidor." />;
-  // Solo la ficha lleva un segmento más (`cuentas/<id>`); cualquier otra ruta no existe.
-  const sobra = resto.some(Boolean) || (id && seccion?.ruta !== 'cuentas');
-  if (!seccion || sobra) return <Aviso titulo="Esta sección no existe." texto="Elige Resumen, Cuentas o Auditoría en la barra lateral." />;
+  // Solo la ficha o el editor llevan un segmento más (`socios/<id>`, `cuentas/<id>`,
+  // `planes/<id>`; feature 014); cualquier otra ruta no existe.
+  const sobra = resto.some(Boolean) || Boolean(id && !(seccion && CON_FICHA.includes(seccion.ruta)));
+  if (!seccion || sobra) return <Aviso titulo="Esta sección no existe." texto="Elige Resumen, Socios, Cuentas, Planes o Auditoría en la barra lateral." />;
   if (seccion.ruta === 'cuentas') return id ? <FichaCuenta key={id} id={id} onSinSesion={onSinSesion} /> : <Cuentas onSinSesion={onSinSesion} />;
+  if (seccion.ruta === 'socios') return id ? <FichaSocio key={id} id={id} onSinSesion={onSinSesion} /> : <Socios onSinSesion={onSinSesion} />;
+  if (seccion.ruta === 'planes') return id ? <EditorPlan key={id} id={id} onSinSesion={onSinSesion} /> : <Planes onSinSesion={onSinSesion} />;
   if (seccion.ruta === 'auditoria') return <Auditoria onSinSesion={onSinSesion} />;
   return <Resumen onSinSesion={onSinSesion} />;
 }

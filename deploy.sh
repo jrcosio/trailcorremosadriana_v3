@@ -85,6 +85,10 @@ if [ "$AREA" = si ]; then
   { [ "$(leer_env CORREO_TRANSPORTE)" = smtp ] && [ -n "$(leer_env SMTP_HOST)" ]; } || faltan="$faltan CORREO_TRANSPORTE=smtp y SMTP_HOST,"
   [ -n "$(leer_env CORREO_REMITENTE)" ] || faltan="$faltan CORREO_REMITENTE,"
   [ -n "$(leer_env CONDICIONES_VERSION)" ] || faltan="$faltan CONDICIONES_VERSION,"
+  # Feature 014 (research R21): clave del QR del carnet, de 32 caracteres o más.
+  secreto_carnet="$(leer_env CARNET_SECRETO)"
+  [ "${#secreto_carnet}" -ge 32 ] || faltan="$faltan CARNET_SECRETO de 32 caracteres o más (genérala con «openssl rand -hex 32» y no la cambies salvo compromiso: invalida todos los QR),"
+  unset secreto_carnet
   [ -z "$faltan" ] || error "Con AREA_ACTIVA=si hace falta en el .env:${faltan%,}."
 fi
 mkdir -p "$COPIAS_DIR" "$ESTADO_DIR"

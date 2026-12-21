@@ -9,6 +9,14 @@ import { mapClassification, parseCsv } from '@/lib/classifications';
 import { etiquetaSubida, informacionDe, invitacionVacia, nombreLista } from '@/lib/textosPanel';
 import { DESTINOS, TEXTOS } from '@/area/lib/textos';
 import { SECCIONES_AREA } from '@/components/admin/area/secciones';
+import { TEXTOS_VERIFICADOR, textoLimite } from '@/area/pantallas/Verificador';
+import { errorFiltros, SIN_FILTROS, textoExportar } from '@/components/admin/area/Socios';
+import { CONFLICTO_FICHA, EFECTO_REVOCAR_VIGENTE, TEXTOS_ACCION_SOCIO } from '@/components/admin/area/FichaSocio';
+import { NOTA_PLANES, textoContratacion, textoImporte } from '@/components/admin/area/Planes';
+import { CONFLICTO_PLAN, NOTA_PAGO_EN_LINEA, validarPlan } from '@/components/admin/area/EditorPlan';
+import { INVITACION_PENDIENTE, TEXTO_INVITAR, validarInvitar } from '@/components/admin/area/Cuentas';
+import { condicionesTexto, TEXTO_PENDIENTE, TEXTOS_ACCION } from '@/components/admin/area/FichaCuenta';
+import { validarPeriodo } from '@/components/admin/area/Resumen';
 
 describe('Portada: título (FR-032)', () => {
   it('dice «TRAIL» y «PEÑASAGRA», con Ñ, en dos líneas', () => {
@@ -79,14 +87,68 @@ describe('CSV: errores de longitud con el campo en español (FR-035)', () => {
 /**
  * Feature 013 · Área Peñasagra (FR-049): los textos visibles del área, con tildes, «ñ», signos de
  * apertura y comillas «». Se revisan todos los de `area/lib/textos.ts` y las secciones del panel.
+ * Feature 014: también los de la membresía, el carnet, el verificador, los socios y los planes
+ * (los que entran en `TEXTOS` y en las secciones se revisan solos).
  */
 describe('Área Peñasagra: textos visibles (FR-049)', () => {
   const textos = [
     ...Object.values(TEXTOS),
     ...DESTINOS.flatMap((d) => [d.titulo, d.descripcion]),
     ...SECCIONES_AREA.flatMap((s) => [s.titulo, s.descripcion]),
+    // Feature 014 · US3: el verificador no usa `TEXTOS` del área (research R19).
+    ...Object.values(TEXTOS_VERIFICADOR),
+    textoLimite(1),
+    textoLimite(12),
+    // Feature 014 · US5: lista de socios y exportación.
+    textoExportar(1, false),
+    textoExportar(12, true),
+    errorFiltros({ ...SIN_FILTROS, alta_desde: '2026-02-01', alta_hasta: '2026-01-31' })?.mensaje ?? '',
+    errorFiltros({ ...SIN_FILTROS, vence_desde: '2026-02-01', vence_hasta: '2026-01-31' })?.mensaje ?? '',
+    // Feature 014 · US6: acciones de la ficha del socio.
+    ...Object.values(TEXTOS_ACCION_SOCIO).flatMap((t) => [t.titulo, t.efecto, t.boton, t.hecho]),
+    CONFLICTO_FICHA,
+    'Una cuenta dada de baja no admite acciones.',
+    // Feature 014 · US7: planes y su editor.
+    NOTA_PLANES,
+    textoImporte(null),
+    textoContratacion({ contratable: false, importe_centimos: null, motivo_no_contratable: null }),
+    NOTA_PAGO_EN_LINEA,
+    CONFLICTO_PLAN,
+    ...Object.values(validarPlan({ nombre: '', descripcion: 'x'.repeat(1001), importe: '0', visible: true, renovacion_manual: true })),
+    ...Object.values(validarPlan({ nombre: 'Base', descripcion: '', importe: 'doce', visible: true, renovacion_manual: true })),
+    // Feature 014 · US10: crear cuenta e invitar (los textos del área ya van en `TEXTOS`).
+    TEXTO_INVITAR,
+    INVITACION_PENDIENTE,
+    TEXTO_PENDIENTE,
+    condicionesTexto({ condiciones_version: null, condiciones_aceptadas_en: null }),
+    ...Object.values(TEXTOS_ACCION).flatMap((t) => [t.titulo, t.boton, t.hecho]),
+    ...Object.values(validarInvitar({ nombre: '', apellidos: '', correo: '' })),
+    'Hemos enviado la invitación a rosa@example.test. El enlace vale durante 7 días.',
+    'Puedes registrar su anualidad ya, sin esperar a que active la cuenta.',
+    'Abrir la ficha de esa cuenta',
+    // Feature 014 · US8: bloque de socios del resumen.
+    'Socios vigentes',
+    'Caducan en 7 días',
+    'Caducan en 30 días',
+    'Socios caducados',
+    'Socios suspendidos',
+    'Altas de socios del periodo',
+    'Socios nuevos del 22/11/2026 al 21/12/2026, según cómo se registró su primera anualidad.',
+    'Pago en línea',
+    'Registradas por administración',
+    'Cortesía',
+    'Ver el periodo',
+    'Calculando…',
+    ...Object.values(validarPeriodo({ desde: '', hasta: '' })),
+    ...Object.values(validarPeriodo({ desde: '2026-12-22', hasta: '2026-12-21' })),
+    // Feature 014 · US9: revocar una anualidad (los textos del diálogo van en `TEXTOS_ACCION_SOCIO`).
+    EFECTO_REVOCAR_VIGENTE,
+    'Revocar la anualidad del 21/12/2026, 11:32',
+    'Esta anualidad ya no existe. La ficha se ha recargado con los datos actuales.',
+    'La anualidad ya está revocada. La ficha se ha recargado con los datos actuales.',
+    'Sin anualidad en vigor: la siguiente empieza el 21/12/2027, 11:32.',
   ];
-  const SIN_TILDE = /\b(Area|area|Penasagra|PENASAGRA|contrasena|sesion|todavia|aqui|podras|proximamente|Proximamente|articulos|Articulos|asociacion|contratacion|publicacion|Auditoria|auditoria|accion|tambien|despues)\b/;
+  const SIN_TILDE = /\b(Area|area|Penasagra|PENASAGRA|contrasena|sesion|todavia|aqui|podras|proximamente|Proximamente|articulos|Articulos|asociacion|contratacion|publicacion|Auditoria|auditoria|accion|tambien|despues|membresia|Membresia|cortesia|Cortesia|numero|Numero|invitacion|Invitacion|renovacion|Renovacion|codigo|Codigo|caduco|Caduco)\b/;
 
   it.each(textos)('«%s»', (texto) => {
     expect(texto).not.toMatch(SIN_TILDE);

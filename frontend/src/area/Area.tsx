@@ -9,6 +9,7 @@ import Estado from './componentes/Estado';
 import { CuerpoArea } from './componentes/Pagina';
 import Acceso from './pantallas/Acceso';
 import Inicio from './pantallas/Inicio';
+import Invitacion from './pantallas/Invitacion';
 import Perfil from './pantallas/Perfil';
 import Recuperar from './pantallas/Recuperar';
 import Registro from './pantallas/Registro';
@@ -96,6 +97,8 @@ const PANTALLAS: Record<string, Pantalla> = {
   registro: { mostrar: (sesion) => <Registro condicionesPendientes={sesion.condicionesPendientes} /> },
   verificacion: { mostrar: (sesion) => <Verificacion sesion={sesion} /> },
   recuperar: { mostrar: () => <Recuperar /> },
+  // Feature 014 · US10 (P22): activar la cuenta creada desde el panel.
+  invitacion: { mostrar: (sesion) => <Invitacion condicionesPendientes={sesion.condicionesPendientes} /> },
   // El perfil atiende él mismo a la cuenta sin verificar: puede cambiar el correo o darse de baja.
   perfil: { privada: true, mostrar: () => <Perfil /> },
 };
