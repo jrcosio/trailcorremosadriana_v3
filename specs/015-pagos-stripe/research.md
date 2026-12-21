@@ -281,10 +281,12 @@ dejaron la 013 (`specs/013-area-cuentas/research.md`) y la 014
 ## R9. Estado `pendiente` de la membresía
 
 - **Decisión**: `membresia.estado()` devuelve `pendiente` cuando la cuenta **no tiene fila en
-  `socios`** y tiene un pago de cuota `pendiente` con sesión de Stripe (FR-060). Una cuenta que
+  `socios`** y tiene un pago de cuota abierto (`pendiente` o `procesando` con sesión de Stripe,
+  data-model «Valores derivados»; FR-060). Una cuenta que
   ya fue socia conserva su estado (`activa` o `caducada`) mientras paga la renovación.
-- **SQL**: `estados_sql` (listado de cuentas del panel) aplica la misma regla con un `EXISTS` sobre
-  `pagos`. Una prueba compara las dos implementaciones (como SC-006 de la 014).
+- **Solo en Python**: `estados_sql` y las expresiones `expr_*` de la 014 recorren `socios`, y una
+  cuenta en `pendiente` no tiene fila en `socios`: no cambian. La ficha de la cuenta del panel ya
+  usa `estado()` y muestra «Pendiente de pago» sin más cambios.
 - **Razón**: BASE_COMUN §3 («Pendiente de pago») y la 014, que dejó el estado sin producir.
 
 ## R10. Consultar el estado y caducar
@@ -587,6 +589,9 @@ Sin secretos, correos ni datos de tarjeta (FR-061).
 - **pytest** (PostgreSQL real; el doble y avisos firmados de verdad):
   - `test_pagos_migracion.py`: subir y bajar la 0013 sobre una base poblada con cuentas, socios y
     anualidades; restricciones (índice de pago abierto, unicidades y CHECK);
+  - `test_pagos_pasarela.py`: la implementación de Stripe sin red (firma con el SDK real,
+    tolerancia, traducción y resumen de errores, cliente con la versión y los tiempos fijados) y
+    que el doble no es importable desde `app` (FR-052);
   - `test_pagos_checkout.py`:
     - validaciones con 400 y 409;
     - el importe del plan y no del navegador;
@@ -624,7 +629,6 @@ Sin secretos, correos ni datos de tarjeta (FR-061).
     - `estado_pagos`;
     - comprobación del precio al guardar el plan;
     - `contratable`;
-    - el doble no es importable desde `app` (FR-052);
   - `test_pagos_privacidad.py`: `/api/content` sin pagos y ningún secreto en los registros
     (SC-011);
   - las pruebas existentes de `test_admin_planes.py` que esperaban 400 con
@@ -640,11 +644,18 @@ Sin secretos, correos ni datos de tarjeta (FR-061).
   - ortografía de los textos nuevos.
 - **Playwright** (`scripts/verificar-area-pagos.mjs`), detrás de Caddy y dejando los datos como
   estaban:
-  - **sin credenciales**:
-    - Mi membresía indisponible;
-    - el alta manual sigue funcionando;
-    - pagos e incidencias sembrados por SQL para revisar el resultado, Mis pagos, el panel y axe
-      a los cuatro anchos;
+  - **sin credenciales**: Mi membresía indisponible, el alta manual sigue funcionando y el editor
+    del plan explica que sin la clave no se puede comprobar el precio;
+  - **con credenciales ficticias** (`sk_test_verificacion`, `whsec_verificacion`): el script
+    recrea el servicio `api` con ellas, como `verificar-cierre.mjs` hace con `PANTALLAS`, y al
+    terminar lo deja como estaba. Así:
+    - Mi membresía muestra el resumen de FR-002 con un plan con importe y precio puestos por SQL;
+    - «Continuar al pago» falla porque Stripe rechaza la clave ficticia, y se ve «No se ha podido
+      iniciar el pago» (US1.9). Es la única llamada que sale hacia Stripe, sin datos personales;
+    - pagos sembrados por SQL con una sesión ficticia, y avisos **firmados por el propio script**
+      con el secreto ficticio y enviados a `/api/stripe/webhook` a través de Caddy: «Verificando
+      el pago» pasa a «Pago confirmado», a «Pagado · en revisión» o a «Caducado», y el panel
+      muestra el pago, sus avisos y sus incidencias, con axe a los cuatro anchos;
     - el retorno sin sesión, abierto desde un enlace de `page.setContent` (otro origen),
       comprobando que tras entrar vuelve a la consulta (FR-031);
   - **con `--stripe`** (modo de pruebas, R24): el recorrido de SC-010 con la tarjeta de pruebas

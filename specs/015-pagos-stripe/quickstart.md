@@ -49,8 +49,9 @@ dc up -d                                  # sin Stripe: pagos indisponibles
    - El mismo `POST` con `"importe_centimos": 1` responde 400 «Revisa el campo «importe».».
    - El alta manual del panel (014) sigue funcionando.
    - En el panel, el Resumen y el editor del plan dicen «Pagos en línea: desactivados».
-2. **Pantallas con datos sembrados** (los siembra `verificar-area-pagos.mjs` por SQL y los
-   retira al terminar):
+2. **Pantallas con datos sembrados** (`verificar-area-pagos.mjs` recrea la API con credenciales
+   ficticias, siembra pagos por SQL, firma él mismo los avisos con el secreto ficticio y lo deja
+   todo como estaba al terminar):
    - `/area-penasagra/pagos/resultado?pago=<pendiente>` muestra «Verificando el pago» y, al
      agotar la espera, «Sigue pendiente de confirmar» con el enlace a Mis pagos.
    - `…?pago=<cobrado con anualidad>` muestra «Pago confirmado» con el número de socio.

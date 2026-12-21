@@ -173,7 +173,7 @@ backend/
 └── tests/
     ├── pasarela_simulada.py                               # el doble (solo pruebas)
     ├── conftest.py                                        # pasarela, firmar_aviso, pago_pendiente, plan_con_precio
-    └── test_pagos_{migracion,checkout,webhook,discrepancias,consulta,anular,revision,configuracion,privacidad}.py,
+    └── test_pagos_{migracion,pasarela,checkout,webhook,discrepancias,consulta,anular,revision,configuracion,privacidad}.py,
         test_admin_pagos.py, test_admin_planes.py (adaptada)
 
 frontend/

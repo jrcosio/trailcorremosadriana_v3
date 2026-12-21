@@ -211,7 +211,8 @@ comprobación en Stripe (research R14). `stripe_price_recurrente` sigue sin edit
 
 ## Estado de la membresía (014) con `pendiente`
 
-`membresia.estado()` y `estados_sql` añaden la regla de FR-060 (research R9):
+`membresia.estado()` añade la regla de FR-060 (research R9). `estados_sql` y las expresiones
+`expr_*` de la 014 no cambian: recorren `socios`, y una cuenta en `pendiente` no tiene fila allí.
 
 | Orden | Condición | Estado |
 |---|---|---|

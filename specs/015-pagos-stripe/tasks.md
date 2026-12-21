@@ -1,0 +1,598 @@
+---
+description: "Tareas de implementación de la feature 015-pagos-stripe"
+---
+
+# Tasks: Cuota anual con pago único en Stripe (Área Peñasagra)
+
+**Input**: documentos de diseño de `specs/015-pagos-stripe/`:
+
+- `plan.md` y `research.md` (R1–R25);
+- `data-model.md`;
+- los contratos `area-pagos.openapi.yaml`, `admin-pagos.openapi.yaml` y `rutas-web.md`;
+- `quickstart.md`.
+
+**Tests**: incluidos (constitución V):
+
+- pytest contra PostgreSQL real, con el doble de la pasarela (`backend/tests/pasarela_simulada.py`)
+  y avisos firmados de verdad, verificados con el SDK oficial;
+- vitest (Node, sin jsdom, `renderToStaticMarkup`);
+- Playwright con axe detrás de Caddy (`frontend/scripts/verificar-area-pagos.mjs`), con
+  credenciales ficticias y avisos firmados por el propio script (R23);
+- regresión con las referencias previas ya tomadas;
+- **validación obligatoria con Stripe en modo de pruebas** (R24, SC-010), en su propia fase.
+
+**Convenciones de las tareas**:
+
+- `dc() { docker compose -f compose.yaml -f compose.dev.yaml "$@"; }` para todos los comandos de
+  Compose.
+- Los campos con restricciones se citan como `data-model.md Entidad.campo`. La regla canónica es
+  la del modelo de datos; aquí solo se repite lo que la tarea añade.
+- Cada historia termina con su tarea de **seguimiento**:
+  - `docs/socios/ROADMAP.md` (§1 y §7, fila 015), `docs/ROADMAP.md` (fila 15) y el punto de
+    continuidad de `docs/ESTADO_PROYECTO.md`, con las pruebas ejecutadas y sus resultados;
+  - un commit `feat(015): … (USn)`.
+- Cada campo nuevo de entrada se registra en `ETIQUETAS_AREA` de `backend/app/main.py`, para que
+  la validación responda 400 con el nombre que ve el usuario (R15).
+- Ningún secreto de Stripe en el chat, el repositorio, los registros, las capturas ni los
+  documentos. Las pruebas usan valores ficticios (`sk_test_pruebas…`, `whsec_pruebas…`).
+- No se inventan importes ni identificadores de precio: los planes siguen sin importe ni precio
+  salvo en las pruebas y en los recorridos, que los ponen por SQL y los devuelven a su valor.
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: se puede hacer en paralelo (archivos distintos, sin dependencias pendientes).
+- **[Story]**: historia de la spec (US1…US9).
+
+---
+
+## Phase 1: Setup (preparación, ya hecha)
+
+**Purpose**: rama, línea base y referencias previas antes de tocar el área o el panel.
+
+- [X] T001 Crear la rama `015-pagos-stripe` desde `main` limpio (`2954815`) y apuntar `.specify/feature.json` a `specs/015-pagos-stripe`
+- [X] T002 Medir la línea base en la rama sin cambios:
+  - pytest **913 passed** (tras levantar `db` con `dc up -d db`: un `docker compose run` sin `compose.dev.yaml` la había recreado);
+  - vitest **606 passed** (12 archivos);
+  - ruff `check` y `format --check` correctos (158 archivos);
+  - typecheck correcto;
+  - build con `dist/assets/index-*.js` de 303,72 kB, `Area-*.js` de 53,42 kB y `AreaAdmin-*.js` de 74,20 kB (referencia para comprobar que la web pública no crece).
+- [X] T003 Tomar las referencias previas con Compose en marcha:
+  - `frontend/capturas/antes-015` (44 capturas, 0 con desbordamiento);
+  - `frontend/capturas/logo-antes-015.json` (90 vistas);
+  - `frontend/capturas/panel-antes-015.json` (`verificar-panel.mjs --referencia`);
+  - `verificar-panel-aa.mjs` (0 incumplimientos en 90 vistas de 29 rutas);
+  - `frontend/capturas/antes-015-area` (16 imágenes: inicio del área con sesión, Resumen del panel, ficha del socio y editor del plan a 360, 768, 1024 y 1440 px), con los datos restaurados.
+- [X] T004 Crear la cuenta temporal del panel `verificacion015` con `crear-admin --password-stdin`; la contraseña queda solo en el *scratchpad* de la sesión, fuera del repositorio
+
+---
+
+## Phase 2: Foundational (base, bloqueante)
+
+**Purpose**: dependencia, configuración, tablas, pasarela y su doble, esqueleto del servicio,
+rutas vacías, infraestructura y armazones del frontend.
+
+**⚠️ CRITICAL**: ninguna historia empieza antes de terminar esta fase.
+
+### Backend
+
+- [ ] T005 Añadir el SDK con `cd backend && uv add "stripe>=17.2,<17.3"` (versión fijada en `pyproject.toml` y `uv.lock`) y comprobar que la imagen de `api` se construye (`dc build api`) y que `python -c "import stripe; print(stripe.VERSION)"` dentro de ella da 17.2.x (R1)
+- [ ] T006 Ampliar `Settings` en `backend/app/core/config.py` (R3):
+  - campos `pagos_activos: Literal["si", "no"] = "no"`, `stripe_secret_key: SecretStr` y `stripe_webhook_secret: SecretStr`, vacíos por defecto;
+  - propiedades `pagos_configurados`, `pagos_disponibles`, `stripe_modo_real` y `estado_pagos` (`desactivados`, `sin_configurar`, `activos_pruebas` o `activos_reales`);
+  - el validador `_area_en_produccion` exige, con el área y los pagos encendidos en producción, `STRIPE_SECRET_KEY` con `sk_` o `rk_` y `STRIPE_WEBHOOK_SECRET` con `whsec_`; el mensaje nombra solo las variables (FR-051).
+
+  Crear `backend/tests/test_pagos_configuracion.py` con los casos del validador (faltan, prefijo incorrecto, correctos, pagos apagados, área apagada, fuera de producción), el valor de cada propiedad y que ni `repr(settings)` ni el mensaje de error contienen los valores
+- [ ] T007 [P] Crear `backend/app/models/pagos.py` con los modelos y registrarlos en `backend/app/models/__init__.py`:
+  - `Pago`: `data-model.md` `Pago.id`, `Pago.cuenta_id`, `Pago.socio_id`, `Pago.plan_id`, `Pago.finalidad`, `Pago.renovacion`, `Pago.importe_centimos`, `Pago.moneda`, `Pago.cobrado_centimos`, `Pago.reembolsado_centimos`, `Pago.estado`, `Pago.proveedor`, `Pago.modo_real`, `Pago.stripe_price_id`, `Pago.stripe_checkout_id`, `Pago.checkout_url`, `Pago.checkout_expira_en`, `Pago.stripe_payment_intent_id`, `Pago.stripe_invoice_id`, `Pago.clave_idempotencia`, `Pago.pagado_en`, `Pago.motivo_fallo`, `Pago.url_recibo`, `Pago.consultado_en`, `Pago.creado_en` y `Pago.actualizado_en`, con `ck_pagos_cuota_completa`, `ck_pagos_cobro_registrado`, `ck_pagos_reembolso_acotado`, el índice único parcial `uq_pagos_cuota_abierta` y los índices `ix_pagos_cuenta_id_creado_en`, `ix_pagos_estado_creado_en` e `ix_pagos_pagado_en`;
+  - `EventoStripe`: `data-model.md` `EventoStripe.id`, `EventoStripe.stripe_event_id`, `EventoStripe.tipo`, `EventoStripe.objeto_id`, `EventoStripe.pago_id`, `EventoStripe.modo_real`, `EventoStripe.estado`, `EventoStripe.intentos`, `EventoStripe.ultimo_error`, `EventoStripe.recibido_en` y `EventoStripe.procesado_en`, con `ck_eventos_stripe_procesado_con_fecha` e `ix_eventos_stripe_estado_recibido_en`;
+  - `IncidenciaPago`: `data-model.md` `IncidenciaPago.id`, `IncidenciaPago.pago_id`, `IncidenciaPago.cuenta_id`, `IncidenciaPago.evento_id`, `IncidenciaPago.tipo`, `IncidenciaPago.detalle`, `IncidenciaPago.datos`, `IncidenciaPago.estado`, `IncidenciaPago.nota_resolucion`, `IncidenciaPago.resuelta_por`, `IncidenciaPago.resuelta_en`, `IncidenciaPago.version` y `IncidenciaPago.creado_en`, con `ck_incidencias_pago_resolucion_completa`, `uq_incidencias_pago_abierta` e `ix_incidencias_pago_estado_creado_en`.
+
+  Las constantes de los valores permitidos (`ESTADOS_PAGO`, `FINALIDADES`, `FINALIDADES_CUOTA`, `ESTADOS_COBRADOS`, `TIPOS_INCIDENCIA`, `ESTADOS_EVENTO`) viven en el mismo módulo y alimentan los CHECK
+- [ ] T008 [P] Añadir `data-model.md` `Cuenta.stripe_customer_id` a `backend/app/models/cuentas.py` (única y anulable; la baja de la 013 no la borra) y la clave ajena `fk_anualidades_pago_id_pagos` de `data-model.md` `Anualidad.pago_id` en `backend/app/models/membresia.py`
+- [ ] T009 Escribir la migración `backend/alembic/versions/0013_pagos.py` sobre `0012_membresia` (R4):
+  - `upgrade`: las tres tablas con sus CHECK, unicidades e índices; `cuentas.stripe_customer_id` con `uq_cuentas_stripe_customer_id`; `fk_anualidades_pago_id_pagos` (`RESTRICT`);
+  - `downgrade` completo: quitar la clave ajena, la columna y las tres tablas, sin tocar los datos de la 013 ni de la 014.
+- [ ] T010 [P] Escribir `backend/tests/test_pagos_migracion.py`:
+  - subir y bajar la 0013 sobre una base poblada (`importar_datos`, cuentas de la 013 y socios con anualidades de la 014) sin modificar los datos existentes;
+  - la base rechaza:
+    - un segundo pago de cuota abierto (`pendiente` o `procesando`) de la misma cuenta, y acepta otro si el primero está `cancelado`, `expirado`, `fallido` o `pagado`, o si es de `pedido_articulo`;
+    - una cuota sin `plan_id` o sin `renovacion`;
+    - un importe de 0 o de más de 100 000 000, una moneda distinta de `EUR`, un proveedor distinto de `stripe`, un estado o una finalidad desconocidos;
+    - un `pagado` sin `pagado_en` o sin `cobrado_centimos`;
+    - un reembolso mayor que lo cobrado;
+    - `stripe_checkout_id`, `stripe_payment_intent_id`, `stripe_invoice_id` o `clave_idempotencia` repetidos;
+    - una `checkout_url` o una `url_recibo` que no empiezan por `https://`;
+    - un `stripe_event_id` repetido y un evento `procesado` sin `procesado_en`;
+    - dos incidencias abiertas del mismo pago y tipo (y acepta una segunda si la primera está resuelta), y una resuelta sin nota;
+    - dos cuentas con el mismo `stripe_customer_id`;
+    - una anualidad `stripe` con un `pago_id` que no existe en `pagos`.
+- [ ] T011 Crear `backend/app/pagos/pasarela.py` (R2): el `Protocol` `Pasarela` con `crear_cliente`, `crear_sesion`, `obtener_sesion`, `caducar_sesion`, `obtener_precio` y `verificar_aviso`; los tipos propios `SesionPago`, `PrecioPasarela` y `AvisoPasarela` (dataclasses inmutables, sin objetos de Stripe); y los errores `PasarelaNoDisponible`, `PasarelaCaida`, `OperacionRechazada`, `SesionNoCaducable`, `PrecioInexistente` y `FirmaInvalida`
+- [ ] T012 Crear `backend/app/pagos/stripe.py`, el único módulo que importa `stripe` (R1, R2, R21):
+  - `PasarelaStripe(ajustes)` construye `StripeClient` con la clave, `stripe_version="2026-12-16.endive"`, `http_client=stripe.RequestsClient(timeout=10)` y `max_network_retries=2`;
+  - `crear_sesion` con `mode="payment"`, `payment_method_types=["card"]`, `locale="es"`, `line_items`, `customer`, `client_reference_id`, `metadata` repetidos en `payment_intent_data.metadata`, `success_url`, `cancel_url` y la clave de idempotencia (R5);
+  - `obtener_sesion(id, con_recibo)` con `expand=["payment_intent.latest_charge"]` para `url_recibo`;
+  - `verificar_aviso` con `construct_event(cuerpo, firma, secreto, tolerance=300)`;
+  - traducción de errores: `APIConnectionError`, `RateLimitError`, `APIError` y 5xx → `PasarelaCaida`; `InvalidRequestError`, `AuthenticationError` y `PermissionError` → `OperacionRechazada` (o `PrecioInexistente` y `SesionNoCaducable` cuando corresponde); `SignatureVerificationError` y JSON inválido → `FirmaInvalida`;
+  - los mensajes se resumen (tipo y texto corto, a 300 caracteres) sin cabeceras, cuerpo ni clave (FR-053).
+
+  Crear `backend/app/pagos/__init__.py` con `obtener_pasarela(request)` (dependencia de FastAPI) y `pasarela_de(ajustes)`, que devuelven `PasarelaStripe` o lanzan `PasarelaNoDisponible` sin configuración. Ninguna variable ni opción elige otra implementación (FR-052)
+- [ ] T013 [P] Crear el doble `backend/tests/pasarela_simulada.py` (R2), fuera de `app/`:
+  - guarda en memoria clientes, sesiones y precios, y registra cada llamada con sus argumentos (para inspeccionar metadatos y claves de idempotencia);
+  - la misma clave de idempotencia devuelve la misma sesión;
+  - permite programar fallos por método (`PasarelaCaida`, `OperacionRechazada`, `SesionNoCaducable`);
+  - ayudantes `completar(id, importe, moneda, …)`, `caducar(id)` y `precio(id, …)` para preparar los casos;
+  - `verificar_aviso` delega en el SDK real con el secreto de pruebas, para que la firma se pruebe de verdad.
+- [ ] T014 Añadir a `backend/tests/conftest.py`:
+  - `SECRETO_AVISOS_PRUEBAS` y `CLAVE_PRUEBAS` ficticias con el prefijo correcto;
+  - `firmar_aviso(cuerpo, secreto=…, t=None) → cabecera` (`t=…,v1=HMAC-SHA256(secreto, "t.cuerpo")`) y `aviso_sesion(tipo, sesion, *, id=None, livemode=False) → bytes`, que construye un evento de Checkout como lo envía Stripe;
+  - `cliente_pagos(database_url, pasarela, **ajustes)`, que llama a `crear_cliente` con `pagos_activos="si"`, la clave y el secreto de pruebas, y sustituye `obtener_pasarela` con `app.dependency_overrides`;
+  - `plan_con_precio(database_url, codigo="base", importe=…, price="price_pruebas…")`, que fija importe y precio por SQL en una base de pruebas;
+  - `pago_pendiente(database_url, cuenta_id, *, plan="base", con_sesion=True, estado="pendiente", **kw)`, que inserta un pago por SQL y devuelve su id y su `cs_…`.
+- [ ] T015 [P] Escribir `backend/tests/test_pagos_pasarela.py` sobre `backend/app/pagos/stripe.py`, sin red:
+  - `verificar_aviso` acepta un aviso bien firmado y rechaza, con `FirmaInvalida`, la falta de firma, otra firma, el cuerpo alterado, otro secreto y una marca de tiempo de más de 300 s;
+  - cada excepción del SDK (construida a mano y lanzada desde un método sustituido del cliente) se traduce al error propio, y su mensaje no contiene la clave ni cabeceras;
+  - el cliente se construye con la versión de API, el tiempo de espera y los reintentos fijados;
+  - `pasarela_de` sin configuración lanza `PasarelaNoDisponible`;
+  - FR-052: `app.pagos.simulada` no existe, ningún módulo de `backend/app` importa `tests`, y el `Dockerfile` copia a `runtime` solo `alembic.ini`, `alembic`, `app` y `seed`.
+- [ ] T016 Crear el esqueleto de `backend/app/services/pagos.py`:
+  - `ESTADOS_PAGO_TEXTO` y `TEXTOS_INCIDENCIA` (data-model «Estado en palabras» y «Tipos»);
+  - `concepto(nombre_plan, finalidad)` («Cuota anual de socio · Base · Alta»);
+  - `estado_en_palabras(pago, con_anualidad, incidencias_abiertas, incidencias_total)` con los derivados de data-model «Valores derivados» («No iniciado», «Pagado · en revisión», «Pagado · revisado por la asociación»);
+  - `abrir_incidencia(db, *, tipo, pago_id, cuenta_id, evento_id, detalle, datos)`, con `INSERT … ON CONFLICT DO NOTHING` sobre `uq_incidencias_pago_abierta`, que escribe `data-model.md` `IncidenciaPago.tipo`, `IncidenciaPago.detalle` e `IncidenciaPago.datos` sin datos personales ni secretos y audita `incidencia.abierta` (actor sistema) solo si la crea;
+  - `resumir_error(exc)` (tipo y mensaje recortado a 300 caracteres) para `data-model.md` `Pago.motivo_fallo` y `EventoStripe.ultimo_error`.
+- [ ] T017 [P] Crear `backend/app/schemas/area_pagos.py` con la entrada `InicioPago` (`extra="forbid"`, `plan: Literal["base","colaborador"]`, `renovacion: Literal["manual"]`) y las funciones de serialización por audiencia de los contratos: `membresia_pagos`, `pago_corredor`, `pago_resultado`, `pago_fila_panel`, `pago_ficha_panel`, `incidencia_panel` y `configuracion_pagos`. Nunca la entidad, `stripe_customer_id`, `clave_idempotencia`, `motivo_fallo` interno ni datos de tarjeta (FR-054)
+- [ ] T018 Crear los routers vacíos y registrarlos en `backend/app/main.py`:
+  - `backend/app/api/area_pagos.py` (prefijo `/api/area`, `dependencies=[Depends(area_activa)]`);
+  - `backend/app/api/stripe_webhook.py` (prefijo `/api/stripe`, solo `area_activa`; sin sesión, Origin ni CSRF, FR-014);
+  - `backend/app/api/admin_area_pagos.py` (prefijo `/api/admin/area`, `area_activa`).
+
+  Añadir a `ETIQUETAS_AREA` las etiquetas de R15 (`plan` → «modalidad», `renovacion` → «renovación», `importe_centimos` e `importe` → «importe», `cuenta_id` y `cuenta` → «cuenta», `finalidad` → «concepto», `stripe_price_unico` → «referencia de precio único», `nota`, `tipo`, `con_incidencia` → «con incidencia», `pagado_desde`, `pagado_hasta`, `admin_desde`, `admin_hasta`)
+
+### Infraestructura
+
+- [ ] T019 [P] Añadir `PAGOS_ACTIVOS: ${PAGOS_ACTIVOS:-no}`, `STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}` y `STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}` **solo** al servicio `api` de `compose.yaml` (el `worker` no las recibe); documentarlas en `compose.produccion.yaml` y en `.env.example` sin valor, con la nota de usar una clave restringida y de dar de alta el webhook (R3). Comprobar con `dc config` que `worker` no las tiene y con `git check-ignore .env.stripe-pruebas` que el archivo de la validación queda fuera de Git
+- [ ] T020 [P] Ampliar el paso 1 de `deploy.sh`: con `AREA_ACTIVA=si`, preguntar si se activan los pagos; si es que sí, exigir `STRIPE_SECRET_KEY` (`sk_` o `rk_`) y `STRIPE_WEBHOOK_SECRET` (`whsec_`) sin mostrarlas y recordar el alta del webhook (`docs/operacion.md`). bash 3.2: `${VAR}` entre llaves antes de no ASCII. Comprobar con `uv run --with shellcheck-py shellcheck deploy.sh`
+- [ ] T021 [P] Añadir `/area-penasagra/membresia`, `/area-penasagra/pagos` y `/area-penasagra/pagos/resultado` a la lista `@area` de `infra/caddy/Caddyfile`, antes de `@plantilla` (`contracts/rutas-web.md`). Ampliar `frontend/scripts/verificar-rutas.mjs`: las tres dan 200 con `noindex` y `no-referrer` (también con `?pago=1&cancelado=1`), `/area-penasagra/pagos/otra-cosa` y `/area-penasagra/membresia/algo` dan 404 real, y con el área apagada todas dan 404, también `POST /api/stripe/webhook`
+
+### Frontend
+
+- [ ] T022 [P] Ampliar `frontend/src/area/lib/`:
+  - `api.ts`: los tipos de `contracts/area-pagos.openapi.yaml` (`MembresiaPagos`, `PagoCorredor`, `PagoResultado`, `PaginaPagos`) y las llamadas `membresia()`, `iniciarPago()`, `pagos()`, `pago(id)` y `anularPago(id)`;
+  - `textos.ts`: `ESTADOS_PAGO` (data-model «Estado en palabras») y `concepto(plan, finalidad)`;
+  - `consulta.ts` (nuevo): `esperasConsulta()` → `[1, 2, 3, 5, 5, 8, 8, 10, 10, 10]` segundos y `esFinal(estado)` (R10);
+  - `destino.ts`: `destinoSeguro` admite además `^/area-penasagra/pagos/resultado\?pago=[0-9]{1,18}(&cancelado=1)?$` y nada más con consulta (FR-031).
+- [ ] T023 [P] En `frontend/src/area/Area.tsx`, buscar la pantalla con `segmentos.slice(2).join('/')` (rutas de dos segmentos) y registrar `membresia`, `pagos` y `pagos/resultado` como privadas, con pantallas provisionales en `frontend/src/area/pantallas/Membresia.tsx`, `ResultadoPago.tsx` y `MisPagos.tsx` que solo muestran el título con `Pagina`. Cualquier otra ruta de dos segmentos sigue en «no encontrada»
+- [ ] T024 [P] Añadir «Cuotas y pagos» (`pagos`) e «Incidencias» (`incidencias`) a `frontend/src/components/admin/area/secciones.ts`, en el orden Resumen, Socios, Cuentas, Cuotas y pagos, Incidencias, Planes y Auditoría, con `pagos` en `CON_FICHA`. En `frontend/src/components/admin/area/AreaAdmin.tsx`, vistas provisionales, el aviso de demostración (`previewOnly`, sin API) y el de área apagada. Añadir a `frontend/src/components/admin/area/lib/api.ts` los tipos de `contracts/admin-pagos.openapi.yaml`. En `frontend/scripts/verificar-panel.mjs`, `NUEVAS_015 = ['Cuotas y pagos', 'Incidencias']` con la misma comprobación que `NUEVAS_014`
+- [ ] T025 Crear `frontend/tests/area-pagos.test.tsx` con la base:
+  - `esperasConsulta` (diez esperas, unos 62 s en total) y `esFinal`;
+  - `destinoSeguro`: acepta el resultado con `pago=123` y con `&cancelado=1`; rechaza `pago=abc`, 19 cifras, otros parámetros, `//otro.example`, `javascript:` y `/area-penasagra/pagos?x=1`;
+  - el orden de `SECCIONES_AREA`;
+  - `/pantallas/admin/area-penasagra/pagos` e `/incidencias` (`previewOnly`) muestran «Vista de diseño» sin llamar a la API (constitución III);
+  - `ESTADOS_PAGO` y `concepto` con su texto exacto.
+
+  Incluir los textos nuevos en `frontend/tests/ortografia.test.tsx`
+
+### Punto de control de la base
+
+- [ ] T026 Reconstruir y migrar (`dc build`, `dc run --rm api alembic upgrade head`, `dc up -d`) y comprobar:
+  - pytest completo y ruff;
+  - vitest, typecheck y build (el fragmento `index` no crece);
+  - `node scripts/verificar-rutas.mjs` con las rutas nuevas;
+  - `/api/ready` sin `migraciones_pendientes`;
+  - con `AREA_ACTIVA=no`, las rutas nuevas en 404.
+- [ ] T027 Seguimiento de la base en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(015): base de pagos (configuración, tablas, pasarela y rutas)`
+
+**Checkpoint**: base lista; las historias pueden empezar.
+
+---
+
+## Phase 3: User Story 1 — Elegir la modalidad y pagar la cuota en Stripe (P1) 🎯 MVP
+
+**Goal**: Mi membresía muestra las modalidades contratables y el resumen de FR-002; «Continuar al
+pago» registra el pago pendiente con el importe del plan y lleva a la página de Stripe.
+
+**Independent Test**: con la pasarela simulada y un plan con importe y precio, `POST
+/api/area/yo/checkout` con solo la modalidad deja un pago `pendiente` con el importe del plan y
+devuelve la `checkout_url`; cualquier campo de más da 400 y no crea nada.
+
+### Tests for User Story 1
+
+- [ ] T028 [P] [US1] Escribir `backend/tests/test_pagos_checkout.py`:
+  - inicio correcto: 201 con solo `pago_id` y `checkout_url` (FR-012); el pago guarda el importe y el precio del plan, `EUR`, `cuota_alta`, `manual` y el modo; la auditoría tiene `pago.iniciado`;
+  - la llamada al doble lleva `mode=payment`, solo tarjeta, `locale=es`, la clave de idempotencia del pago, `client_reference_id`, los metadatos `pago_id`, `cuenta_id`, `finalidad` y `plan` (también en el cobro), las direcciones de retorno con el origen público, y el cliente solo con `cuenta_id` (FR-009, SC-011);
+  - 400 nombrando el campo con `importe_centimos`, `cuenta_id`, `finalidad`, `estado` o un campo cualquiera de más, y con una modalidad o una renovación no válidas; nada creado (FR-003, SC-004);
+  - 401 sin sesión, 403 sin verificar, sin Origin o sin CSRF;
+  - 409 en el orden de data-model «Validación»: pagos no disponibles, cuenta no activa, membresía suspendida, plan no contratable (oculto, sin importe, sin precio, sin renovación manual), anualidad futura (con la fecha) y pago abierto;
+  - Stripe caído (`PasarelaCaida`) → 503 y el pago queda `pendiente` sin sesión; el reintento lo reutiliza con la misma clave y no crea otro (FR-011, US1.9); con otro plan, el anterior pasa a `cancelado`; con 23 h o más, a `fallido`;
+  - Stripe rechaza (`OperacionRechazada`) → 503, el pago queda `fallido` con `motivo_fallo` resumido y se puede iniciar otro;
+  - el cliente de Stripe se crea una vez por cuenta y se reutiliza;
+  - dos peticiones a la vez, con dos hilos y dos clientes → un solo pago (FR-007);
+  - límite de 10 inicios por hora → 429 con `Retry-After`.
+- [ ] T029 [P] [US1] Ampliar `backend/tests/test_membresia_estado.py` con el estado `pendiente` (R9, FR-060): cuenta sin socio con un pago de cuota abierto con sesión → `pendiente`; sin sesión, cancelado o caducado → `sin_membresia`; un socio vigente o caducado que paga la renovación conserva `activa` o `caducada`; `/api/area/yo` y la ficha de la cuenta del panel muestran «Pendiente de pago»
+- [ ] T030 [P] [US1] Añadir a `frontend/tests/area-pagos.test.tsx` Mi membresía en sus estados (`renderToStaticMarkup` con datos de ejemplo): carga, error con Reintentar, sin verificar (aviso y enlace, sin botón de pago), suspendida, anualidad futura con su fecha, indisponible, modalidades como grupo de radio con su importe y el resumen de FR-002 con sus seis datos (concepto, total, periodicidad sin renovación automática, inicio previsto, «Stripe procesa el cobro; esta web no ve los datos de tu tarjeta» y las condiciones aceptadas con versión y fecha), sin textos de reembolso ni desistimiento (P27)
+
+### Implementation for User Story 1
+
+- [ ] T031 [US1] En `backend/app/services/planes.py`, sustituir `PAGO_EN_LINEA` por `contratable(plan, ajustes) → (bool, motivo)` con el orden y los mensajes de R14, y actualizar sus usos en `backend/app/schemas/area_membresia.py` y `backend/app/api/area_membresia.py` (`GET /api/area/planes`). Adaptar las pruebas de la 014 que esperaban siempre `contratable: false` (`backend/tests/test_admin_planes.py` y `backend/tests/test_carnet.py`)
+- [ ] T032 [US1] Añadir el estado `pendiente` a `membresia.estado()` en `backend/app/services/membresia.py` (R9): solo cuando la cuenta no tiene fila en `socios` y tiene un pago de cuota abierto según data-model «Valores derivados». `estados_sql` y las expresiones `expr_*` no cambian
+- [ ] T033 [US1] Implementar en `backend/app/services/pagos.py` (R5, R15):
+  - `datos_membresia(db, cuenta, ajustes, ahora)`: estado, planes con `contratable`, disponibilidad y motivo, bloqueo de la cuenta, pago abierto, finalidad e inicio previsto (`inicio_siguiente` de la 014) y las condiciones aceptadas (`Cuenta.condiciones_version` y `Cuenta.condiciones_aceptadas_en` de la 013);
+  - `iniciar(db, cuenta_id, plan, renovacion, pasarela, ajustes, ahora)`: transacción A con la cuenta bloqueada y las comprobaciones en orden; reutilización, cancelación o fallo del pago sin sesión; inserción con `data-model.md` `Pago.finalidad`, `Pago.renovacion`, `Pago.importe_centimos`, `Pago.moneda`, `Pago.modo_real`, `Pago.stripe_price_id` y `Pago.clave_idempotencia` (`"pago-" + uuid4().hex`); auditoría `pago.iniciado`; commit;
+  - el cliente de Stripe con la clave `cuenta-<id>-cliente`, guardado en `data-model.md` `Cuenta.stripe_customer_id` con `UPDATE … WHERE stripe_customer_id IS NULL`;
+  - `crear_sesion` fuera de toda transacción;
+  - transacción C: guarda `data-model.md` `Pago.stripe_checkout_id`, `Pago.checkout_url` y `Pago.checkout_expira_en` si sigue `pendiente` y sin sesión;
+  - errores: `PasarelaCaida` deja el pago recuperable; `OperacionRechazada` lo pasa a `fallido` con `data-model.md` `Pago.motivo_fallo` y audita `pago.fallido`.
+- [ ] T034 [US1] Implementar en `backend/app/api/area_pagos.py` `GET /yo/membresia` (`requiere_cuenta`) y `POST /yo/checkout` (`requiere_escritura_verificada`, límite `huella("area:pago:" + cuenta_id)` de 10 por hora antes de la transacción), con la traducción de errores de R15 (409 con el texto de data-model «Validación», 503 «No se ha podido iniciar el pago. Inténtalo de nuevo.») y la respuesta 201 de `contracts/area-pagos.openapi.yaml`
+- [ ] T035 [US1] Implementar `frontend/src/area/pantallas/Membresia.tsx` (R17):
+  - los cinco estados del área con el componente `Estado` (FR-058);
+  - bloqueos con su texto y, sin verificar, el enlace para reenviar la verificación;
+  - modalidades en un grupo de radio y el resumen de FR-002 en un `dl` legible a 360 px;
+  - «Continuar al pago» con `window.location.assign(checkout_url)`, deshabilitado mientras se envía (sin dobles envíos) y el error anunciado con `role="alert"` y Reintentar.
+
+  En `frontend/src/area/pantallas/Inicio.tsx`, «Hazte socio» y «Renovar» llevan a `/area-penasagra/membresia`. Estilos en `frontend/src/styles/area.css`, sin estilos en línea
+- [ ] T036 [US1] Crear `frontend/scripts/verificar-area-pagos.mjs` con su infraestructura y la parte de US1 (R23):
+  - `recrearApi(env)`, que recrea solo `api` con las variables dadas usando los mismos archivos de Compose que tiene `web` (como `verificar-cierre.mjs`), y la restauración en un `finally`;
+  - siembra y retirada por SQL (`docker compose exec -T db psql`): cuenta verificada `@example.test`, importe y precio ficticio (`price_verificacion…`) en un plan, y al terminar el plan como estaba, los pagos, eventos, incidencias, anualidades, socios, carnets, correos, auditoría y claves de límites de la prueba retirados y el valor anterior de `contadores`;
+  - **sin credenciales**: Mi membresía muestra «El alta está temporalmente indisponible», sin botón de pago y sin errores, y no se crea ningún pago (SC-008);
+  - **con credenciales ficticias** (`sk_test_verificacion`, `whsec_verificacion`): el resumen de FR-002 con sus seis datos a 360, 768, 1024 y 1440 px, sin desbordamiento y con axe a 0; desde el inicio se llega a «Continuar al pago» en tres pulsaciones como máximo (SC-001); al pulsarlo, Stripe rechaza la clave ficticia y se ve «No se ha podido iniciar el pago» con Reintentar, y el pago queda `fallido` o `pendiente` sin sesión (US1.9).
+- [ ] T037 [US1] Seguimiento de US1 en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(015): elegir la modalidad e iniciar el pago en Stripe (US1)`
+
+---
+
+## Phase 4: User Story 2 — Conceder la anualidad una sola vez al confirmarse el cobro (P1)
+
+**Goal**: el aviso firmado de Stripe marca el pago como cobrado, concede la anualidad con el
+único punto de alta de la 014, encola el correo y lo audita, una sola vez.
+
+**Independent Test**: diez avisos firmados iguales, en serie y en paralelo, dejan un pago
+`pagado`, una anualidad `stripe` enlazada y un correo.
+
+### Tests for User Story 2
+
+- [ ] T038 [P] [US2] Escribir `backend/tests/test_pagos_webhook.py`:
+  - alta: el pago pasa a `pagado` con `pagado_en` y `cobrado_centimos`; número de socio siguiente; anualidad de doce meses desde la confirmación con origen `stripe` y `pago_id`; carnet; correo `cuota_alta` encolado; auditoría `pago.confirmado` (US2.1);
+  - diez avisos iguales en serie y diez a la vez (diez hilos, cada uno con su `TestClient`) → un pago cobrado, una anualidad, un correo y un evento `procesado` con sus intentos (SC-003);
+  - avisos distintos del mismo pago, en cualquier orden, y la caducidad después del cobro → el pago sigue cobrado (US2.3, US2.6, FR-020);
+  - firma ausente, inválida, de otro secreto, cuerpo alterado o marca de tiempo de más de 5 min → 400 sin registro del aviso, sin incidencia y sin cambios (FR-014, SC-004);
+  - cuerpo de más de 256 KiB → 413 antes de verificar;
+  - tipo no usado → `ignorado` y 200; `checkout.session.expired` → `expirado` y `pago.caducado`;
+  - fallo pasajero a mitad (una excepción inyectada tras conceder) → 500, nada aplicado, evento en `error` con `intentos` y `ultimo_error`; la repetición lo completa (US2.5, FR-018);
+  - el evento guarda solo los campos de data-model (sin cuerpo ni firma, FR-015);
+  - sin secreto de avisos → 503; con `PAGOS_ACTIVOS=no` y credenciales → se procesa (FR-048); con el área apagada → 404;
+  - la ruta no exige sesión, Origin ni CSRF.
+- [ ] T039 [P] [US2] Añadir las plantillas `cuota_alta` («Ya eres socio de la Asociación Peñasagra») y `cuota_renovacion` («Hemos renovado tu cuota») a `backend/app/correo/plantillas.py` (R19), en texto y HTML, con el número, la modalidad, la vigencia en Europe/Madrid, el importe y los enlaces a Mi perfil y a Mis pagos, sin referencias de Stripe ni datos de tarjeta; probarlas en `backend/tests/test_correo.py`
+
+### Implementation for User Story 2
+
+- [ ] T040 [US2] Implementar en `backend/app/services/pagos.py` `procesar_aviso(db, aviso, pasarela, ajustes, ahora)` (R6): `INSERT … ON CONFLICT` y `FOR UPDATE` del evento con `data-model.md` `EventoStripe.stripe_event_id`, `EventoStripe.tipo`, `EventoStripe.objeto_id`, `EventoStripe.modo_real`, `EventoStripe.estado`, `EventoStripe.intentos`, `EventoStripe.procesado_en` y `EventoStripe.pago_id`; salida inmediata si ya está `procesado` o `ignorado`; comprobación del entorno (incidencia `entorno`); reparto por tipo
+- [ ] T041 [US2] Implementar `aplicar_cobro(db, sesion, pasarela, ajustes, ahora, evento_id=None)` (R7, R8):
+  - localizar y bloquear el pago por los metadatos (o `pago_desconocido`); salir si el cobro ya está aplicado (`duplicado` si las referencias difieren); `procesando` con `unpaid`;
+  - las seis comprobaciones con su incidencia;
+  - registrar siempre el dinero: `data-model.md` `Pago.estado`, `Pago.cobrado_centimos`, `Pago.pagado_en`, `Pago.stripe_payment_intent_id` y `Pago.stripe_checkout_id`, con `pago_cerrado` si estaba cerrado;
+  - conceder solo si todo coincide y la cuenta está activa (`cuenta_no_activa` si no), con `conceder_anualidad(origen="stripe", pago_id=…, importe_centimos=cobrado)` dentro de un `SAVEPOINT` (`concesion_fallida` si lanza `Conflicto`), y rellenar `data-model.md` `Pago.socio_id`;
+  - encolar el correo con `clave_unica="pago-<id>-confirmacion"` y auditar `pago.confirmado`.
+
+  Implementar también `marcar_caducado(db, sesion, origen)` (R10): solo un pago `pendiente` o `procesando` pasa a `expirado`
+- [ ] T042 [US2] Implementar `POST /api/stripe/webhook` en `backend/app/api/stripe_webhook.py` (R6): manejador `async def` que lee el cuerpo en bruto (413 por encima de 256 KiB), 503 sin secreto, 400 `{"error": "Firma no válida."}` con `FirmaInvalida`, y el procesamiento con `run_in_threadpool` en una sesión propia; ante una excepción, `rollback`, el evento en `error` en otra transacción y 500; 200 `{"recibido": true}` solo tras el commit (FR-022)
+- [ ] T043 [US2] Ampliar `frontend/scripts/verificar-area-pagos.mjs` con los avisos firmados por el script (HMAC-SHA256 con el secreto ficticio, `node:crypto`) enviados a `/api/stripe/webhook` a través de Caddy: un pago sembrado con su `cs_…` pasa a `pagado` con anualidad, socio y correo (comprobados por SQL y en Mailpit); el mismo aviso repetido no cambia nada; uno con la firma alterada da 400 sin efecto
+- [ ] T044 [US2] Seguimiento de US2 en los tres documentos; commit `feat(015): avisos de Stripe y concesión de la anualidad una sola vez (US2)`
+
+---
+
+## Phase 5: User Story 3 — Volver de Stripe y ver «Verificando el pago» (P1)
+
+**Goal**: la página de resultado consulta el pago con esperas crecientes hasta un estado final,
+nunca activa nada por sí misma y responde 404 para un pago ajeno.
+
+**Independent Test**: la página de un pago pendiente muestra «Verificando el pago»; tras el aviso
+firmado pasa a «Pago confirmado» con el número; con el pago de otra cuenta, «No encontramos ese
+pago».
+
+### Tests for User Story 3
+
+- [ ] T045 [P] [US3] Escribir `backend/tests/test_pagos_consulta.py` (parte de US3):
+  - `GET /api/area/yo/pagos/{id}`: 404 para un pago de otra cuenta o inexistente (FR-028), 401 sin sesión;
+  - pendiente con sesión: consulta al doble como mucho una vez cada 5 s por pago aunque haya varias peticiones (`consultado_en`); `complete` → aplica el cobro con las mismas reglas; `expired` → `expirado`; Stripe caído → el estado guardado, sin error;
+  - el cobro aplicado por la consulta y por el aviso a la vez → una sola anualidad (FR-019);
+  - `url_recibo` se rellena tras el commit y, si falla, se reintenta en la siguiente consulta;
+  - SC-004: ninguna variante del retorno (otro identificador, pago no cobrado, `cancelado=1`, parámetros añadidos) cambia nada; la respuesta usa el esquema propio, sin la entidad.
+- [ ] T046 [P] [US3] Añadir a `frontend/tests/area-pagos.test.tsx` el resultado en sus estados: «Verificando el pago» en una región `aria-live="polite"`, «Pago confirmado» con número, vigencia y enlaces al carnet y a Mis pagos, «Pago no completado» con `cancelado=1`, «Sigue pendiente de confirmar» con el correo prometido y el enlace a Mis pagos, y «No encontramos ese pago»
+
+### Implementation for User Story 3
+
+- [ ] T047 [US3] Implementar `consultar(db, cuenta_id, pago_id, pasarela, ajustes, ahora)` en `backend/app/services/pagos.py` (R10): filtro por `cuenta_id` en la misma sentencia, refresco limitado con `UPDATE … RETURNING` sobre `data-model.md` `Pago.consultado_en`, y el recibo (`data-model.md` `Pago.url_recibo`, solo `https://`) pedido tras el commit con `BackgroundTasks`, también desde el aviso
+- [ ] T048 [US3] Implementar `GET /yo/pagos/{id}` en `backend/app/api/area_pagos.py` (`requiere_cuenta`, `id` entero) con el esquema `pago_resultado` (estado en palabras, número de socio y fin de la vigencia si se concedió)
+- [ ] T049 [US3] Implementar `frontend/src/area/pantallas/ResultadoPago.tsx` (R17): consulta con `esperasConsulta()`, se detiene en un estado final o al ocultarse la pestaña y se reanuda al volver; `cancelado=1` solo cambia el texto. Sin sesión, el estado `sesion_caducada` lleva a entrar con `destino` igual a la dirección del resultado. En `frontend/src/area/pantallas/Inicio.tsx`, con un pago abierto, «Tienes un pago sin terminar» con «Consultar el estado» (FR-030)
+- [ ] T050 [US3] Ampliar `frontend/scripts/verificar-area-pagos.mjs` con el resultado:
+  - un pago pendiente muestra «Verificando el pago»; tras enviar el aviso firmado pasa a «Pago confirmado» con el número, en menos de 10 s (SC-002);
+  - sin confirmación, «Sigue pendiente de confirmar» al agotar la espera, con `page.clock` para no esperar un minuto;
+  - `cancelado=1` muestra «Pago no completado» y el pago no cambia;
+  - el pago de otra cuenta muestra «No encontramos ese pago»;
+  - retorno sin sesión desde un enlace de `page.setContent` (otro origen): pide entrar y, tras entrar, vuelve a la consulta del mismo pago (FR-031);
+  - axe a 0 y sin desbordamiento a los cuatro anchos.
+- [ ] T051 [US3] Seguimiento de US3 en los tres documentos; commit `feat(015): retorno de Stripe y consulta del estado del pago (US3)`
+
+---
+
+## Phase 6: User Story 4 — Renovar sin perder días (P1)
+
+**Goal**: el pago en línea respeta las reglas de fechas de la 014 en el instante de la
+confirmación y conserva el número de socio.
+
+**Independent Test**: un socio vigente hasta una fecha paga la renovación y la anualidad nueva
+empieza exactamente en esa fecha; un socio caducado la empieza al confirmarse.
+
+### Tests for User Story 4
+
+- [ ] T052 [P] [US4] Ampliar `backend/tests/test_pagos_consulta.py` con la renovación (SC-005):
+  - socio vigente → `cuota_renovacion`; la anualidad nueva empieza en el `fin` exacto de la vigente (0 s), dura doce meses, el número no cambia y se encola `cuota_renovacion`;
+  - socio caducado → empieza en el instante de la confirmación;
+  - la vigente se revoca entre el inicio y la confirmación → empieza en la confirmación (US4.4);
+  - un pago de alta cuya cuenta pasa a ser socia por un alta manual antes de confirmarse → correo de renovación (FR-010);
+  - cuenta que ya fue socia → finalidad `cuota_renovacion` (US4.5).
+- [ ] T053 [P] [US4] Añadir a `frontend/tests/area-pagos.test.tsx` el inicio previsto del resumen: la fecha de fin de la vigente para un socio vigente y «el día en que se confirme el pago» en otro caso, y el concepto de renovación
+
+### Implementation for User Story 4
+
+- [ ] T054 [US4] Comprobar y ajustar en `backend/app/services/pagos.py` que `aplicar_cobro` no pasa `inicio_previsto` (R8), que el correo se elige por si el socio se acaba de crear y que `datos_membresia` devuelve el inicio previsto de la 014
+- [ ] T055 [US4] Ampliar `frontend/scripts/verificar-area-pagos.mjs` con un socio vigente: el resumen muestra la fecha de inicio; tras el aviso firmado, el resultado muestra la vigencia nueva y el mismo número
+- [ ] T056 [US4] **Punto de control del MVP**: pytest completo, ruff, vitest, typecheck, build, `verificar-area-pagos.mjs` (US1–US4), `verificar-area-membresia.mjs`, `verificar-area-cuentas.mjs` y `verificar-rutas.mjs`; con `AREA_ACTIVA=no`, las rutas nuevas y el webhook en 404
+- [ ] T057 [US4] Seguimiento de US4 y del MVP en los tres documentos; commit `feat(015): renovación en línea sin perder días (US4)`
+
+**Checkpoint**: MVP listo (inicio del pago, confirmación por aviso, resultado y renovación).
+
+---
+
+## Phase 7: User Story 5 — Consultar mis pagos y mis recibos (P2)
+
+**Goal**: Mis pagos lista los pagos propios, paginados, con su estado en palabras y «Ver recibo».
+
+**Independent Test**: una cuenta con pagos en varios estados los ve todos, del más reciente al
+más antiguo, y el de otra cuenta no aparece.
+
+### Tests for User Story 5
+
+- [ ] T058 [P] [US5] Ampliar `backend/tests/test_pagos_consulta.py` con `GET /api/area/yo/pagos`: orden, paginación (`limite` de 1 a 100, `desplazamiento`, `total`), estado en palabras de cada caso de data-model, `url_recibo` solo si existe, solo los de la cuenta, también para una cuenta que ya no es socia, y sin datos de tarjeta, cliente de Stripe ni `clave_idempotencia`
+- [ ] T059 [P] [US5] Añadir a `frontend/tests/area-pagos.test.tsx` Mis pagos: lista con fecha, concepto, importe y estado; «Ver recibo» con `target="_blank"` y `rel="noopener noreferrer"`; la palabra «factura» no aparece; vacía con «Aún no has hecho ningún pago» y el enlace a Mi membresía; paginación
+
+### Implementation for User Story 5
+
+- [ ] T060 [US5] Implementar `listar_propios(db, cuenta_id, limite, desplazamiento)` en `backend/app/services/pagos.py` y `GET /yo/pagos` en `backend/app/api/area_pagos.py` (`requiere_cuenta`), con el esquema `pago_corredor`
+- [ ] T061 [US5] Implementar `frontend/src/area/pantallas/MisPagos.tsx` con los cinco estados del área y la paginación, y enlazarla desde el inicio y desde Mi membresía
+- [ ] T062 [US5] Ampliar `frontend/scripts/verificar-area-pagos.mjs` con Mis pagos (pagos sembrados en varios estados, uno con recibo): lista, paginación, «Ver recibo», axe a 0 y sin desbordamiento a los cuatro anchos
+- [ ] T063 [US5] Seguimiento de US5 en los tres documentos; commit `feat(015): mis pagos y recibos (US5)`
+
+---
+
+## Phase 8: User Story 6 — Retomar o anular un pago sin terminar (P2)
+
+**Goal**: un pago abierto se continúa en la misma página de Stripe o se anula (cerrándolo antes en
+Stripe); la baja anula el pago abierto; la orden `revisar-pagos` cierra los pendientes antiguos.
+
+**Independent Test**: un pago abierto se anula, queda «Anulado», no concede nada y permite
+iniciar otro en el acto.
+
+### Tests for User Story 6
+
+- [ ] T064 [P] [US6] Escribir `backend/tests/test_pagos_anular.py` (R11):
+  - anular un pago con sesión: el doble caduca la sesión, el pago pasa a `cancelado`, `pago.anulado` en la auditoría, y se puede iniciar otro (FR-035, SC-009);
+  - sin sesión: `cancelado` sin llamar a Stripe;
+  - Stripe dice que ya se cobró (`SesionNoCaducable` y sesión pagada) → se aplica el cobro y la respuesta lo muestra confirmado (US6.3);
+  - Stripe caído u otro error → 503 «No se ha podido anular el pago. Inténtalo de nuevo.» y el pago sigue abierto (US6.4);
+  - 404 para un pago ajeno; 409 «Este pago ya no está abierto.» para uno cerrado; 403 sin Origin o CSRF;
+  - baja de la cuenta con un pago abierto: la baja se completa y el pago queda anulado; con Stripe caído, la baja se completa igual y un cobro posterior abre `cuenta_no_activa` (FR-037);
+  - la anualidad vigente conserva sus fechas en todos los casos (US6.9).
+- [ ] T065 [P] [US6] Escribir `backend/tests/test_pagos_revision.py` (R12): con pagos antiguos en varios estados (cobrado en Stripe, caducado, abierto tras su `expires_at`, sin sesión de más de 23 h y reciente), `revisar-pagos --horas 24` los confirma, caduca o da por fallidos con las mismas reglas; lanzarla dos veces no cambia nada más (FR-036); un fallo de Stripe deja ese pago como estaba y sigue; la salida no tiene datos personales y `procesos` guarda el resultado
+- [ ] T066 [P] [US6] Añadir a `frontend/tests/area-pagos.test.tsx` el pago abierto en Mi membresía y en el resultado: «Tienes un pago sin terminar» con modalidad e importe, «Continuar el pago» con la misma `checkout_url`, «Anularlo» con diálogo de confirmación y el error de anulación anunciado
+
+### Implementation for User Story 6
+
+- [ ] T067 [US6] Implementar en `backend/app/services/pagos.py` `anular(db, cuenta_id, pago_id, pasarela, ajustes, ahora)` y `anular_por_baja(db, cuenta_id, pasarela, ajustes, ahora)` (R11), con transacciones cortas y Stripe fuera de ellas
+- [ ] T068 [US6] Implementar `POST /yo/pagos/{id}/anular` en `backend/app/api/area_pagos.py` (`requiere_escritura_cuenta`) y, en `backend/app/api/area_cuenta.py`, llamar a `anular_por_baja` **después** del commit de `POST /yo/baja`, registrando sin propagar cualquier fallo de Stripe
+- [ ] T069 [US6] Implementar `revisar_pendientes(db_factory, pasarela, ajustes, horas, ahora)` en `backend/app/services/pagos.py` y la orden `revisar-pagos [--horas 24]` en `backend/app/cli.py` (R12), con una transacción por pago y el resultado en `procesos` (`revisar-pagos`); probar la orden en `backend/tests/test_cli.py` (ayuda y salida sin credenciales: «Los pagos no están configurados.» y código distinto de 0)
+- [ ] T070 [US6] Completar `frontend/src/area/pantallas/Membresia.tsx`, `ResultadoPago.tsx` e `Inicio.tsx` con el pago abierto (P26): «Continuar el pago» con `window.location.assign`, «Anularlo» con el `Dialogo` existente (foco atrapado y Esc) y el resultado anunciado; tras anular, las modalidades vuelven a estar disponibles
+- [ ] T071 [US6] Ampliar `frontend/scripts/verificar-area-pagos.mjs` con el pago abierto: «Continuar el pago» navega a la `checkout_url` sembrada (interceptada con `page.route`, sin salir a Stripe); «Anularlo» en un pago sin sesión lo deja «Anulado» en dos pulsaciones y permite empezar otro (SC-009); con una sesión ficticia, Stripe rechaza la clave y se ve «No se ha podido anular el pago» con el pago aún abierto
+- [ ] T072 [US6] Seguimiento de US6 en los tres documentos; commit `feat(015): retomar o anular un pago, baja y revisión de pendientes (US6)`
+
+---
+
+## Phase 9: User Story 7 — Revisar cuotas y pagos en el panel (P2)
+
+**Goal**: «Cuotas y pagos», su ficha, «Incidencias», el bloque «Cuotas» del resumen y el enlace
+desde la ficha del socio, sin ninguna acción que fabrique o cambie pagos.
+
+**Independent Test**: cada filtro y cada indicador coinciden con un recuento independiente de la
+base; la exportación es un CSV seguro y auditado.
+
+### Tests for User Story 7
+
+- [ ] T073 [P] [US7] Escribir `backend/tests/test_admin_pagos.py`:
+  - `GET /api/admin/area/pagos`: cada filtro (`desde`, `hasta`, `pagado_desde`, `pagado_hasta`, `q` por nombre, apellidos, correo, número de socio e identificador, `finalidad` y `cuota`, `plan`, `estado` y los derivados `abierto`, `en_revision` y `cobrado`, `con_incidencia`) y sus combinaciones dan el mismo `total` y las mismas filas que una consulta SQL independiente (SC-007); orden y paginación; 400 con la etiqueta para `desde > hasta` o un `limite` fuera de rango;
+  - una cuenta dada de baja aparece anonimizada con su historial completo (US7.4);
+  - `GET /pagos/{id}`: referencias de Stripe, anualidad, avisos (tipo, fecha y resultado) e incidencias, sin secretos ni datos de tarjeta (FR-042);
+  - `GET /pagos/exportar`: UTF-8 con BOM y `;`, las columnas de R22 (sin correo, cliente ni `pi_…`), celdas con `=`, `+`, `-` o `@` neutralizadas y la auditoría `pagos.exportados` con los filtros sin `q` y las filas (FR-043);
+  - incidencias: primero las abiertas, filtros; resolver con nota de 3 a 500 caracteres (400 «nota» si no), `version` (409 si no coincide o ya está resuelta), auditoría `incidencia.resuelta` y el pago sin cambios (FR-044);
+  - resumen: el bloque `cuotas` del periodo y cada indicador reproduce su total con el `filtro` que trae, también «por administración» con `GET /socios?admin_desde=…&admin_hasta=…` (FR-046);
+  - la ficha del socio incluye `pago_id` en las anualidades `stripe` (US7.9);
+  - el OpenAPI no tiene `POST`, `PATCH`, `PUT` ni `DELETE` sobre `/api/admin/area/pagos*`, salvo `POST /incidencias/{id}/resolver` (FR-045);
+  - aislamiento: una cookie de corredor da 401 en las rutas del panel y una de administrador da 401 en `/api/area/yo/*` (FR-055).
+- [ ] T074 [P] [US7] Añadir a `frontend/tests/area-pagos.test.tsx` el panel: filtros de `Pagos` leídos de la consulta, columnas de US7.1 (importe cobrado solo si difiere), alerta de incidencia, ficha del pago sin botones de escritura, diálogo de «Resolver» con la nota obligatoria, bloque «Cuotas» del resumen con enlaces filtrados y «Ver pago» en la ficha del socio
+
+### Implementation for User Story 7
+
+- [ ] T075 [US7] Implementar en `backend/app/services/pagos.py` `listar_panel(db, filtros, ahora)` (filtros en SQL, derivados de data-model, `total` real), `ficha_panel`, `exportar_csv` (R22, con `membresia.celda_segura`), `listar_incidencias`, `resolver_incidencia` con `data-model.md` `IncidenciaPago.estado`, `IncidenciaPago.nota_resolucion`, `IncidenciaPago.resuelta_por`, `IncidenciaPago.resuelta_en` e `IncidenciaPago.version`, y `resumen_cuotas(db, desde, hasta, ahora)` (R16). Añadir a `listar_socios` de `backend/app/services/membresia.py` los filtros `admin_desde` y `admin_hasta` (socios con alguna anualidad `manual` o `cortesia` registrada en el periodo)
+- [ ] T076 [US7] Implementar en `backend/app/api/admin_area_pagos.py` `GET /pagos`, `GET /pagos/exportar`, `GET /pagos/{id}`, `GET /incidencias` y `POST /incidencias/{id}/resolver` (lectura con `requiere_admin`, escritura con `requiere_escritura`); ampliar `GET /resumen` en `backend/app/api/admin_area_socios.py` con el bloque `cuotas` y `GET /socios` con `admin_desde`/`admin_hasta`; añadir `pago_id` a `anualidad_panel` en `backend/app/schemas/area_membresia.py`
+- [ ] T077 [US7] Implementar el panel en `frontend/src/components/admin/area/`: `Pagos.tsx` (filtros en la URL, tabla, paginación y «Exportar CSV» con confirmación), `FichaPago.tsx` (datos, referencias de Stripe con «Copiar», anualidad enlazada al socio, avisos e incidencias, solo lectura) e `Incidencias.tsx` (filtro de estado y «Resolver» con un diálogo de nota); ampliar `Resumen.tsx` con el bloque «Cuotas» y sus enlaces, `FichaSocio.tsx` con «Ver pago» y `Socios.tsx` con `admin_desde`/`admin_hasta` leídos de la URL. Estilos en `frontend/src/styles/area.css`
+- [ ] T078 [US7] Ampliar `frontend/scripts/verificar-area-pagos.mjs` con el panel (sesión de `verificacion015`): listado con filtros, ficha, descarga y contenido del CSV, resolver una incidencia, enlaces del resumen con el mismo total que el listado y «Ver pago» desde la ficha del socio; axe a 0 y sin desbordamiento a los cuatro anchos. Ejecutar `verificar-panel.mjs --comparar capturas/panel-antes-015.json` y `verificar-panel-aa.mjs`
+- [ ] T079 [US7] Seguimiento de US7 en los tres documentos; commit `feat(015): cuotas, pagos e incidencias en el panel (US7)`
+
+---
+
+## Phase 10: User Story 8 — No activar nada si el cobro no coincide (P2)
+
+**Goal**: cada discrepancia registra el dinero sin conceder nada y abre su incidencia; la persona
+ve «Pagado · en revisión» y puede empezar otro pago.
+
+**Independent Test**: un aviso firmado con otro importe deja el pago cobrado, sin anualidad, y
+una incidencia `importe` con lo esperado y lo recibido.
+
+### Tests for User Story 8
+
+- [ ] T080 [P] [US8] Escribir `backend/tests/test_pagos_discrepancias.py` (SC-006): importe, moneda, plan, finalidad, titular (cuenta y cliente), sesión distinta, pago desconocido, entorno, cuenta suspendida y dada de baja, pago cerrado (anulado o caducado, que sí concede), concesión fallida por solape y cobro duplicado. En cada caso: nada concedido salvo donde la spec lo indica, la incidencia con su tipo, `esperado` y `recibido`, un solo `incidencia.abierta` aunque el aviso se repita (FR-017), la membresía suspendida sigue suspendida con la anualidad concedida, y el pago en revisión no impide iniciar otro
+- [ ] T081 [P] [US8] Añadir a `frontend/tests/area-pagos.test.tsx` «Pagado · en revisión» y «Pagado · revisado por la asociación» en el resultado, Mis pagos y la ficha del pago, sin presentar a la persona como socia por ese pago (FR-040)
+
+### Implementation for User Story 8
+
+- [ ] T082 [US8] Ajustar las pantallas `frontend/src/area/pantallas/ResultadoPago.tsx` y `MisPagos.tsx` y el panel (`Pagos.tsx`, `FichaPago.tsx`, `Incidencias.tsx`) para el pago en revisión y los textos de cada tipo de incidencia (`TEXTOS_INCIDENCIA`), y comprobar que `datos_membresia` permite iniciar otro pago con uno en revisión
+- [ ] T083 [US8] Ampliar `frontend/scripts/verificar-area-pagos.mjs` con un aviso firmado con otro importe: el resultado muestra «Pagado · en revisión», el panel la incidencia; tras resolverla, «Pagado · revisado por la asociación»
+- [ ] T084 [US8] Seguimiento de US8 en los tres documentos; commit `feat(015): discrepancias e incidencias sin activar nada (US8)`
+
+---
+
+## Phase 11: User Story 9 — Funcionar sin configuración de pagos (P3)
+
+**Goal**: sin pagos configurados el área lo dice sin errores; el panel muestra el estado de la
+configuración; el precio único se edita y se comprueba en Stripe.
+
+**Independent Test**: con los pagos desactivados, Mi membresía muestra la indisponibilidad, no se
+puede crear ningún pago y el alta manual funciona; guardar un precio inválido da 409 con el
+motivo.
+
+### Tests for User Story 9
+
+- [ ] T085 [P] [US9] Ampliar `backend/tests/test_pagos_configuracion.py`:
+  - `GET /api/admin/area/pagos/configuracion` en los cuatro estados, sin secretos (FR-050);
+  - `PATCH /api/admin/area/planes/{id}` con `stripe_price_unico`: formato (400 «referencia de precio único»), cada comprobación de R14 con su 409, sin credenciales 409, Stripe caído 503, quitar el precio sin llamar a Stripe y cambiar el importe de un plan con precio vuelve a comprobarlo; `plan.actualizado` en la auditoría con el precio;
+  - un pago abierto se cobra y se comprueba con el importe con que se inició aunque el plan cambie;
+  - con los pagos desactivados: `GET /yo/membresia` indisponible, `POST /yo/checkout` 409 sin crear nada, el alta manual de la 014 funciona y el webhook sigue aplicando cobros (FR-048, SC-008).
+- [ ] T086 [P] [US9] Adaptar `backend/tests/test_admin_planes.py`: `stripe_price_unico` deja de dar 400 por no editable y pasa a la regla nueva; `stripe_price_recurrente` sigue en 400 hasta la 016
+- [ ] T087 [P] [US9] Añadir a `frontend/tests/area-pagos.test.tsx` el editor del plan con «Referencia de precio único» habilitada y su nota, el precio recurrente desactivado y el estado de los pagos en el resumen («Desactivados», «Sin configurar», «Activos · modo de pruebas», «Activos · modo real»)
+
+### Implementation for User Story 9
+
+- [ ] T088 [US9] Implementar en `backend/app/services/planes.py` la edición de `data-model.md` `PlanSocio.stripe_price_unico` (añadirlo a `EDITABLES`) con la comprobación previa de R14 (`obtener_precio` antes de la transacción y los mensajes 409), y en `backend/app/api/admin_area_planes.py` la traducción a 409 y 503; implementar `GET /pagos/configuracion` en `backend/app/api/admin_area_pagos.py`
+- [ ] T089 [US9] Habilitar «Referencia de precio único» en `frontend/src/components/admin/area/EditorPlan.tsx` con la nota de que se comprueba en Stripe y el motivo del 409, y mostrar el estado de los pagos en `Resumen.tsx` y en el editor
+- [ ] T090 [US9] Ampliar `frontend/scripts/verificar-area-pagos.mjs`: sin credenciales, guardar un precio en el editor muestra «Sin la clave de Stripe no se puede comprobar el precio.» y el plan no cambia; el resumen muestra «Sin configurar» o «Activos · modo de pruebas» según las variables
+- [ ] T091 [US9] Seguimiento de US9 en los tres documentos; commit `feat(015): pagos sin configurar y precio único comprobado (US9)`
+
+---
+
+## Phase 12: Polish & Cross-Cutting Concerns
+
+- [ ] T092 [P] Escribir `backend/tests/test_pagos_privacidad.py` (SC-011, FR-053, FR-056, FR-061): `GET /api/content` sin nada de pagos; un recorrido completo (inicio, aviso, consulta, anulación y errores de la pasarela) con `caplog` a nivel `DEBUG`, también del registrador `stripe`, sin la clave ni el secreto de pruebas; los metadatos enviados al doble sin correo ni nombre; la auditoría de pagos sin correos, secretos ni datos de tarjeta
+- [ ] T093 [P] Actualizar la documentación: `docs/arquitectura.md` (paquete `app/pagos`, webhook y tablas), `docs/desarrollo.md` (Stripe CLI, `stripe listen`, `.env.stripe-pruebas` y el doble de pruebas), `docs/operacion.md` (variables, clave restringida con sus permisos, alta del webhook con los eventos `checkout.session.completed` y `checkout.session.expired`, `revisar-pagos` y qué hacer con un pago en revisión) y `docs/referencia/03_MAPA_PANTALLAS.md` (las pantallas nuevas del área y del panel)
+- [ ] T094 Adaptar `frontend/scripts/verificar-area-membresia.mjs` y `verificar-area-cuentas.mjs` a los enlaces nuevos del inicio y ejecutar `verificar-area-pagos.mjs` completo (sin credenciales y con las ficticias), comprobando que deja los datos y la configuración de `api` como estaban
+- [ ] T095 Regresión: `verificar-rutas`, `verificar-accesibilidad`, `verificar-panel --comparar capturas/panel-antes-015.json`, `verificar-panel-aa`, `verificar-logo --comparar capturas/logo-antes-015.json` (0 px), `verificar-area-worker` y `verificar-cierre`; capturas `frontend/capturas/despues-015` frente a `antes-015` (44/44 idénticas) y las del área frente a `antes-015-area`, donde solo cambian los bloques previstos
+- [ ] T096 Con `AREA_ACTIVA=no`: las tres rutas del área, las del panel y `POST /api/stripe/webhook` en 404; la web pública y el resto del panel como antes (FR-057)
+- [ ] T097 Secretos y doble fuera de producción: `dc logs api` sin las claves ficticias usadas; `git grep` sin claves con forma real (`sk_live_`, `rk_live_`, `whsec_` seguidos de caracteres que no sean de ejemplo); en la imagen `runtime`, `backend/tests` no existe y `import tests.pasarela_simulada` falla (FR-052, FR-053)
+- [ ] T098 Pruebas completas finales: pytest, ruff (`check` y `format --check`), vitest, typecheck y build (el fragmento `index` sigue en su tamaño), con los números anotados
+- [ ] T099 `/speckit-converge` contra spec, plan, research, contratos y estas tareas, y contra BASE_COMUN §10 y la ficha 015 §11; resolver lo que añada
+- [ ] T100 Seguimiento del pulido en los tres documentos; commit `feat(015): pulido, documentación y regresión`
+
+---
+
+## Phase 13: Validación con Stripe en modo de pruebas (bloqueada por el propietario)
+
+**Purpose**: SC-010 y R24. Sin esta fase la feature queda «a falta de la validación en modo de
+pruebas», sin declararla terminada. Nunca se hace un cargo real.
+
+- [ ] T101 Pedir al propietario, sin que comparta nada por el chat:
+  - en su cuenta de Stripe en **modo de pruebas**: dos precios de pago único en euros (Base y Colaborador) y una clave restringida o secreta de pruebas;
+  - Stripe CLI instalado, `stripe login` y `stripe listen --forward-to localhost:8080/api/stripe/webhook` en marcha;
+  - `.env.stripe-pruebas` en la raíz, con permisos 600, con `PAGOS_ACTIVOS=si`, `STRIPE_SECRET_KEY` y `STRIPE_WEBHOOK_SECRET` (el que imprime `stripe listen --print-secret`).
+- [ ] T102 Con el archivo preparado (comprobar solo que existe, sus permisos y `git check-ignore`, sin leerlo): `dc --env-file .env.stripe-pruebas up -d api`; importes de prueba en los planes y sus precios guardados desde el panel, comprobados contra Stripe; `verificar-area-pagos.mjs --stripe` con la tarjeta `4242 4242 4242 4242`: alta, renovación anticipada, abandono y anulación, caducidad (`stripe checkout sessions expire`), aviso repetido (`stripe events resend`) y `revisar-pagos --horas 0` dos veces. Comprobar en Stripe que los metadatos y el cliente no llevan correo ni nombre, y anotar las versiones confirmadas (R1)
+- [ ] T103 Dejarlo como estaba: planes sin importe ni precio, datos de prueba retirados, `api` recreada sin el archivo; anotar los resultados en `docs/ESTADO_PROYECTO.md`. El archivo `.env.stripe-pruebas` es del propietario y no se toca
+
+---
+
+## Phase 14: Cierre
+
+- [ ] T104 Retirar la cuenta `verificacion015` (`DELETE FROM administradores WHERE usuario='verificacion015'`) y su contraseña del *scratchpad*; marcar la 015 como ✅ (o «a falta de la validación en modo de pruebas» si T101–T103 siguen bloqueadas) en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`, con el punto de continuidad a la 016; commit `docs(015): cierre`; merge `--no-ff` a `main`. **Sin push**
+
+---
+
+## Dependencies & Execution Order
+
+### Phase Dependencies
+
+- **Setup (fase 1)**: hecha.
+- **Base (fase 2)**: bloquea todas las historias. Dentro de ella:
+  - T005–T009 (dependencia, configuración, modelos y migración) van antes de T010 y de los
+    servicios;
+  - T011 antes de T012, T013 y T015;
+  - T013 y T014 antes de cualquier prueba de las historias.
+- **US1 → US2 → US3 → US4** forman el MVP:
+  - US2 necesita pagos creados (US1) o sembrados con `pago_pendiente`;
+  - US3 reutiliza `aplicar_cobro` (US2);
+  - US4 prueba las fechas sobre el aviso (US2) y la consulta (US3).
+- **US5**: solo necesita la base; su recorrido del navegador usa el resultado (US3).
+- **US6**: necesita `iniciar` (US1), `aplicar_cobro` y `marcar_caducado` (US2) y Mi membresía (US1).
+- **US7**: necesita pagos e incidencias (US2); el bloque del resumen usa los filtros del listado.
+- **US8**: necesita `aplicar_cobro` (US2) y el panel (US7) para la parte visible.
+- **US9**: necesita `contratable` (US1) y el estado de la configuración en el panel (US7).
+- **Pulido**: tras todas las historias.
+- **Validación con Stripe**: tras el pulido, y solo cuando el propietario lo haya preparado.
+- **Cierre**: al final.
+
+### Within Each User Story
+
+- Pruebas primero (deben fallar), después servicio, ruta, pantalla, recorrido en el navegador y
+  seguimiento con commit.
+
+### Parallel Opportunities
+
+- Base:
+  - T007 y T008 (modelos);
+  - T010, T013 y T015 (pruebas y doble);
+  - T016 y T017 (servicio y esquemas);
+  - T019–T021 (infraestructura);
+  - T022–T024 (frontend).
+
+  Todas en archivos distintos.
+- En cada historia, las pruebas de pytest y de vitest marcadas [P] van en paralelo.
+- US5 es independiente de US6 y de US7 en el backend.
+
+## Parallel Example: User Story 1
+
+```text
+Task: "T028 [US1] backend/tests/test_pagos_checkout.py"
+Task: "T029 [US1] backend/tests/test_membresia_estado.py (pendiente)"
+Task: "T030 [US1] Mi membresía en frontend/tests/area-pagos.test.tsx"
+```
+
+## Parallel Example: Base
+
+```text
+Task: "T007 models/pagos.py"               Task: "T008 models/cuentas.py y membresia.py"
+Task: "T013 tests/pasarela_simulada.py"    Task: "T015 tests/test_pagos_pasarela.py"
+Task: "T019 compose*.yaml y .env.example"  Task: "T021 infra/caddy/Caddyfile"
+Task: "T022 area/lib/*.ts"                 Task: "T024 panel: secciones.ts y AreaAdmin.tsx"
+```
+
+## Implementation Strategy
+
+### MVP primero (US1–US4)
+
+1. Base completa (fase 2) con su punto de control (T026).
+2. US1, US2, US3 y US4, cada una con sus pruebas y su commit.
+3. **Parar y validar** en T056: pytest, vitest, build, los recorridos del navegador y el área
+   apagada.
+
+### Entrega incremental
+
+- Después del MVP: US5 (mis pagos), US6 (retomar, anular, baja y revisión), US7 (panel), US8
+  (discrepancias) y US9 (configuración y precio), con su seguimiento tras cada una.
+- La fusión a `main` es segura: con `PAGOS_ACTIVOS=no` por defecto los pagos están indisponibles,
+  y en producción la API no arranca con los pagos activados sin credenciales con el formato
+  correcto.
+
+## Notes
+
+- Cada recorrido del navegador deja los datos de prueba y la configuración de `api` como estaban,
+  también el valor de `contadores`. Las filas de prueba se borran por SQL en el orden de sus
+  claves ajenas (incidencias, eventos, anualidades, carnets, pagos, socios, cuentas).
+- Nada se marca sin evidencia. Si algo no se puede resolver, queda en «Bloqueos» de
+  `docs/ESTADO_PROYECTO.md`.
+- Sin importes, identificadores de precio ni textos legales inventados: fuera de las pruebas, los
+  planes siguen sin importe ni precio y Mi membresía explica que el alta en línea está
+  indisponible.

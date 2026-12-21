@@ -72,6 +72,21 @@
     Una deducción que conviene que el propietario conozca: un pago cobrado y en revisión se
     resuelve fuera del sistema; si procede dar la anualidad, se registra como cortesía (importe 0
     y el número del pago en el motivo) para no contar dos veces el dinero.
+  - `tasks` ✅: `tasks.md` con 104 tareas (T001–T004, la preparación, hechas):
+    - base T005–T027, con su punto de control;
+    - MVP US1–US4 T028–T057, con punto de control en T056;
+    - US5–US9 T058–T091;
+    - pulido T092–T100;
+    - validación con Stripe en modo de pruebas T101–T103, en su propia fase y bloqueada hasta
+      que el propietario la prepare;
+    - cierre T104.
+
+    Cada historia lleva pytest, vitest y su parte de `verificar-area-pagos.mjs`. Sin Stripe real,
+    el script recrea la API con credenciales ficticias y firma él mismo los avisos que envía al
+    webhook a través de Caddy (R23). Ajustes de coherencia en el mismo commit:
+    - el estado `pendiente` solo cambia `membresia.estado()`, no `estados_sql` (R9 y
+      data-model);
+    - `test_pagos_pasarela.py` entra en el plan y en R23.
 - **014-membresia-carnet ✅** (rama `014-membresia-carnet`, fusionada en `main` con `--no-ff` el
   2026-12-21, y subida a `origin` el mismo día): planes, anualidades, carnet y verificador. Ciclo
   SDD completo:
@@ -984,8 +999,9 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **014-membresia-carnet**: todas las historias y el pulido (T092–T096)
-     terminados; quedan `converge` (T097) y el cierre (T098).
+  1. Seguir el ciclo de la **015-pagos-stripe**: `analyze` y, con los críticos corregidos,
+     `implement` desde la base (T005). La validación con Stripe en modo de pruebas (T101–T103)
+     espera a que el propietario prepare `.env.stripe-pruebas` y `stripe listen`.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
      apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.
