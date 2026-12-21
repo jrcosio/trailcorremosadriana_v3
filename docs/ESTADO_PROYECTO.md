@@ -59,6 +59,17 @@
     - US5, US6, US7, US10, US8 y US9 en T055–T091;
     - pulido T092–T098: documentación, verificación en navegador, regresión, capturas
       «después», área apagada, `converge` y cierre.
+  - `analyze` ✅: 17 hallazgos, todos corregidos antes de implementar:
+    - crítico (constitución I): Planes, los diálogos de la ficha del socio y el Resumen se
+      revisan también a 360, 768, 1024 y 1440 px con axe 0 (T067, T073, T086 y T091);
+    - altos: campos del modelo sin citar (T007), la cuenta invitada con `invitada_*` rellenas
+      (T075) y el tiempo del acceso de una invitada cuantificado (FR-044: menos de 100 ms en
+      20 intentos, como en la 013);
+    - medios y bajos: los cinco estados en las vistas nuevas, las vistas de demostración sin
+      API, los 2 s del verificador (SC-002) y el minuto del alta (SC-008), el origen del alta en
+      el listado (FR-031), `no-referrer` en la invitación y casos límite del alta.
+
+    Cobertura: 65 de 67 requisitos con tareas antes de corregir; ahora, todos.
 - **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
@@ -466,8 +477,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **014-membresia-carnet**: `analyze`, `implement` por historias
-     (desde T005), pruebas, `converge` y cierre.
+  1. Seguir el ciclo de la **014-membresia-carnet**: `implement` por historias (desde T005),
+     pruebas, `converge` y cierre.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
      apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.

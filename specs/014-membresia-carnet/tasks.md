@@ -62,10 +62,10 @@ filtro de registros, rutas vacías, infraestructura y armazones del frontend.
 - [ ] T005 Añadir `segno` con `cd backend && uv add segno` (versión fijada en `pyproject.toml` y `uv.lock`) y comprobar que la imagen de `api` se construye (`dc build api`) (R11)
 - [ ] T006 Ampliar `Settings` en `backend/app/core/config.py` con `carnet_secreto` (vacío por defecto), la constante `SECRETO_CARNET_DESARROLLO` y la propiedad `secreto_carnet`, que devuelve la configurada o, solo si `entorno != "produccion"`, la de desarrollo. El validador `_area_en_produccion` exige además, con el área encendida en producción, un `CARNET_SECRETO` de 32 caracteres o más, con un mensaje sin valores secretos (R21, FR-051). Añadir los casos (falta, 31 caracteres, 32 caracteres, área apagada) a `backend/tests/test_area_aislamiento.py`, junto a las pruebas del validador de la 013
 - [ ] T007 [P] Crear `backend/app/models/membresia.py` con los modelos:
-  - `PlanSocio`: `data-model.md` `PlanSocio.codigo`, `PlanSocio.nombre`, `PlanSocio.descripcion`, `PlanSocio.importe_centimos`, `PlanSocio.moneda`, `PlanSocio.visible`, `PlanSocio.renovacion_manual`, `PlanSocio.renovacion_automatica`, `PlanSocio.stripe_price_unico`, `PlanSocio.stripe_price_recurrente` y `PlanSocio.version`;
-  - `Socio`: `data-model.md` `Socio.cuenta_id`, `Socio.numero`, `Socio.plan_id`, `Socio.renovacion`, `Socio.suspendido_en`, `Socio.motivo_suspension`, `Socio.version` y `Socio.creado_en`;
-  - `Anualidad`: `data-model.md` `Anualidad.socio_id`, `Anualidad.plan_id`, `Anualidad.inicio`, `Anualidad.fin`, `Anualidad.origen`, `Anualidad.medio`, `Anualidad.importe_centimos`, `Anualidad.moneda`, `Anualidad.motivo`, `Anualidad.cobrado_el`, `Anualidad.registrada_por`, `Anualidad.pago_id`, `Anualidad.revocada_en`, `Anualidad.motivo_revocacion` y `Anualidad.revocada_por`, con `ck_anualidades_origen_coherente`, `ck_anualidades_revocacion_completa` y la `ExcludeConstraint` `ex_anualidades_sin_solape` (R5);
-  - `Carnet`: `data-model.md` `Carnet.socio_id`, `Carnet.token_hash` y `Carnet.revocado_en`, con el índice único parcial `uq_carnets_vigente`;
+  - `PlanSocio`: `data-model.md` `PlanSocio.id`, `PlanSocio.codigo`, `PlanSocio.nombre`, `PlanSocio.descripcion`, `PlanSocio.importe_centimos`, `PlanSocio.moneda`, `PlanSocio.visible`, `PlanSocio.renovacion_manual`, `PlanSocio.renovacion_automatica`, `PlanSocio.stripe_price_unico`, `PlanSocio.stripe_price_recurrente`, `PlanSocio.version`, `PlanSocio.creado_en` y `PlanSocio.actualizado_en`;
+  - `Socio`: `data-model.md` `Socio.id`, `Socio.cuenta_id`, `Socio.numero`, `Socio.plan_id`, `Socio.renovacion`, `Socio.suspendido_en`, `Socio.motivo_suspension`, `Socio.version`, `Socio.creado_en` y `Socio.actualizado_en`;
+  - `Anualidad`: `data-model.md` `Anualidad.id`, `Anualidad.socio_id`, `Anualidad.plan_id`, `Anualidad.inicio`, `Anualidad.fin`, `Anualidad.origen`, `Anualidad.medio`, `Anualidad.importe_centimos`, `Anualidad.moneda`, `Anualidad.motivo`, `Anualidad.cobrado_el`, `Anualidad.registrada_por`, `Anualidad.pago_id`, `Anualidad.revocada_en`, `Anualidad.motivo_revocacion`, `Anualidad.revocada_por` y `Anualidad.creado_en`, con `ck_anualidades_origen_coherente`, `ck_anualidades_revocacion_completa` y la `ExcludeConstraint` `ex_anualidades_sin_solape` (R5);
+  - `Carnet`: `data-model.md` `Carnet.id`, `Carnet.socio_id`, `Carnet.token_hash`, `Carnet.creado_en` y `Carnet.revocado_en`, con el índice único parcial `uq_carnets_vigente`;
   - `Contador`: `data-model.md` `Contador.nombre` y `Contador.valor`.
 
   Registrarlos en `backend/app/models/__init__.py`.
@@ -119,12 +119,16 @@ filtro de registros, rutas vacías, infraestructura y armazones del frontend.
   - hora conservada en UTC y un instante cercano al cambio de hora;
   - `vigente_hasta` con una cadena contigua, con un hueco por revocación y con una anualidad futura separada;
   - `vencimiento`, `caducada_en` e `inicio_siguiente` en cada caso.
+
+  Las filas se insertan por SQL: el ayudante `conceder` no funciona hasta T031.
 - [ ] T013 [P] Escribir `backend/tests/test_membresia_estado.py`:
   - `sin_membresia` sin socio y con todas las anualidades revocadas;
   - `activa` en `inicio` y un microsegundo antes de `fin`, y `caducada` en `fin` exacto;
   - `suspendida` con anualidad vigente;
   - `socio_vigente` falso con la cuenta suspendida o dada de baja;
   - las expresiones SQL de T011 dan el mismo estado, vencimiento, plan mostrado y origen del alta que el cálculo en Python en un conjunto de casos (SC-006).
+
+  Como en T012, las filas se insertan por SQL.
 - [ ] T014 Crear `backend/app/services/carnets.py` (R8, R9, R11):
   - `derivar_token(secreto, carnet_id)` con HMAC-SHA256 y base64url de 43 caracteres;
   - `emitir(db, socio, ahora)`, que guarda solo `data-model.md` `Carnet.token_hash` con `huella`;
@@ -172,7 +176,7 @@ filtro de registros, rutas vacías, infraestructura y armazones del frontend.
 
   Ampliar `frontend/src/area/lib/cuenta.ts` con el tipo `Membresia` de `contracts/area-membresia.openapi.yaml` y crear los tipos `PlanArea`, `Carnet` y `Verificacion`.
 - [ ] T024 [P] Añadir «Socios» y «Planes» a `frontend/src/components/admin/area/secciones.ts`, en el orden Resumen, Socios, Cuentas, Planes y Auditoría (tipo `SeccionArea.ruta` ampliado). En `frontend/src/components/admin/area/AreaAdmin.tsx`, admitir `id` en `socios` y `planes`, con vistas provisionales, el aviso de demostración (`previewOnly`, sin API) y el de área apagada. Añadir a `frontend/src/components/admin/area/lib/api.ts` los tipos del panel de `contracts/admin-socios.openapi.yaml`
-- [ ] T025 Crear `frontend/tests/area-membresia.test.tsx` con la base: `numeroSocio` (1 → «0001», 42 → «0042», 12345 → «12345»), `euros`, `centimosDeEuros` (casos válidos y rechazos), `fechaHoraPeninsular` en invierno y en verano, y el orden de `SECCIONES_AREA`. Preparar en `frontend/tests/ortografia.test.tsx` la inclusión de los textos nuevos del área y del panel
+- [ ] T025 Crear `frontend/tests/area-membresia.test.tsx` con la base: `numeroSocio` (1 → «0001», 42 → «0042», 12345 → «12345»), `euros`, `centimosDeEuros` (casos válidos y rechazos), `fechaHoraPeninsular` en invierno y en verano, y el orden de `SECCIONES_AREA`. Comprobar que `/pantallas/admin/area-penasagra/socios` y `/planes` (`previewOnly`) muestran el aviso «Vista de diseño» sin llamar a la API (constitución III), como `frontend/tests/area-cuentas.test.tsx`. Preparar en `frontend/tests/ortografia.test.tsx` la inclusión de los textos nuevos del área y del panel
 
 ### Punto de control de la base
 
@@ -181,7 +185,7 @@ filtro de registros, rutas vacías, infraestructura y armazones del frontend.
   - vitest, typecheck y build;
   - `curl -I` a `/verificar/<43 caracteres>`: 200 con `noindex`, `no-referrer` y `no-store`;
   - `/verificar`, `/verificar/abc` y `/verificar/index.html`: 404;
-  - `/area-penasagra/invitacion`: 200;
+  - `/area-penasagra/invitacion`: 200 con `Referrer-Policy: no-referrer` (FR-043);
   - con `AREA_ACTIVA=no dc up -d web api`, todas en 404.
 - [ ] T027 Seguimiento de la base en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(014): base de membresía (tablas, cálculo, carnet, filtro de registros y rutas)`
 
@@ -206,11 +210,12 @@ termina la primera.
   - **Renovación con una vigente**: empieza en su `fin` y el número no cambia. Tras caducar: empieza ahora.
   - **400 nombrando el campo**:
     - sin motivo o con 2 o 501 caracteres;
-    - manual sin medio o con importe 0;
+    - manual sin medio o con importe 0, negativo o no entero;
     - cortesía con importe o con medio;
     - `cobrado_el` futura;
     - `origen=stripe`;
     - plan desconocido.
+  - **Fecha de cobro antigua** (anterior a la apertura del área): se admite y no cambia las fechas de la anualidad.
   - **409**:
     - cuenta suspendida o dada de baja, con el motivo;
     - `inicio_previsto` distinto del calculado (un doble envío con `null` crea una sola anualidad).
@@ -255,7 +260,7 @@ termina la primera.
   - `contextoPanel` y `contextoConSesion`, como en `verificar-area-cuentas.mjs`;
   - limpieza final, en orden: carnets, anualidades, socios, cuentas, auditoría de esas entidades, correos, claves nuevas de límites, valor anterior del contador y mensajes de Mailpit.
 
-  Primer recorrido: alta manual desde la ficha de la cuenta (confirmación «Empezará ahora»), número asignado y segunda alta («Empezará el …») a 360, 768, 1024 y 1440 px, con axe 0 y sin desbordamiento.
+  Primer recorrido: alta manual desde la ficha de la cuenta (confirmación «Empezará ahora»), número asignado y segunda alta («Empezará el …») a 360, 768, 1024 y 1440 px, con axe 0 y sin desbordamiento. Medir el alta desde la ficha de la cuenta hasta la confirmación: menos de 1 minuto (SC-008).
 - [ ] T036 [US1] Ejecutar pytest, ruff, vitest, typecheck y `verificar-area-membresia.mjs`; seguimiento en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(014): alta manual y de cortesía (US1)`
 
 ---
@@ -285,7 +290,7 @@ cierra con Esc; una cuenta sin membresía ve «Hazte socio».
   - **`Carnet`**: «N.º de socio 0042», nombre, modalidad, «Activa» en `pill`, «Válida hasta 21/12/2027, 11:32», `<svg role="img">` con un `<path>`, «Ampliar QR» y «Corremos por Adriana»;
   - **activa**: el hueco «Aún no hay ventajas publicadas»;
   - **`sin_membresia`**: «Hazte socio» con las modalidades, «Importe pendiente de aprobación» sin ningún importe inventado, el motivo y el enlace a `/contacto`;
-  - **`caducada`**: «Renovar» y «Caducó el …»;
+  - **`caducada`**: «Renovar», «Caducó el …» y el enlace a `/contacto` (FR-022);
   - **`suspendida`**: el aviso sin carnet.
 
   Añadir los textos a `frontend/tests/ortografia.test.tsx`.
@@ -359,7 +364,7 @@ suspendido, uno caducado, uno revocado y un código inventado dan el mismo «Mem
   Estilos en `frontend/src/styles/area.css`. Comprobar con el build que `index-*.js` solo crece en el cargador dinámico (R18)
 - [ ] T048 [US3] Ampliar `frontend/scripts/verificar-area-membresia.mjs`:
   - token del carnet calculado con el HMAC y el secreto de desarrollo o `CARNET_SECRETO`;
-  - `/verificar/<token>` a 360, 768, 1024 y 1440 px: «Socio activo», titular y vigencia, sin cabecera ni pie, axe 0 y sin desbordamiento;
+  - `/verificar/<token>` a 360, 768, 1024 y 1440 px: «Socio activo», titular y vigencia en menos de 2 s desde la navegación (SC-002), sin cabecera ni pie, axe 0 y sin desbordamiento;
   - todas las peticiones al mismo origen y ninguna a `/api/content`;
   - cabeceras de la página y de la API;
   - un token alterado da «Membresía no activa»;
@@ -414,7 +419,7 @@ celda que empezaba por «=».
 
 - [ ] T055 [P] [US5] Ampliar `backend/tests/test_admin_socios.py` con el listado, la ficha y la exportación:
   - **Listado**:
-    - con un conjunto de socios en cada estado, cada filtro (`q` por número, nombre y correo, `estado`, `estado_cuenta`, `plan`, `renovacion`, `origen_alta`, fechas de alta y de vencimiento y `caducan_en_dias`) da el mismo `total` que una consulta directa;
+    - con un conjunto de socios en cada estado, cada filtro (`q` por número, nombre, apellidos y correo, `estado`, `estado_cuenta`, `plan`, `renovacion`, `origen_alta`, fechas de alta y de vencimiento y `caducan_en_dias`) da el mismo `total` que una consulta directa;
     - `%`, `_` y `\` se buscan como texto;
     - orden por número estable entre páginas;
     - 400 con `limite` 101, `desde` posterior a `hasta`, `caducan_en_dias` 0 o 367, o un estado desconocido.
@@ -427,7 +432,7 @@ celda que empezaba por «=».
     - el filtro vacío da solo la cabecera;
     - exactamente un `socios.exportados` por petición, con los filtros, `busqueda: true` sin el texto de `q` y el número de filas (SC-007).
   - **Aislamiento**: una cookie de corredor da 401.
-- [ ] T056 [P] [US5] Añadir a `frontend/tests/area-membresia.test.tsx`: las funciones puras `filtrosDeUrl` y `urlDeFiltros` (ida y vuelta, y descarte de valores desconocidos), el marcado de la tabla de socios (número con cuatro cifras, estado en palabras, «Cuenta dada de baja») y el de la ficha (origen y revocación)
+- [ ] T056 [P] [US5] Añadir a `frontend/tests/area-membresia.test.tsx`: las funciones puras `filtrosDeUrl` y `urlDeFiltros` (ida y vuelta, y descarte de valores desconocidos), el marcado de la tabla de socios (número con cuatro cifras, estado en palabras, origen del alta en palabras —«Registrada por administración», «Cortesía»— y «Cuenta dada de baja») y el de la ficha (origen y revocación)
 
 ### Implementation for User Story 5
 
@@ -438,7 +443,8 @@ celda que empezaba por «=».
 - [ ] T058 [US5] Añadir a `backend/app/api/admin_area_socios.py` `GET /api/admin/area/socios` y `GET /api/admin/area/socios/exportar` (`text/csv; charset=utf-8`, `Content-Disposition` con `socios-AAAA-MM-DD.csv`), y completar `GET /api/admin/area/socios/{id}` según `contracts/admin-socios.openapi.yaml`
 - [ ] T059 [US5] Crear `frontend/src/components/admin/area/Socios.tsx`:
   - búsqueda y filtros sincronizados con la URL (`history.replaceState`);
-  - tabla paginada con el patrón de `Cuentas.tsx` y `Paginacion`;
+  - tabla paginada con el patrón de `Cuentas.tsx` y `Paginacion`, con las columnas de FR-031 y el origen del alta en palabras (FR-016);
+  - los cinco estados de FR-052 con `useDatosPanel`, `Cargando` y `ErrorCarga` (vacío, carga, error con Reintentar, sesión caducada y acceso denegado);
   - «Exportar CSV» con una confirmación que muestra el número de filas, y descarga con `fetch` y `Blob`.
 
   Completar `FichaSocio.tsx` con contacto, estado de la cuenta y de la membresía, anualidades con todos sus datos, carnet y últimas acciones. Engancharlas en `AreaAdmin.tsx`.
@@ -469,8 +475,8 @@ devuelve a «Socio activo»; regenerar invalida el QR anterior.
 
 - [ ] T064 [US6] Implementar `suspender(db, socio_id, motivo, version, admin_id)` y `reactivar(...)` en `backend/app/services/membresia.py` (R6), con `FOR UPDATE`, comparación de `data-model.md` `Socio.version` y auditoría; usar `carnets.regenerar` con `causa: panel`
 - [ ] T065 [US6] Añadir a `backend/app/api/admin_area_socios.py` `POST /socios/{id}/suspender`, `/reactivar` y `/carnet/regenerar` según `contracts/admin-socios.openapi.yaml`
-- [ ] T066 [US6] Añadir a `frontend/src/components/admin/area/FichaSocio.tsx` las acciones «Suspender», «Reactivar» y «Regenerar carnet», cada una con su diálogo y motivo; ante el 409, mensaje y recarga de la ficha
-- [ ] T067 [US6] Ampliar `frontend/scripts/verificar-area-membresia.mjs`: suspender (verificador «Membresía no activa» e inicio con el aviso), reactivar («Socio activo»), regenerar (QR anterior no activo y nuevo activo) y conflicto con dos pestañas
+- [ ] T066 [US6] Añadir a `frontend/src/components/admin/area/FichaSocio.tsx` las acciones «Suspender», «Reactivar» y «Regenerar carnet», cada una con su diálogo y motivo; ante el 409, mensaje y recarga de la ficha. La ficha resuelve los cinco estados de FR-052, también el socio inexistente («Este socio no existe.»)
+- [ ] T067 [US6] Ampliar `frontend/scripts/verificar-area-membresia.mjs`: suspender (verificador «Membresía no activa» e inicio con el aviso), reactivar («Socio activo»), regenerar (QR anterior no activo y nuevo activo) y conflicto con dos pestañas; cada diálogo abierto a 360, 768, 1024 y 1440 px con axe 0 y sin desbordamiento (constitución I, SC-009)
 - [ ] T068 [US6] Ejecutar las pruebas y el script; seguimiento y commit `feat(014): suspender, reactivar y regenerar el carnet (US6)`
 
 ---
@@ -500,8 +506,8 @@ registradas conservan su importe y dos pestañas dan conflicto.
 ### Implementation for User Story 7
 
 - [ ] T071 [US7] Implementar `actualizar(db, plan_id, cambios, version, admin_id)` en `backend/app/services/planes.py` (R14), con validación, 409 y auditoría, y `GET /api/admin/area/planes`, `GET /planes/{id}` y `PATCH /planes/{id}` en `backend/app/api/admin_area_planes.py`. Registrar las etiquetas «nombre», «descripción», «importe», «visibilidad», «renovación manual» y «versión»
-- [ ] T072 [US7] Crear `frontend/src/components/admin/area/Planes.tsx` y `EditorPlan.tsx` (patrón `admin-editor`, importe en euros con `centimosDeEuros`, `version`, mensaje de conflicto) y engancharlos en `AreaAdmin.tsx`
-- [ ] T073 [US7] Ampliar `frontend/scripts/verificar-area-membresia.mjs`: editar el importe y la descripción de Base, ver «20,00 €» en «Hazte socio» de una cuenta sin membresía sin opción de contratar, conflicto con dos pestañas y restaurar el plan como estaba
+- [ ] T072 [US7] Crear `frontend/src/components/admin/area/Planes.tsx` y `EditorPlan.tsx` (patrón `admin-editor`, importe en euros con `centimosDeEuros`, `version`, mensaje de conflicto y los cinco estados de FR-052) y engancharlos en `AreaAdmin.tsx`
+- [ ] T073 [US7] Ampliar `frontend/scripts/verificar-area-membresia.mjs`: editar el importe y la descripción de Base, ver «20,00 €» en «Hazte socio» de una cuenta sin membresía sin opción de contratar, conflicto con dos pestañas, la lista y el editor a 360, 768, 1024 y 1440 px con axe 0 y sin desbordamiento (constitución I, SC-009) y restaurar el plan como estaba
 - [ ] T074 [US7] Ejecutar las pruebas y el script; seguimiento y commit `feat(014): configuración de los planes (US7)`
 
 ---
@@ -518,14 +524,14 @@ contraseña aceptando las condiciones y ver el carnet con la sesión iniciada.
 
 - [ ] T075 [P] [US10] Escribir `backend/tests/test_invitacion.py`:
   - **Invitar**:
-    - crea la cuenta `activa`, sin verificar, con `data-model.md` `Cuenta.invitada_en`, `Cuenta.invitada_por`, `Cuenta.condiciones_version` y `Cuenta.condiciones_aceptadas_en` nulas;
+    - crea la cuenta `activa` y sin verificar, con `data-model.md` `Cuenta.invitada_en` y `Cuenta.invitada_por` rellenas y `Cuenta.condiciones_version` y `Cuenta.condiciones_aceptadas_en` nulas;
     - encola `invitacion` con un enlace de 7 días;
     - audita `cuenta.invitada`;
     - normaliza el correo;
     - 409 con `cuenta_id` si ya existe;
     - 400 nombrando el campo.
   - **Antes de aceptar**:
-    - el acceso con cualquier contraseña da el 401 genérico, en un tiempo comparable al de un correo inexistente;
+    - el acceso con cualquier contraseña da el 401 genérico; en 20 intentos de cada tipo, la diferencia media con un correo inexistente es inferior a 100 ms (FR-044, como el FR-009 de la 013);
     - `password/solicitar`, `cuentas` y `correo/reenviar` responden igual que siempre y encolan una invitación nueva, que invalida la anterior.
   - **Reenviar**:
     - `reenviar-invitacion` invalida el enlace anterior y audita;
@@ -556,7 +562,7 @@ contraseña aceptando las condiciones y ver el carnet con la sesión iniciada.
   - en `backend/app/api/area_cuenta.py`: `POST /api/area/invitacion/aceptar` (Origin, límite de enlaces no válidos y cookies como `POST /sesion`).
 
   Registrar las etiquetas «enlace», «contraseña» y «condiciones».
-- [ ] T079 [US10] Crear `frontend/src/area/pantallas/Invitacion.tsx` (token con `useTokenDeLaUrl` y retirado de la URL, `CampoPassword`, condiciones y paso a `/area-penasagra` con la sesión) y añadir la ruta `invitacion` a `frontend/src/area/Area.tsx`. En el panel:
+- [ ] T079 [US10] Crear `frontend/src/area/pantallas/Invitacion.tsx` (token con `useTokenDeLaUrl` y retirado de la URL, `CampoPassword`, condiciones y paso a `/area-penasagra` con la sesión; sin token, enlace no válido y error recuperable con Reintentar, FR-052) y añadir la ruta `invitacion` a `frontend/src/area/Area.tsx`. En el panel:
   - «Crear cuenta e invitar» en `Cuentas.tsx`;
   - «Invitación pendiente» y «Reenviar invitación» en `FichaCuenta.tsx`.
 - [ ] T080 [US10] Ampliar `frontend/scripts/verificar-area-membresia.mjs`:
@@ -592,7 +598,7 @@ enlace abre un listado con el mismo total.
 
 - [ ] T084 [US8] Implementar `resumen(db, desde, hasta, ahora)` en `backend/app/services/membresia.py` (R15) y mover `GET /api/admin/area/resumen` de `backend/app/api/admin_area_cuentas.py` a `backend/app/api/admin_area_socios.py`, con `desde` y `hasta` y el cuerpo ampliado de forma aditiva
 - [ ] T085 [US8] Ampliar `frontend/src/components/admin/area/Resumen.tsx` con el bloque «Socios»: indicadores enlazados a `/admin/area-penasagra/socios?<filtro>` y periodo con dos campos de fecha
-- [ ] T086 [US8] Ampliar `frontend/scripts/verificar-area-membresia.mjs`: cada enlace del resumen abre un listado con el mismo total; capturas del Resumen en `frontend/capturas/despues-014-area` comparadas con `antes-014-area` (solo cambia el bloque nuevo)
+- [ ] T086 [US8] Ampliar `frontend/scripts/verificar-area-membresia.mjs`: cada enlace del resumen abre un listado con el mismo total; el Resumen a 360, 768, 1024 y 1440 px con axe 0 y sin desbordamiento, y sus capturas en `frontend/capturas/despues-014-area` comparadas con `antes-014-area` (solo cambia el bloque nuevo; constitución I)
 - [ ] T087 [US8] Ejecutar las pruebas y el script; seguimiento y commit `feat(014): resumen de socios (US8)`
 
 ---
@@ -619,7 +625,7 @@ otra, y la anualidad sigue en el historial como revocada y auditada.
 
 - [ ] T089 [US9] Implementar `revocar_anualidad(db, anualidad_id, motivo, admin_id)` en `backend/app/services/membresia.py` (R7), con el socio bloqueado, y `POST /api/admin/area/anualidades/{id}/revocar` en `backend/app/api/admin_area_socios.py`
 - [ ] T090 [US9] Añadir a `frontend/src/components/admin/area/FichaSocio.tsx` «Revocar» en cada anualidad no revocada (diálogo con motivo y aviso del efecto) y la marca «Revocada el … — motivo» en el historial, con su prueba de marcado en `frontend/tests/area-membresia.test.tsx`
-- [ ] T091 [US9] Ampliar `frontend/scripts/verificar-area-membresia.mjs` con la revocación de la anualidad vigente (estado, historial y verificador); ejecutar las pruebas; seguimiento y commit `feat(014): revocar una anualidad (US9)`
+- [ ] T091 [US9] Ampliar `frontend/scripts/verificar-area-membresia.mjs` con la revocación de la anualidad vigente (estado, historial y verificador) y el diálogo a 360, 768, 1024 y 1440 px con axe 0 y sin desbordamiento (constitución I); ejecutar las pruebas; seguimiento y commit `feat(014): revocar una anualidad (US9)`
 
 ---
 
@@ -632,7 +638,7 @@ otra, y la anualidad sigue en el historial como revocada y auditada.
   - `docs/desarrollo.md`: `CARNET_SECRETO` en local, `verificar-area-membresia.mjs` y el cálculo del token en el script;
   - `docs/operacion.md`: `CARNET_SECRETO` en producción y su rotación, el verificador sin registro de acceso en Caddy, el filtro de uvicorn y el área apagada.
 - [ ] T093 [P] Actualizar `docs/referencia/03_MAPA_PANTALLAS.md` con el bloque de membresía del inicio, el verificador, la invitación y las vistas del panel (Socios, ficha, Planes y editor)
-- [ ] T094 [P] Ampliar `frontend/scripts/verificar-rutas.mjs` (área encendida: `/verificar/<43>` con 200 y sus cabeceras, `/verificar`, `/verificar/abc` y `/verificar/index.html` con 404, `/area-penasagra/invitacion` con 200; área apagada: todas con 404) y `frontend/scripts/verificar-accesibilidad.mjs` (verificador con un token desconocido e invitación sin token), limpiando las claves nuevas de límites
+- [ ] T094 [P] Ampliar `frontend/scripts/verificar-rutas.mjs` (área encendida: `/verificar/<43>` con 200 y sus cabeceras, `/verificar`, `/verificar/abc` y `/verificar/index.html` con 404, `/area-penasagra/invitacion` con 200 y `no-referrer`; área apagada: todas con 404) y `frontend/scripts/verificar-accesibilidad.mjs` (verificador con un token desconocido e invitación sin token), limpiando las claves nuevas de límites
 - [ ] T095 Regresión completa:
   - pytest (`dc --profile test run --rm --build api-test`), ruff `check` y `format --check`, vitest, typecheck y build, comparando el tamaño de `index-*.js` con T002;
   - `verificar-rutas.mjs`, `verificar-accesibilidad.mjs` y `verificar-panel-aa.mjs`;

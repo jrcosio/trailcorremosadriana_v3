@@ -153,7 +153,7 @@ backend/
 │   ├── api/{deps_area,area_cuenta,admin_area_cuentas}.py                             # requiere_socio, aceptar, invitar
 │   └── main.py                                         # routers, etiquetas y filtro OcultarTokens
 └── tests/
-    ├── conftest.py                                     # conceder, socio_vigente, reloj
+    ├── conftest.py                                     # conceder, socio_vigente y token_carnet
     └── test_membresia_{migracion,fechas,estado,concurrencia}.py, test_carnet.py, test_verificador.py,
         test_admin_socios.py, test_admin_planes.py, test_invitacion.py
 

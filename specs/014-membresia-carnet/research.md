@@ -472,7 +472,7 @@ la constitución, la spec (FR/SC) o una decisión del propietario (P#). Se apoya
     retira de la URL con `history.replaceState` (como `Recuperar`), pide la contraseña (con
     `CampoPassword` y la validación de la 013) y la aceptación de las condiciones, y al terminar
     va a `/area-penasagra` con la sesión abierta.
-  - **`lib/api.ts` y `lib/textos.ts`**: tipos y textos nuevos. `formatoNumeroSocio`,
+  - **`lib/api.ts` y `lib/textos.ts`**: tipos y textos nuevos. `numeroSocio`,
     `euros(centimos)` y `centimosDeEuros(texto)` como funciones puras con pruebas.
 - **Razón**: FR-018–FR-023, FR-052 y BASE_COMUN §8.
 

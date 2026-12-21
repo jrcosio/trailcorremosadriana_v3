@@ -71,7 +71,7 @@ Precisiones de esta sesión, deducidas sin pregunta:
   registrar la cuota a mano y enlazan a la página de contacto, que sigue con `mailto` (P15 y
   constitución); FR-022;
 - la modalidad que muestran el carnet, la ficha y el listado es la de la anualidad vigente; sin
-  anualidad vigente, la de la última registrada (FR-018).
+  anualidad vigente, la de la última no revocada (FR-018).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -480,7 +480,7 @@ que el carnet se ve.
   modalidad, el estado en palabras, «Válida hasta» con la fecha de fin de la vigencia en hora
   peninsular, el código QR y la mención «Corremos por Adriana». No usa fórmulas con género
   («Socia n.º») porque el género no se guarda. La modalidad mostrada (en el carnet, la ficha y el
-  listado) es la de la anualidad vigente; sin anualidad vigente, la de la última registrada.
+  listado) es la de la anualidad vigente; sin anualidad vigente, la de la última no revocada.
 - **FR-019**: El QR MUST contener solo la dirección pública del verificador con el código del
   carnet: nunca el nombre, el correo ni el número de socio.
 - **FR-020**: El socio MUST poder ampliar el QR en un diálogo accesible (foco atrapado, cierre con
@@ -530,7 +530,7 @@ que el carnet se ve.
 
 - **FR-031**: El panel MUST ofrecer una sección «Socios» con un listado paginado (hasta 100 por
   página, con total y orden estable) con número, nombre, correo, modalidad, estado de la membresía,
-  alta inicial, vencimiento y renovación. Permite buscar por nombre, apellidos, correo o número y
+  alta inicial, vencimiento, renovación y origen del alta (en palabras, FR-016). Permite buscar por nombre, apellidos, correo o número y
   filtrar por estado, modalidad, renovación y fechas de alta y de vencimiento. Todo se filtra en el
   servidor.
 - **FR-032**: La ficha de un socio MUST mostrar sus datos de contacto, el estado de la cuenta y el
@@ -590,7 +590,8 @@ que el carnet se ve.
   abrirlo, la página no envía su dirección a terceros y los intentos con enlaces no válidos se
   limitan por origen de red.
 - **FR-044**: Una cuenta pendiente de activar MUST NOT poder entrar con contraseña: el acceso
-  falla con el mismo mensaje y en un tiempo comparable al de un correo sin cuenta. Pedir la
+  falla con el mismo mensaje y en un tiempo comparable al de un correo sin cuenta (en 20 intentos
+  de cada tipo, una diferencia media inferior a 100 ms, como en la feature 013). Pedir la
   recuperación de la contraseña, registrarse con ese correo o pedir de nuevo el enlace de
   confirmación responde igual que siempre (sin revelar nada) y reenvía la invitación.
 - **FR-045**: El administrador MUST poder reenviar la invitación (el enlace anterior deja de valer)
