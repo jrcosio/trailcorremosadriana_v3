@@ -72,6 +72,15 @@ export type CheckoutCreado = { pago_id: number; checkout_url: string };
 export const POR_PAGINA = 20;
 export const RUTA_MIS_PAGOS = '/area-penasagra/pagos';
 
+/** Solo admite la página de pago alojada (https); la dirección la da el servidor (FR-012, FR-033). */
+export function esPaginaDePago(url: string): boolean {
+  try {
+    return new URL(url).protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
 export function membresia(): Promise<Resultado<MembresiaPagos>> {
   return pedir<MembresiaPagos>('/api/area/yo/membresia');
 }

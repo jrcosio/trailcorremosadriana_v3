@@ -14,7 +14,10 @@
 //     ajeno y la vuelta desde otro origen con y sin sesión;
 //   - renovación (US4): el resumen de un socio vigente con su fecha de inicio y, tras el aviso,
 //     la vigencia nueva con el mismo número;
-//   - Mis pagos (US5): 23 pagos sembrados (uno con recibo), la paginación y la lista vacía.
+//   - Mis pagos (US5): 23 pagos sembrados (uno con recibo), la paginación y la lista vacía;
+//   - pago sin terminar (US6, P26): «Continuar el pago» vuelve a la página de Stripe sembrada
+//     (interceptada con `page.route`, sin salir del equipo), el diálogo «Anularlo», el rechazo de
+//     la clave ficticia con el pago aún abierto y la anulación en dos pulsaciones (SC-009).
 // Deja los datos como estaban: retira los pagos, avisos, incidencias, anualidades, socios,
 // carnets, correos, auditoría y cuentas de esta pasada (`*-<sufijo>@example.test`), las claves
 // nuevas de `limites_login`, devuelve el contador de socios y los planes a su valor anterior y
@@ -123,13 +126,15 @@ async function limpiarMailpit() {
 
 const browser = await navegador();
 const externas = new Set();
+// Páginas de Stripe que `page.route` responde sin salir del equipo (US6): no cuentan como externas.
+const simuladas = new Set();
 const erroresJs = [];
 
 async function nuevoContexto(opciones = {}) {
   const ctx = await browser.newContext(opciones);
   ctx.on('request', (r) => {
     const u = new URL(r.url());
-    if (u.origin !== origen && !u.protocol.startsWith('data')) externas.add(u.origin);
+    if (u.origin !== origen && !u.protocol.startsWith('data') && !simuladas.has(r.url())) externas.add(u.origin);
   });
   ctx.on('page', (pg) => pg.on('pageerror', (e) => erroresJs.push(e.message)));
   return ctx;
@@ -431,7 +436,7 @@ async function us3Resultado(cuentas) {
   const pg = await ctx.newPage();
   await pg.goto(`${base}/area-penasagra`, { waitUntil: 'networkidle' });
   await pg.waitForSelector('#pago-pendiente');
-  const enlace = await pg.getAttribute('#pago-pendiente ~ .area-enlaces a.button', 'href');
+  const enlace = await pg.getAttribute('#pago-pendiente ~ .area-enlaces a:has-text("Consultar el estado")', 'href');
   if (enlace !== rutaResultado(pago.id)) fallo(`US3 inicio: «Consultar el estado» lleva a ${enlace}`);
   else ok('US3 el inicio con un pago sin terminar: «Tienes un pago sin terminar» y «Consultar el estado» abre su resultado (FR-030)');
   await revisarAnchos(pg, 'inicio con pago sin terminar', incidencias);
@@ -541,7 +546,7 @@ async function us3Resultado(cuentas) {
   const pgR = await ctxR.newPage();
   await pgR.goto(`${base}/area-penasagra`, { waitUntil: 'networkidle' });
   await pgR.waitForSelector('.area-carnet', { timeout: 15000 }).catch(() => null);
-  const enlaceR = await pgR.getAttribute('#pago-pendiente ~ .area-enlaces a.button', 'href').catch(() => null);
+  const enlaceR = await pgR.getAttribute('#pago-pendiente ~ .area-enlaces a:has-text("Consultar el estado")', 'href').catch(() => null);
   const carnetR = await pgR.locator('.area-carnet').count();
   if (enlaceR !== rutaResultado(renovacion.id) || carnetR !== 1) fallo(`US3 renovación: enlace ${enlaceR}, ${carnetR} carnets`);
   else ok('US3 una renovación sin terminar: el inicio muestra el carnet y «Consultar el estado» de ese pago (FR-030)');
@@ -651,6 +656,148 @@ async function us5MisPagos({ teo, uma }) {
   else ok(`US5 Mis pagos con pagos y vacía a ${ANCHOS.join(', ')} px: axe 0 incumplimientos A/AA y sin desbordamiento`);
 }
 
+// ── US6 · Pago sin terminar: continuar o anular (P26, FR-033, FR-034, SC-009) ────────────────
+
+const ANULAR = 'Anularlo';
+const CONFIRMAR = 'Anular el pago';
+const esAnulacion = (id) => (r) => r.method() === 'POST' && new URL(r.url()).pathname === `/api/area/yo/pagos/${id}/anular`;
+const auditoriaDe = (pagoId) =>
+  psql(`SELECT accion || ':' || actor_tipo || ':' || coalesce(datos->>'causa', '-') FROM auditoria WHERE entidad = 'pago' AND entidad_id = ${literal(pagoId)} ORDER BY id`)
+    .split('\n')
+    .filter(Boolean);
+
+async function us6PagoAbierto({ vera, xavi }) {
+  const incidencias = [];
+  const pago = sembrarPago(vera);
+  const ctx = await contextoConSesion(vera.correo, { viewport: { width: 1440, height: 900 } });
+  const pg = await abrirMembresia(ctx);
+  let anulaciones = 0;
+  pg.on('request', (r) => esAnulacion(pago.id)(r) && anulaciones++);
+
+  // Mi membresía con el pago abierto: sus datos y las dos acciones, a los cuatro anchos.
+  await pg.waitForSelector('#pago-sin-terminar');
+  const aviso = await textoDe(pg, '.area-pago-aviso');
+  const acciones = (await pg.locator('.area-pago-aviso .area-pago-acciones button').allTextContents()).map((t) => t.trim());
+  const consultar = await pg.getAttribute('.area-pago-aviso a.text-link:has-text("Consultar el estado")', 'href').catch(() => null);
+  if (!aviso.includes('Cuota anual de socio · Base · Alta · 20,00 €') || acciones.join('|') !== 'Continuar el pago|Anularlo' || consultar !== rutaResultado(pago.id))
+    fallo(`US6 Mi membresía con el pago abierto: «${aviso}», acciones ${acciones.join('|')}, consultar ${consultar}`);
+  else ok('US6 Mi membresía con el pago abierto: concepto e importe, «Continuar el pago», «Anularlo» y «Consultar el estado» (FR-033)');
+  await revisarAnchos(pg, 'Mi membresía con el pago abierto', incidencias);
+
+  // El diálogo «Anularlo» abierto, a los cuatro anchos; Esc lo cierra sin anular nada.
+  for (const ancho of ANCHOS) {
+    await pg.setViewportSize({ width: ancho, height: 900 });
+    await pg.click(`.area-pago-acciones button:has-text("${ANULAR}")`);
+    await pg.waitForSelector('.area-dialogo');
+    await revisar(pg, ancho, 'diálogo «Anularlo»', incidencias);
+    await pg.keyboard.press('Escape');
+    await pg.waitForSelector('.area-dialogo', { state: 'detached' });
+  }
+  await pg.setViewportSize({ width: 1440, height: 900 });
+
+  // Con el teclado: el foco entra en el diálogo, no sale con Tab ni Mayús+Tab, Esc cierra y vuelve
+  // a «Anularlo». Cerrar no envía nada.
+  await pg.focus(`.area-pago-acciones button:has-text("${ANULAR}")`);
+  await pg.keyboard.press('Enter');
+  await pg.waitForSelector('.area-dialogo');
+  const titulo = await textoDe(pg, '.area-dialogo h2');
+  const dentro = [await pg.evaluate(() => Boolean(document.activeElement?.closest('.area-dialogo')))];
+  for (let i = 0; i < 5; i++) {
+    await pg.keyboard.press(i % 2 ? 'Shift+Tab' : 'Tab');
+    dentro.push(await pg.evaluate(() => Boolean(document.activeElement?.closest('.area-dialogo'))));
+  }
+  await pg.keyboard.press('Escape');
+  await pg.waitForSelector('.area-dialogo', { state: 'detached' });
+  const vuelta = await pg.evaluate((texto) => document.activeElement?.textContent?.trim() === texto, ANULAR);
+  if (titulo !== '¿Anular este pago?' || dentro.includes(false) || !vuelta || anulaciones !== 0 || pagosDe(vera.id).join() !== `pendiente:${pago.sesion}`)
+    fallo(`US6 diálogo con el teclado: «${titulo}», foco dentro ${dentro}, vuelta ${vuelta}, ${anulaciones} anulaciones, pagos ${pagosDe(vera.id).join()}`);
+  else ok('US6 «¿Anular este pago?» con el teclado: el foco no sale del diálogo, Esc cierra y vuelve a «Anularlo», y cerrar no anula nada');
+
+  // «Continuar el pago» abre la misma página de Stripe del pago, sin crear otro (FR-033). La
+  // página de Stripe la responde `page.route`: el navegador no sale del equipo.
+  const destino = `https://checkout.stripe.com/c/pay/${pago.sesion}`;
+  simuladas.add(destino);
+  await pg.route('https://checkout.stripe.com/**', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><html lang="es"><title>Stripe simulado</title><p>Stripe simulado</p></html>' }));
+  await Promise.all([pg.waitForURL(destino, { timeout: 15000 }), pg.click('.area-pago-acciones button:has-text("Continuar el pago")')]);
+  const trasContinuar = pagosDe(vera.id);
+  await pg.unroute('https://checkout.stripe.com/**');
+  if (pg.url() !== destino || trasContinuar.join() !== `pendiente:${pago.sesion}`) fallo(`US6 «Continuar el pago»: ${pg.url()}, pagos ${trasContinuar.join()}`);
+  else ok('US6 «Continuar el pago» abre la misma página de Stripe del pago sembrado, sin crear otro pago (FR-033)');
+
+  // Con la sesión ficticia, Stripe rechaza la clave al cerrarla: el error se anuncia en el diálogo,
+  // el botón pasa a «Reintentar» y el pago sigue abierto (FR-034).
+  await pg.goto(`${base}/area-penasagra/membresia`, { waitUntil: 'networkidle' });
+  await pg.waitForSelector('#pago-sin-terminar');
+  await pg.click(`.area-pago-acciones button:has-text("${ANULAR}")`);
+  await pg.click(`.area-dialogo button:has-text("${CONFIRMAR}")`);
+  await pg.waitForSelector('.area-dialogo .error-message[role="alert"]', { timeout: 60000 });
+  const error = await textoDe(pg, '.area-dialogo .error-message');
+  const reintentar = await textoDe(pg, '.area-dialogo .area-dialogo-botones button:not(.secondary)');
+  await revisar(pg, 1440, 'diálogo con el error', incidencias);
+  const trasError = pagosDe(vera.id);
+  if (error !== 'No se ha podido anular el pago. Inténtalo de nuevo.' || reintentar !== 'Reintentar' || trasError.join() !== `pendiente:${pago.sesion}`)
+    fallo(`US6 Stripe rechaza la clave al anular: «${error}», botón «${reintentar}», pagos ${trasError.join()}`);
+  else ok(`US6 Stripe rechaza la clave ficticia al anular: «${error}» en el diálogo con «Reintentar», y el pago sigue abierto (FR-034)`);
+  await pg.click('.area-dialogo button:has-text("Volver")');
+  await pg.waitForSelector('.area-dialogo', { state: 'detached' });
+
+  // Anular en dos pulsaciones (SC-009). Stripe no es real aquí: justo antes de que la petición
+  // llegue al servidor, el script retira la sesión del pago, y el servidor lo anula sin llamar a
+  // Stripe, como hace con un pago que Stripe no llegó a abrir. El cierre en Stripe se prueba con
+  // el doble (pytest) y en modo de pruebas (T101–T103).
+  await pg.route('**/api/area/yo/pagos/*/anular', async (r) => {
+    psql(`UPDATE pagos SET stripe_checkout_id = NULL WHERE id = ${pago.id}`);
+    await r.continue();
+  });
+  let pulsaciones = 0;
+  await pg.click(`.area-pago-acciones button:has-text("${ANULAR}")`);
+  pulsaciones++;
+  await pg.click(`.area-dialogo button:has-text("${CONFIRMAR}")`);
+  pulsaciones++;
+  await pg.waitForSelector('.area-aviso-anulacion .success-message', { timeout: 30000 });
+  await pg.waitForSelector('#modalidad-base:not([disabled])', { timeout: 15000 });
+  await pg.unroute('**/api/area/yo/pagos/*/anular');
+  const anunciado = await textoDe(pg, '.area-aviso-anulacion .success-message');
+  const enfocado = await pg.evaluate(() => Boolean(document.activeElement?.closest('.area-aviso-anulacion')));
+  const sinAviso = await pg.locator('#pago-sin-terminar').count();
+  const trasAnular = pagosDe(vera.id);
+  const auditado = auditoriaDe(pago.id);
+  await revisar(pg, 1440, 'Mi membresía tras anular', incidencias);
+  if (pulsaciones !== 2 || anunciado !== 'Pago anulado. Ya puedes empezar otro.' || !enfocado || sinAviso || trasAnular.join() !== 'cancelado:-' || !auditado.includes('pago.anulado:cuenta:anulacion'))
+    fallo(`US6 anular: ${pulsaciones} pulsaciones, «${anunciado}», foco ${enfocado}, aviso ${sinAviso}, pagos ${trasAnular.join()}, auditoría ${auditado.join(',')}`);
+  else ok(`US6 «Anularlo» en ${pulsaciones} pulsaciones: «${anunciado}» anunciado y con el foco, el pago queda cancelado y auditado (pago.anulado, causa anulación) y las modalidades vuelven (SC-009)`);
+
+  // «En el acto»: el servidor acepta empezar otro pago sin «Ya tienes un pago sin terminar».
+  await pg.click('label[for="modalidad-base"]');
+  await pg.click('button[type="submit"]:has-text("Continuar al pago")');
+  await pg.waitForSelector('.area-pago .error-message[role="alert"]', { timeout: 60000 });
+  const nuevo = await textoDe(pg, '.area-pago .error-message');
+  const trasNuevo = pagosDe(vera.id);
+  if (nuevo !== 'No se ha podido iniciar el pago. Inténtalo de nuevo.' || trasNuevo.length !== 2 || !/^(fallido|pendiente):-$/.test(trasNuevo[1]))
+    fallo(`US6 empezar otro tras anular: «${nuevo}», pagos ${trasNuevo.join(',')}`);
+  else ok('US6 tras anular se puede empezar otro en el acto: el servidor crea el pago nuevo y solo Stripe rechaza la clave ficticia (SC-009)');
+  await ctx.close();
+
+  // El inicio y el resultado con `cancelado=1` ofrecen las mismas acciones (FR-030, FR-032).
+  const otro = sembrarPago(xavi);
+  const ctxX = await contextoConSesion(xavi.correo, { viewport: { width: 1440, height: 900 } });
+  const pgX = await ctxX.newPage();
+  await pgX.goto(`${base}/area-penasagra`, { waitUntil: 'networkidle' });
+  await pgX.waitForSelector('#pago-pendiente ~ .area-pago-acciones button', { timeout: 15000 });
+  const enInicio = (await pgX.locator('#pago-pendiente ~ .area-pago-acciones button').allTextContents()).map((t) => t.trim());
+  const consultarInicio = await pgX.getAttribute('#pago-pendiente ~ .area-enlaces a.text-link:has-text("Consultar el estado")', 'href').catch(() => null);
+  const tituloR = await abrirResultado(pgX, otro.id, true);
+  await pgX.waitForSelector('.area-resultado .area-pago-acciones button', { timeout: 15000 });
+  const enResultado = (await pgX.locator('.area-resultado .area-pago-acciones button').allTextContents()).map((t) => t.trim());
+  await ctxX.close();
+  if (enInicio.join('|') !== 'Continuar el pago|Anularlo' || consultarInicio !== rutaResultado(otro.id) || tituloR !== 'Pago no completado' || enResultado.join('|') !== 'Continuar el pago|Anularlo')
+    fallo(`US6 inicio y resultado: inicio ${enInicio.join('|')} (${consultarInicio}), «${tituloR}» ${enResultado.join('|')}`);
+  else ok('US6 el inicio y «Pago no completado» ofrecen «Continuar el pago» y «Anularlo» con el pago abierto (FR-030, FR-032)');
+
+  if (incidencias.length) fallo(`US6 a 360–1440 px: ${incidencias.join(' | ')}`);
+  else ok(`US6 Mi membresía con el pago abierto y el diálogo «Anularlo» a ${ANCHOS.join(', ')} px, el error y la vuelta tras anular: axe 0 incumplimientos A/AA y sin desbordamiento`);
+}
+
 // ── Recorrido ────────────────────────────────────────────────────────────────────────────────
 
 let limitesBorrados = 0;
@@ -668,6 +815,8 @@ try {
     sofia: await crearCuenta('sofia'),
     teo: await crearCuenta('teo'),
     uma: await crearCuenta('uma'),
+    vera: await crearCuenta('vera'),
+    xavi: await crearCuenta('xavi'),
   };
   hacerSocio(cuentas.olga.id, { suspendido: true });
   hacerSocio(cuentas.fede.id, { futura: true });
@@ -677,6 +826,7 @@ try {
   await us3Resultado(cuentas);
   await us4Renovacion(cuentas.sofia);
   await us5MisPagos(cuentas);
+  await us6PagoAbierto(cuentas);
   if (erroresJs.length) fallo(`errores de JavaScript: ${[...new Set(erroresJs)].join(' | ')}`);
   else ok('sin errores de JavaScript en las páginas');
   if (externas.size) fallo(`peticiones a otros orígenes: ${[...externas].join(', ')}`);

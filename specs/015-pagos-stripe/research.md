@@ -550,7 +550,7 @@ dejaron la 013 (`specs/013-area-cuentas/research.md`) y la 014
 | `pago.iniciado` | cuenta | pago | plan, finalidad, importe |
 | `pago.confirmado` | sistema | pago | anualidad o incidencias, `en_revision` |
 | `pago.anulado` | cuenta o sistema (baja) | pago | causa |
-| `pago.caducado` | sistema | pago | origen (aviso, consulta o revisión) |
+| `pago.caducado` | sistema | pago | origen (aviso, consulta, anulación o revisión) |
 | `pago.fallido` | sistema | pago | motivo resumido |
 | `incidencia.abierta` | sistema | incidencia | tipo, pago |
 | `incidencia.resuelta` | administrador | incidencia | sin la nota (va en la incidencia) |

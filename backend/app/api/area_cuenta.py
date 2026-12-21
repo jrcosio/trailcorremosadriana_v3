@@ -3,6 +3,7 @@
 Con el área apagada, todas las rutas responden 404 (dependencia `area_activa`, FR-047).
 """
 
+import logging
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
@@ -29,6 +30,8 @@ from app.api.deps_area import (
 from app.core.db import get_db
 from app.core.seguridad import huella, huellas_iguales
 from app.models import Cuenta
+from app.pagos import obtener_pasarela
+from app.pagos.pasarela import Pasarela
 from app.schemas.area_cuenta import (
     AccesoEntrada,
     AceptarInvitacionEntrada,
@@ -45,8 +48,10 @@ from app.schemas.area_cuenta import (
     cuenta_yo,
 )
 from app.schemas.area_membresia import membresia_corredor
-from app.services import auditoria, cuentas, limites, membresia, sesiones_cuenta
+from app.services import auditoria, cuentas, limites, membresia, pagos, sesiones_cuenta
 from app.services.sesiones_cuenta import SesionCuentaValida
+
+registro = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/area", tags=["area"], dependencies=[Depends(area_activa)])
 
@@ -393,6 +398,7 @@ def dar_de_baja(
     request: Request,
     response: Response,
     sesion: SesionCuentaValida = Depends(requiere_escritura_cuenta),
+    pasarela: Pasarela | None = Depends(obtener_pasarela),
     db: Session = Depends(get_db),
 ) -> dict:
     """US9 (R12, decisión P21): baja inmediata con la contraseña, también sin verificar.
@@ -409,5 +415,12 @@ def dar_de_baja(
     except cuentas.DatoInvalido as error:
         raise _fallo_password(db, clave, error) from None
     db.commit()
+    # Feature 015 · US6 (FR-037, research R11): después del commit, intenta anular el pago de
+    # cuota abierto. Ningún fallo deshace ni impide la baja: se registra y la respuesta es la misma.
+    try:
+        pagos.anular_por_baja(db, sesion.cuenta_id, pasarela, s)
+    except Exception:
+        db.rollback()
+        registro.exception("No se pudo anular el pago abierto tras la baja de una cuenta")
     borrar_cookies(response, s)
     return {"ok": True}

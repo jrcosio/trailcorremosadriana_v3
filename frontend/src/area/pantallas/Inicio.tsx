@@ -13,19 +13,22 @@
  * Feature 015 · US1 (research R17, SC-001): «Hazte socio» y «Renovar» llevan a Mi membresía,
  * donde se elige la modalidad y se paga. US3 (FR-030): con un pago sin terminar, también al
  * renovar, «Consultar el estado» abre el resultado de ese pago (`yo.membresia.pago_abierto_id`).
+ * US6 (US6.1, P26): ese bloque carga el pago y muestra su modalidad e importe, con «Continuar el
+ * pago» y «Anularlo»; tras anular se anuncia el resultado.
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { MailWarning } from 'lucide-react';
 import Carnet from '../componentes/Carnet';
 import Destinos from '../componentes/Destinos';
 import Estado from '../componentes/Estado';
+import AccionesPagoAbierto, { AvisoAnulacion, avisoAnulacion } from '../componentes/PagoAbierto';
 import { CabeceraArea, CuerpoArea, ErrorFormulario } from '../componentes/Pagina';
 import Reenvio from '../componentes/Reenvio';
 import { enviar, pedir, MENSAJE_RED, type Resultado } from '../lib/api';
 import { INICIO_AREA } from '../lib/destino';
 import type { Carnet as DatosCarnet, CuentaYo, Membresia, PlanArea } from '../lib/cuenta';
 import { euros, fechaHoraPeninsular, numeroSocio } from '../lib/formato';
-import { RUTA_MIS_PAGOS, rutaResultado } from '../lib/pagos';
+import { pago as pedirPago, RUTA_MIS_PAGOS, rutaResultado, type PagoCorredor, type PagoResultado } from '../lib/pagos';
 import { almacenLocal, guardarPista, type EstadoSesion } from '../lib/sesion';
 import { TEXTOS } from '../lib/textos';
 
@@ -266,27 +269,84 @@ function BloqueSinMembresia() {
   return <HazteSocio planes={planes} onReintentar={recargar} />;
 }
 
+const RUTA_MEMBRESIA = '/area-penasagra/membresia';
+
+type PropsPagoPendiente = {
+  pagoId: number | null;
+  /** El pago, cuando ya se ha cargado y sigue abierto. */
+  pago?: PagoCorredor | null;
+  /** El resultado de anularlo, ya anunciado. */
+  aviso?: string;
+  onAnulado?: (pago: PagoResultado | null) => void;
+};
+
 /**
- * Pago de la cuota sin terminar (feature 015 · US3, FR-030): «Consultar el estado» abre su
- * resultado; continuarlo o anularlo se hace en Mi membresía (P26).
+ * Pago de la cuota sin terminar (feature 015 · US3 y US6, FR-030, P26), sin efectos. Mientras el
+ * pago no se ha cargado (o si falla la carga), «Consultar el estado» y «Ir a Mi membresía»;
+ * cargado, su modalidad e importe con «Continuar el pago» y «Anularlo» (US6.1).
  */
-export function PagoPendiente({ pagoId }: { pagoId: number | null }) {
+export function VistaPagoPendiente({ pagoId, pago = null, aviso = '', onAnulado = () => undefined }: PropsPagoPendiente) {
+  if (aviso)
+    return (
+      <section className="area-formulario area-socio area-pago-aviso" aria-labelledby="pago-pendiente">
+        <h2 id="pago-pendiente">{TEXTOS.pagoDeLaCuota}</h2>
+        <AvisoAnulacion aviso={aviso} />
+        <div className="area-enlaces">
+          <a className="button" href={RUTA_MEMBRESIA}>
+            {TEXTOS.irAMiMembresiaEnlace}
+          </a>
+          {pagoId !== null && (
+            <a className="text-link" href={rutaResultado(pagoId)}>
+              {TEXTOS.verResultado}
+            </a>
+          )}
+        </div>
+      </section>
+    );
+  const abierto = pago !== null && pago.abierto ? pago : null;
   return (
     <section className="area-formulario area-socio area-pago-aviso" aria-labelledby="pago-pendiente">
       <h2 id="pago-pendiente">{TEXTOS.pagoSinTerminar}</h2>
-      <p>{TEXTOS.pagoSinTerminarTexto}</p>
+      <p>
+        {abierto && `${abierto.concepto} · ${euros(abierto.importe_centimos)} · ${abierto.estado_texto}. `}
+        {TEXTOS.pagoSinTerminarTexto}
+      </p>
+      {abierto && <AccionesPagoAbierto pago={abierto} onResultado={onAnulado} />}
       <div className="area-enlaces">
-        <a className="button" href={pagoId === null ? '/area-penasagra/membresia' : rutaResultado(pagoId)}>
+        <a className={abierto ? 'text-link' : 'button'} href={pagoId === null ? RUTA_MEMBRESIA : rutaResultado(pagoId)}>
           {TEXTOS.consultarEstado}
         </a>
         {pagoId !== null && (
-          <a className="text-link" href="/area-penasagra/membresia">
+          <a className="text-link" href={RUTA_MEMBRESIA}>
             {TEXTOS.irAMiMembresiaEnlace}
           </a>
         )}
       </div>
     </section>
   );
+}
+
+/** Carga el pago abierto para mostrar sus datos y sus acciones (US6.1). */
+export function PagoPendiente({ pagoId }: { pagoId: number | null }) {
+  const [pago, setPago] = useState<PagoCorredor | null>(null);
+  const [aviso, setAviso] = useState('');
+  useEffect(() => {
+    if (pagoId === null) return;
+    let vivo = true;
+    void pedirPago(pagoId).then((r) => {
+      if (vivo && r.tipo === 'ok') setPago(r.datos);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [pagoId]);
+  function alAnular(anulado: PagoResultado | null) {
+    // `null`: ya no estaba abierto; se recarga el inicio para ver su estado real.
+    if (anulado === null) return window.location.reload();
+    setPago(anulado);
+    setAviso(avisoAnulacion(anulado));
+  }
+  return <VistaPagoPendiente pagoId={pagoId} pago={pago} aviso={aviso} onAnulado={alAnular} />;
 }
 
 /** El bloque según `yo.membresia.estado` (research R19; `pendiente`, feature 015 R9). */

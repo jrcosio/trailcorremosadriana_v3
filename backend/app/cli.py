@@ -1,4 +1,4 @@
-"""Órdenes de operador: cuentas del panel, importaciones, archivos y cola de correo.
+"""Órdenes de operador: cuentas del panel, importaciones, archivos, cola de correo y pagos.
 
 Uso: python -m app.cli <subcomando> …   (ver specs/002-administrador/contracts/cli-operador.md)
 La contraseña se pide de forma oculta (dos veces) o se lee de stdin con --password-stdin;
@@ -23,7 +23,17 @@ from app.core.db import crear_engine
 from app.core.seguridad import CredencialInvalida
 from app.correo.transporte import Transporte, crear_transporte
 from app.models import Correo
-from app.services import administradores, archivos, clasificaciones, correo, cuentas, importacion
+from app.pagos import pasarela_de
+from app.pagos.pasarela import PasarelaNoDisponible
+from app.services import (
+    administradores,
+    archivos,
+    clasificaciones,
+    correo,
+    cuentas,
+    importacion,
+    pagos,
+)
 from app.services.administradores import AdminNoEncontrado, AdminYaExiste
 from app.services.csv_clasificaciones import (
     CsvNoValido,
@@ -42,6 +52,13 @@ def _horas(valor: str) -> int:
     horas = int(valor)
     if horas < 1:
         raise argparse.ArgumentTypeError("la antigüedad mínima es 1 hora")
+    return horas
+
+
+def _horas_revision(valor: str) -> float:
+    horas = float(valor)
+    if not 0 <= horas <= 720:
+        raise argparse.ArgumentTypeError("la antigüedad va de 0 a 720 horas")
     return horas
 
 
@@ -128,7 +145,37 @@ def _parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Procesa la cola al momento, sin esperar al servicio worker",
     )
+    # Feature 015 · US6 (FR-036, research R12): en la 015 la lanza el operador a mano; la 017 la
+    # incluirá en la tarea programada.
+    rp = sub.add_parser(
+        "revisar-pagos",
+        help="Revisa en Stripe los pagos pendientes antiguos y completa los recibos que falten",
+    )
+    rp.add_argument(
+        "--horas",
+        type=_horas_revision,
+        default=24,
+        help="Antigüedad mínima de los pagos pendientes, en horas (por defecto 24)",
+    )
     return p
+
+
+def _revisar_pagos(engine: Engine, horas: float, decir: Callable[[str], None]) -> int:
+    """Resumen sin datos personales; código distinto de 0 si Stripe falló en algún pago."""
+    ajustes = get_settings()
+    try:
+        pasarela = pasarela_de(ajustes)
+    except PasarelaNoDisponible:
+        decir(pagos.PAGOS_NO_CONFIGURADOS)
+        return ERROR
+    fabrica = sessionmaker(bind=engine, expire_on_commit=False)
+    r = pagos.revisar_pendientes(fabrica, pasarela, ajustes, horas)
+    decir(
+        f"Pagos revisados: {r.revisados}. Confirmados: {r.confirmados}. "
+        f"Caducados: {r.caducados}. Fallidos: {r.fallidos}. Sin cambios: {r.sin_cambios}. "
+        f"Recibos completados: {r.recibos}. Errores de Stripe: {r.errores}."
+    )
+    return ERROR if r.errores else OK
 
 
 def _procesar_correos(
@@ -289,6 +336,8 @@ def main(
             return _procesar_correos(engine, args.continuo, args.intervalo, decir, transporte)
         if args.orden == "correo-prueba":
             return _correo_prueba(engine, args.destinatario, args.ya, decir, transporte)
+        if args.orden == "revisar-pagos":
+            return _revisar_pagos(engine, args.horas, decir)
         with Session(engine) as db:
             if args.orden == "crear-admin":
                 password = _leer_password(args.password_stdin, entrada)

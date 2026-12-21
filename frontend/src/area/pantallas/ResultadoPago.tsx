@@ -10,7 +10,9 @@
  *   consultas espaciadas (`esperasConsulta`, unos 62 s). La espera se detiene en un estado final
  *   o al ocultarse la pestaña, y se reanuda con una consulta al volver a ella.
  * - Agotada la espera: «Sigue pendiente de confirmar», con el correo prometido y Mis pagos.
- * - `cancelado=1` solo cambia el texto: «Pago no completado», sin esperar (FR-032).
+ * - `cancelado=1` solo cambia el texto: «Pago no completado», sin esperar (FR-032). Si el pago
+ *   sigue abierto, con «Continuar el pago» y «Anularlo» (US6, P26); tras anular se muestra lo que
+ *   devuelve el servidor y el foco pasa al título.
  * - Un pago de otra cuenta o inexistente: «No encontramos ese pago» (FR-028, el mismo 404).
  * - Sin sesión: entrar y volver a este mismo resultado (FR-031); el destino lo valida
  *   `destinoSeguro` con un patrón cerrado.
@@ -18,6 +20,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { CircleAlert, CircleCheck, Clock, LoaderCircle, ReceiptText } from 'lucide-react';
 import Estado from '../componentes/Estado';
+import AccionesPagoAbierto from '../componentes/PagoAbierto';
 import { CabeceraArea, CuerpoArea } from '../componentes/Pagina';
 import type { Resultado } from '../lib/api';
 import { esFinal, esperasConsulta } from '../lib/consulta';
@@ -74,19 +77,21 @@ function Concepto({ pago }: { pago: PagoResultado }) {
   return <p className="area-resultado-concepto">{`${pago.concepto} · ${euros(pago.importe_centimos)}`}</p>;
 }
 
-function EnlacesFinales({ principal }: { principal: 'pagos' | 'membresia' }) {
+/** Las salidas de cada estado; sin principal cuando ya hay acciones del pago (US6). */
+function EnlacesFinales({ principal }: { principal: 'pagos' | 'membresia' | null }) {
   return (
     <div className="area-enlaces">
-      {principal === 'membresia' ? (
+      {principal === 'membresia' && (
         <a className="button" href={RUTA_MEMBRESIA}>
           {TEXTOS.irAMiMembresiaEnlace}
         </a>
-      ) : (
+      )}
+      {principal === 'pagos' && (
         <a className="button" href={RUTA_MIS_PAGOS}>
           {TEXTOS.verMisPagos}
         </a>
       )}
-      {principal === 'membresia' && (
+      {principal !== 'pagos' && (
         <a className="text-link" href={RUTA_MIS_PAGOS}>
           {TEXTOS.verMisPagos}
         </a>
@@ -103,7 +108,7 @@ function Confirmado({ pago, membresia }: { pago: PagoResultado; membresia: NonNu
   return (
     <>
       <CircleCheck className="area-icono area-resultado-icono-ok" aria-hidden="true" />
-      <h2 id="resultado-pago">{TEXTOS.pagoConfirmado}</h2>
+      <h2 id="resultado-pago" tabIndex={-1}>{TEXTOS.pagoConfirmado}</h2>
       <p>{pago.finalidad === 'cuota_alta' ? TEXTOS.yaEresSocio : TEXTOS.cuotaRenovada}</p>
       <dl className="area-resultado-datos">
         <dt>{TEXTOS.numeroDeSocio}</dt>
@@ -137,14 +142,16 @@ function Confirmado({ pago, membresia }: { pago: PagoResultado; membresia: NonNu
   );
 }
 
+type AlAnular = (pago: PagoResultado | null) => void;
+
 /** Cada estado del pago con su título, su explicación y sus salidas. */
-function ContenidoPago({ pago, agotado, cancelado }: { pago: PagoResultado; agotado: boolean; cancelado: boolean }) {
+function ContenidoPago({ pago, agotado, cancelado, onAnulado }: { pago: PagoResultado; agotado: boolean; cancelado: boolean; onAnulado: AlAnular }) {
   // FR-040: cobrado y en revisión nunca se presenta como alta ni renovación.
   if (pago.en_revision)
     return (
       <>
         <CircleAlert className="area-icono" aria-hidden="true" />
-        <h2 id="resultado-pago">{TEXTOS.pagoEnRevision}</h2>
+        <h2 id="resultado-pago" tabIndex={-1}>{TEXTOS.pagoEnRevision}</h2>
         <Concepto pago={pago} />
         <p>{TEXTOS.pagoEnRevisionTexto}</p>
         <EnlacesFinales principal="pagos" />
@@ -156,17 +163,18 @@ function ContenidoPago({ pago, agotado, cancelado }: { pago: PagoResultado; agot
     return (
       <>
         <CircleAlert className="area-icono" aria-hidden="true" />
-        <h2 id="resultado-pago">{TEXTOS.pagoNoCompletado}</h2>
+        <h2 id="resultado-pago" tabIndex={-1}>{TEXTOS.pagoNoCompletado}</h2>
         <Concepto pago={pago} />
         <p>{abierto ? TEXTOS.pagoNoTerminado : TEXTOS.pagoCerrado}</p>
-        <EnlacesFinales principal="membresia" />
+        {abierto && <AccionesPagoAbierto pago={pago} onResultado={onAnulado} />}
+        <EnlacesFinales principal={abierto ? null : 'membresia'} />
       </>
     );
   if (abierto && agotado)
     return (
       <>
         <Clock className="area-icono" aria-hidden="true" />
-        <h2 id="resultado-pago">{TEXTOS.siguePendiente}</h2>
+        <h2 id="resultado-pago" tabIndex={-1}>{TEXTOS.siguePendiente}</h2>
         <Concepto pago={pago} />
         <p>{TEXTOS.siguePendienteTexto}</p>
         <EnlacesFinales principal="pagos" />
@@ -176,7 +184,7 @@ function ContenidoPago({ pago, agotado, cancelado }: { pago: PagoResultado; agot
     return (
       <>
         <LoaderCircle className="area-icono area-resultado-girando" aria-hidden="true" />
-        <h2 id="resultado-pago">{TEXTOS.verificandoPago}</h2>
+        <h2 id="resultado-pago" tabIndex={-1}>{TEXTOS.verificandoPago}</h2>
         <Concepto pago={pago} />
         <p>{TEXTOS.verificandoPagoTexto}</p>
       </>
@@ -185,7 +193,7 @@ function ContenidoPago({ pago, agotado, cancelado }: { pago: PagoResultado; agot
   return (
     <>
       <ReceiptText className="area-icono" aria-hidden="true" />
-      <h2 id="resultado-pago">{TEXTOS.estadoDelPago}</h2>
+      <h2 id="resultado-pago" tabIndex={-1}>{TEXTOS.estadoDelPago}</h2>
       <Concepto pago={pago} />
       <p>{`${pago.estado_texto}.`}</p>
       <EnlacesFinales principal="pagos" />
@@ -194,7 +202,7 @@ function ContenidoPago({ pago, agotado, cancelado }: { pago: PagoResultado; agot
 }
 
 /** Marcado del resultado según la vista, sin efectos (se prueba con `renderToStaticMarkup`). */
-export function CuerpoResultado({ vista, id, cancelado, onReintentar }: { vista: VistaResultado; id: number | null; cancelado: boolean; onReintentar?: () => void }) {
+export function CuerpoResultado({ vista, id, cancelado, onReintentar, onAnulado = () => undefined }: { vista: VistaResultado; id: number | null; cancelado: boolean; onReintentar?: () => void; onAnulado?: AlAnular }) {
   switch (vista.tipo) {
     case 'carga':
       return <Estado tipo="carga" titulo={TEXTOS.consultandoPago} />;
@@ -216,7 +224,7 @@ export function CuerpoResultado({ vista, id, cancelado, onReintentar }: { vista:
       return (
         <div className="area-resultado" aria-live="polite">
           <section className="area-formulario area-resultado-pago" aria-labelledby="resultado-pago">
-            <ContenidoPago pago={vista.pago} agotado={vista.agotado} cancelado={cancelado} />
+            <ContenidoPago pago={vista.pago} agotado={vista.agotado} cancelado={cancelado} onAnulado={onAnulado} />
           </section>
         </div>
       );
@@ -227,7 +235,7 @@ export function CuerpoResultado({ vista, id, cancelado, onReintentar }: { vista:
  * Consulta el pago al abrir y, mientras siga abierto, tras cada espera. La pestaña oculta
  * detiene el temporizador; al volver se consulta enseguida y se sigue con las esperas que queden.
  */
-function useConsultaPago(id: number | null, cancelado: boolean): [VistaResultado, () => void] {
+function useConsultaPago(id: number | null, cancelado: boolean): [VistaResultado, () => void, (pago: PagoResultado) => void] {
   const [vista, setVista] = useState<VistaResultado>(id === null ? { tipo: 'no_encontrado' } : { tipo: 'carga' });
   const [ronda, setRonda] = useState(0);
 
@@ -284,17 +292,32 @@ function useConsultaPago(id: number | null, cancelado: boolean): [VistaResultado
     setVista({ tipo: 'carga' });
     setRonda((n) => n + 1);
   }, []);
-  return [vista, reintentar];
+  // US6: el pago tal como lo deja la anulación (cerrado, o confirmado si ya estaba cobrado).
+  const reemplazar = useCallback((pago: PagoResultado) => setVista({ tipo: 'pago', pago, agotado: false }), []);
+  return [vista, reintentar, reemplazar];
 }
 
 export default function ResultadoPago() {
   const [{ id, cancelado }] = useState(() => leerRetorno(typeof window === 'undefined' ? '' : window.location.search));
-  const [vista, reintentar] = useConsultaPago(id, cancelado);
+  const [vista, reintentar, reemplazar] = useConsultaPago(id, cancelado);
+  const [anulaciones, setAnulaciones] = useState(0);
+  useEffect(() => {
+    // El botón «Anularlo» ya no existe: el foco pasa al título del resultado nuevo.
+    if (anulaciones && vista.tipo === 'pago') document.getElementById('resultado-pago')?.focus();
+  }, [anulaciones, vista]);
+  const alAnular = useCallback(
+    (pago: PagoResultado | null) => {
+      if (pago) reemplazar(pago);
+      else reintentar();
+      setAnulaciones((n) => n + 1);
+    },
+    [reemplazar, reintentar],
+  );
   return (
     <>
       <CabeceraArea titulo={TEXTOS.resultadoPago} descripcion={TEXTOS.resultadoPagoTexto} miga={TEXTOS.resultadoPago} />
       <CuerpoArea>
-        <CuerpoResultado vista={vista} id={id} cancelado={cancelado} onReintentar={reintentar} />
+        <CuerpoResultado vista={vista} id={id} cancelado={cancelado} onReintentar={reintentar} onAnulado={alAnular} />
       </CuerpoArea>
     </>
   );

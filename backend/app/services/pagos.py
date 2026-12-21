@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 import uuid
 from collections.abc import Callable, Iterable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -22,7 +22,15 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.models import Anualidad, Cuenta, EventoStripe, IncidenciaPago, Pago, PlanSocio
+from app.models import (
+    Anualidad,
+    Cuenta,
+    EventoStripe,
+    IncidenciaPago,
+    Pago,
+    PlanSocio,
+    Proceso,
+)
 from app.models.pagos import (
     ESTADOS_ABIERTOS,
     ESTADOS_CERRADOS_SIN_COBRO,
@@ -34,12 +42,14 @@ from app.pagos.pasarela import (
     AVISO_SESION_COMPLETADA,
     COBRO_PAGADO,
     COBRO_SIN_PAGAR,
+    SESION_ABIERTA,
     SESION_CADUCADA,
     SESION_COMPLETADA,
     AvisoPasarela,
     ErrorPasarela,
     OperacionRechazada,
     Pasarela,
+    SesionNoCaducable,
     SesionPago,
 )
 from app.pagos.pasarela import resumir_error as _resumir
@@ -458,16 +468,22 @@ def _cliente(db: Session, pasarela: Pasarela, cuenta_id: int) -> str:
     return db.scalar(select(Cuenta.stripe_customer_id).where(Cuenta.id == cuenta_id)) or nuevo
 
 
-def _fallido(db: Session, pago_id: int, exc: BaseException) -> None:
-    """Stripe rechazó la operación: el pago pasa a `fallido` con el motivo resumido."""
-    motivo = resumir_error(exc)
+def _marcar_fallido(db: Session, pago_id: int, motivo: str) -> bool:
+    """Pasa a `fallido` un pago pendiente que Stripe no llegó a abrir. Hace `commit`."""
     pago = db.scalar(select(Pago).where(Pago.id == pago_id).with_for_update())
-    if pago is not None and pago.estado == "pendiente" and pago.stripe_checkout_id is None:
+    cambiado = pago is not None and pago.estado == "pendiente" and pago.stripe_checkout_id is None
+    if cambiado:
         pago.estado, pago.motivo_fallo = "fallido", motivo
         auditoria.registrar(
             db, "sistema", None, "pago.fallido", "pago", pago_id, datos={"motivo": motivo}
         )
     db.commit()
+    return cambiado
+
+
+def _fallido(db: Session, pago_id: int, exc: BaseException) -> None:
+    """Stripe rechazó la operación: el pago pasa a `fallido` con el motivo resumido."""
+    _marcar_fallido(db, pago_id, resumir_error(exc))
 
 
 def iniciar(
@@ -1003,25 +1019,37 @@ def completar_recibo(fabrica: Callable[[], Session], pasarela: Pasarela, pago_id
     (R10 y R12): `url_recibo` nulo en un pago cobrado es el estado persistente que lo indica.
     """
     with fabrica() as db:
-        pago = db.get(Pago, pago_id)
-        if pago is None or not _sin_recibo(pago):
-            return
-        sesion_id = pago.stripe_checkout_id or ""
-        db.rollback()
         try:
-            sesion = pasarela.obtener_sesion(sesion_id, con_recibo=True)
+            _pedir_recibo(db, pasarela, pago_id)
         except ErrorPasarela as exc:
             registro.warning(
                 "No se ha podido obtener el recibo del pago %s: %s", pago_id, resumir_error(exc)
             )
-            return
-        url = sesion.url_recibo
-        if not url or not url.startswith("https://"):
-            return
-        db.execute(
-            update(Pago).where(Pago.id == pago_id, Pago.url_recibo.is_(None)).values(url_recibo=url)
-        )
-        db.commit()
+
+
+def _pedir_recibo(db: Session, pasarela: Pasarela, pago_id: int) -> bool:
+    """Guarda la página del recibo si el pago cobrado aún no la tiene y Stripe ya la ofrece.
+
+    Sin transacción abierta durante la llamada a Stripe. Lanza `ErrorPasarela` si Stripe falla.
+    Devuelve si se ha guardado.
+    """
+    pago = db.get(Pago, pago_id)
+    if pago is None or not _sin_recibo(pago):
+        return False
+    sesion_id = pago.stripe_checkout_id or ""
+    db.rollback()
+    sesion = pasarela.obtener_sesion(sesion_id, con_recibo=True)
+    url = sesion.url_recibo
+    if not url or not url.startswith("https://"):
+        return False
+    guardado = db.scalar(
+        update(Pago)
+        .where(Pago.id == pago_id, Pago.url_recibo.is_(None))
+        .values(url_recibo=url)
+        .returning(Pago.id)
+    )
+    db.commit()
+    return guardado is not None
 
 
 # ── US5 · Mis pagos (research R15, FR-038 y FR-039) ─────────────────────────────────────────
@@ -1049,3 +1077,269 @@ def listar_propios(
     )
     v = vistas(db, pagina)
     return [(p, v[p.id]) for p in pagina], total
+
+
+# ── US6 · Retomar o anular un pago sin terminar (P26, research R11) ─────────────────────────
+
+NO_SE_PUDO_ANULAR = "No se ha podido anular el pago. Inténtalo de nuevo."
+
+
+class PagoNoAnulado(Exception):
+    """Stripe no cerró la sesión: 503 «No se ha podido anular el pago» y sigue abierto (US6.4)."""
+
+
+def _anulado(db: Session, pago: Pago, actor: tuple[str, int | None], causa: str) -> None:
+    pago.estado = "cancelado"
+    auditoria.registrar(
+        db, actor[0], actor[1], "pago.anulado", "pago", pago.id, datos={"causa": causa}
+    )
+    db.flush()
+
+
+def _cerrar_en_stripe(
+    db: Session,
+    pago_id: int,
+    sesion_id: str,
+    pasarela: Pasarela,
+    ajustes: Settings,
+    ahora: datetime,
+    actor: tuple[str, int | None],
+    causa: str,
+) -> None:
+    """Paso 2 de R11, sin transacción abierta mientras se llama a Stripe. Hace `commit`.
+
+    Si Stripe cierra la sesión, el pago pasa a `cancelado` (si sigue pendiente). Si responde que
+    ya no estaba abierta, se aplica lo que diga la sesión: el cobro con las reglas de una sola vez
+    (US6.3) o la caducidad. Lanza `ErrorPasarela` si Stripe no responde o rechaza la petición.
+    """
+    try:
+        pasarela.caducar_sesion(sesion_id)
+    except SesionNoCaducable:
+        sesion = pasarela.obtener_sesion(sesion_id)
+        _aplicar_sesion(db, sesion, ajustes, ahora, "anulacion")
+        db.commit()
+        return
+    pago = db.scalar(select(Pago).where(Pago.id == pago_id).with_for_update())
+    if pago is not None and pago.estado == "pendiente" and pago.stripe_checkout_id == sesion_id:
+        _anulado(db, pago, actor, causa)
+    db.commit()
+
+
+def anular(
+    db: Session,
+    cuenta_id: int,
+    pago_id: int,
+    pasarela: Pasarela | None,
+    ajustes: Settings,
+    ahora: datetime | None = None,
+) -> tuple[Pago, bool]:
+    """Anula un pago propio pendiente: primero en Stripe y solo entonces aquí (FR-034, R11).
+
+    404 si es de otra cuenta o no existe (el mismo que la consulta, FR-028); 409 si ya no está
+    pendiente. Sin sesión de Stripe se anula sin llamar a nadie. `PagoNoAnulado` (503) si Stripe
+    no lo cierra: el pago sigue abierto y se puede reintentar. Devuelve el pago y si hay que pedir
+    su recibo (cuando Stripe dice que ya se cobró).
+    """
+    ahora = ahora or membresia.ahora_utc()
+    consulta = select(Pago).where(Pago.id == pago_id, Pago.cuenta_id == cuenta_id)
+    pago = db.scalar(consulta.with_for_update())
+    if pago is None:
+        raise NoEncontrado(PAGO_NO_ENCONTRADO)
+    if pago.estado != "pendiente":
+        raise Conflicto(PAGO_YA_NO_ABIERTO)
+    actor = ("cuenta", cuenta_id)
+    if pago.stripe_checkout_id is None:
+        _anulado(db, pago, actor, "anulacion")
+        db.commit()
+        return pago, False
+    sesion_id = pago.stripe_checkout_id
+    db.commit()
+    if pasarela is None:
+        raise PagoNoAnulado
+    try:
+        _cerrar_en_stripe(db, pago_id, sesion_id, pasarela, ajustes, ahora, actor, "anulacion")
+    except ErrorPasarela as exc:
+        db.rollback()
+        registro.warning("Stripe no cerró el pago %s al anularlo: %s", pago_id, resumir_error(exc))
+        raise PagoNoAnulado from None
+    pago = db.scalars(consulta.execution_options(populate_existing=True)).one()
+    if pago.estado in ESTADOS_ABIERTOS:
+        raise PagoNoAnulado  # Stripe la mantiene abierta: no se puede dar por anulado
+    return pago, _sin_recibo(pago)
+
+
+def anular_por_baja(
+    db: Session,
+    cuenta_id: int,
+    pasarela: Pasarela | None,
+    ajustes: Settings,
+    ahora: datetime | None = None,
+) -> None:
+    """Tras el `commit` de la baja, intenta anular el pago de cuota pendiente (FR-037, R11).
+
+    Nunca impide la baja: un fallo de Stripe se registra y el pago queda abierto. Si después
+    llega el cobro, `aplicar_cobro` abre `cuenta_no_activa` (FR-024).
+    """
+    ahora = ahora or membresia.ahora_utc()
+    pago = _cuota_abierta(db, cuenta_id, bloquear=True)
+    if pago is None or pago.estado != "pendiente":
+        db.commit()
+        return
+    actor = ("sistema", None)
+    if pago.stripe_checkout_id is None:
+        _anulado(db, pago, actor, "baja")
+        db.commit()
+        return
+    pago_id, sesion_id = pago.id, pago.stripe_checkout_id
+    db.commit()
+    if pasarela is None:
+        registro.warning("Sin pagos configurados: el pago %s sigue abierto tras la baja", pago_id)
+        return
+    try:
+        _cerrar_en_stripe(db, pago_id, sesion_id, pasarela, ajustes, ahora, actor, "baja")
+    except ErrorPasarela as exc:
+        db.rollback()
+        registro.warning("Stripe no cerró el pago %s tras la baja: %s", pago_id, resumir_error(exc))
+
+
+# ── US6 · Revisión de pendientes antiguos: `revisar-pagos` (research R12, FR-036) ──────────
+
+PROCESO_REVISION = "revisar-pagos"
+# Recibos que se completan en la revisión (R10): los cobros de los últimos 30 días.
+DIAS_RECIBOS = timedelta(days=30)
+
+
+@dataclass
+class Revision:
+    """Resumen de una vuelta, sin datos personales: solo cuántos pagos en cada caso."""
+
+    revisados: int = 0
+    confirmados: int = 0
+    caducados: int = 0
+    fallidos: int = 0
+    sin_cambios: int = 0
+    recibos: int = 0
+    errores: int = 0
+
+
+def _revisar_pago(
+    db: Session, pasarela: Pasarela, ajustes: Settings, pago_id: int, ahora: datetime
+) -> str:
+    """Un pago abierto según su estado real en Stripe; devuelve el campo de `Revision`.
+
+    Lanza `ErrorPasarela` si Stripe falla: el pago queda como estaba.
+    """
+    pago = db.get(Pago, pago_id)
+    if pago is None or pago.estado not in ESTADOS_ABIERTOS:
+        return "sin_cambios"
+    if pago.stripe_checkout_id is None:
+        # Stripe no llegó a abrirlo y su clave de idempotencia ya no vale (R5).
+        if ahora - pago.creado_en < REUTILIZABLE:
+            return "sin_cambios"
+        return "fallidos" if _marcar_fallido(db, pago_id, SIN_SESION_A_TIEMPO) else "sin_cambios"
+    sesion_id = pago.stripe_checkout_id
+    db.rollback()  # ninguna transacción abierta mientras se espera a Stripe
+    sesion = pasarela.obtener_sesion(sesion_id)
+    vencida = sesion.expira_en is not None and sesion.expira_en <= ahora
+    if sesion.estado == SESION_ABIERTA and vencida:
+        # Stripe aún la da por abierta tras su `expires_at`: se cierra antes de darla por caducada.
+        try:
+            sesion = pasarela.caducar_sesion(sesion_id)
+        except SesionNoCaducable:
+            sesion = pasarela.obtener_sesion(sesion_id)
+    _aplicar_sesion(db, sesion, ajustes, ahora, "revision")
+    db.commit()
+    nuevo = db.scalar(select(Pago.estado).where(Pago.id == pago_id))
+    if nuevo in ESTADOS_COBRADOS:
+        return "confirmados"
+    return "caducados" if nuevo == "expirado" else "sin_cambios"
+
+
+def _registrar_revision(db: Session, ahora: datetime, r: Revision) -> None:
+    """Deja el último resultado en `procesos` (R12), con el error si algún pago falló."""
+    db.execute(
+        insert(Proceso)
+        .values(nombre=PROCESO_REVISION, detalle={})
+        .on_conflict_do_nothing(index_elements=[Proceso.nombre])
+    )
+    fila = db.get(Proceso, PROCESO_REVISION, with_for_update=True, populate_existing=True)
+    if fila is None:  # pragma: no cover - la fila se acaba de insertar
+        return
+    fila.detalle = asdict(r)
+    fila.ultimo_intento_en = ahora
+    if r.errores:
+        plural = "pago" if r.errores == 1 else "pagos"
+        fila.ultimo_error = f"{r.errores} {plural} sin respuesta de Stripe"
+    else:
+        fila.ultimo_exito_en = ahora
+    db.commit()
+
+
+def revisar_pendientes(
+    fabrica: Callable[[], Session],
+    pasarela: Pasarela,
+    ajustes: Settings,
+    horas: float = 24,
+    ahora: datetime | None = None,
+) -> Revision:
+    """Revisa los pagos abiertos con más de `horas` y completa los recibos que falten (R12).
+
+    Cada pago en su propia transacción, partiendo del estado bloqueado: lanzarla dos veces no
+    cambia nada más (FR-036, US6.8). Un fallo de Stripe deja ese pago como estaba y sigue.
+    """
+    ahora = ahora or membresia.ahora_utc()
+    r = Revision()
+    with fabrica() as db:
+        pendientes = list(
+            db.scalars(
+                select(Pago.id)
+                .where(
+                    Pago.estado.in_(ESTADOS_ABIERTOS),
+                    Pago.creado_en <= ahora - timedelta(hours=horas),
+                )
+                .order_by(Pago.id)
+            )
+        )
+    for pago_id in pendientes:
+        r.revisados += 1
+        with fabrica() as db:
+            try:
+                caso = _revisar_pago(db, pasarela, ajustes, pago_id, ahora)
+            except ErrorPasarela as exc:
+                db.rollback()
+                registro.warning(
+                    "Stripe no respondió al revisar el pago %s: %s", pago_id, resumir_error(exc)
+                )
+                r.errores += 1
+                continue
+            setattr(r, caso, getattr(r, caso) + 1)
+    # Después de los pendientes, para incluir los que se acaban de confirmar (R10).
+    with fabrica() as db:
+        sin_recibo = list(
+            db.scalars(
+                select(Pago.id)
+                .where(
+                    Pago.estado.in_(ESTADOS_COBRADOS),
+                    Pago.url_recibo.is_(None),
+                    Pago.stripe_checkout_id.is_not(None),
+                    Pago.pagado_en >= ahora - DIAS_RECIBOS,
+                )
+                .order_by(Pago.id)
+            )
+        )
+    for pago_id in sin_recibo:
+        with fabrica() as db:
+            try:
+                if _pedir_recibo(db, pasarela, pago_id):
+                    r.recibos += 1
+            except ErrorPasarela as exc:
+                db.rollback()
+                registro.warning(
+                    "No se ha podido obtener el recibo del pago %s: %s",
+                    pago_id,
+                    resumir_error(exc),
+                )
+                r.errores += 1
+    with fabrica() as db:
+        _registrar_revision(db, ahora, r)
+    return r

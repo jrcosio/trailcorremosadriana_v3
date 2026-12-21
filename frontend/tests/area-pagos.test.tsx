@@ -11,7 +11,8 @@ import type { Membresia as DatosMembresia } from '@/area/lib/cuenta';
 import Membresia, { CuerpoMembresia, estadoEnUnaLinea, modalidadInicial, textoInicio, VistaMembresia } from '@/area/pantallas/Membresia';
 import { CuerpoResultado, leerRetorno, siguienteVista, sigueEsperando, type VistaResultado } from '@/area/pantallas/ResultadoPago';
 import { CuerpoMisPagos, fechaDelPago, ListaPagos, rangoPagos } from '@/area/pantallas/MisPagos';
-import { BloqueMembresia, HazteSocio, Renovar } from '@/area/pantallas/Inicio';
+import { BloqueMembresia, HazteSocio, Renovar, VistaPagoPendiente } from '@/area/pantallas/Inicio';
+import { AvisoAnulacion, avisoAnulacion, DialogoAnular } from '@/area/componentes/PagoAbierto';
 import { concepto, ESTADOS_PAGO } from '@/area/lib/textos';
 import { clavePantalla } from '@/area/Area';
 import AreaAdmin from '@/components/admin/area/AreaAdmin';
@@ -397,7 +398,7 @@ describe('resultado del pago: sus estados (FR-027, FR-028, FR-032, FR-040)', () 
   it('«Verificando el pago» en una región aria-live="polite", sin enlaces que activen nada', () => {
     const html = resultado(conPago(PAGO));
     expect(html).toMatch(/<div class="area-resultado" aria-live="polite"><section class="area-formulario area-resultado-pago" aria-labelledby="resultado-pago">/);
-    expect(html).toContain('<h2 id="resultado-pago">Verificando el pago</h2>');
+    expect(html).toContain('<h2 id="resultado-pago" tabindex="-1">Verificando el pago</h2>');
     expect(texto(html)).toContain('Cuota anual de socio · Base · Alta · 20,00\u00a0€');
     expect(html).not.toContain('<a ');
     expect(html).not.toContain('checkout.stripe.com');
@@ -406,7 +407,7 @@ describe('resultado del pago: sus estados (FR-027, FR-028, FR-032, FR-040)', () 
 
   it('«Pago confirmado»: número, modalidad, vigencia, importe y enlaces al carnet, a Mis pagos y al recibo', () => {
     const html = resultado(conPago(PAGADO));
-    expect(html).toContain('<h2 id="resultado-pago">Pago confirmado</h2>');
+    expect(html).toContain('<h2 id="resultado-pago" tabindex="-1">Pago confirmado</h2>');
     expect(texto(html)).toContain('Ya eres socio de la Asociación Peñasagra.');
     expect(html).toContain('<dt>N.º de socio</dt><dd>0007</dd>');
     expect(html).toContain('<dt>Modalidad</dt><dd>Base</dd>');
@@ -423,7 +424,7 @@ describe('resultado del pago: sus estados (FR-027, FR-028, FR-032, FR-040)', () 
 
   it('cobrado y en revisión: nunca como alta (FR-040)', () => {
     const html = resultado(conPago({ ...PAGADO, en_revision: true, membresia: null, estado_texto: 'Pagado · en revisión' }));
-    expect(html).toContain('<h2 id="resultado-pago">Pago recibido y en revisión</h2>');
+    expect(html).toContain('<h2 id="resultado-pago" tabindex="-1">Pago recibido y en revisión</h2>');
     expect(texto(html)).toContain('no cuenta como alta ni como renovación');
     expect(texto(html)).not.toContain('Pago confirmado');
     expect(texto(html)).not.toContain('Ya eres socio');
@@ -432,9 +433,12 @@ describe('resultado del pago: sus estados (FR-027, FR-028, FR-032, FR-040)', () 
 
   it('«Pago no completado» con cancelado=1 mientras sigue abierto, sin esperar ni activar nada (FR-032)', () => {
     const html = resultado(conPago(PAGO), true);
-    expect(html).toContain('<h2 id="resultado-pago">Pago no completado</h2>');
+    expect(html).toContain('<h2 id="resultado-pago" tabindex="-1">Pago no completado</h2>');
     expect(texto(html)).toContain('No has terminado el pago en Stripe y no se ha activado nada.');
-    expect(html).toContain('<a class="button" href="/area-penasagra/membresia">Ir a Mi membresía</a>');
+    // US6 (P26): con las acciones del pago abierto, sin otro botón principal.
+    expect(texto(html)).toContain('Continuar el pago');
+    expect(texto(html)).toContain('Anularlo');
+    expect(html).not.toContain('<a class="button" href="/area-penasagra/membresia">');
     // Un pago ya cobrado se muestra como tal aunque la dirección diga cancelado.
     expect(texto(resultado(conPago(PAGADO), true))).toContain('Pago confirmado');
   });
@@ -442,14 +446,14 @@ describe('resultado del pago: sus estados (FR-027, FR-028, FR-032, FR-040)', () 
   it('caducado, anulado o fallido: «Pago no completado» y empezar otro', () => {
     for (const estado of ['expirado', 'cancelado', 'fallido'] as const) {
       const html = resultado(conPago({ ...PAGO, estado, abierto: false, checkout_url: null }));
-      expect(html).toContain('<h2 id="resultado-pago">Pago no completado</h2>');
+      expect(html).toContain('<h2 id="resultado-pago" tabindex="-1">Pago no completado</h2>');
       expect(texto(html)).toContain('Puedes empezar otro desde Mi membresía.');
     }
   });
 
   it('«Sigue pendiente de confirmar» con el correo prometido, Mis pagos y el inicio (FR-027)', () => {
     const html = resultado(conPago(PAGO, true));
-    expect(html).toContain('<h2 id="resultado-pago">Sigue pendiente de confirmar</h2>');
+    expect(html).toContain('<h2 id="resultado-pago" tabindex="-1">Sigue pendiente de confirmar</h2>');
     expect(texto(html)).toContain('Te enviaremos un correo cuando se confirme');
     expect(html).toContain('<a class="button" href="/area-penasagra/pagos">Ver mis pagos</a>');
     expect(html).toContain('href="/area-penasagra">Volver al inicio del área</a>');
@@ -457,7 +461,7 @@ describe('resultado del pago: sus estados (FR-027, FR-028, FR-032, FR-040)', () 
 
   it('reembolsos y disputas: el estado en palabras', () => {
     const html = resultado(conPago({ ...PAGADO, estado: 'reembolsado', estado_texto: 'Reembolsado', membresia: null }));
-    expect(html).toContain('<h2 id="resultado-pago">Estado del pago</h2>');
+    expect(html).toContain('<h2 id="resultado-pago" tabindex="-1">Estado del pago</h2>');
     expect(texto(html)).toContain('Reembolsado.');
   });
 
@@ -537,5 +541,96 @@ describe('Mis pagos: vacía y los cinco estados (FR-058)', () => {
 
   it('se llega desde Mi membresía y desde el resumen del perfil del inicio (R17)', () => {
     expect(vista()).toContain('<a class="text-link" href="/area-penasagra/pagos">Ver mis pagos</a>');
+  });
+});
+
+// ── US6 · Retomar o anular un pago sin terminar (T066, P26, research R11 y R17) ───────────────
+
+describe('pago sin terminar: continuar o anular (US6.1, FR-033, SC-009)', () => {
+  const ABIERTO = { ...PAGO, id: 9 };
+  const botones = (html: string) => [...html.matchAll(/<button[^>]*>(.*?)<\/button>/g)].map((m) => texto(m[1]));
+
+  it('Mi membresía: modalidad e importe, «Continuar el pago», «Anularlo» con diálogo y «Consultar el estado»', () => {
+    const html = vista({ pago_abierto: ABIERTO, membresia: { ...SIN_MEMBRESIA, estado: 'pendiente' } });
+    expect(texto(html)).toContain('Cuota anual de socio · Base · Alta · 20,00\u00a0€ · Pendiente de pago.');
+    expect(botones(html)).toEqual(['Continuar el pago', 'Anularlo']);
+    expect(html).toMatch(/<button type="button" class="button secondary" aria-haspopup="dialog">.*Anularlo<\/button>/);
+    expect(html).toContain('<a class="text-link" href="/area-penasagra/pagos/resultado?pago=9">Consultar el estado</a>');
+    // El diálogo no se pinta hasta pulsar «Anularlo»; tampoco las modalidades.
+    expect(html).not.toContain('role="dialog"');
+    expect(html).not.toContain('type="radio"');
+  });
+
+  it('solo un pago pendiente se anula y solo una página https se continúa', () => {
+    const procesando = vista({ pago_abierto: { ...ABIERTO, estado: 'procesando', estado_texto: 'Procesando' } });
+    expect(botones(procesando)).toEqual(['Continuar el pago']);
+    const sinPagina = vista({ pago_abierto: { ...ABIERTO, checkout_url: 'http://checkout.example/pagar' } });
+    expect(botones(sinPagina)).toEqual(['Anularlo']);
+  });
+
+  it('el diálogo: título, qué pasa al anular, «Volver» y «Anular el pago»', () => {
+    const html = renderToStaticMarkup(<DialogoAnular abierto enviando={false} error="" onConfirmar={nada} onCerrar={nada} />);
+    expect(html).toContain('role="dialog" aria-modal="true"');
+    expect(texto(html)).toContain('¿Anular este pago?');
+    expect(texto(html)).toContain('Cerraremos la operación en Stripe y podrás empezar otro pago. Si ya lo habías completado, se confirmará en lugar de anularse.');
+    expect(botones(html)).toEqual(['Volver', 'Anular el pago']);
+    expect(html).not.toMatch(SIN_REEMBOLSOS);
+    expect(renderToStaticMarkup(<DialogoAnular abierto={false} enviando={false} error="" onConfirmar={nada} onCerrar={nada} />)).toBe('');
+  });
+
+  it('mientras se anula, el botón ocupado; si Stripe no responde, el error anunciado y «Reintentar» (US6.4)', () => {
+    const enviando = renderToStaticMarkup(<DialogoAnular abierto enviando error="" onConfirmar={nada} onCerrar={nada} />);
+    expect(enviando).toMatch(/<button type="button" class="button" disabled="" aria-busy="true">Anulando…<\/button>/);
+    const error = renderToStaticMarkup(<DialogoAnular abierto enviando={false} error="No se ha podido anular el pago. Inténtalo de nuevo." onConfirmar={nada} onCerrar={nada} />);
+    expect(error).toContain('<p class="error-message" role="alert">No se ha podido anular el pago. Inténtalo de nuevo.</p>');
+    expect(botones(error)).toEqual(['Volver', 'Reintentar']);
+  });
+
+  it('el resultado de anular, en palabras del servidor (US6.2, US6.3)', () => {
+    expect(avisoAnulacion({ ...PAGO, estado: 'cancelado', estado_texto: 'Anulado', abierto: false })).toBe('Pago anulado. Ya puedes empezar otro.');
+    expect(avisoAnulacion({ ...PAGO, estado: 'expirado', estado_texto: 'Caducado', abierto: false })).toBe('Stripe ya había cerrado este pago sin cobrarlo. Ya puedes empezar otro.');
+    expect(avisoAnulacion(PAGADO)).toBe('Este pago ya se había completado, así que no se ha anulado. Su estado: Pagado.');
+  });
+
+  it('el aviso se anuncia en una región de estado y puede recibir el foco', () => {
+    expect(renderToStaticMarkup(<AvisoAnulacion aviso="" />)).toBe('<div class="area-aviso-anulacion" role="status"></div>');
+    const html = vista({}, form());
+    expect(html).toContain('<div class="area-aviso-anulacion" role="status"></div>');
+    const conAviso = renderToStaticMarkup(<VistaMembresia datos={DATOS} form={form()} aviso="Pago anulado. Ya puedes empezar otro." />);
+    expect(conAviso).toContain('<div class="area-aviso-anulacion" role="status"><p tabindex="-1" class="success-message">Pago anulado. Ya puedes empezar otro.</p></div>');
+    // Tras anular vuelven las modalidades.
+    expect(conAviso).toContain('type="radio"');
+  });
+
+  it('el resultado con cancelado=1: las mismas acciones; uno ya cerrado, sin ellas', () => {
+    const abierto = resultado(conPago(PAGO), true);
+    expect(botones(abierto)).toEqual(['Continuar el pago', 'Anularlo']);
+    expect(abierto).toContain('href="/area-penasagra/pagos">Ver mis pagos</a>');
+    expect(abierto).toContain('Volver al inicio del área</a>');
+    const anulado = resultado(conPago({ ...PAGO, estado: 'cancelado', estado_texto: 'Anulado', abierto: false, checkout_url: null }), true);
+    expect(botones(anulado)).toEqual([]);
+    expect(anulado).toContain('<a class="button" href="/area-penasagra/membresia">Ir a Mi membresía</a>');
+  });
+
+  it('el inicio: sin cargar, «Consultar el estado»; cargado, modalidad, importe y las dos acciones (US6.1)', () => {
+    const sinCargar = renderToStaticMarkup(<VistaPagoPendiente pagoId={9} />);
+    expect(sinCargar).toContain('<a class="button" href="/area-penasagra/pagos/resultado?pago=9">Consultar el estado</a>');
+    expect(botones(sinCargar)).toEqual([]);
+    const cargado = renderToStaticMarkup(<VistaPagoPendiente pagoId={9} pago={ABIERTO} />);
+    expect(texto(cargado)).toContain('Cuota anual de socio · Base · Alta · 20,00\u00a0€ · Pendiente de pago.');
+    expect(botones(cargado)).toEqual(['Continuar el pago', 'Anularlo']);
+    expect(cargado).toContain('<a class="text-link" href="/area-penasagra/pagos/resultado?pago=9">Consultar el estado</a>');
+    // Si al cargarlo ya no está abierto, como sin cargar.
+    expect(botones(renderToStaticMarkup(<VistaPagoPendiente pagoId={9} pago={{ ...ABIERTO, abierto: false }} />))).toEqual([]);
+  });
+
+  it('el inicio tras anular: el aviso, «Ir a Mi membresía» y «Ver el resultado»', () => {
+    const html = renderToStaticMarkup(<VistaPagoPendiente pagoId={9} pago={ABIERTO} aviso="Pago anulado. Ya puedes empezar otro." />);
+    expect(texto(html)).toContain('Pago de la cuota');
+    expect(texto(html)).not.toContain('Tienes un pago sin terminar');
+    expect(html).toContain('role="status"><p tabindex="-1" class="success-message">Pago anulado. Ya puedes empezar otro.</p>');
+    expect(html).toContain('<a class="button" href="/area-penasagra/membresia">Ir a Mi membresía</a>');
+    expect(html).toContain('<a class="text-link" href="/area-penasagra/pagos/resultado?pago=9">Ver el resultado</a>');
+    expect(botones(html)).toEqual([]);
   });
 });

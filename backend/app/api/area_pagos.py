@@ -14,6 +14,7 @@ from app.api.deps_area import (
     clave_limite,
     frenar_si_bloqueado,
     requiere_cuenta,
+    requiere_escritura_cuenta,
     requiere_escritura_verificada,
 )
 from app.core.db import get_db
@@ -137,6 +138,30 @@ def estado_pago(
     sola vez; la petición en sí no activa nada (FR-013, FR-029).
     """
     pago, pedir_recibo = pagos.consultar(db, sesion.cuenta_id, pago_id, pasarela, ajustes(request))
+    if pedir_recibo and pasarela is not None:
+        tareas.add_task(pagos.completar_recibo, fabrica_de(request), pasarela, pago.id)
+    return resultado(db, pago)
+
+
+@router.post("/yo/pagos/{pago_id}/anular")
+def anular_pago(
+    request: Request,
+    tareas: BackgroundTasks,
+    pago_id: int = Path(ge=1, le=ID_MAXIMO),
+    sesion: SesionCuentaValida = Depends(requiere_escritura_cuenta),
+    pasarela: Pasarela | None = Depends(obtener_pasarela),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Anula un pago propio sin terminar, cerrándolo antes en Stripe (US6, P26, research R11).
+
+    404 si es de otra cuenta o no existe; 409 si ya no está pendiente; 503 si Stripe no lo cierra
+    (sigue abierto). Si Stripe dice que ya se cobró, devuelve el pago confirmado (US6.3).
+    """
+    try:
+        pago, pedir_recibo = pagos.anular(db, sesion.cuenta_id, pago_id, pasarela, ajustes(request))
+    except pagos.PagoNoAnulado:
+        db.rollback()
+        raise HTTPException(status_code=503, detail=pagos.NO_SE_PUDO_ANULAR) from None
     if pedir_recibo and pasarela is not None:
         tareas.add_task(pagos.completar_recibo, fabrica_de(request), pasarela, pago.id)
     return resultado(db, pago)

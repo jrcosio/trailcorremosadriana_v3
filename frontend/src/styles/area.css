@@ -341,3 +341,8 @@ p.area-enlaces{font-size:.875rem}
 .area-membresia-estado>.text-link{margin-top:12px}
 .area-resumen-enlaces{margin-top:0}
 @media (max-width:480px){.area-pago-fila{padding:16px}.area-pago-fila dl{grid-template-columns:minmax(0,1fr);gap:2px}.area-pago-fila dd{margin-bottom:8px}}
+/* Feature 015 · US6 · Pago sin terminar (P26, R17): «Continuar el pago» y «Anularlo», y el
+   resultado de anular, anunciado. La región de estado vacía no ocupa hueco en la rejilla. */
+.area-pago-aviso>.area-pago-acciones{margin-top:18px}
+.area-aviso-anulacion:empty{display:none}
+.area-aviso-anulacion>.success-message{margin-top:0!important;font-size:.875rem!important}

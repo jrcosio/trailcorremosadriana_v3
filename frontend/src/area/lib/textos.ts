@@ -210,7 +210,7 @@ export const TEXTOS = {
   pagoEnRevision: 'Pago recibido y en revisión',
   pagoEnRevisionTexto: 'Hemos recibido tu pago y la asociación lo está revisando. Mientras tanto, este pago no cuenta como alta ni como renovación.',
   pagoNoCompletado: 'Pago no completado',
-  pagoNoTerminado: 'No has terminado el pago en Stripe y no se ha activado nada. En Mi membresía tienes este pago sin terminar.',
+  pagoNoTerminado: 'No has terminado el pago en Stripe y no se ha activado nada. Puedes continuarlo en la misma página de Stripe o anularlo.',
   pagoCerrado: 'Este pago no se completó y no ha activado nada. Puedes empezar otro desde Mi membresía.',
   siguePendiente: 'Sigue pendiente de confirmar',
   siguePendienteTexto: 'Stripe aún no nos ha confirmado el pago. Te enviaremos un correo cuando se confirme, y puedes consultarlo cuando quieras en Mis pagos.',
@@ -232,6 +232,20 @@ export const TEXTOS = {
   paginasPagos: 'Páginas de Mis pagos',
   masRecientes: 'Más recientes',
   masAntiguos: 'Más antiguos',
+  // Feature 015 · US6 · Pago sin terminar (P26, FR-033–FR-035): continuar en la misma página de
+  // Stripe o anularlo, que lo cierra antes en Stripe.
+  continuarPago: 'Continuar el pago',
+  anularlo: 'Anularlo',
+  anularTitulo: '¿Anular este pago?',
+  anularTexto: 'Cerraremos la operación en Stripe y podrás empezar otro pago. Si ya lo habías completado, se confirmará en lugar de anularse.',
+  anularConfirmar: 'Anular el pago',
+  anulando: 'Anulando…',
+  volver: 'Volver',
+  pagoAnulado: 'Pago anulado. Ya puedes empezar otro.',
+  pagoYaCaducado: 'Stripe ya había cerrado este pago sin cobrarlo. Ya puedes empezar otro.',
+  pagoYaCompletado: 'Este pago ya se había completado, así que no se ha anulado.',
+  suEstado: 'Su estado',
+  verResultado: 'Ver el resultado',
 } as const;
 
 export type Destino = { titulo: string; descripcion: string; href?: string };

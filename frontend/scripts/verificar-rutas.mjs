@@ -134,6 +134,7 @@ for (const ruta of [`/verificar/${DESCONOCIDO}`, ...VERIFICAR_404]) {
 // Feature 015 · T056 (punto de control del MVP): Mi membresía, el resultado de un pago, el
 // inicio del pago (sin Origin ni CSRF, 403) y el aviso de Stripe sin firma: 503 sin
 // configuración o 400 con ella, nunca 2xx. Con el área apagada, todas en 404.
+// US6: anular un pago sin Origin ni CSRF también da 403, antes de mirar la sesión.
 const API_AREA = {
   '/api/area/sesion': 200,
   '/api/admin/area/resumen': 401,
@@ -145,6 +146,7 @@ const API_AREA = {
   '/api/area/yo/pagos': 401,
   '/api/area/yo/pagos/1': 401,
   'POST /api/area/yo/checkout': 403,
+  'POST /api/area/yo/pagos/1/anular': 403,
   'POST /api/stripe/webhook': [400, 503],
 };
 for (const [clave, encendida] of Object.entries(API_AREA)) {

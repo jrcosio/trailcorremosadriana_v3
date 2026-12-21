@@ -5,7 +5,9 @@
  * - el alta indisponible (sin credenciales o con los pagos apagados), sin botón de pago;
  * - el bloqueo de la cuenta: sin verificar (con el reenvío), suspendida, cuenta no activa o una
  *   anualidad ya pagada por delante, con su fecha;
- * - el pago sin terminar, con «Consultar el estado» (continuar y anular llegan con la US6);
+ * - el pago sin terminar, con «Continuar el pago» (la misma página de Stripe), «Anularlo» con
+ *   diálogo de confirmación y «Consultar el estado» (US6, P26); tras anular se anuncia el resultado
+ *   y vuelven las modalidades;
  * - las modalidades como grupo de radio y, al elegir una, el resumen de FR-002 con sus seis
  *   datos antes de salir a Stripe. Sin textos de reembolso ni de desistimiento (P27).
  *
@@ -16,11 +18,12 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { CircleAlert, CreditCard } from 'lucide-react';
 import Estado from '../componentes/Estado';
+import AccionesPagoAbierto, { AvisoAnulacion, avisoAnulacion } from '../componentes/PagoAbierto';
 import { CabeceraArea, CuerpoArea, ErrorFormulario } from '../componentes/Pagina';
 import { MENSAJE_RED, textoEspera, type Resultado } from '../lib/api';
 import type { CodigoPlan, Membresia as DatosMembresia } from '../lib/cuenta';
 import { euros, fechaHoraPeninsular, fechaPeninsular, numeroSocio } from '../lib/formato';
-import { iniciarPago, membresia as pedirMembresia, RUTA_MIS_PAGOS, rutaResultado, type MembresiaPagos, type PlanMembresia } from '../lib/pagos';
+import { esPaginaDePago, iniciarPago, membresia as pedirMembresia, RUTA_MIS_PAGOS, rutaResultado, type MembresiaPagos, type PagoResultado, type PlanMembresia } from '../lib/pagos';
 import { concepto, TEXTOS } from '../lib/textos';
 import { AvisoVerificacion } from './Inicio';
 
@@ -103,20 +106,24 @@ function Bloqueo({ bloqueo }: { bloqueo: NonNullable<MembresiaPagos['bloqueo']> 
   );
 }
 
-/** El pago abierto: sin modalidades hasta continuarlo o anularlo (FR-006, P26). */
-function PagoSinTerminar({ pago }: { pago: NonNullable<MembresiaPagos['pago_abierto']> }) {
+type AlAnular = (pago: PagoResultado | null) => void;
+
+/** El pago abierto: sin modalidades hasta continuarlo o anularlo (FR-006, P26, US6.1). */
+function PagoSinTerminar({ pago, onAnulado }: { pago: NonNullable<MembresiaPagos['pago_abierto']>; onAnulado: AlAnular }) {
   return (
     <section className="area-formulario area-pago-aviso" aria-labelledby="pago-sin-terminar">
       <h2 id="pago-sin-terminar">{TEXTOS.pagoSinTerminar}</h2>
       <p>
         {`${pago.concepto} · ${euros(pago.importe_centimos)} · ${pago.estado_texto}.`} {TEXTOS.pagoSinTerminarTexto}
       </p>
-      <a className="button" href={rutaResultado(pago.id)}>
+      <AccionesPagoAbierto pago={pago} onResultado={onAnulado} />
+      <a className="text-link" href={rutaResultado(pago.id)}>
         {TEXTOS.consultarEstado}
       </a>
     </section>
   );
 }
+
 
 function Modalidad({ plan, elegido, deshabilitado, onElegir }: { plan: PlanMembresia; elegido: boolean; deshabilitado: boolean; onElegir: (codigo: CodigoPlan) => void }) {
   const id = `modalidad-${plan.codigo}`;
@@ -212,15 +219,16 @@ function ElegirYPagar({ datos, form }: { datos: MembresiaPagos; form: Formulario
 }
 
 /** Marcado de Mi membresía con los datos ya cargados, sin efectos (se prueba sin navegador). */
-export function VistaMembresia({ datos, form }: { datos: MembresiaPagos; form: Formulario }) {
+export function VistaMembresia({ datos, form, aviso = '', onAnulado = () => undefined }: { datos: MembresiaPagos; form: Formulario; aviso?: string; onAnulado?: AlAnular }) {
   let bloque;
   if (!datos.pagos_disponibles) bloque = <AltaIndisponible motivo={datos.motivo_no_disponible} />;
   else if (datos.bloqueo) bloque = <Bloqueo bloqueo={datos.bloqueo} />;
-  else if (datos.pago_abierto) bloque = <PagoSinTerminar pago={datos.pago_abierto} />;
+  else if (datos.pago_abierto) bloque = <PagoSinTerminar pago={datos.pago_abierto} onAnulado={onAnulado} />;
   else if (datos.planes.length === 0) bloque = <Estado tipo="vacio" titulo={TEXTOS.sinModalidades} />;
   else bloque = <ElegirYPagar datos={datos} form={form} />;
   return (
     <div className="area-mi-membresia">
+      <AvisoAnulacion aviso={aviso} />
       <EstadoActual membresia={datos.membresia} />
       {bloque}
     </div>
@@ -228,11 +236,11 @@ export function VistaMembresia({ datos, form }: { datos: MembresiaPagos; form: F
 }
 
 /** Los cinco estados del área (FR-058) o la vista con datos. */
-export function CuerpoMembresia({ resultado, form, onReintentar }: { resultado: Resultado<MembresiaPagos> | null; form: Formulario; onReintentar?: () => void }) {
+export function CuerpoMembresia({ resultado, form, aviso, onAnulado, onReintentar }: { resultado: Resultado<MembresiaPagos> | null; form: Formulario; aviso?: string; onAnulado?: AlAnular; onReintentar?: () => void }) {
   if (resultado === null) return <Estado tipo="carga" titulo={TEXTOS.cargandoMembresia} />;
   switch (resultado.tipo) {
     case 'ok':
-      return <VistaMembresia datos={resultado.datos} form={form} />;
+      return <VistaMembresia datos={resultado.datos} form={form} aviso={aviso} onAnulado={onAnulado} />;
     case 'sin_sesion':
       return <Estado tipo="sesion_caducada" destino={RUTA_MEMBRESIA} />;
     case 'denegado':
@@ -244,20 +252,12 @@ export function CuerpoMembresia({ resultado, form, onReintentar }: { resultado: 
   }
 }
 
-/** Solo admite la página de pago alojada (https); la dirección la da el servidor (FR-012). */
-function esPaginaDePago(url: string): boolean {
-  try {
-    return new URL(url).protocol === 'https:';
-  } catch {
-    return false;
-  }
-}
-
 export default function Membresia() {
   const [resultado, setResultado] = useState<Resultado<MembresiaPagos> | null>(null);
   const [elegido, setElegido] = useState<CodigoPlan | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState('');
+  const [aviso, setAviso] = useState('');
 
   const cargar = useCallback(() => {
     setResultado(null);
@@ -286,12 +286,19 @@ export default function Membresia() {
     if (r.tipo === 'conflicto') void pedirMembresia().then((nuevo) => nuevo.tipo === 'ok' && setResultado(nuevo));
   }
 
+  // US6: tras anular se anuncia el resultado y se recargan los datos sin pasar por «Cargando»,
+  // para que vuelvan las modalidades (o el estado confirmado, si Stripe ya lo había cobrado).
+  function alAnular(pago: PagoResultado | null) {
+    setAviso(pago ? avisoAnulacion(pago) : '');
+    void pedirMembresia().then(setResultado);
+  }
+
   const form: Formulario = { elegido, enviando, error, onElegir: setElegido, onContinuar: () => void continuar() };
   return (
     <>
       <CabeceraArea titulo={TEXTOS.miMembresia} descripcion={TEXTOS.miMembresiaTexto} miga={TEXTOS.miMembresia} />
       <CuerpoArea>
-        <CuerpoMembresia resultado={resultado} form={form} onReintentar={cargar} />
+        <CuerpoMembresia resultado={resultado} form={form} aviso={aviso} onAnulado={alAnular} onReintentar={cargar} />
       </CuerpoArea>
     </>
   );
