@@ -7,9 +7,29 @@
 - **Estado**: features 001–011 y 013 terminadas y fusionadas en `main` (la 013, el 2026-12-21).
   Repositorio publicado en `origin` (GitHub) a petición del propietario: `main` y las ramas de
   feature el 2026-11-20; `main` y `013-area-cuentas`, el 2026-12-21.
-- **Siguiente feature**: **014-membresia-carnet** (planes, anualidades, carnet y verificador), sin
-  empezar. Se lanza como indica el §3 de `docs/socios/ROADMAP.md`. `.specify/feature.json` sigue
-  apuntando a `specs/013-area-cuentas` hasta que `/speckit-specify` cree la 014.
+- **Feature activa**: **014-membresia-carnet** (rama `014-membresia-carnet`, `.specify/feature.json`
+  → `specs/014-membresia-carnet`): planes, anualidades, carnet y verificador. Ciclo SDD en curso:
+  - Preparación: rama creada desde `main` limpio (`ba04b49`). Línea base: pytest 614, vitest 366,
+    ruff, typecheck y build (fragmento principal 302,27 kB). Referencias previas, antes de tocar
+    nada:
+    - `capturas/antes-014`: 44 capturas, sin desbordamiento;
+    - `capturas/logo-antes-014.json`: 90 vistas de la cabecera y el pie, con el área encendida;
+    - `capturas/panel-antes-014.json`: acceso a 7 anchos y barra lateral en 8 ventanas;
+    - axe del panel: 0 incumplimientos en 81 vistas;
+    - `capturas/antes-014-area`: inicio del área con sesión y Resumen del panel a 360, 768, 1024
+      y 1440 px (las dos pantallas existentes que cambian).
+
+    Las verificaciones del panel usan una cuenta temporal `verificacion014`, que se retira al
+    cerrar la feature.
+  - `specify` ✅: `spec.md` con US1–US10 (US10, «Crear cuenta e invitar», por P22), FR-001–FR-055
+    y SC-001–SC-012. MVP: US1–US4 (alta manual, carnet, verificador y vencimiento exacto).
+  - `clarify` ✅: tres decisiones del propietario, registradas como P22–P24 en `DISCREPANCIAS.md`:
+    - P22: el panel puede crear la cuenta de un vecino e invitarlo a activarla;
+    - P23: el alta manual no admite un inicio anterior; la fecha del cobro se anota;
+    - P24: el comercio ve el nombre y la inicial del primer apellido («Ana V.»).
+
+    Cerradas con la recomendación de la ficha: código del carnet derivado de una clave del
+    servidor, QR generado en el servidor y número con cuatro cifras (P16).
 - **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
@@ -417,9 +437,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Lanzar la **014-membresia-carnet** con el ciclo SDD (§3 de `docs/socios/ROADMAP.md`).
-     Lectura obligatoria: `docs/socios/BASE_COMUN.md` y la ficha 013, §6 y §7. Los datos que
-     debe facilitar la asociación están en el §5 de ese roadmap.
+  1. Seguir el ciclo de la **014-membresia-carnet**: `plan`, `checklist` de seguridad y
+     privacidad, `tasks`, `analyze`, `implement` por historias, pruebas, `converge` y cierre.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
      apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.
@@ -433,9 +452,9 @@
 | Estado | Features |
 |---|---|
 | Terminadas | 0, 001–011 y 013 |
-| Siguiente | 014-membresia-carnet (Área Peñasagra: planes, anualidades, carnet y verificador) |
+| Activa | 014-membresia-carnet (Área Peñasagra: planes, anualidades, carnet y verificador) |
 | En pausa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
-| Pendientes | 014–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
+| Pendientes | 015–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
 
 ## Decisiones tomadas
 
