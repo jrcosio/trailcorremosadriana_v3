@@ -9,6 +9,7 @@ import { mapClassification, parseCsv } from '@/lib/classifications';
 import { etiquetaSubida, informacionDe, invitacionVacia, nombreLista } from '@/lib/textosPanel';
 import { DESTINOS, TEXTOS } from '@/area/lib/textos';
 import { SECCIONES_AREA } from '@/components/admin/area/secciones';
+import { TEXTOS_VERIFICADOR, textoLimite } from '@/area/pantallas/Verificador';
 
 describe('Portada: título (FR-032)', () => {
   it('dice «TRAIL» y «PEÑASAGRA», con Ñ, en dos líneas', () => {
@@ -87,6 +88,10 @@ describe('Área Peñasagra: textos visibles (FR-049)', () => {
     ...Object.values(TEXTOS),
     ...DESTINOS.flatMap((d) => [d.titulo, d.descripcion]),
     ...SECCIONES_AREA.flatMap((s) => [s.titulo, s.descripcion]),
+    // Feature 014 · US3: el verificador no usa `TEXTOS` del área (research R19).
+    ...Object.values(TEXTOS_VERIFICADOR),
+    textoLimite(1),
+    textoLimite(12),
   ];
   const SIN_TILDE = /\b(Area|area|Penasagra|PENASAGRA|contrasena|sesion|todavia|aqui|podras|proximamente|Proximamente|articulos|Articulos|asociacion|contratacion|publicacion|Auditoria|auditoria|accion|tambien|despues|membresia|Membresia|cortesia|Cortesia|numero|Numero|invitacion|Invitacion|renovacion|Renovacion|codigo|Codigo|caduco|Caduco)\b/;
 

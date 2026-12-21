@@ -16,6 +16,8 @@ import type { AnualidadPanel, CuentaPanelFicha, SocioFicha } from '@/components/
 import { VistaCarnet } from '@/area/componentes/Carnet';
 import { AvisoSuspension, BloqueMembresia, CarnetDelSocio, HazteSocio, Renovar } from '@/area/pantallas/Inicio';
 import type { Carnet, Membresia, PlanArea } from '@/area/lib/cuenta';
+import { comprobar, textoLimite, tokenDeRuta, VistaVerificador } from '@/area/pantallas/Verificador';
+import Site from '@/components/Site';
 
 const nada = () => {};
 
@@ -479,5 +481,110 @@ describe('Inicio según la membresía (US2, FR-022)', () => {
     expect(bloque('sin_membresia')).toContain('Hazte socio');
     expect(bloque('caducada')).toContain('Renovar');
     expect(bloque('suspendida')).toContain('Membresía suspendida');
+  });
+});
+
+// ── US3 · Verificador público (FR-024–FR-030, research R19) ──────────────────────────────────
+
+const TOKEN = 'a'.repeat(43);
+
+/** `fetch` falso que responde una vez con el estado, las cabeceras y el cuerpo indicados. */
+function respuesta(status: number, cuerpo: unknown, cabeceras: Record<string, string> = {}): { pedir: typeof fetch; llamadas: [string, RequestInit | undefined][] } {
+  const llamadas: [string, RequestInit | undefined][] = [];
+  const pedir = (async (url: string, init?: RequestInit) => {
+    llamadas.push([url, init]);
+    return new Response(cuerpo === undefined ? null : JSON.stringify(cuerpo), { status, headers: cabeceras });
+  }) as typeof fetch;
+  return { pedir, llamadas };
+}
+
+describe('Verificador: marcado (US3)', () => {
+  it('carga: «Comprobando el carnet…» en role="status" con aria-busy', () => {
+    const html = renderToStaticMarkup(<VistaVerificador estado={{ tipo: 'carga' }} />);
+    expect(html).toContain('role="status" aria-busy="true"');
+    expect(html).toContain('<h1 id="verificador-titulo">Comprobando el carnet…</h1>');
+  });
+
+  it('activo: «Socio activo — Asociación Peñasagra», titular y «Válida hasta»', () => {
+    const html = renderToStaticMarkup(<VistaVerificador estado={{ tipo: 'activo', titular: 'Ana V.', valido_hasta: '2027-12-21T10:32:00.000Z' }} />);
+    expect(html).toMatch(/<div class="area-verificador-resultado" role="status">/);
+    expect(html).toContain('<h1 id="verificador-titulo">Socio activo</h1>');
+    expect(html).toContain('<p class="area-verificador-asociacion">Asociación Peñasagra</p>');
+    expect(html).toContain('<dt>Titular</dt><dd>Ana V.</dd>');
+    expect(texto(html)).toContain('Válida hasta21/12/2027, 11:32');
+    expect(html).not.toContain('>Reintentar<');
+  });
+
+  it('no activo: «Membresía no activa» sin ningún dato del socio', () => {
+    const html = renderToStaticMarkup(<VistaVerificador estado={{ tipo: 'no_activo' }} />);
+    expect(html).toContain('<h1 id="verificador-titulo">Membresía no activa</h1>');
+    expect(texto(html)).toContain('Este carnet no corresponde a una membresía activa.');
+    expect(html).not.toContain('<dl');
+    expect(html).not.toContain('Titular');
+  });
+
+  it('error: «No se ha podido verificar» y «Reintentar»', () => {
+    const html = renderToStaticMarkup(<VistaVerificador estado={{ tipo: 'error' }} onReintentar={nada} />);
+    expect(html).toContain('<h1 id="verificador-titulo">No se ha podido verificar</h1>');
+    expect(html).toContain('>Reintentar</button>');
+  });
+
+  it('límite: los minutos que hay que esperar', () => {
+    const html = renderToStaticMarkup(<VistaVerificador estado={{ tipo: 'limite', minutos: 12 }} />);
+    expect(html).toContain('Demasiadas comprobaciones');
+    expect(texto(html)).toContain('Prueba de nuevo en 12 minutos.');
+    expect(textoLimite(1)).toBe('Prueba de nuevo en 1 minuto.');
+  });
+
+  it('en todos los estados: logotipo y enlace a la web, sin la cabecera ni el pie de la web', () => {
+    for (const estado of [{ tipo: 'carga' }, { tipo: 'no_activo' }, { tipo: 'error' }] as const) {
+      const html = renderToStaticMarkup(<VistaVerificador estado={estado} />);
+      expect(html).toContain('<a class="button area-verificador-web" href="/">trailpeñasagra.com</a>');
+      expect(html).toContain('alt="Trail Peñasagra · Corremos por Adriana"');
+      expect(html).not.toContain('class="header"');
+      expect(html).not.toContain('<footer');
+      expect(html).not.toContain('style=');
+    }
+  });
+
+  it('Site: /verificar/<token> no pinta la cabecera ni el pie de la web', () => {
+    const html = renderToStaticMarkup(<Site path={`/verificar/${TOKEN}`} />);
+    expect(html).not.toContain('class="header"');
+    expect(html).not.toContain('<footer');
+    expect(html).not.toContain('Saltar al contenido');
+  });
+});
+
+describe('Verificador: la petición (US3)', () => {
+  it('el token sale de la ruta', () => {
+    expect(tokenDeRuta(`/verificar/${TOKEN}`)).toBe(TOKEN);
+    expect(tokenDeRuta('/verificar')).toBe('');
+    expect(tokenDeRuta('/otra/cosa')).toBe('');
+  });
+
+  it('pide la API sin cookies, sin Referer y sin caché', async () => {
+    const { pedir, llamadas } = respuesta(200, { resultado: 'no_activo' });
+    await comprobar(TOKEN, pedir);
+    expect(llamadas).toHaveLength(1);
+    const [url, init] = llamadas[0];
+    expect(url).toBe(`/api/area/verificar/${TOKEN}`);
+    expect(init).toMatchObject({ credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' });
+  });
+
+  it('activo, no activo y 404 (mal formado) → «Membresía no activa»', async () => {
+    expect(await comprobar(TOKEN, respuesta(200, { resultado: 'activo', titular: 'Ana V.', valido_hasta: '2027-12-21T10:32:00.000Z' }).pedir)).toEqual({ tipo: 'activo', titular: 'Ana V.', valido_hasta: '2027-12-21T10:32:00.000Z' });
+    expect(await comprobar(TOKEN, respuesta(200, { resultado: 'no_activo' }).pedir)).toEqual({ tipo: 'no_activo' });
+    expect(await comprobar(TOKEN, respuesta(404, { error: 'No encontrado.' }).pedir)).toEqual({ tipo: 'no_activo' });
+  });
+
+  it('429 → minutos de Retry-After; 500, cuerpo raro o red caída → error', async () => {
+    expect(await comprobar(TOKEN, respuesta(429, { error: 'x' }, { 'Retry-After': '700' }).pedir)).toEqual({ tipo: 'limite', minutos: 12 });
+    expect(await comprobar(TOKEN, respuesta(429, { error: 'x' }).pedir)).toEqual({ tipo: 'limite', minutos: 1 });
+    expect(await comprobar(TOKEN, respuesta(500, { error: 'x' }).pedir)).toEqual({ tipo: 'error' });
+    expect(await comprobar(TOKEN, respuesta(200, { resultado: 'otro' }).pedir)).toEqual({ tipo: 'error' });
+    const caida = (async () => {
+      throw new TypeError('sin red');
+    }) as typeof fetch;
+    expect(await comprobar(TOKEN, caida)).toEqual({ tipo: 'error' });
   });
 });

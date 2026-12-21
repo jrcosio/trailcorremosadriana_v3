@@ -374,11 +374,113 @@ async function us2({ lucia, numero }) {
   else ok(`US2 «Hazte socio» (modalidades con «Importe pendiente de aprobación»), «Renovar» con «Caducó el …» y aviso de suspensión, sin carnet ni importes; axe 0 y sin desbordamiento a ${ANCHOS.join('/')} px`);
 }
 
+// ── US3 · Verificador público ───────────────────────────────────────────────────────────────
+
+/**
+ * Token del carnet vigente, derivado dentro del contenedor de la API con la clave que usa
+ * (`CARNET_SECRETO` o la de desarrollo), sin copiarla aquí (research R8).
+ */
+function tokenDe(socioId) {
+  const carnet = psql(`SELECT id FROM carnets WHERE socio_id = ${socioId} AND revocado_en IS NULL`);
+  const codigo = `from app.core.config import get_settings; from app.services.carnets import derivar_token; print(derivar_token(get_settings().secreto_carnet, ${Number(carnet)}))`;
+  return execFileSync('docker', ['compose', 'exec', '-T', 'api', 'python', '-c', codigo], { cwd: raiz, stdio: ['ignore', 'pipe', 'pipe'] })
+    .toString()
+    .trim();
+}
+
+const CABECERAS_VERIFICADOR = { 'referrer-policy': 'no-referrer', 'x-robots-tag': 'noindex', 'cache-control': 'no-store' };
+
+function faltanCabeceras(cabeceras) {
+  return Object.entries(CABECERAS_VERIFICADOR)
+    .filter(([k, v]) => !(cabeceras[k] ?? '').includes(v))
+    .map(([k]) => k);
+}
+
+async function us3({ lucia, socioId }) {
+  const desde = new Date().toISOString();
+  const token = tokenDe(socioId);
+  const vigencia = psql(`SELECT to_char(max(fin) AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') FROM anualidades WHERE socio_id = ${socioId}`);
+  const titular = `${lucia.nombre} ${lucia.apellidos[0]}.`;
+  const comercio = await nuevoContexto();
+  const pg = await comercio.newPage();
+  const peticiones = [];
+  pg.on('request', (r) => peticiones.push(new URL(r.url())));
+
+  // Escenario 1 y SC-002: «Socio activo», titular y vigencia en menos de 2 s, a cada ancho.
+  const incidencias = [];
+  let peor = 0;
+  let cabecerasPagina = {};
+  let cabecerasApi = {};
+  for (const ancho of ANCHOS) {
+    await pg.setViewportSize({ width: ancho, height: 800 });
+    const api = pg.waitForResponse((r) => r.url().includes('/api/area/verificar/'));
+    const inicio = Date.now();
+    const documento = await pg.goto(`${base}/verificar/${token}`);
+    await pg.waitForSelector('.area-verificador-activo', { timeout: 10000 });
+    peor = Math.max(peor, Date.now() - inicio);
+    cabecerasPagina = documento.headers();
+    cabecerasApi = (await api).headers();
+    const tarjeta = await textoDe(pg, '.area-verificador-tarjeta');
+    for (const t of ['Socio activo', 'Asociación Peñasagra', `Titular${titular}`, `Válida hasta${fechaHoraPeninsular(vigencia)}`]) if (!tarjeta.replace(/\s/g, '').includes(t.replace(/\s/g, ''))) incidencias.push(`${ancho}px sin «${t}»: «${tarjeta}»`);
+    if (tarjeta.includes(lucia.apellidos) || tarjeta.includes(lucia.correo)) incidencias.push(`${ancho}px muestra datos de más`);
+    if ((await pg.$('header.header')) || (await pg.$('footer'))) incidencias.push(`${ancho}px con la cabecera o el pie de la web`);
+    if ((await pg.getAttribute('.area-verificador-web', 'href')) !== '/') incidencias.push(`${ancho}px sin el enlace a la web`);
+    await revisar(pg, ancho, 'verificador activo', incidencias);
+  }
+  const ajenas = peticiones.filter((u) => u.origin !== origen).map((u) => u.href);
+  const contenido = peticiones.filter((u) => u.pathname === '/api/content').length;
+  if (incidencias.length) fallo(`US3 verificador activo:\n  ${incidencias.join('\n  ')}`);
+  else ok(`US3 «Socio activo — Asociación Peñasagra», «${titular}» y «Válida hasta ${fechaHoraPeninsular(vigencia)}», sin cabecera ni pie; axe 0 y sin desbordamiento a ${ANCHOS.join('/')} px`);
+  if (peor >= 2000) fallo(`US3 el resultado tardó ${peor} ms (SC-002: menos de 2 s)`);
+  else ok(`US3 resultado en ${peor} ms como máximo desde la navegación (SC-002 < 2 s)`);
+  if (ajenas.length || contenido) fallo(`US3 peticiones: ${ajenas.join(', ')} y ${contenido} a /api/content`);
+  else ok('US3 todas las peticiones al mismo origen y ninguna a /api/content');
+  const faltanPagina = faltanCabeceras(cabecerasPagina);
+  const faltanApi = faltanCabeceras(cabecerasApi);
+  if (faltanPagina.length || faltanApi.length) fallo(`US3 cabeceras: página sin ${faltanPagina.join(', ')}; API sin ${faltanApi.join(', ')}`);
+  else ok('US3 página y API con Referrer-Policy no-referrer, X-Robots-Tag noindex y Cache-Control no-store');
+
+  // Escenario 2: un código alterado da «Membresía no activa», sin datos; uno mal formado, 404.
+  await pg.setViewportSize({ width: 360, height: 800 });
+  const alterado = token.slice(0, -1) + (token.endsWith('A') ? 'B' : 'A');
+  await pg.goto(`${base}/verificar/${alterado}`);
+  await pg.waitForSelector('.area-verificador-no_activo', { timeout: 10000 });
+  const noActivo = await textoDe(pg, '.area-verificador-tarjeta');
+  const sinDatos = [];
+  await revisar(pg, 360, 'verificador no activo', sinDatos);
+  const malFormado = await pg.goto(`${base}/verificar/abc`);
+  if (!noActivo.includes('Membresía no activa') || noActivo.includes('Titular') || noActivo.includes(lucia.nombre) || sinDatos.length) fallo(`US3 no activo: «${noActivo}» ${sinDatos.join(' ')}`);
+  else if (malFormado.status() !== 404) fallo(`US3 /verificar/abc da ${malFormado.status()}`);
+  else ok('US3 código alterado: «Membresía no activa» sin ningún dato (axe 0); /verificar/abc da 404');
+
+  // Escenario 4: la API falla → «No se ha podido verificar»; «Reintentar» lo resuelve.
+  await pg.route('**/api/area/verificar/**', (ruta) => ruta.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"Fallo de prueba."}' }));
+  await pg.goto(`${base}/verificar/${token}`);
+  await pg.waitForSelector('.area-verificador-error', { timeout: 10000 });
+  const error = await textoDe(pg, '.area-verificador-tarjeta');
+  const conError = [];
+  await revisar(pg, 360, 'verificador con error', conError);
+  await pg.unroute('**/api/area/verificar/**');
+  await pg.click('.area-verificador-reintentar');
+  const resuelto = await pg.waitForSelector('.area-verificador-activo', { timeout: 10000 }).then(() => true, () => false);
+  await comercio.close();
+  if (!error.includes('No se ha podido verificar') || !resuelto || conError.length) fallo(`US3 error: «${error}», resuelto ${resuelto} ${conError.join(' ')}`);
+  else ok('US3 con la API caída: «No se ha podido verificar» (axe 0); «Reintentar» muestra «Socio activo»');
+
+  // R10: el token no llega al registro de la API, que escribe la ruta con «…».
+  const registro = execFileSync('docker', ['compose', 'logs', '--no-color', '--since', desde, 'api'], { cwd: raiz, stdio: ['ignore', 'pipe', 'pipe'] }).toString();
+  const conToken = registro.split('\n').filter((l) => l.includes(token) || l.includes(alterado)).length;
+  const lineas = registro.split('\n').filter((l) => l.includes('/api/area/verificar/')).length;
+  if (conToken || !lineas || !registro.includes('/api/area/verificar/…')) fallo(`US3 registro: ${conToken} líneas con el token, ${lineas} del verificador`);
+  else ok(`US3 el registro de la API escribe /api/area/verificar/… (${lineas} líneas) y nunca el token`);
+}
+
 // ── Ejecución ───────────────────────────────────────────────────────────────────────────────
 
 try {
   const datos = await us1();
   await us2(datos);
+  await us3(datos);
   if (externas.size) fallo(`Peticiones a otros orígenes: ${[...externas].join(', ')}`);
   else ok('Ninguna petición a otros orígenes');
 } catch (e) {

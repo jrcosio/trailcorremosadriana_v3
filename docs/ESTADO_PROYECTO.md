@@ -181,6 +181,44 @@
         - en el inicio del área solo cambia el bloque de membresía;
         - en el Resumen del panel, la barra lateral (Socios y Planes) y las horas del servicio
           de envío.
+  - **US3 ✅ · verificador público (T044–T050)**:
+    - API `GET /api/area/verificar/{token}`:
+      - el límite (30 no activos cada 15 minutos por IP) se comprueba antes de consultar: durante
+        el bloqueo, también un carnet vigente da 429, con «Demasiadas comprobaciones. Prueba de
+        nuevo en N minutos.»;
+      - un código mal formado da 404 y cuenta en el límite;
+      - activo da `{resultado, titular, valido_hasta}`; cualquier otro caso, `{resultado:
+        "no_activo"}`, que también cuenta;
+      - `noindex` y `no-referrer` en 200, 404 (también con el área apagada) y 429.
+    - Página `/verificar/<token>` (`Verificador.tsx`, lámina 04):
+      - fragmento propio de 4,05 kB, sin la cabecera ni el pie y sin pedir `/api/content`;
+      - la petición sale sin cookies, sin `Referer` y sin caché;
+      - estados: carga, «Socio activo — Asociación Peñasagra» con titular y «Válida hasta»,
+        «Membresía no activa», «No se ha podido verificar» con «Reintentar» y el límite;
+      - el resultado va en `role="status"`, con el enlace «trailpeñasagra.com» a `/`.
+    - Pruebas:
+      - pytest completo **752 passed** (+21, `test_verificador.py`):
+        - titular P24;
+        - siete casos no activos con cuerpo y cabeceras idénticos;
+        - SC-004: 20 comprobaciones de cada caso, con una diferencia de medias inferior a 100 ms;
+        - límite, códigos mal formados, cookies cualesquiera y área apagada;
+        - `/api/content` sin nada del área;
+      - ruff sin avisos (156 archivos);
+      - vitest **468 passed** (marcado de los cinco estados, petición y ortografía de
+        `TEXTOS_VERIFICADOR`);
+      - el fragmento principal pasa de 303,21 a 303,67 kB solo por el cargador dinámico (la
+        llamada diferida, sus dependencias y el texto de espera);
+      - `verificar-area-membresia.mjs` amplía el recorrido con:
+        - «Socio activo», «Lucía P.» y la vigencia a los 4 anchos, con axe 0, en 819 ms como
+          máximo (SC-002 < 2 s);
+        - peticiones solo al mismo origen y ninguna a `/api/content`;
+        - cabeceras de la página y de la API;
+        - un código alterado da «Membresía no activa» sin datos, y `/verificar/abc` da 404;
+        - con la API interceptada con un 500, «No se ha podido verificar»; «Reintentar» lo
+          resuelve;
+        - T049: `docker compose logs api` escribe `/api/area/verificar/…` (6 líneas) y ninguna
+          con el token;
+      - capturas `verificador-*` en `capturas/despues-014-area`.
 - **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
@@ -588,9 +626,9 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **014-membresia-carnet**: `implement` del MVP desde T044 (US3, el
-     verificador público), luego US4 con el punto de control del MVP, el resto de historias,
-     pruebas, `converge` y cierre.
+  1. Seguir el ciclo de la **014-membresia-carnet**: `implement` desde T051 (US4, vencimiento
+     exacto y baja que revoca el carnet) con el punto de control del MVP, el resto de
+     historias, pruebas, `converge` y cierre.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
      apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.

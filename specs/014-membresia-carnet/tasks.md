@@ -322,7 +322,7 @@ suspendido, uno caducado, uno revocado y un código inventado dan el mismo «Mem
 
 ### Tests for User Story 3
 
-- [ ] T044 [P] [US3] Escribir `backend/tests/test_verificador.py`:
+- [X] T044 [P] [US3] Escribir `backend/tests/test_verificador.py`:
   - **Activo**: exactamente `{resultado, titular, valido_hasta}`. Titular P24:
     - «Ana» y «Vega Ruiz» → «Ana V.»;
     - «de la Vega» → «Ana D.»;
@@ -340,7 +340,7 @@ suspendido, uno caducado, uno revocado y un código inventado dan el mismo «Mem
   - **Sesión**: funciona sin sesión y con cualquier cookie.
   - **Área apagada**: 404.
   - **Contenido público**: `/api/content` no contiene nada del área (BASE_COMUN §10).
-- [ ] T045 [P] [US3] Añadir a `frontend/tests/area-membresia.test.tsx` el marcado de `Verificador` en sus cinco estados:
+- [X] T045 [P] [US3] Añadir a `frontend/tests/area-membresia.test.tsx` el marcado de `Verificador` en sus cinco estados:
   - carga;
   - «Socio activo — Asociación Peñasagra» con el titular y «Válida hasta»;
   - «Membresía no activa» sin ningún dato;
@@ -351,18 +351,18 @@ suspendido, uno caducado, uno revocado y un código inventado dan el mismo «Mem
 
 ### Implementation for User Story 3
 
-- [ ] T046 [US3] Implementar `GET /api/area/verificar/{token}` en `backend/app/api/area_verificar.py` (R9):
+- [X] T046 [US3] Implementar `GET /api/area/verificar/{token}` en `backend/app/api/area_verificar.py` (R9):
   - forma `^[A-Za-z0-9_-]{43}$` (si no, 404 y cuenta en el límite);
   - `frenar_si_bloqueado` con `clave_limite("verificar-carnet", ip)`, 30 en `VENTANA_CORTA`, antes de consultar;
   - `carnets.verificar`;
   - un fallo registrado por cada `no_activo`;
   - las cabeceras en todas las respuestas, también en los errores, con un manejador propio de 404 y 429 para esta ruta.
-- [ ] T047 [US3] Crear `frontend/src/area/pantallas/Verificador.tsx`: token de `location.pathname`, `fetch` sin credenciales necesarias, estados de T045 y «Reintentar» que repite la petición. Añadir a `frontend/src/components/Site.tsx`:
+- [X] T047 [US3] Crear `frontend/src/area/pantallas/Verificador.tsx`: token de `location.pathname`, `fetch` sin credenciales necesarias, estados de T045 y «Reintentar» que repite la petición. Añadir a `frontend/src/components/Site.tsx`:
   - `case 'verificar'`, con un retorno anticipado sin `Header` ni `Footer` y `React.lazy(() => import('@/area/pantallas/Verificador'))`;
   - el `useEffect` no pide `/api/content` en `/verificar`.
 
   Estilos en `frontend/src/styles/area.css`. Comprobar con el build que `index-*.js` solo crece en el cargador dinámico (R18)
-- [ ] T048 [US3] Ampliar `frontend/scripts/verificar-area-membresia.mjs`:
+- [X] T048 [US3] Ampliar `frontend/scripts/verificar-area-membresia.mjs`:
   - token del carnet calculado con el HMAC y el secreto de desarrollo o `CARNET_SECRETO`;
   - `/verificar/<token>` a 360, 768, 1024 y 1440 px: «Socio activo», titular y vigencia en menos de 2 s desde la navegación (SC-002), sin cabecera ni pie, axe 0 y sin desbordamiento;
   - todas las peticiones al mismo origen y ninguna a `/api/content`;
@@ -370,8 +370,8 @@ suspendido, uno caducado, uno revocado y un código inventado dan el mismo «Mem
   - un token alterado da «Membresía no activa»;
   - `/verificar/abc` da 404;
   - la API interceptada con un 500 da «No se ha podido verificar», y «Reintentar» lo resuelve.
-- [ ] T049 [US3] Con Compose real (uvicorn y Caddy), pedir `/api/area/verificar/<token>` y comprobar que `dc logs api | grep -c <token>` da 0 y que la línea de acceso muestra `/api/area/verificar/…` (R10)
-- [ ] T050 [US3] Ejecutar pytest, ruff, vitest, typecheck, build y el script; seguimiento y commit `feat(014): verificador público del carnet (US3)`
+- [X] T049 [US3] Con Compose real (uvicorn y Caddy), pedir `/api/area/verificar/<token>` y comprobar que `dc logs api | grep -c <token>` da 0 y que la línea de acceso muestra `/api/area/verificar/…` (R10)
+- [X] T050 [US3] Ejecutar pytest, ruff, vitest, typecheck, build y el script; seguimiento y commit `feat(014): verificador público del carnet (US3)`
 
 ---
 
