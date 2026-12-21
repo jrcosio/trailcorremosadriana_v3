@@ -98,6 +98,8 @@ def test_el_listado_pagina_con_total_y_orden_estable(base, admin):
         "verificada",
         "creado_en",
         "ultimo_acceso_en",
+        # Feature 014 · US10 (contracts/admin-socios.openapi.yaml): campo aditivo.
+        "invitacion_pendiente",
     }
 
 

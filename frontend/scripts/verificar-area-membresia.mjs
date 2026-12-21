@@ -87,6 +87,27 @@ async function limpiarMailpit() {
   return r.ok;
 }
 
+/** Mensajes de Mailpit para esa dirección exacta. */
+async function mensajesPara(destinatario) {
+  const r = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${destinatario}"`)}&limit=50`);
+  if (!r.ok) throw Error(`Mailpit respondió ${r.status}`);
+  const { messages } = await r.json();
+  return messages.filter((m) => m.To.some((x) => x.Address === destinatario));
+}
+
+/** Espera un correo con ese asunto (hasta `segundos`), salvo los ya vistos; devuelve el mensaje. */
+async function esperarCorreo(destinatario, asunto, { segundos = 60, excluir = new Set() } = {}) {
+  const limite = Date.now() + segundos * 1000;
+  while (Date.now() < limite) {
+    const m = (await mensajesPara(destinatario)).find((x) => x.Subject === asunto && !excluir.has(x.ID));
+    if (m) return (await fetch(`${MAILPIT}/api/v1/message/${m.ID}`)).json();
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return null;
+}
+
+const enlaceDe = (mensaje, pantalla) => mensaje?.Text.match(new RegExp(`https?://[^\\s"<>]+/area-penasagra/${pantalla}\\?token=[A-Za-z0-9_-]+`))?.[0] ?? null;
+
 // ── Navegador ───────────────────────────────────────────────────────────────────────────────
 
 const browser = await navegador();
@@ -891,6 +912,172 @@ async function us7() {
   else ok('US7 los planes quedan como estaban (importe, descripción y versión)');
 }
 
+// ── US10 · Crear cuenta e invitar (decisión P22) ─────────────────────────────────────────────
+
+const ASUNTO_INVITACION = 'Activa tu cuenta del Área Peñasagra';
+
+/** El enlace de la invitación en la base: en el origen de la verificación, no en el configurado. */
+const enOrigen = (enlace) => `${base}${new URL(enlace).pathname}${new URL(enlace).search}`;
+
+/** Id del elemento con el foco, esperando a que lo mueva el `requestAnimationFrame` de la vista. */
+async function focoEn(pg, id) {
+  return pg.waitForFunction((i) => document.activeElement?.id === i, id, { timeout: 3000 }).then(
+    () => id,
+    () => pg.evaluate(() => document.activeElement?.id ?? ''),
+  );
+}
+
+async function abrirDialogoInvitar(pg) {
+  await pg.click('button:has-text("Crear cuenta e invitar")');
+  await pg.waitForSelector('.area-dialogo #invitar-nombre', { timeout: 10000 });
+}
+
+async function us10() {
+  const { ctx: panel } = await contextoPanel({ viewport: { width: 1440, height: 900 } });
+  const pg = await panel.newPage();
+  const rosa = { nombre: 'Rosa', apellidos: 'Invitada Peñasagra', correo: correoDe('rosa') };
+
+  // Escenario 1: el diálogo a cuatro anchos; vacío avisa junto a cada campo con el foco en el primero.
+  const vistas = [];
+  await pg.goto(`${base}/admin/area-penasagra/cuentas`, { waitUntil: 'networkidle' });
+  await pg.waitForSelector('.area-admin-cabecera-lista', { timeout: 15000 });
+  for (const ancho of ANCHOS) {
+    await pg.setViewportSize({ width: ancho, height: 900 });
+    await abrirDialogoInvitar(pg);
+    await revisar(pg, ancho, 'diálogo «Crear cuenta e invitar»', vistas);
+    await pg.keyboard.press('Escape');
+    await pg.waitForSelector('.area-dialogo', { state: 'detached', timeout: 5000 });
+  }
+  await pg.setViewportSize({ width: 1440, height: 900 });
+  await abrirDialogoInvitar(pg);
+  await pg.click('.area-dialogo button[type="submit"]');
+  await pg.waitForSelector('#invitar-correo-error', { timeout: 5000 });
+  const errores = await pg.$$eval('.area-dialogo .area-error-campo', (es) => es.length);
+  const focoVacio = await focoEn(pg, 'invitar-nombre');
+  await pg.fill('#invitar-nombre', rosa.nombre);
+  await pg.fill('#invitar-apellidos', rosa.apellidos);
+  await pg.fill('#invitar-correo', `  ${rosa.correo.toUpperCase()} `);
+  await pg.click('.area-dialogo button[type="submit"]');
+  await pg.waitForSelector('#invitar-ficha', { timeout: 15000 });
+  const hecho = await textoDe(pg, '.area-dialogo');
+  const focoHecho = await focoEn(pg, 'invitar-ficha');
+  await revisar(pg, 1440, 'cuenta creada e invitada', vistas);
+  const fila = psql(`SELECT id || ' | ' || hash_password || ' | ' || coalesce(condiciones_version, 'nula') || ' | ' || (invitada_por IS NOT NULL) || ' | ' || (correo_verificado_en IS NULL) FROM cuentas WHERE correo = ${literal(rosa.correo)}`);
+  rosa.id = Number(fila.split(' | ')[0]);
+  const auditada = psql(`SELECT count(*) FROM auditoria WHERE accion = 'cuenta.invitada' AND entidad_id = '${rosa.id}'`);
+  if (errores !== 3 || focoVacio !== 'invitar-nombre' || !hecho.includes(`Hemos enviado la invitación a ${rosa.correo}`) || focoHecho !== 'invitar-ficha' || fila !== `${rosa.id} | ! | nula | true | true` || auditada !== '1' || vistas.length)
+    fallo(`US10 crear e invitar: ${errores} errores, foco ${focoVacio}/${focoHecho}, «${hecho}», cuenta ${fila}, auditoría ${auditada} ${vistas.join(' ')}`);
+  else ok(`US10 «Crear cuenta e invitar»: avisa los 3 campos vacíos (foco en el nombre); crea la cuenta pendiente (sin contraseña ni condiciones), normaliza el correo, audita y lleva el foco a «Abrir la ficha»; axe 0 a ${ANCHOS.join('/')} px`);
+
+  // Escenario 2: el mismo correo otra vez → lo dice y enlaza a la ficha existente, sin crear otra.
+  await pg.click('.area-dialogo button:has-text("Cerrar")');
+  await pg.waitForSelector('.area-dialogo', { state: 'detached', timeout: 5000 });
+  await abrirDialogoInvitar(pg);
+  await pg.fill('#invitar-nombre', 'Otra');
+  await pg.fill('#invitar-apellidos', 'Persona');
+  await pg.fill('#invitar-correo', rosa.correo);
+  await pg.click('.area-dialogo button[type="submit"]');
+  await pg.waitForSelector('.area-dialogo .error-message a', { timeout: 10000 });
+  const existe = await textoDe(pg, '.area-dialogo .error-message');
+  const enlaceFicha = await pg.getAttribute('.area-dialogo .error-message a', 'href');
+  const cuantas = psql(`SELECT count(*) FROM cuentas WHERE correo = ${literal(rosa.correo)}`);
+  if (!existe.includes('Ya existe una cuenta con ese correo.') || enlaceFicha !== `/admin/area-penasagra/cuentas/${rosa.id}` || cuantas !== '1') fallo(`US10 correo repetido: «${existe}» → ${enlaceFicha}, ${cuantas} cuentas`);
+  else ok('US10 un correo con cuenta: «Ya existe una cuenta con ese correo.» con «Abrir la ficha de esa cuenta», sin crear otra');
+  await pg.keyboard.press('Escape');
+
+  // FR-044: antes de aceptar no se entra con ninguna contraseña.
+  const anonimo = await nuevoContexto();
+  const acceso = await anonimo.request.post(`${base}/api/area/sesion`, { headers: { Origin: origen }, data: { correo: rosa.correo, password: PASSWORD } });
+  const accesoCuerpo = await acceso.json();
+  await anonimo.close();
+  if (acceso.status() !== 401 || accesoCuerpo.error !== 'Correo o contraseña incorrectos.') fallo(`US10 acceso antes de aceptar: ${acceso.status()} ${JSON.stringify(accesoCuerpo)}`);
+  else ok('US10 antes de aceptar, el acceso falla con el 401 genérico');
+
+  // Escenario 7: la anualidad se registra sin esperar a que la active.
+  await concederPorApi(panel, rosa.id, 'Cuota pagada en mano por una persona invitada');
+  const numero = Number(psql(`SELECT numero FROM socios WHERE cuenta_id = ${rosa.id}`));
+
+  // Escenario 6: la ficha muestra la invitación pendiente; «Reenviar invitación» invalida el enlace anterior.
+  const primero = await esperarCorreo(rosa.correo, ASUNTO_INVITACION);
+  const enlaceViejo = enlaceDe(primero, 'invitacion');
+  const fichaVistas = [];
+  for (const ancho of ANCHOS) {
+    await pg.setViewportSize({ width: ancho, height: 900 });
+    await abrirFichaCuenta(pg, rosa.id);
+    await revisar(pg, ancho, 'ficha de la cuenta invitada', fichaVistas);
+  }
+  await pg.setViewportSize({ width: 1440, height: 900 });
+  const estado = await textoDe(pg, '.area-admin-estado');
+  await pg.click('.area-admin-estado button:has-text("Reenviar invitación")');
+  await pg.waitForSelector('.area-dialogo', { timeout: 5000 });
+  await revisar(pg, 1440, 'diálogo «Reenviar invitación»', fichaVistas);
+  await pg.click('.area-dialogo button[type="submit"]');
+  await pg.waitForSelector('.area-admin-aviso-accion .success-message', { timeout: 10000 });
+  const aviso = await textoDe(pg, '.area-admin-aviso-accion');
+  const segundo = await esperarCorreo(rosa.correo, ASUNTO_INVITACION, { excluir: new Set([primero?.ID]) });
+  const enlace = enlaceDe(segundo, 'invitacion');
+  if (!enlaceViejo || !enlace || enlace === enlaceViejo || !estado.includes('Invitación pendiente') || estado.includes('Reenviar verificación') || !aviso.includes('Se ha enviado una invitación nueva.') || fichaVistas.length)
+    fallo(`US10 reenviar: estado «${estado}», aviso «${aviso}», enlaces ${Boolean(enlaceViejo)}/${Boolean(enlace)} ${fichaVistas.join(' ')}`);
+  else ok(`US10 ficha con «Invitación pendiente» y «Reenviar invitación» (sin «Reenviar verificación»): llega un enlace nuevo a Mailpit; axe 0 a ${ANCHOS.join('/')} px`);
+
+  // Escenario 3 (SC-012): se abre el enlace del correo, el token sale de la URL, se fija la
+  // contraseña aceptando las condiciones y se ve el carnet, en menos de 3 minutos.
+  const persona = await nuevoContexto();
+  const pp = await persona.newPage();
+  const formVistas = [];
+  const crono = Date.now();
+  for (const ancho of ANCHOS) {
+    await pp.setViewportSize({ width: ancho, height: 900 });
+    await pp.goto(enOrigen(enlace), { waitUntil: 'networkidle' });
+    await pp.waitForSelector('#invitacion-password', { timeout: 15000 });
+    await revisar(pp, ancho, 'activar la cuenta', formVistas);
+  }
+  const sinToken = !new URL(pp.url()).search.includes('token');
+  // La activación y el carnet, en un móvil de 360 px.
+  await pp.setViewportSize({ width: 360, height: 900 });
+  await pp.click('button:has-text("Activar mi cuenta")');
+  await pp.waitForSelector('#invitacion-password-error', { timeout: 5000 });
+  const focoClave = await focoEn(pp, 'invitacion-password');
+  await pp.fill('#invitacion-password', PASSWORD);
+  await pp.check('#invitacion-acepta');
+  await pp.click('button:has-text("Activar mi cuenta")');
+  await pp.waitForURL(`${base}/area-penasagra`, { timeout: 15000 });
+  await pp.waitForSelector('.area-carnet', { timeout: 15000 });
+  const segundos = (Date.now() - crono) / 1000;
+  const carnet = await textoDe(pp, '.area-carnet');
+  await revisar(pp, 360, 'inicio con el carnet tras activar', formVistas);
+  const cuenta = psql(`SELECT (condiciones_aceptadas_en IS NOT NULL) || ' | ' || (correo_verificado_en IS NOT NULL) || ' | ' || (hash_password LIKE '$argon2id$%') FROM cuentas WHERE id = ${rosa.id}`);
+  const aceptada = psql(`SELECT count(*) FROM auditoria WHERE accion = 'cuenta.invitacion_aceptada' AND actor_id = ${rosa.id}`);
+  if (!sinToken || focoClave !== 'invitacion-password' || !carnet.includes(numeroSocio(numero)) || !carnet.includes('Rosa') || segundos >= 180 || cuenta !== 'true | true | true' || aceptada !== '1' || formVistas.length)
+    fallo(`US10 activar: token fuera ${sinToken}, foco ${focoClave}, carnet «${carnet}», ${segundos} s, cuenta ${cuenta}, auditoría ${aceptada} ${formVistas.join(' ')}`);
+  else ok(`US10 enlace de Mailpit: el token sale de la URL, la contraseña vacía se avisa con el foco en ella y, al activar, la sesión queda abierta y se ve el carnet n.º ${numeroSocio(numero)} en ${segundos.toFixed(1)} s (SC-012 < 180 s); axe 0 a ${ANCHOS.join('/')} px`);
+
+  // Escenario 4: el enlace usado y el sustituido ya no valen; se explica cómo pedir otro.
+  const otra = await nuevoContexto({ viewport: { width: 360, height: 900 } });
+  const po = await otra.newPage();
+  const usado = [];
+  for (const [url, esperado] of [
+    [enOrigen(enlace), 'Este enlace ya se ha usado.'],
+    [enOrigen(enlaceViejo), 'El enlace no es válido. Pide uno nuevo.'],
+  ]) {
+    await po.goto(url, { waitUntil: 'networkidle' });
+    await po.fill('#invitacion-password', 'otra frase de prueba larga');
+    await po.check('#invitacion-acepta');
+    await po.click('button:has-text("Activar mi cuenta")');
+    await po.waitForSelector('.area-estado-error', { timeout: 10000 });
+    const texto = await textoDe(po, '.area-estado-error');
+    const pedir = await po.getAttribute('.area-estado-error a.button', 'href');
+    if (!texto.includes('Este enlace no sirve') || !texto.includes(esperado) || pedir !== '/area-penasagra/recuperar') usado.push(`«${texto}» → ${pedir}`);
+    await revisar(po, 360, `enlace que no sirve (${esperado})`, usado);
+  }
+  await otra.close();
+  await persona.close();
+  if (usado.length) fallo(`US10 enlaces que no sirven: ${usado.join(' ')}`);
+  else ok('US10 el enlace ya usado dice «Este enlace ya se ha usado.» y el sustituido «El enlace no es válido…», con «Pedir otro enlace» (axe 0 a 360 px)');
+
+  await panel.close();
+}
+
 // ── Ejecución ───────────────────────────────────────────────────────────────────────────────
 
 try {
@@ -901,6 +1088,7 @@ try {
   await us5(datos);
   await us6();
   await us7();
+  await us10();
   if (externas.size) fallo(`Peticiones a otros orígenes: ${[...externas].join(', ')}`);
   else ok('Ninguna petición a otros orígenes');
 } catch (e) {

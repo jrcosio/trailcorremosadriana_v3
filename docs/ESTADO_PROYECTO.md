@@ -342,6 +342,39 @@
     - Revisión visual de la lista y del editor a 360 y 1440 px: se corrigieron la separación
       de los títulos de las tarjetas, la alineación de las etiquetas y el texto repetido del
       lateral.
+  - **US10 ✅ · crear cuenta e invitar, decisión P22 (T075–T081)**:
+    - API: `POST /api/admin/area/cuentas/invitar` (nombre, apellidos y correo; 201 con la ficha
+      de la cuenta; correo ya usado → 409 con el `cuenta_id` para abrir su ficha), `POST
+      /api/admin/area/cuentas/{id}/reenviar-invitacion` y `POST /api/area/invitacion/aceptar`
+      (Origin obligatorio, límite de enlaces no válidos antes de consultar, contraseña P20 y
+      condiciones obligatorias; cuenta verificada y sesión abierta). La cuenta invitada nace sin
+      contraseña utilizable ni condiciones aceptadas, con `invitada_en` e `invitada_por`, y no
+      puede entrar (mismo tiempo que una cuenta inexistente, < 100 ms de diferencia, FR-044).
+      Registrarse, pedir otra verificación o recuperar la contraseña con su correo reenvía la
+      invitación con la misma respuesta uniforme; una invitada suspendida no recibe nada. Se
+      puede registrar la anualidad sin esperar y el carnet sale en cuanto acepta. Correo
+      `invitacion` con enlace de 7 días, caducidad en hora peninsular y «Pedir un enlace nuevo».
+    - Área: `/area-penasagra/invitacion` con el token retirado de la URL, «Mostrar contraseña»,
+      condiciones, errores junto a su campo y, si el enlace no sirve, cómo pedir otro.
+    - Panel: «Crear cuenta e invitar» en Cuentas (diálogo con la confirmación «Cuenta creada» y
+      «Abrir la ficha»; si el correo existe, enlace a su ficha), «Invitación pendiente» en la
+      lista y en la ficha, «Reenviar invitación» y «creada desde el panel por …» en el alta.
+      Estilos nuevos solo en `area.css` (píldora con contraste 6,5:1).
+    - Pruebas:
+      - pytest completo **892 passed** (+38 en `test_invitacion.py`; la prueba de la 013 con el
+        conjunto exacto de claves del listado incluye el campo aditivo `invitacion_pendiente`);
+        ruff sin avisos (158 archivos);
+      - vitest **573 passed** (+46: formulario y estados de la invitación, diálogo del panel con
+        su validación y el 409, píldora y acciones de la ficha, ortografía); typecheck; build
+        con el fragmento principal en 303,70 kB (sin cambios), el del panel del área en
+        67,61 kB y el del área en 53,37 kB;
+      - `verificar-area-membresia.mjs` **44/44**: invitación desde el panel, correo en Mailpit,
+        acceso imposible antes de aceptar, anualidad registrada sin esperar, activación con la
+        sesión abierta y el carnet a la vista en 3,2 s (SC-012, < 180 s), enlace ya usado,
+        diálogo e invitación con axe 0 y sin desbordamiento a 360, 768, 1024 y 1440 px, y datos
+        y Mailpit como estaban; `verificar-area-cuentas.mjs` **57/57**.
+    - Revisión visual (Cuentas, diálogo, 409, ficha, reenviar, invitación, errores y enlaces que
+      no sirven, a 360 y 1440 px): sin recortes; se subrayó el enlace del error del diálogo.
 - **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
@@ -749,9 +782,9 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **014-membresia-carnet**: MVP (US1–US4), US5, US6 y US7
-     terminados; `implement` desde T075 (US10, crear la cuenta de una persona e invitarla),
-     después US8, US9, pulido, `converge` y cierre.
+  1. Seguir el ciclo de la **014-membresia-carnet**: MVP (US1–US4), US5, US6, US7 y US10
+     terminados; `implement` desde T082 (US8, resumen del área con el bloque de socios),
+     después US9, pulido, `converge` y cierre.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
      apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.

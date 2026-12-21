@@ -9,7 +9,11 @@ import AreaAdmin from '@/components/admin/area/AreaAdmin';
 import Admin from '@/components/admin/Admin';
 import { CON_FICHA, SECCIONES_AREA, seccionArea } from '@/components/admin/area/secciones';
 import { ALTA_INICIAL, campoDeError, cuerpoAlta, FormularioAnualidad, hoyPeninsular, textoInicio, validarAlta, type DatosAlta } from '@/components/admin/area/FormularioAnualidad';
-import { MembresiaDeCuenta } from '@/components/admin/area/FichaCuenta';
+import { condicionesTexto, DatosCuenta, DialogoAccion, EstadoCuenta, MembresiaDeCuenta, TEXTO_PENDIENTE, TEXTOS_ACCION } from '@/components/admin/area/FichaCuenta';
+import { DialogoInvitar, FORMULARIO_INVITAR, INVITACION_PENDIENTE, INVITAR_INICIAL, TablaCuentas, TEXTO_INVITAR, validarInvitar, type FaseInvitar } from '@/components/admin/area/Cuentas';
+import { FormularioInvitacion, InvitacionNoSirve, PantallaInvitacion } from '@/area/pantallas/Invitacion';
+import { TEXTOS } from '@/area/lib/textos';
+import { DEBES_ACEPTAR } from '@/area/lib/validacion';
 import { NOTA_PLANES, textoImporte, VistaPlanes } from '@/components/admin/area/Planes';
 import { CONFLICTO_PLAN, cuerpoPlan, formularioDePlan, importeEnEuros, NOTA_PAGO_EN_LINEA, validarPlan, VistaEditorPlan, type FormularioPlan } from '@/components/admin/area/EditorPlan';
 import AreaAdminPlanes from '@/components/admin/area/AreaAdmin';
@@ -231,6 +235,9 @@ const fichaCuenta = (cambios: Partial<CuentaPanelFicha> = {}): CuentaPanelFicha 
   sesiones_activas: 0,
   ultimas_acciones: [],
   membresia: { socio_id: null, numero: null, estado: 'sin_membresia', vigente_hasta: null, inicio_siguiente: null },
+  invitacion_pendiente: false,
+  invitada_en: null,
+  invitada_por: null,
   ...cambios,
 });
 
@@ -952,3 +959,148 @@ describe('US7: editor del plan', () => {
     expect(vista(plan(), { enviando: true })).toContain('Guardando…');
   });
 });
+
+// ── US10 · Crear cuenta e invitar (decisión P22, FR-042–FR-046) ─────────────────────────────
+
+describe('US10: pantalla «Activa tu cuenta» del área', () => {
+  it('con el enlace: contraseña con «Mostrar», condiciones y «Activar mi cuenta»; el token no sale en la página', () => {
+    const html = renderToStaticMarkup(<PantallaInvitacion token="token-secreto-de-prueba" condicionesPendientes={false} />);
+    expect(html).toContain('Activa tu cuenta');
+    expect(html).toContain(TEXTOS.activaTuCuentaTexto);
+    expect(html).toContain('<h2>Elige tu contraseña</h2>');
+    expect(html).toMatch(/<input id="invitacion-password" type="password"[^>]*autoComplete="new-password"[^>]*maxLength="128"/);
+    expect(html).toContain('aria-label="Mostrar contraseña"');
+    expect(html).toContain(TEXTOS.ayudaPassword);
+    expect(html).toMatch(/<input id="invitacion-acepta" type="checkbox"/);
+    expect(html).toContain(TEXTOS.aceptoCondiciones);
+    expect(html).not.toContain(TEXTOS.condicionesPendientes);
+    expect(html).toContain('<button type="submit" class="button">Activar mi cuenta</button>');
+    expect(html).not.toContain('token-secreto-de-prueba');
+  });
+
+  it('si las condiciones están pendientes de aprobación, lo dice junto a la casilla', () => {
+    const html = renderToStaticMarkup(<PantallaInvitacion token="t" condicionesPendientes />);
+    expect(html).toContain(TEXTOS.condicionesPendientes);
+  });
+
+  it('sin enlace: explica que hay que abrir el del correo y cómo pedir otro', () => {
+    const html = renderToStaticMarkup(<PantallaInvitacion token={null} condicionesPendientes={false} />);
+    expect(html).toContain('role="status"');
+    expect(html).toContain('Abre el enlace de tu correo');
+    expect(html).toContain(TEXTOS.pedirOtraInvitacion);
+    expect(html).toContain('<a class="button" href="/area-penasagra/recuperar">Pedir otro enlace</a>');
+    expect(html).toContain('href="/area-penasagra/acceso"');
+    expect(html).not.toContain('<form');
+  });
+
+  it('enlace usado o caducado: lo anuncia como error y ofrece pedir otro o acceder', () => {
+    for (const mensaje of ['Este enlace ya se ha usado.', 'Este enlace ha caducado. Pide uno nuevo.']) {
+      const html = renderToStaticMarkup(<InvitacionNoSirve mensaje={mensaje} />);
+      expect(html).toContain('role="alert"');
+      expect(html).toContain('<h2>Este enlace no sirve</h2>');
+      expect(html).toContain(`<p>${mensaje}</p>`);
+      expect(html).toContain('Pedir otro enlace');
+      expect(html).toContain(`<a class="text-link" href="/area-penasagra/acceso">${TEXTOS.acceder}</a>`);
+    }
+  });
+
+  it('los errores van junto a su campo y se anuncian; un fallo de red queda en el formulario', () => {
+    const html = renderToStaticMarkup(
+      <FormularioInvitacion token="t" condicionesPendientes={false} errores={{ password: 'La contraseña debe tener al menos 10 caracteres.', acepta: DEBES_ACEPTAR }} general="No se ha podido conectar con el servidor." />,
+    );
+    expect(html).toMatch(/id="invitacion-password"[^>]*aria-invalid="true"[^>]*aria-describedby="invitacion-password-ayuda invitacion-password-error"/);
+    expect(html).toContain('La contraseña debe tener al menos 10 caracteres.');
+    expect(html).toMatch(/id="invitacion-acepta"[^>]*aria-invalid="true"/);
+    expect(html).toContain(DEBES_ACEPTAR);
+    expect(html).toContain('No se ha podido conectar con el servidor.');
+    expect(html).toContain('Activar mi cuenta');
+  });
+});
+
+describe('US10: «Crear cuenta e invitar» en el panel', () => {
+  const dialogo = (fase: FaseInvitar = FORMULARIO_INVITAR, enviando = false) =>
+    renderToStaticMarkup(<DialogoInvitar abierto datos={{ nombre: 'Rosa', apellidos: 'Gómez', correo: 'rosa@example.test' }} fase={fase} enviando={enviando} onCambio={nada} onEnviar={nada} onCerrar={nada} />);
+
+  it('pide nombre, apellidos y correo y explica qué recibirá la persona', () => {
+    const html = dialogo();
+    expect(html).toContain('role="dialog"');
+    expect(html).toContain('Crear cuenta e invitar');
+    expect(html).toContain(TEXTO_INVITAR);
+    expect(html).toMatch(/<input id="invitar-nombre"[^>]*maxLength="80"/);
+    expect(html).toMatch(/<input id="invitar-apellidos"[^>]*maxLength="120"/);
+    expect(html).toMatch(/<input id="invitar-correo" type="email"/);
+    expect(html).toContain('Crear e invitar');
+    expect(dialogo(FORMULARIO_INVITAR, true)).toContain('Creando…');
+  });
+
+  it('un correo con cuenta: lo dice y enlaza a la ficha existente (FR-042)', () => {
+    const html = dialogo({ ...FORMULARIO_INVITAR, error: 'Ya existe una cuenta con ese correo.', existente: 4 });
+    expect(html).toContain('role="alert"');
+    expect(html).toContain('Ya existe una cuenta con ese correo.');
+    expect(html).toContain('<a href="/admin/area-penasagra/cuentas/4">Abrir la ficha de esa cuenta</a>');
+  });
+
+  it('un campo no válido se señala junto a él', () => {
+    const html = dialogo({ ...FORMULARIO_INVITAR, errores: { correo: 'Revisa el campo «correo».' } });
+    expect(html).toMatch(/id="invitar-correo"[^>]*aria-invalid="true"/);
+    expect(html).toContain('Revisa el campo «correo».');
+  });
+
+  it('hecho: confirma el envío y ofrece abrir la ficha para registrar la anualidad', () => {
+    const html = dialogo({ tipo: 'hecho', cuenta: fichaCuenta({ id: 12, correo: 'rosa@example.test', invitacion_pendiente: true }) });
+    expect(html).toContain('Cuenta creada');
+    expect(html).toContain('Hemos enviado la invitación a rosa@example.test.');
+    expect(html).toContain('sin esperar a que active la cuenta');
+    expect(html).toContain('<a id="invitar-ficha" class="button" href="/admin/area-penasagra/cuentas/12">Abrir la ficha</a>');
+    expect(html).not.toContain('<form');
+  });
+
+  it('valida como el servidor', () => {
+    expect(validarInvitar(INVITAR_INICIAL)).toEqual({ nombre: 'Revisa el campo «nombre».', apellidos: 'Revisa el campo «apellidos».', correo: 'Revisa el campo «correo».' });
+    expect(validarInvitar({ nombre: 'x'.repeat(81), apellidos: 'x'.repeat(120), correo: ' Rosa@Example.TEST ' })).toEqual({ nombre: 'Revisa el campo «nombre».' });
+    expect(validarInvitar({ nombre: 'Rosa', apellidos: 'Gómez', correo: 'rosa@example.test' })).toEqual({});
+  });
+
+  it('el listado señala la invitación pendiente', () => {
+    const fila = { ...fichaCuenta({ id: 12, verificada: false, invitacion_pendiente: true }) };
+    const html = renderToStaticMarkup(<TablaCuentas pagina={{ elementos: [fila], total: 1, limite: 25, desplazamiento: 0 }} filtrando={false} onPagina={nada} />);
+    expect(html).toContain(`<small>${INVITACION_PENDIENTE}</small>`);
+    expect(html).not.toContain('Sin verificar');
+  });
+});
+
+describe('US10: ficha de una cuenta invitada', () => {
+  const invitada = fichaCuenta({ id: 12, verificada: false, correo_verificado_en: null, condiciones_version: null, condiciones_aceptadas_en: null, invitacion_pendiente: true, invitada_en: '2026-12-21T09:00:00Z', invitada_por: 'organizacion' });
+
+  it('estado: «Invitación pendiente», por qué no puede entrar y «Reenviar invitación» (no la verificación)', () => {
+    const html = renderToStaticMarkup(<EstadoCuenta c={invitada} onAccion={nada} />);
+    expect(html).toContain('<span class="status-pill area-admin-invitada">Invitación pendiente</span>');
+    expect(html).toContain(TEXTO_PENDIENTE);
+    expect(html).toContain('Reenviar invitación');
+    expect(html).not.toContain('Reenviar verificación');
+    const normal = renderToStaticMarkup(<EstadoCuenta c={fichaCuenta({ verificada: false, correo_verificado_en: null })} onAccion={nada} />);
+    expect(normal).toContain('Reenviar verificación');
+    expect(normal).not.toContain('Invitación pendiente');
+  });
+
+  it('datos: condiciones sin aceptar y quién la creó desde el panel', () => {
+    const html = renderToStaticMarkup(<DatosCuenta c={invitada} />);
+    expect(html).toContain('Sin aceptar: la invitación está pendiente');
+    expect(html).toContain('creada desde el panel por organizacion');
+    expect(condicionesTexto({ condiciones_version: 'pendiente', condiciones_aceptadas_en: '2026-12-01T10:00:00Z' })).toBe('Pendientes de aprobación por la asociación');
+  });
+
+  it('reenviar la invitación: sin motivo y avisa de que el enlace anterior deja de valer', () => {
+    const html = renderToStaticMarkup(<DialogoAccion accion="reenviar_invitacion" c={invitada} motivo="" error={null} enviando={false} onMotivo={nada} onConfirmar={nada} onCerrar={nada} />);
+    expect(html).toContain('¿Reenviar la invitación?');
+    expect(html).toContain('válido durante 7 días');
+    expect(html).toContain('El enlace anterior dejará de valer.');
+    expect(html).not.toContain('motivo-accion');
+    expect(TEXTOS_ACCION.reenviar_invitacion.hecho).toBe('Se ha enviado una invitación nueva. El enlace anterior ya no vale.');
+  });
+
+  it('registrar la anualidad no espera a la activación (FR-045)', () => {
+    expect(renderToStaticMarkup(<MembresiaDeCuenta c={invitada} onRegistrar={nada} />)).toContain('Registrar anualidad</button>');
+  });
+});
+

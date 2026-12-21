@@ -9,9 +9,11 @@ from datetime import date
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api.admin_area_cuentas import ficha_de_cuenta
 from app.api.deps import ajustes, requiere_admin, requiere_escritura
 from app.api.deps_area import area_activa
 from app.core.db import get_db
@@ -19,13 +21,14 @@ from app.models import Administrador, Anualidad, Socio
 from app.schemas.area_cuenta import auditoria_panel
 from app.schemas.area_membresia import (
     AltaAnualidadEntrada,
+    InvitarEntrada,
     MotivoEntrada,
     MotivoVersionEntrada,
     anualidad_panel,
     socio_ficha,
     socio_fila,
 )
-from app.services import auditoria, carnets, membresia
+from app.services import auditoria, carnets, cuentas, membresia
 from app.services.cuentas import obtener_cuenta
 from app.services.errores import NoEncontrado
 from app.services.fechas import MADRID
@@ -251,3 +254,44 @@ def registrar_anualidad(
     socio_id = anualidad.socio_id
     db.commit()
     return ficha_socio(db, socio_id)
+
+
+@router.post("/cuentas/invitar", status_code=201, response_model=None)
+def invitar(
+    datos: InvitarEntrada,
+    request: Request,
+    sesion: SesionValida = Depends(requiere_escritura),
+    db: Session = Depends(get_db),
+) -> dict | JSONResponse:
+    """Crea la cuenta de una persona y la invita por correo (US10, decisión P22, research R12).
+
+    Si el correo ya tiene cuenta, 409 con su `cuenta_id` para que el panel enlace a la ficha
+    (FR-042): al panel sí se le puede decir; las respuestas públicas siguen siendo uniformes.
+    """
+    try:
+        cuenta = cuentas.crear_e_invitar(
+            db, ajustes(request), cuentas.Invitacion(**datos.model_dump()), sesion.administrador_id
+        )
+    except cuentas.DatoInvalido as error:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(error)) from None
+    except cuentas.CorreoOcupado as error:
+        db.rollback()
+        return JSONResponse({"error": str(error), "cuenta_id": error.cuenta_id}, status_code=409)
+    db.commit()
+    return ficha_de_cuenta(db, cuenta)
+
+
+@router.post("/cuentas/{cuenta_id}/reenviar-invitacion")
+def reenviar_invitacion(
+    cuenta_id: int,
+    request: Request,
+    sesion: SesionValida = Depends(requiere_escritura),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Envía un enlace nuevo y el anterior deja de valer (FR-045); 409 si no está pendiente."""
+    cuenta = cuentas.reenviar_invitacion_desde_panel(
+        db, ajustes(request), cuenta_id, sesion.administrador_id
+    )
+    db.commit()
+    return ficha_de_cuenta(db, cuenta)

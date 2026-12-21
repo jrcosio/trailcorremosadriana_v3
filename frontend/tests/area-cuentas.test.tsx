@@ -701,7 +701,7 @@ describe('US7 · Acceso «Área Peñasagra» en la cabecera (FR-031, FR-032, P18
 
 describe('US8 · Panel del área (FR-033–FR-039, R20)', () => {
   const nada = () => {};
-  const cuenta: CuentaPanel = { id: 7, nombre: 'Ana', apellidos: 'Prueba Peñasagra', correo: 'ana@example.test', estado: 'activa', verificada: true, creado_en: '2026-12-01T09:00:00Z', ultimo_acceso_en: null };
+  const cuenta: CuentaPanel = { id: 7, nombre: 'Ana', apellidos: 'Prueba Peñasagra', correo: 'ana@example.test', estado: 'activa', verificada: true, creado_en: '2026-12-01T09:00:00Z', ultimo_acceso_en: null, invitacion_pendiente: false };
   const registro: RegistroAuditoria = { id: 3, creado_en: '2026-12-20T09:30:00Z', actor_tipo: 'administrador', actor_id: 1, actor: 'organizacion', accion: 'cuenta.suspendida', entidad: 'cuenta', entidad_id: '7', motivo: 'Uso indebido', datos: {} };
   const ficha: CuentaPanelFicha = {
     ...cuenta,
@@ -721,6 +721,9 @@ describe('US8 · Panel del área (FR-033–FR-039, R20)', () => {
     ultimas_acciones: [registro],
     // Feature 014 (US1): bloque de la membresía.
     membresia: { socio_id: null, numero: null, estado: 'sin_membresia', vigente_hasta: null, inicio_siguiente: null },
+    // Feature 014 (US10): cuenta registrada por la propia persona, no invitada.
+    invitada_en: null,
+    invitada_por: null,
   };
 
   it('la barra lateral muestra el grupo «ÁREA PEÑASAGRA» en la vista de diseño', () => {
@@ -871,7 +874,7 @@ describe('US9 · Darse de baja (FR-025, decisión P21)', () => {
   });
 
   it('en el panel, una baja se nombra por su número (nunca un enlace ni un título vacíos)', () => {
-    const baja: CuentaPanel = { id: 9, nombre: '', apellidos: '', correo: 'baja-9-0123456789abcdef@baja.invalid', estado: 'baja', verificada: true, creado_en: '2026-12-01T09:00:00Z', ultimo_acceso_en: null };
+    const baja: CuentaPanel = { id: 9, nombre: '', apellidos: '', correo: 'baja-9-0123456789abcdef@baja.invalid', estado: 'baja', verificada: true, creado_en: '2026-12-01T09:00:00Z', ultimo_acceso_en: null, invitacion_pendiente: false };
     const lista = renderToStaticMarkup(<TablaCuentas pagina={{ elementos: [baja], total: 1, limite: 25, desplazamiento: 0 }} filtrando={false} onPagina={() => {}} />);
     expect(lista).toContain('<a class="area-admin-nombre" href="/admin/area-penasagra/cuentas/9"><strong>Cuenta n.º 9</strong></a>');
     expect(lista).toContain('<span class="status-pill area-estado-baja">Dada de baja</span>');

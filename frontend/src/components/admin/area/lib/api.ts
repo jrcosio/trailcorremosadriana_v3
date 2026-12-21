@@ -51,6 +51,8 @@ export type CuentaPanel = {
   verificada: boolean;
   creado_en: string;
   ultimo_acceso_en: string | null;
+  /** Feature 014 (US10, P22): creada desde el panel y sin activar todavía. */
+  invitacion_pendiente: boolean;
 };
 
 export type RegistroAuditoria = {
@@ -72,7 +74,8 @@ export type CuentaPanelFicha = CuentaPanel & {
   talla_sudadera: string | null;
   acepta_comunicaciones: boolean;
   visible_en_listados: boolean;
-  condiciones_version: string;
+  /** Nulas mientras la invitación está pendiente (feature 014, research R12). */
+  condiciones_version: string | null;
   condiciones_aceptadas_en: string | null;
   correo_verificado_en: string | null;
   suspendida_en: string | null;
@@ -83,6 +86,9 @@ export type CuentaPanelFicha = CuentaPanel & {
   ultimas_acciones: RegistroAuditoria[];
   /** Feature 014 (US1): estado de la membresía e inicio de una anualidad registrada ahora. */
   membresia: MembresiaCuenta;
+  /** Feature 014 (US10): cuándo y quién creó la cuenta desde el panel. */
+  invitada_en: string | null;
+  invitada_por: string | null;
 };
 
 export type ResumenArea = {
@@ -203,6 +209,25 @@ export type PlanCambio = {
 };
 
 export type Invitar = { nombre: string; apellidos: string; correo: string };
+
+/** Resultado de crear e invitar: el 409 trae el `cuenta_id` de la cuenta que ya usa el correo. */
+export type ResultadoInvitar = Resultado<CuentaPanelFicha> | { tipo: 'existe'; mensaje: string; cuenta_id: number | null };
+
+/** `POST /api/admin/area/cuentas/invitar` (feature 014, US10, decisión P22, FR-042). */
+export async function invitarCuenta(datos: Invitar): Promise<ResultadoInvitar> {
+  try {
+    const r = await apiFetch('/api/admin/area/cuentas/invitar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(datos) });
+    if (r.status !== 409) return await interpretar<CuentaPanelFicha>(r);
+    const cuerpo = (await r.json().catch(() => ({}))) as { error?: unknown; cuenta_id?: unknown };
+    return {
+      tipo: 'existe',
+      mensaje: typeof cuerpo.error === 'string' ? cuerpo.error : 'Ya existe una cuenta con ese correo.',
+      cuenta_id: typeof cuerpo.cuenta_id === 'number' ? cuerpo.cuenta_id : null,
+    };
+  } catch {
+    return { tipo: 'red', mensaje: MENSAJE_RED };
+  }
+}
 
 /** Bloque `membresia` de la ficha de la cuenta (feature 014). */
 export type MembresiaCuenta = {

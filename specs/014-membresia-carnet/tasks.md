@@ -522,7 +522,7 @@ contraseña aceptando las condiciones y ver el carnet con la sesión iniciada.
 
 ### Tests for User Story 10
 
-- [ ] T075 [P] [US10] Escribir `backend/tests/test_invitacion.py`:
+- [X] T075 [P] [US10] Escribir `backend/tests/test_invitacion.py`:
   - **Invitar**:
     - crea la cuenta `activa` y sin verificar, con `data-model.md` `Cuenta.invitada_en` y `Cuenta.invitada_por` rellenas y `Cuenta.condiciones_version` y `Cuenta.condiciones_aceptadas_en` nulas;
     - encola `invitacion` con un enlace de 7 días;
@@ -543,11 +543,11 @@ contraseña aceptando las condiciones y ver el carnet con la sesión iniciada.
     - un error de contraseña o de condiciones no consume el enlace;
     - un enlace usado, caducado o de una cuenta suspendida da 400 con su mensaje;
     - los enlaces no válidos cuentan en `area:verificar:<ip>`.
-- [ ] T076 [P] [US10] Añadir a `frontend/tests/area-membresia.test.tsx` el marcado de `Invitacion` (contraseña con «Mostrar/Ocultar», condiciones, errores y enlace usado o caducado con cómo pedir otro) y del diálogo «Crear cuenta e invitar» (409 con el enlace a la ficha). Añadir los textos a `ortografia.test.tsx`
+- [X] T076 [P] [US10] Añadir a `frontend/tests/area-membresia.test.tsx` el marcado de `Invitacion` (contraseña con «Mostrar/Ocultar», condiciones, errores y enlace usado o caducado con cómo pedir otro) y del diálogo «Crear cuenta e invitar» (409 con el enlace a la ficha). Añadir los textos a `ortografia.test.tsx`
 
 ### Implementation for User Story 10
 
-- [ ] T077 [US10] Ampliar `backend/app/services/cuentas.py` (R12):
+- [X] T077 [US10] Ampliar `backend/app/services/cuentas.py` (R12):
   - `crear_e_invitar(db, s, datos, admin_id)` (`hash_password='!'`, `CorreoOcupado` con el `id`);
   - `reenviar_invitacion(db, s, cuenta, actor)`;
   - `aceptar_invitacion(db, s, token, password, acepta)`;
@@ -555,17 +555,17 @@ contraseña aceptando las condiciones y ver el carnet con la sesión iniciada.
   - `registrar`, `solicitar_restablecimiento` y `reenviar_verificacion` reenvían la invitación si está pendiente.
 
   Añadir la plantilla `invitacion` a `backend/app/correo/plantillas.py` (texto y HTML, identidad, nombre, enlace a `/area-penasagra/invitacion?token=…` y caducidad en Europe/Madrid).
-- [ ] T078 [US10] Añadir a la API:
+- [X] T078 [US10] Añadir a la API:
   - en `backend/app/api/admin_area_socios.py`: `POST /api/admin/area/cuentas/invitar` y `/cuentas/{id}/reenviar-invitacion`;
   - el 409 de `reenviar-verificacion` en `backend/app/api/admin_area_cuentas.py`;
   - `invitacion_pendiente`, `invitada_en` e `invitada_por` en `cuenta_panel` y `cuenta_panel_ficha` (`backend/app/schemas/area_cuenta.py`);
   - en `backend/app/api/area_cuenta.py`: `POST /api/area/invitacion/aceptar` (Origin, límite de enlaces no válidos y cookies como `POST /sesion`).
 
   Registrar las etiquetas «enlace», «contraseña» y «condiciones».
-- [ ] T079 [US10] Crear `frontend/src/area/pantallas/Invitacion.tsx` (token con `useTokenDeLaUrl` y retirado de la URL, `CampoPassword`, condiciones y paso a `/area-penasagra` con la sesión; sin token, enlace no válido y error recuperable con Reintentar, FR-052) y añadir la ruta `invitacion` a `frontend/src/area/Area.tsx`. En el panel:
+- [X] T079 [US10] Crear `frontend/src/area/pantallas/Invitacion.tsx` (token con `useTokenDeLaUrl` y retirado de la URL, `CampoPassword`, condiciones y paso a `/area-penasagra` con la sesión; sin token, enlace no válido y error recuperable con Reintentar, FR-052) y añadir la ruta `invitacion` a `frontend/src/area/Area.tsx`. En el panel:
   - «Crear cuenta e invitar» en `Cuentas.tsx`;
   - «Invitación pendiente» y «Reenviar invitación» en `FichaCuenta.tsx`.
-- [ ] T080 [US10] Ampliar `frontend/scripts/verificar-area-membresia.mjs`:
+- [X] T080 [US10] Ampliar `frontend/scripts/verificar-area-membresia.mjs`:
   - crear e invitar desde el panel;
   - el acceso falla antes de aceptar;
   - registrar la anualidad;
@@ -573,7 +573,7 @@ contraseña aceptando las condiciones y ver el carnet con la sesión iniciada.
   - ver el carnet en menos de 3 minutos (SC-012);
   - abrir el enlace otra vez («Este enlace ya se ha usado.»);
   - vistas a 4 anchos con axe 0.
-- [ ] T081 [US10] Ejecutar las pruebas, el script y `verificar-area-cuentas.mjs`; seguimiento y commit `feat(014): crear cuenta e invitar (US10, decisión P22)`
+- [X] T081 [US10] Ejecutar las pruebas, el script y `verificar-area-cuentas.mjs`; seguimiento y commit `feat(014): crear cuenta e invitar (US10, decisión P22)`
 
 ---
 

@@ -1,10 +1,16 @@
 /**
  * Cuentas de corredor en el panel (feature 013, US8, FR-034): búsqueda por nombre, apellidos o
  * correo, filtros de estado y verificación y paginación en la API (nunca se cargan todas).
+ *
+ * Feature 014 · US10 (decisión P22): «Crear cuenta e invitar» para quien no se registra por sí
+ * mismo. Si el correo ya tiene cuenta, el diálogo lo dice y enlaza a su ficha (FR-042).
  */
 import { useEffect, useState } from 'react';
-import { Search, Users } from 'lucide-react';
-import { consulta, POR_PAGINA, type CuentaPanel, type EstadoCuenta, type Pagina } from './lib/api';
+import { MailPlus, Search, Users } from 'lucide-react';
+import Campo from '@/area/componentes/Campo';
+import Dialogo from '@/area/componentes/Dialogo';
+import { campoDelMensaje, erroresDe, primerCampoConError, validarCorreo, validarTexto } from '@/area/lib/validacion';
+import { consulta, invitarCuenta, POR_PAGINA, type CuentaPanel, type CuentaPanelFicha, type EstadoCuenta, type Invitar, type Pagina } from './lib/api';
 import { claseEstado, ESTADOS_CUENTA, fechaHora, nombreCuenta } from './lib/formato';
 import { ErrorCarga, Paginacion, parametrosIniciales, useDatosPanel } from './comun';
 
@@ -91,7 +97,7 @@ export function TablaCuentas({ pagina, filtrando, onPagina }: { pagina: Pagina<C
                   </td>
                   <td>
                     <span className={`status-pill ${claseEstado(c.estado)}`}>{ESTADOS_CUENTA[c.estado]}</span>
-                    <small>{c.verificada ? 'Correo verificado' : 'Sin verificar'}</small>
+                    <small>{c.invitacion_pendiente ? INVITACION_PENDIENTE : c.verificada ? 'Correo verificado' : 'Sin verificar'}</small>
                   </td>
                   <td>{fechaHora(c.creado_en)}</td>
                   <td>{fechaHora(c.ultimo_acceso_en)}</td>
@@ -110,6 +116,95 @@ export function TablaCuentas({ pagina, filtrando, onPagina }: { pagina: Pagina<C
       </div>
       <Paginacion total={pagina.total} limite={pagina.limite} desplazamiento={pagina.desplazamiento} mostrados={pagina.elementos.length} onCambiar={onPagina} />
     </>
+  );
+}
+
+// ── Crear cuenta e invitar (feature 014, US10, decisión P22) ─────────────────────────────
+
+export const INVITACION_PENDIENTE = 'Invitación pendiente';
+export type CampoInvitar = keyof Invitar;
+export type ErroresInvitar = Partial<Record<CampoInvitar, string>>;
+export const INVITAR_INICIAL: Invitar = { nombre: '', apellidos: '', correo: '' };
+const ORDEN_INVITAR: readonly CampoInvitar[] = ['nombre', 'apellidos', 'correo'];
+const CLAVES_INVITAR: Record<CampoInvitar, RegExp> = { nombre: /«nombre»/, apellidos: /«apellidos»/, correo: /«correo»/ };
+export const TEXTO_INVITAR =
+  'Para quien no se registra por sí mismo. Le llegará un correo con un enlace, válido durante 7 días, para elegir su contraseña y aceptar las condiciones. Hasta entonces no podrá entrar, pero ya puedes registrar su anualidad.';
+
+/** Las mismas reglas que el servidor: nombre hasta 80 caracteres, apellidos hasta 120 y correo válido. */
+export function validarInvitar(d: Invitar): ErroresInvitar {
+  return erroresDe({ nombre: validarTexto(d.nombre, 80, 'nombre'), apellidos: validarTexto(d.apellidos, 120, 'apellidos'), correo: validarCorreo(d.correo) }) as ErroresInvitar;
+}
+
+type FormularioInvitar = { tipo: 'formulario'; errores: ErroresInvitar; error: string | null; existente: number | null };
+export type FaseInvitar = FormularioInvitar | { tipo: 'hecho'; cuenta: CuentaPanelFicha };
+export const FORMULARIO_INVITAR: FormularioInvitar = { tipo: 'formulario', errores: {}, error: null, existente: null };
+const ID_HECHO = 'invitar-ficha';
+
+type PropsInvitar = {
+  abierto: boolean;
+  datos: Invitar;
+  fase: FaseInvitar;
+  enviando: boolean;
+  onCambio: (d: Invitar) => void;
+  onEnviar: () => void;
+  onCerrar: () => void;
+};
+
+export function DialogoInvitar({ abierto, datos, fase, enviando, onCambio, onEnviar, onCerrar }: PropsInvitar) {
+  if (fase.tipo === 'hecho') {
+    const ficha = `/admin/area-penasagra/cuentas/${fase.cuenta.id}`;
+    return (
+      <Dialogo abierto={abierto} titulo="Cuenta creada" onCerrar={onCerrar}>
+        <div role="status">
+          <p>Hemos enviado la invitación a {fase.cuenta.correo}. El enlace vale durante 7 días.</p>
+          <p>Puedes registrar su anualidad ya, sin esperar a que active la cuenta.</p>
+        </div>
+        <div className="area-dialogo-botones">
+          <button type="button" className="button secondary" onClick={onCerrar}>
+            Cerrar
+          </button>
+          <a id={ID_HECHO} className="button" href={ficha}>
+            Abrir la ficha
+          </a>
+        </div>
+      </Dialogo>
+    );
+  }
+  const campo = (c: CampoInvitar) => ({
+    id: `invitar-${c}`,
+    value: datos[c],
+    error: fase.errores[c],
+    onChange: (e: { target: { value: string } }) => onCambio({ ...datos, [c]: e.target.value }),
+  });
+  return (
+    <Dialogo abierto={abierto} titulo="Crear cuenta e invitar" onCerrar={onCerrar}>
+      <form
+        noValidate
+        onSubmit={(e) => {
+          e.preventDefault();
+          onEnviar();
+        }}
+      >
+        <p>{TEXTO_INVITAR}</p>
+        <Campo etiqueta="Nombre" autoComplete="off" maxLength={80} required {...campo('nombre')} />
+        <Campo etiqueta="Apellidos" autoComplete="off" maxLength={120} required {...campo('apellidos')} />
+        <Campo etiqueta="Correo" type="email" autoComplete="off" inputMode="email" maxLength={254} required {...campo('correo')} />
+        {fase.error && (
+          <div className="error-message area-admin-error" role="alert">
+            <span>{fase.error}</span>
+            {fase.existente !== null && <a href={`/admin/area-penasagra/cuentas/${fase.existente}`}>Abrir la ficha de esa cuenta</a>}
+          </div>
+        )}
+        <div className="area-dialogo-botones">
+          <button type="button" className="button secondary" onClick={onCerrar}>
+            Cancelar
+          </button>
+          <button type="submit" className="button" disabled={enviando}>
+            <MailPlus size={16} aria-hidden="true" /> {enviando ? 'Creando…' : 'Crear e invitar'}
+          </button>
+        </div>
+      </form>
+    </Dialogo>
   );
 }
 
@@ -145,9 +240,47 @@ export default function Cuentas({ onSinSesion }: { onSinSesion: () => void }) {
     });
   const { estado, cargar } = useDatosPanel<Pagina<CuentaPanel>>(url, onSinSesion);
   const filtrando = Boolean(busqueda || filtros.estado || filtros.verificada);
+  const [invitar, setInvitar] = useState<{ abierto: boolean; datos: Invitar; fase: FaseInvitar; enviando: boolean }>({ abierto: false, datos: INVITAR_INICIAL, fase: FORMULARIO_INVITAR, enviando: false });
+
+  const enfocarInvitar = (errores: ErroresInvitar) => {
+    const campo = primerCampoConError(ORDEN_INVITAR, errores);
+    if (campo) document.getElementById(`invitar-${campo}`)?.focus();
+  };
+
+  async function crearEInvitar() {
+    if (invitar.enviando) return;
+    const errores = validarInvitar(invitar.datos);
+    if (Object.keys(errores).length) {
+      setInvitar((i) => ({ ...i, fase: { ...FORMULARIO_INVITAR, errores } }));
+      return enfocarInvitar(errores);
+    }
+    setInvitar((i) => ({ ...i, enviando: true }));
+    const r = await invitarCuenta(invitar.datos);
+    if (r.tipo === 'ok') {
+      setInvitar((i) => ({ ...i, enviando: false, fase: { tipo: 'hecho', cuenta: r.datos } }));
+      // El formulario desaparece: el foco pasa a «Abrir la ficha», el siguiente paso habitual.
+      requestAnimationFrame(() => document.getElementById(ID_HECHO)?.focus());
+      void cargar();
+      return;
+    }
+    if (r.tipo === 'sin_sesion') return onSinSesion();
+    const mensaje = 'mensaje' in r ? r.mensaje : 'No se ha podido crear la cuenta.';
+    const campo = r.tipo === 'error' ? campoDelMensaje(mensaje, CLAVES_INVITAR) : null;
+    const fase: FormularioInvitar = campo
+      ? { ...FORMULARIO_INVITAR, errores: { [campo]: mensaje } }
+      : { ...FORMULARIO_INVITAR, error: mensaje, existente: r.tipo === 'existe' ? r.cuenta_id : null };
+    setInvitar((i) => ({ ...i, enviando: false, fase }));
+    if (campo) enfocarInvitar(fase.errores);
+  }
 
   return (
     <section className="admin-card" aria-busy={estado.tipo === 'carga'}>
+      <div className="admin-card-head area-admin-cabecera-lista">
+        <h3>Cuentas</h3>
+        <button type="button" className="button" onClick={() => setInvitar({ abierto: true, datos: INVITAR_INICIAL, fase: FORMULARIO_INVITAR, enviando: false })}>
+          <MailPlus size={16} aria-hidden="true" /> Crear cuenta e invitar
+        </button>
+      </div>
       <FiltrosLista filtros={filtros} onCambiar={cambiarFiltros} />
       {estado.tipo === 'carga' ? (
         <p className="area-admin-cargando" role="status">
@@ -158,6 +291,17 @@ export default function Cuentas({ onSinSesion }: { onSinSesion: () => void }) {
       ) : (
         <TablaCuentas pagina={estado.datos} filtrando={filtrando} onPagina={setDesplazamiento} />
       )}
+      <DialogoInvitar
+        abierto={invitar.abierto}
+        datos={invitar.datos}
+        fase={invitar.fase}
+        enviando={invitar.enviando}
+        onCambio={(datos) => setInvitar((i) => ({ ...i, datos }))}
+        onEnviar={() => void crearEInvitar()}
+        onCerrar={() => {
+          if (!invitar.enviando) setInvitar((i) => ({ ...i, abierto: false }));
+        }}
+      />
     </section>
   );
 }

@@ -14,6 +14,8 @@ import { errorFiltros, SIN_FILTROS, textoExportar } from '@/components/admin/are
 import { CONFLICTO_FICHA, TEXTOS_ACCION_SOCIO } from '@/components/admin/area/FichaSocio';
 import { NOTA_PLANES, textoContratacion, textoImporte } from '@/components/admin/area/Planes';
 import { CONFLICTO_PLAN, NOTA_PAGO_EN_LINEA, validarPlan } from '@/components/admin/area/EditorPlan';
+import { INVITACION_PENDIENTE, TEXTO_INVITAR, validarInvitar } from '@/components/admin/area/Cuentas';
+import { condicionesTexto, TEXTO_PENDIENTE, TEXTOS_ACCION } from '@/components/admin/area/FichaCuenta';
 
 describe('Portada: título (FR-032)', () => {
   it('dice «TRAIL» y «PEÑASAGRA», con Ñ, en dos líneas', () => {
@@ -113,6 +115,16 @@ describe('Área Peñasagra: textos visibles (FR-049)', () => {
     CONFLICTO_PLAN,
     ...Object.values(validarPlan({ nombre: '', descripcion: 'x'.repeat(1001), importe: '0', visible: true, renovacion_manual: true })),
     ...Object.values(validarPlan({ nombre: 'Base', descripcion: '', importe: 'doce', visible: true, renovacion_manual: true })),
+    // Feature 014 · US10: crear cuenta e invitar (los textos del área ya van en `TEXTOS`).
+    TEXTO_INVITAR,
+    INVITACION_PENDIENTE,
+    TEXTO_PENDIENTE,
+    condicionesTexto({ condiciones_version: null, condiciones_aceptadas_en: null }),
+    ...Object.values(TEXTOS_ACCION).flatMap((t) => [t.titulo, t.boton, t.hecho]),
+    ...Object.values(validarInvitar({ nombre: '', apellidos: '', correo: '' })),
+    'Hemos enviado la invitación a rosa@example.test. El enlace vale durante 7 días.',
+    'Puedes registrar su anualidad ya, sin esperar a que active la cuenta.',
+    'Abrir la ficha de esa cuenta',
   ];
   const SIN_TILDE = /\b(Area|area|Penasagra|PENASAGRA|contrasena|sesion|todavia|aqui|podras|proximamente|Proximamente|articulos|Articulos|asociacion|contratacion|publicacion|Auditoria|auditoria|accion|tambien|despues|membresia|Membresia|cortesia|Cortesia|numero|Numero|invitacion|Invitacion|renovacion|Renovacion|codigo|Codigo|caduco|Caduco)\b/;
 

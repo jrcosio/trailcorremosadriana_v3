@@ -149,6 +149,16 @@ export const TEXTOS = {
   membresiaSuspendida: 'Membresía suspendida',
   suspendidaTexto: 'La asociación ha suspendido tu membresía. Mientras siga suspendida, tu carnet no es válido.',
   suspendidaError: 'Si crees que se trata de un error, escribe a la asociación.',
+  // Feature 014 · US10 · Activar la cuenta creada desde el panel (decisión P22, FR-043).
+  activaTuCuenta: 'Activa tu cuenta',
+  activaTuCuentaTexto: 'La Asociación Peñasagra ha creado tu cuenta del Área Peñasagra. Elige tu contraseña y acepta las condiciones para entrar.',
+  invitacion: 'Invitación',
+  eligeTuPassword: 'Elige tu contraseña',
+  activarCuenta: 'Activar mi cuenta',
+  activando: 'Activando…',
+  abreElEnlace: 'Abre el enlace de tu correo',
+  abreElEnlaceTexto: 'Para activar tu cuenta, abre el enlace del correo que te ha enviado la asociación.',
+  pedirOtraInvitacion: 'Si aún no has activado tu cuenta, pide otro enlace con tu correo y te llegará una invitación nueva. Si ya la activaste, entra con tu contraseña.',
 } as const;
 
 export type Destino = { titulo: string; descripcion: string; href?: string };

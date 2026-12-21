@@ -242,3 +242,10 @@ p.area-enlaces{font-size:.875rem}
 .area-admin-editor-plan .editor-fields>.area-campo+.area-campo{margin-top:0}
 .area-admin-pago-en-linea .switch-label{margin-top:22px}
 .area-admin-pago-en-linea .info-bar{margin:0}
+
+/* Feature 014 · US10 (decisión P22): cuenta creada desde el panel y sin activar. Tono propio,
+ * distinto de «Suspendida», con contraste AA (6,5:1). */
+.status-pill.area-admin-invitada{color:#2f5d73;background:#eef5f8;border-color:#d3e4ec}
+.area-admin-estado .status-pill+.status-pill{margin-left:6px}
+/* El enlace a la ficha existente dentro del aviso de error: subrayado, no solo por el color. */
+.area-admin-error a{text-decoration:underline;font-weight:700}

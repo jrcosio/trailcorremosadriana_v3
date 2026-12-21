@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 from app.api.deps import ajustes, requiere_admin, requiere_escritura
 from app.api.deps_area import area_activa
 from app.core.db import get_db
-from app.models import Cuenta
+from app.models import Administrador, Cuenta
 from app.schemas.area_cuenta import (
     AccionCuentaEntrada,
     auditoria_panel,
@@ -37,8 +37,9 @@ def _pagina(elementos: list[dict[str, Any]], total: int, limite: int, desde: int
     return {"elementos": elementos, "total": total, "limite": limite, "desplazamiento": desde}
 
 
-def _ficha(db: Session, cuenta: Cuenta) -> dict[str, Any]:
+def ficha_de_cuenta(db: Session, cuenta: Cuenta) -> dict[str, Any]:
     ultimas = auditoria.ultimas_de(db, "cuenta", cuenta.id)
+    invito = db.get(Administrador, cuenta.invitada_por) if cuenta.invitada_por else None
     return cuenta_panel_ficha(
         cuenta,
         sesiones_cuenta.contar_activas(db, cuenta.id),
@@ -46,6 +47,8 @@ def _ficha(db: Session, cuenta: Cuenta) -> dict[str, Any]:
         auditoria.nombres_administradores(db, ultimas),
         # Feature 014 (US1): estado de la membresía e inicio de una anualidad registrada ahora.
         membresia_cuenta(membresia.estado(db, cuenta.id)),
+        # Feature 014 (US10): quién creó la cuenta e invitó a la persona.
+        invito.usuario if invito else None,
     )
 
 
@@ -81,7 +84,7 @@ def listar_cuentas(
 def ficha_cuenta(
     cuenta_id: int, _: SesionValida = Depends(requiere_admin), db: Session = Depends(get_db)
 ) -> dict:
-    return _ficha(db, cuentas.obtener_cuenta(db, cuenta_id))
+    return ficha_de_cuenta(db, cuentas.obtener_cuenta(db, cuenta_id))
 
 
 def _accion(db: Session, hacer) -> dict:
@@ -92,7 +95,7 @@ def _accion(db: Session, hacer) -> dict:
         db.rollback()
         raise HTTPException(status_code=400, detail=str(error)) from None
     db.commit()
-    return _ficha(db, cuenta)
+    return ficha_de_cuenta(db, cuenta)
 
 
 @router.post("/cuentas/{cuenta_id}/suspender")

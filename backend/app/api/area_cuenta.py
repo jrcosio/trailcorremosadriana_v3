@@ -31,6 +31,7 @@ from app.core.seguridad import huella, huellas_iguales
 from app.models import Cuenta
 from app.schemas.area_cuenta import (
     AccesoEntrada,
+    AceptarInvitacionEntrada,
     BajaEntrada,
     CambioCorreoEntrada,
     CambioPasswordEntrada,
@@ -228,6 +229,41 @@ def entrar(
         db.commit()
         raise HTTPException(status_code=401, detail=cuentas.CREDENCIALES_INCORRECTAS)
     limites.limpiar_caducados(db, VENTANA_HORA)
+    sesiones_cuenta.limpiar_antiguas(db)
+    token, csrf, _ = sesiones_cuenta.crear(db, cuenta.id, s.area_sesion_dias)
+    resumen = cuenta_resumen(cuenta)
+    db.commit()
+    poner_cookies(response, token, csrf, s.area_sesion_dias * 86400, s)
+    return {"ok": True, "cuenta": resumen}
+
+
+@router.post("/invitacion/aceptar", dependencies=[Depends(requiere_origen)])
+def aceptar_invitacion(
+    datos: AceptarInvitacionEntrada,
+    request: Request,
+    response: Response,
+    db: Session = Depends(get_db),
+) -> dict:
+    """Feature 014 · US10 (P22, R12): contraseña y condiciones con el enlace de invitación.
+
+    Los enlaces no válidos cuentan en el límite de verificación por IP, como en
+    `/password/restablecer`; una contraseña fuera de P20 o sin aceptar las condiciones no consume
+    el enlace. Al activar la cuenta abre la sesión y responde como `POST /sesion` (FR-043).
+    """
+    s = ajustes(request)
+    clave = clave_limite("verificar", ip_cliente(request))
+    frenar_si_bloqueado(db, clave, VERIFICAR_MAX, VENTANA_CORTA)
+    try:
+        cuenta = cuentas.aceptar_invitacion(
+            db, s, datos.token, datos.password, datos.acepta_condiciones
+        )
+    except cuentas.EnlaceNoValido as error:
+        db.rollback()
+        limites.registrar_fallo(db, clave)
+        db.commit()
+        raise HTTPException(status_code=400, detail=str(error)) from None
+    except cuentas.DatoInvalido as error:
+        raise _invalido(db, error) from None
     sesiones_cuenta.limpiar_antiguas(db)
     token, csrf, _ = sesiones_cuenta.crear(db, cuenta.id, s.area_sesion_dias)
     resumen = cuenta_resumen(cuenta)

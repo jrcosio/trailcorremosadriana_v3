@@ -84,6 +84,17 @@ def verificacion(v: Verificacion) -> dict[str, Any]:
 # ── Panel de administración ────────────────────────────────────────────────────────────────
 
 
+class InvitarEntrada(BaseModel):
+    """Feature 014 · US10 (P22, R12): crear la cuenta de una persona e invitarla. Los límites
+    reales (80 y 120 caracteres, correo válido) los aplica `cuentas.crear_e_invitar`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    nombre: str = Field(max_length=400)
+    apellidos: str = Field(max_length=400)
+    correo: str = Field(max_length=400)
+
+
 class MotivoEntrada(BaseModel):
     """Regenerar el carnet: el motivo (3–500 tras recortar, lo comprueba el servicio)."""
 
