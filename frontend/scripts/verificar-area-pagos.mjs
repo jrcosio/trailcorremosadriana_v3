@@ -1,6 +1,6 @@
 // Feature 015 · Pago de la cuota con Stripe: recorridos a través de Caddy (research R23).
 // Uso (desde frontend/, con el Compose de desarrollo en marcha y la migración 0013 aplicada):
-//   node scripts/verificar-area-pagos.mjs [url-base]
+//   ADMIN_USUARIO=… ADMIN_PASSWORD=… node scripts/verificar-area-pagos.mjs [url-base]
 //
 // Recrea solo `api` con las variables de cada parte, con los mismos archivos de Compose que tiene
 // `web` (como verificar-cierre.mjs), y la deja como estaba al terminar, pase lo que pase:
@@ -17,14 +17,21 @@
 //   - Mis pagos (US5): 23 pagos sembrados (uno con recibo), la paginación y la lista vacía;
 //   - pago sin terminar (US6, P26): «Continuar el pago» vuelve a la página de Stripe sembrada
 //     (interceptada con `page.route`, sin salir del equipo), el diálogo «Anularlo», el rechazo de
-//     la clave ficticia con el pago aún abierto y la anulación en dos pulsaciones (SC-009).
+//     la clave ficticia con el pago aún abierto y la anulación en dos pulsaciones (SC-009);
+//   - panel (US7, con la sesión de ADMIN_USUARIO): «Cuotas y pagos» con búsqueda y filtros con el
+//     mismo total que la base, la dirección que los conserva, la ficha del pago con «Copiar», el
+//     CSV descargado y leído (fórmula neutralizada, una sola auditoría sin el texto buscado),
+//     «Resolver» una incidencia sembrada (foco atrapado, Esc, nota obligatoria, el pago sin
+//     cambios), los enlaces del bloque «Cuotas» del resumen con el mismo total que su listado,
+//     «Ver pago» desde la ficha del socio y «Ver pagos» desde la ficha de la cuenta.
 // Deja los datos como estaban: retira los pagos, avisos, incidencias, anualidades, socios,
 // carnets, correos, auditoría y cuentas de esta pasada (`*-<sufijo>@example.test`), las claves
 // nuevas de `limites_login`, devuelve el contador de socios y los planes a su valor anterior y
-// borra sus mensajes de Mailpit.
+// borra sus mensajes de Mailpit, y borra las exportaciones auditadas de esta pasada.
 import AxeBuilder from '@axe-core/playwright';
 import { execFileSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ANCHOS, fallo, navegador, ok } from './comun.mjs';
@@ -78,6 +85,9 @@ async function recrearApi(variables = {}) {
 const clavesPrevias = new Set(psql('SELECT clave FROM limites_login').split('\n').filter(Boolean));
 const contadorPrevio = Number(psql("SELECT valor FROM contadores WHERE nombre = 'socios'"));
 const planesPrevios = psql('SELECT json_agg(p ORDER BY id) FROM planes_socio p');
+// Las exportaciones de esta pasada (US7) se auditan con el administrador de la verificación.
+const ADMIN = process.env.ADMIN_USUARIO ?? '';
+const inicioPasada = psql("SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')");
 
 function restaurarPlanes() {
   psql(
@@ -106,6 +116,7 @@ function limpiar() {
       'DELETE FROM tokens_cuenta WHERE cuenta_id IN (SELECT id FROM c015)',
       'DELETE FROM cuentas WHERE id IN (SELECT id FROM c015)',
       `UPDATE contadores SET valor = ${contadorPrevio} WHERE nombre = 'socios'`,
+      `DELETE FROM auditoria WHERE accion = 'pagos.exportados' AND actor_tipo = 'administrador' AND actor_id = (SELECT id FROM administradores WHERE usuario = ${literal(ADMIN)}) AND creado_en >= ${literal(inicioPasada)}::timestamp AT TIME ZONE 'UTC'`,
       'COMMIT',
     ].join('; '),
   );
@@ -798,6 +809,236 @@ async function us6PagoAbierto({ vera, xavi }) {
   else ok(`US6 Mi membresía con el pago abierto y el diálogo «Anularlo» a ${ANCHOS.join(', ')} px, el error y la vuelta tras anular: axe 0 incumplimientos A/AA y sin desbordamiento`);
 }
 
+// ── US7 · Panel: cuotas y pagos, ficha, CSV, incidencias y resumen (FR-041–FR-046, R18) ─────
+
+const RUTA_PAGOS = '/admin/area-penasagra/pagos';
+const RUTA_INCIDENCIAS = '/admin/area-penasagra/incidencias';
+const CABECERA_CSV = 'Creado;Cobrado el;Persona;N.º de socio;Modalidad;Concepto;Renovación;Importe esperado (€);Importe cobrado (€);Reembolsado (€);Estado;Incidencia abierta;Referencia de la operación';
+
+/** Contexto con la sesión del panel abierta por la API (el administrador de la verificación). */
+async function contextoPanel(opciones = {}) {
+  const ctx = await nuevoContexto(opciones);
+  const r = await ctx.request.post(`${base}/api/login`, { headers: { Origin: origen }, data: { username: ADMIN, password: process.env.ADMIN_PASSWORD } });
+  if (r.status() !== 200) throw Error(`el panel no deja entrar (${r.status()})`);
+  return ctx;
+}
+
+/** Espera a que el rango de la paginación diga el total pedido («de N» o «Sin resultados»). */
+async function esperarRango(pg, total) {
+  const esperado = total ? `de ${total}` : 'Sin resultados';
+  await pg.waitForFunction((t) => (document.querySelector('.area-admin-paginacion .table-total')?.textContent ?? '').trim().endsWith(t), esperado, { timeout: 10000 });
+}
+
+/** Cambia algo en la lista, espera la respuesta de la API y a que el rango la refleje. */
+async function esperarLista(pg, accion) {
+  const respuesta = pg.waitForResponse((r) => r.url().includes('/api/admin/area/pagos?') && r.request().method() === 'GET');
+  await accion();
+  const { total } = await (await respuesta).json();
+  await esperarRango(pg, total);
+  return total;
+}
+
+const filasPagos = (pg) =>
+  pg.locator('.area-admin-pagos tbody tr').evaluateAll((trs) =>
+    trs.map((tr) => ({
+      id: tr.querySelector('td:first-child a')?.getAttribute('href')?.split('/').pop(),
+      persona: tr.querySelector('td:nth-child(2) strong')?.textContent?.trim(),
+      estado: tr.querySelector('.status-pill')?.textContent?.trim(),
+      alerta: Boolean(tr.querySelector('.area-admin-alerta')),
+      importe: (tr.querySelector('td:nth-child(6)')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+    })),
+  );
+
+const deLaPasada = (condicion = 'true') => Number(psql(`SELECT count(*) FROM pagos p JOIN cuentas c ON c.id = p.cuenta_id WHERE c.correo LIKE ${patron} AND ${condicion}`));
+const enfocadoEnDialogo = (pg) => pg.evaluate(() => Boolean(document.activeElement?.closest('.area-dialogo')));
+
+async function us7Panel({ lucia, uma }) {
+  if (!ADMIN || !process.env.ADMIN_PASSWORD) {
+    fallo('US7 panel: faltan ADMIN_USUARIO y ADMIN_PASSWORD (el administrador de la verificación)');
+    return;
+  }
+  // Un cobro que no coincide (pagado sin anualidad: «en revisión») con su incidencia abierta, de
+  // una persona cuyo nombre una hoja de cálculo tomaría por fórmula (FR-043).
+  psql(`UPDATE cuentas SET nombre = '=HIPERVINCULO("x")' WHERE id = ${uma.id}`);
+  const revision = sembrarPago(uma);
+  psql(`UPDATE pagos SET estado = 'pagado', cobrado_centimos = 2500, pagado_en = now(), stripe_payment_intent_id = ${literal(`pi_test_verificacion_${sufijo}_${revision.id}`)} WHERE id = ${revision.id}`);
+  const incidencia = Number(psql(`INSERT INTO incidencias_pago (cuenta_id, pago_id, tipo, detalle, datos) VALUES (${uma.id}, ${revision.id}, 'importe', 'Stripe cobró 25,00 € y se esperaban 20,00 €.', '{"esperado": 2000, "recibido": 2500}') RETURNING id`).split('\n')[0]);
+  const pagoLucia = Number(psql(`SELECT id FROM pagos WHERE cuenta_id = ${lucia.id} AND estado = 'pagado' ORDER BY id LIMIT 1`));
+  const socioLucia = Number(psql(`SELECT id FROM socios WHERE cuenta_id = ${lucia.id}`));
+  const panel = await contextoPanel({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+  await panel.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: origen });
+  const pg = await panel.newPage();
+  const vistas = [];
+
+  // Escenarios 1, 2 y 7: búsqueda y filtros con el total de la base, la dirección que los
+  // conserva y ninguna acción que cree, cobre o cambie un pago.
+  await pg.goto(`${base}${RUTA_PAGOS}`, { waitUntil: 'networkidle' });
+  await pg.waitForSelector('.area-admin-pagos, .admin-empty', { timeout: 15000 });
+  const problemas = [];
+  const porTexto = await esperarLista(pg, () => pg.fill('input[aria-label="Buscar pagos"]', sufijo));
+  if (porTexto !== deLaPasada()) problemas.push(`búsqueda: API ${porTexto}, base ${deLaPasada()}`);
+  const cobrados = await esperarLista(pg, () => pg.selectOption('label:has-text("Estado") select', 'cobrado'));
+  const cobradosBase = deLaPasada("p.estado IN ('pagado', 'reembolsado_parcial', 'reembolsado', 'disputado')");
+  if (cobrados !== cobradosBase || (await filasPagos(pg)).length !== Math.min(cobrados, 25)) problemas.push(`cobrados: API ${cobrados}, base ${cobradosBase}`);
+  await esperarLista(pg, () => pg.selectOption('label:has-text("Estado") select', ''));
+  const conIncidencia = await esperarLista(pg, () => pg.selectOption('label:has-text("Incidencias") select', 'true'));
+  const conIncidenciaBase = deLaPasada("EXISTS (SELECT 1 FROM incidencias_pago i WHERE i.pago_id = p.id AND i.estado = 'abierta')");
+  const filaRevision = (await filasPagos(pg)).find((f) => f.id === String(revision.id));
+  if (conIncidencia !== conIncidenciaBase || !filaRevision?.alerta || filaRevision.estado !== 'Pagado · en revisión' || !filaRevision.importe.includes('Cobrado: 25,00 €')) problemas.push(`con incidencia: API ${conIncidencia}, base ${conIncidenciaBase}, fila ${JSON.stringify(filaRevision)}`);
+  const direccion = new URL(pg.url());
+  await pg.reload({ waitUntil: 'networkidle' });
+  await pg.waitForSelector('.area-admin-pagos', { timeout: 10000 });
+  const tras = [await pg.inputValue('input[aria-label="Buscar pagos"]'), await pg.inputValue('label:has-text("Incidencias") select')];
+  if (direccion.searchParams.get('q') !== sufijo || direccion.searchParams.get('con_incidencia') !== 'true' || tras.join('|') !== `${sufijo}|true`) problemas.push(`dirección ${direccion.search} → ${tras.join('|')}`);
+  const escritura = await pg.locator('.area-admin-pagos :is(button, input, select, textarea)').count();
+  const accionesProhibidas = await pg.locator('main :text-matches("Nuevo pago|Marcar como cobrado|Registrar pago|Editar importe", "i")').count();
+  if (escritura || accionesProhibidas) problemas.push(`acciones de escritura en la tabla: ${escritura}, textos prohibidos: ${accionesProhibidas}`);
+  if (problemas.length) fallo(`US7 listado:\n  ${problemas.join('\n  ')}`);
+  else ok(`US7 «Cuotas y pagos»: búsqueda (${porTexto}), «Cobrados» (${cobrados}) y «Con incidencia abierta» (${conIncidencia}) con el mismo total que la base; la fila en revisión lleva la alerta y «Cobrado: 25,00 €»; la dirección ${direccion.search} conserva los filtros al recargar; ninguna acción de escritura (US7.1, US7.2, US7.7)`);
+
+  // Escenario 3: ficha del pago con las referencias de Stripe, la anualidad y los avisos.
+  await pg.goto(`${base}${RUTA_PAGOS}/${pagoLucia}`, { waitUntil: 'networkidle' });
+  await pg.waitForSelector('.area-admin-ficha', { timeout: 15000 });
+  const refs = await pg.locator('.area-admin-referencias code').allTextContents();
+  const enlaceSocio = await pg.getAttribute('.area-admin-membresia a', 'href');
+  const avisos = await pg.locator('.area-admin-avisos code').allTextContents();
+  const botonesFicha = (await pg.locator('.area-admin-ficha button').allTextContents()).map((t) => t.trim());
+  await pg.click('.area-admin-referencias button[aria-label="Copiar la referencia de la operación de pago"]');
+  await pg.waitForFunction(() => (document.querySelector('.area-admin-aviso-copia')?.textContent ?? '').length > 0);
+  const avisoCopia = await textoDe(pg, '.area-admin-aviso-copia');
+  const copiado = await pg.evaluate(() => navigator.clipboard.readText());
+  const textoFicha = await textoDe(pg, '.area-admin-ficha');
+  const pi = `pi_test_verificacion_${sufijo}_${pagoLucia}`;
+  if (!refs.includes(pi) || !refs.includes(`cs_test_verificacion_${sufijo}_${lucia.id}`) || enlaceSocio !== `/admin/area-penasagra/socios/${socioLucia}` || !avisos.includes('checkout.session.completed') || botonesFicha.some((b) => b !== 'Copiar') || copiado !== pi || avisoCopia !== 'Referencia de la operación de pago copiada.' || /whsec_|sk_test_|sk_live_/.test(textoFicha))
+    fallo(`US7 ficha: refs ${refs.join(', ')}, socio ${enlaceSocio}, avisos ${avisos.join(', ')}, botones ${botonesFicha.join('|')}, copiado «${copiado}» «${avisoCopia}»`);
+  else ok(`US7 ficha del pago n.º ${pagoLucia}: PaymentIntent, sesión y precio con «Copiar» (al portapapeles y anunciado), la anualidad enlazada al socio, el aviso checkout.session.completed y ningún botón que no sea «Copiar» ni ningún secreto (US7.3)`);
+
+  // Escenario 5: exportación con confirmación, descargada y leída.
+  await pg.goto(`${base}${RUTA_PAGOS}?q=${sufijo}`, { waitUntil: 'networkidle' });
+  await pg.waitForSelector('.area-admin-pagos', { timeout: 15000 });
+  await esperarRango(pg, porTexto);
+  await pg.click('button:has-text("Exportar CSV")');
+  await pg.waitForSelector('.area-dialogo');
+  const avisoExportar = await textoDe(pg, '.area-dialogo');
+  const dialogo = [];
+  await pg.setViewportSize({ width: 360, height: 800 });
+  await revisar(pg, 360, 'diálogo de exportación', dialogo);
+  await pg.setViewportSize({ width: 1440, height: 900 });
+  const [descarga] = await Promise.all([pg.waitForEvent('download'), pg.click('.area-dialogo button:has-text("Exportar")')]);
+  await pg.waitForSelector('.area-dialogo', { state: 'detached' });
+  const bytes = readFileSync(await descarga.path());
+  const lineas = bytes.toString('utf8').replace(/^\uFEFF/, '').split('\r\n').filter(Boolean);
+  const filaFormula = lineas.find((l) => l.endsWith(`;${revision.sesion}`)) ?? '';
+  const auditoria = psql(`SELECT datos::text FROM auditoria WHERE accion = 'pagos.exportados' AND creado_en >= ${literal(inicioPasada)}::timestamp AT TIME ZONE 'UTC' ORDER BY id DESC LIMIT 1`);
+  const exportaciones = Number(psql(`SELECT count(*) FROM auditoria WHERE accion = 'pagos.exportados' AND creado_en >= ${literal(inicioPasada)}::timestamp AT TIME ZONE 'UTC'`));
+  const csv = [];
+  if (!avisoExportar.includes(`El archivo llevará ${porTexto} pagos con los filtros actuales`) || dialogo.length) csv.push(`diálogo «${avisoExportar}» ${dialogo.join(' ')}`);
+  if (!/^pagos-\d{4}-\d{2}-\d{2}\.csv$/.test(descarga.suggestedFilename())) csv.push(`nombre ${descarga.suggestedFilename()}`);
+  if (bytes[0] !== 0xef || bytes[1] !== 0xbb || bytes[2] !== 0xbf) csv.push('sin BOM');
+  if (lineas[0] !== CABECERA_CSV || lineas.length !== porTexto + 1) csv.push(`cabecera «${lineas[0]}», ${lineas.length - 1} filas de ${porTexto}`);
+  if (!/;"?'=HIPERVINCULO\(/.test(filaFormula) || !filaFormula.includes(';Pagado · en revisión;Sí;')) csv.push(`fila de la fórmula: «${filaFormula}»`);
+  if (exportaciones !== 1 || !auditoria.includes('"busqueda": true') || !auditoria.includes(`"filas": ${porTexto}`) || auditoria.includes(sufijo)) csv.push(`auditoría ${exportaciones}: ${auditoria}`);
+  if (csv.length) fallo(`US7 exportación:\n  ${csv.join('\n  ')}`);
+  else ok(`US7 exportación tras confirmar (axe 0 en el diálogo a 360 px): ${descarga.suggestedFilename()} con BOM, cabecera y ${porTexto} filas; la persona «=HIPERVINCULO…» lleva el apóstrofo; un único «pagos.exportados» con busqueda: true y sin el texto buscado (US7.5)`);
+
+  // Escenario 6: «Incidencias» con el diálogo «Resolver» a cuatro anchos (foco atrapado y Esc)…
+  const filaIncidencia = `.area-admin-incidencias tr:has(a[href="${RUTA_PAGOS}/${revision.id}"])`;
+  const foco = [];
+  for (const ancho of ANCHOS) {
+    await pg.setViewportSize({ width: ancho, height: 900 });
+    await pg.goto(`${base}${RUTA_INCIDENCIAS}?estado=abierta`, { waitUntil: 'networkidle' });
+    await pg.waitForSelector(filaIncidencia, { timeout: 15000 });
+    await revisar(pg, ancho, 'incidencias', vistas);
+    await pg.click(`${filaIncidencia} button:has-text("Resolver")`);
+    await pg.waitForSelector('.area-dialogo');
+    await revisar(pg, ancho, 'diálogo «Resolver»', vistas);
+    let dentro = await enfocadoEnDialogo(pg);
+    for (let i = 0; i < 5; i++) {
+      await pg.keyboard.press(i % 2 ? 'Shift+Tab' : 'Tab');
+      dentro &&= await enfocadoEnDialogo(pg);
+    }
+    await pg.keyboard.press('Escape');
+    await pg.waitForSelector('.area-dialogo', { state: 'detached' });
+    const vuelta = await pg.evaluate(() => document.activeElement?.textContent?.trim());
+    if (!dentro || vuelta !== 'Resolver') foco.push(`${ancho}px: foco dentro ${dentro}, al cerrar «${vuelta}»`);
+  }
+  // …y resuelta con su nota: el pago no cambia ni se concede nada.
+  await pg.setViewportSize({ width: 1440, height: 900 });
+  await pg.click(`${filaIncidencia} button:has-text("Resolver")`);
+  await pg.waitForSelector('.area-dialogo');
+  await pg.click('.area-dialogo button:has-text("Marcar como resuelta")');
+  await pg.waitForSelector('#nota-incidencia-error');
+  const errorNota = await textoDe(pg, '#nota-incidencia-error');
+  const sinEnviar = psql(`SELECT estado FROM incidencias_pago WHERE id = ${incidencia}`);
+  const NOTA = 'Comprobado con la asociación: cobro de prueba de la verificación.';
+  await pg.fill('#nota-incidencia', NOTA);
+  await pg.click('.area-dialogo button:has-text("Marcar como resuelta")');
+  await pg.waitForSelector('.area-admin-aviso-accion .success-message', { timeout: 10000 });
+  const avisoResuelta = await textoDe(pg, '.area-admin-aviso-accion .success-message');
+  await pg.waitForSelector(filaIncidencia, { state: 'detached', timeout: 10000 });
+  const resuelta = psql(`SELECT estado || '|' || nota_resolucion || '|' || (resuelta_por IS NOT NULL) || '|' || version FROM incidencias_pago WHERE id = ${incidencia}`);
+  const pagoTras = psql(`SELECT estado || '|' || cobrado_centimos || '|' || (SELECT count(*) FROM anualidades WHERE pago_id = ${revision.id}) FROM pagos WHERE id = ${revision.id}`);
+  const auditadas = psql(`SELECT count(*) || '|' || bool_or(datos::text LIKE '%Comprobado%') FROM auditoria WHERE accion = 'incidencia.resuelta' AND entidad_id = '${incidencia}'`);
+  if (foco.length || errorNota !== 'Escribe la nota (al menos 3 caracteres).' || sinEnviar !== 'abierta' || avisoResuelta !== 'Incidencia resuelta. El pago no ha cambiado.' || resuelta !== `resuelta|${NOTA}|true|2` || pagoTras !== 'pagado|2500|0' || auditadas !== '1|false')
+    fallo(`US7 incidencias: ${foco.join(' ')} error «${errorNota}» (${sinEnviar}), «${avisoResuelta}», ${resuelta}, pago ${pagoTras}, auditoría ${auditadas}`);
+  else ok('US7 «Resolver» a 360–1440 px con el foco atrapado en el diálogo y de vuelta en el botón tras Esc; sin nota no se envía; con ella, la incidencia queda resuelta (versión 2) y auditada sin la nota, sale de las abiertas y el pago sigue «pagado» sin anualidad (US7.6)');
+
+  // Escenario 8: cada número del bloque «Cuotas» abre su listado con el mismo total.
+  await pg.goto(`${base}/admin/area-penasagra`, { waitUntil: 'networkidle' });
+  await pg.waitForSelector('.area-admin-cuotas', { timeout: 15000 });
+  const estadoPagos = await textoDe(pg, '.area-admin-estado-pagos strong');
+  const tarjetas = await pg.locator('.area-admin-cuotas-grid > a').evaluateAll((as) => as.map((a) => ({ href: a.getAttribute('href'), total: Number(a.querySelector('strong')?.textContent), titulo: a.querySelector('span')?.textContent })));
+  const resumen = [];
+  for (const t of tarjetas) {
+    await pg.goto(`${base}${t.href}`, { waitUntil: 'networkidle' });
+    await pg.waitForSelector('.area-admin-paginacion', { timeout: 15000 });
+    await esperarRango(pg, t.total).catch(async () => resumen.push(`${t.titulo}: ${t.total} y el listado dice «${await textoDe(pg, '.area-admin-paginacion .table-total')}» (${t.href})`));
+  }
+  if (tarjetas.length !== 4 || resumen.length || estadoPagos !== 'Activos · modo de pruebas') fallo(`US7 resumen: ${tarjetas.length} tarjetas, «${estadoPagos}», ${resumen.join(' | ')}`);
+  else ok(`US7 bloque «Cuotas del periodo»: ${tarjetas.map((t) => `${t.titulo} ${t.total}`).join(', ')}; cada número abre su listado (pagos, socios o incidencias) con el mismo total, y «Pagos en línea: ${estadoPagos}» (US7.8)`);
+
+  // Escenario 9 y «Ver pagos»: de la ficha del socio al pago y de la ficha de la cuenta a sus pagos.
+  await pg.goto(`${base}/admin/area-penasagra/socios/${socioLucia}`, { waitUntil: 'networkidle' });
+  await pg.waitForSelector('.area-admin-anualidades', { timeout: 15000 });
+  const verPago = await pg.getAttribute('a.area-admin-ver-pago', 'href');
+  await pg.click('a.area-admin-ver-pago');
+  await pg.waitForSelector('.area-admin-titulo-ficha', { timeout: 15000 });
+  const tituloPago = await textoDe(pg, '.area-admin-titulo-ficha');
+  await pg.goto(`${base}/admin/area-penasagra/cuentas/${uma.id}`, { waitUntil: 'networkidle' });
+  await pg.waitForSelector('.area-admin-membresia', { timeout: 15000 });
+  await pg.click('a:has-text("Ver pagos de esta cuenta")');
+  await pg.waitForSelector('.area-admin-filtro-fijo', { timeout: 15000 });
+  const deUma = deLaPasada(`p.cuenta_id = ${uma.id}`);
+  await esperarRango(pg, deUma);
+  const personas = [...new Set((await filasPagos(pg)).map((f) => f.persona))];
+  const urlCuenta = new URL(pg.url());
+  await esperarLista(pg, () => pg.click('.area-admin-filtro-fijo button'));
+  const sinCuenta = new URL(pg.url()).searchParams.has('cuenta');
+  if (verPago !== `${RUTA_PAGOS}/${pagoLucia}` || tituloPago !== `Pago n.º ${pagoLucia}` || urlCuenta.searchParams.get('cuenta') !== String(uma.id) || personas.length !== 1 || !personas[0]?.startsWith('=HIPERVINCULO') || sinCuenta)
+    fallo(`US7 enlaces: «Ver pago» ${verPago} → «${tituloPago}»; «Ver pagos» ${urlCuenta.search} → ${personas.join(', ')} (quitado: ${!sinCuenta})`);
+  else ok(`US7 «Ver pago» de la anualidad de Lucía abre el pago n.º ${pagoLucia}; «Ver pagos de esta cuenta» abre sus pagos (${deUma}) con el aviso del filtro, que se quita con un botón (US7.9)`);
+
+  // Vistas a cuatro anchos con axe y sin desbordamiento.
+  for (const ancho of ANCHOS) {
+    await pg.setViewportSize({ width: ancho, height: 900 });
+    for (const [ruta, espera, nombre] of [
+      [`${RUTA_PAGOS}?q=${sufijo}&estado=cobrado`, '.area-admin-pagos', 'pagos con filtros'],
+      [`${RUTA_PAGOS}?cuenta=${uma.id}`, '.area-admin-filtro-fijo', 'pagos de una cuenta'],
+      [`${RUTA_PAGOS}/${revision.id}`, '.area-admin-alerta-bloque', 'ficha del pago en revisión'],
+      [`${RUTA_PAGOS}/${pagoLucia}`, '.area-admin-avisos', 'ficha del pago con su anualidad'],
+      ['/admin/area-penasagra', '.area-admin-cuotas', 'resumen con «Cuotas»'],
+      [`/admin/area-penasagra/socios/${socioLucia}`, '.area-admin-ver-pago', 'ficha del socio con «Ver pago»'],
+    ]) {
+      await pg.goto(`${base}${ruta}`, { waitUntil: 'networkidle' });
+      await pg.waitForSelector(espera, { timeout: 15000 });
+      await revisar(pg, ancho, nombre, vistas);
+    }
+  }
+  await panel.close();
+  if (vistas.length) fallo(`US7 a 360–1440 px: ${vistas.join(' | ')}`);
+  else ok(`US7 listado con filtros, pagos de una cuenta, ficha del pago (en revisión y con anualidad), «Incidencias» con «Resolver» abierto, resumen con «Cuotas» y ficha del socio con «Ver pago» a ${ANCHOS.join(', ')} px: axe 0 incumplimientos A/AA y sin desbordamiento`);
+}
+
 // ── Recorrido ────────────────────────────────────────────────────────────────────────────────
 
 let limitesBorrados = 0;
@@ -827,6 +1068,7 @@ try {
   await us4Renovacion(cuentas.sofia);
   await us5MisPagos(cuentas);
   await us6PagoAbierto(cuentas);
+  await us7Panel(cuentas);
   if (erroresJs.length) fallo(`errores de JavaScript: ${[...new Set(erroresJs)].join(' | ')}`);
   else ok('sin errores de JavaScript en las páginas');
   if (externas.size) fallo(`peticiones a otros orígenes: ${[...externas].join(', ')}`);

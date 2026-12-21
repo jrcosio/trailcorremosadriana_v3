@@ -93,7 +93,7 @@ con el pago bloqueado (`SELECT … FOR UPDATE`) y comprobando el estado de parti
 |---|---|
 | Abierto | `estado IN ('pendiente','procesando')` y `stripe_checkout_id` no nulo (FR-030) |
 | Con anualidad | Existe `anualidades.pago_id = pagos.id`, revocada o no |
-| En revisión | `estado = 'pagado'`, sin anualidad y con alguna incidencia `abierta` |
+| En revisión | `estado = 'pagado'`, sin anualidad y con alguna incidencia `abierta` o sin ninguna incidencia (un cobro sin anualidad nunca se presenta como «Pagado»; ajuste de US7) |
 | Revisado | `estado = 'pagado'`, sin anualidad y con todas sus incidencias resueltas |
 | Concepto | «Cuota anual de socio · {nombre del plan} · Alta» o «… · Renovación» |
 

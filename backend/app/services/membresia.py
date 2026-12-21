@@ -586,6 +586,10 @@ class FiltrosSocios:
     vence_desde: date | None = None
     vence_hasta: date | None = None
     caducan_en_dias: int | None = None
+    # Feature 015 · US7 (research R16): socios con alguna anualidad manual o de cortesía
+    # registrada en el periodo; lo usa el indicador «Por administración» del resumen.
+    admin_desde: date | None = None
+    admin_hasta: date | None = None
 
     def comprobar(self) -> None:
         """Un intervalo al revés no tiene sentido: 400 nombrando el campo final."""
@@ -593,6 +597,8 @@ class FiltrosSocios:
             raise DatoInvalido(_revisa("alta hasta"))
         if self.vence_desde and self.vence_hasta and self.vence_desde > self.vence_hasta:
             raise DatoInvalido(_revisa("vencimiento hasta"))
+        if self.admin_desde and self.admin_hasta and self.admin_desde > self.admin_hasta:
+            raise DatoInvalido(_revisa("registradas por la administración hasta"))
 
 
 def _texto_busqueda() -> ColumnElement[str]:
@@ -647,7 +653,45 @@ def _condiciones(sub, filtros: FiltrosSocios, ahora: datetime) -> list[ColumnEle
         limite = ahora + timedelta(days=filtros.caducan_en_dias)
         condiciones.append(sub.c.estado == "activa")
         condiciones.append(sub.c.vencimiento <= limite)
+    if filtros.admin_desde or filtros.admin_hasta:
+        registradas = _registradas_por_administracion(filtros.admin_desde, filtros.admin_hasta)
+        condiciones.append(exists().where(Anualidad.socio_id == sub.c.id, *registradas))
     return condiciones
+
+
+def _registradas_por_administracion(
+    desde: date | None, hasta: date | None
+) -> list[ColumnElement[bool]]:
+    """Anualidades manuales o de cortesía registradas en el periodo (día en Europe/Madrid).
+
+    Feature 015 · US7 (research R16). Una revocada no cuenta: se anuló por error.
+    """
+    condiciones = [Anualidad.origen.in_(("manual", "cortesia")), Anualidad.revocada_en.is_(None)]
+    if desde:
+        condiciones.append(_dia_madrid(Anualidad.creado_en) >= desde)
+    if hasta:
+        condiciones.append(_dia_madrid(Anualidad.creado_en) <= hasta)
+    return condiciones
+
+
+def resumen_administracion(
+    db: Session, desde: date, hasta: date, ahora: datetime | None = None
+) -> dict[str, Any]:
+    """Indicador «Por administración» del bloque de cuotas (feature 015 · US7, FR-046).
+
+    El total sale del mismo filtro que `GET /socios?admin_desde=…&admin_hasta=…`, así que el
+    enlace abre un listado con el mismo total (SC-007); el importe suma esas anualidades.
+    """
+    ahora = ahora or ahora_utc()
+    filtros = FiltrosSocios(admin_desde=desde, admin_hasta=hasta)
+    sub, condiciones = _socios_filtrados(filtros, ahora)
+    total = db.scalar(select(func.count()).select_from(sub).where(*condiciones)) or 0
+    importe = db.scalar(
+        select(func.coalesce(func.sum(Anualidad.importe_centimos), 0)).where(
+            *_registradas_por_administracion(desde, hasta)
+        )
+    )
+    return {"total": total, "importe_centimos": int(importe or 0), "filtro": parametros(filtros)}
 
 
 def listar_socios(

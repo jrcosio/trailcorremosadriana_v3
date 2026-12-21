@@ -346,3 +346,42 @@ p.area-enlaces{font-size:.875rem}
 .area-pago-aviso>.area-pago-acciones{margin-top:18px}
 .area-aviso-anulacion:empty{display:none}
 .area-aviso-anulacion>.success-message{margin-top:0!important;font-size:.875rem!important}
+/*
+ * Feature 015 · US7 · Cuotas y pagos, ficha del pago e incidencias en el panel (research R18).
+ * Las tablas se desplazan en horizontal en pantallas estrechas, como las de socios; sus notas
+ * pequeñas no se cortan. El filtro que llega por la dirección (cuenta o registro por
+ * administración) se avisa en una franja con su botón para quitarlo.
+ */
+.area-admin-nota-lista{font-size:.875rem;margin:-6px 0 20px;max-width:760px;color:var(--muted)}
+.area-admin-filtro-fijo{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:0 0 20px;padding:12px 16px;background:#fafcfb;border:1px solid var(--line);border-radius:4px;font-size:.875rem;overflow-wrap:anywhere}
+.area-admin-filtro-fijo a{text-decoration:underline;font-weight:700}
+.area-admin-filtro-fijo .button{min-height:40px;padding:8px 14px;font-size:.75rem}
+.area-admin-pagos td,.area-admin-incidencias td,.area-admin-avisos td{vertical-align:top}
+.area-admin-pagos td small,.area-admin-incidencias td small,.area-admin-avisos td small{white-space:normal;max-width:none}
+.area-admin-pagos td:first-child strong,.area-admin-pagos td:nth-child(6) strong{white-space:nowrap}
+.area-admin-incidencias td:nth-child(5){min-width:220px}
+.admin-table td .area-admin-alerta{display:flex;align-items:center;gap:5px;color:var(--orange-dark);font-weight:700}
+.area-admin-alerta-bloque{display:flex;align-items:flex-start;gap:8px;margin:0 0 14px;padding:12px 14px;border-left:3px solid var(--orange);background:#fff8f1;color:var(--forest);font-size:.875rem}
+.area-admin-alerta-bloque svg{flex:none;margin-top:3px}
+.area-admin-referencias dd{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
+.area-admin-referencias code,.area-admin-avisos code{font-size:.8125rem;color:var(--forest);overflow-wrap:anywhere;word-break:break-all}
+.area-admin-copiar,.area-admin-resolver{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0;border:0;background:none;color:var(--orange-dark);font-size:.8125rem;font-weight:700;cursor:pointer}
+.area-admin-copiar:hover,.area-admin-resolver:hover{text-decoration:underline}
+.area-admin-resolver{display:flex;margin-top:4px}
+.area-admin-aviso-copia{margin:10px 0 0;font-size:.8125rem;color:var(--forest)}
+.area-admin-aviso-copia:empty{display:none}
+.area-admin-incidencias-pago{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.area-admin-incidencias-pago li{padding:14px 16px;border:1px solid var(--line);border-radius:4px;font-size:.875rem;overflow-wrap:anywhere}
+.area-admin-incidencias-pago p{margin:0 0 6px}
+.area-admin-incidencias-pago small{display:block;margin-top:4px;color:var(--muted)}
+.area-admin-ver-pago{display:inline-flex;align-items:center;min-height:44px;font-size:.8125rem;font-weight:700;color:var(--orange-dark);text-decoration:underline}
+/* Bloque «Cuotas del periodo» del Resumen (US7.8): cuatro indicadores en una fila; por debajo de
+ * 1200 px, de dos en dos, y en móvil uno por fila si no caben. */
+.area-admin-cuotas{margin-bottom:24px}
+.area-admin-cuotas>p{max-width:760px}
+.area-admin-estado-pagos{font-size:.875rem;margin-top:8px}
+.admin-stat-grid.area-admin-cuotas-grid{grid-template-columns:repeat(4,minmax(0,1fr));margin:22px 0}
+.area-admin-cuotas-grid>a{background:#fafcfb}
+.area-admin-importes{max-width:560px}
+@media(max-width:1200px){.admin-stat-grid.area-admin-cuotas-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.admin-stat-grid.area-admin-cuotas-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}}

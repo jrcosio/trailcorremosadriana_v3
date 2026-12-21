@@ -205,6 +205,20 @@
       `cuenta_no_activa`. La orden `revisar-pagos [--horas 24]` confirma, caduca o da por
       fallidos los pagos abiertos antiguos (una transacción por pago), completa los recibos que
       falten de los últimos 30 días y guarda el resultado en `procesos`, sin datos personales.
+    - US7 ✅ (T073–T079), cuotas y pagos en el panel: «Cuotas y pagos» lista todos los pagos,
+      del más reciente al más antiguo y paginados en la API, con la persona y su número, la
+      modalidad, el concepto, la renovación, el importe esperado (y el cobrado si difiere), las
+      fechas, el estado en palabras, lo reembolsado y una alerta si hay una incidencia abierta.
+      Los filtros (texto, estado con los derivados, concepto, modalidad, incidencia, fechas de
+      creación y de cobro, y la cuenta desde «Ver pagos») viven en la dirección y se calculan en
+      la base. La ficha del pago es de solo lectura: referencias de Stripe con «Copiar», la
+      anualidad enlazada al socio, los avisos y las incidencias. El CSV lleva el importe esperado
+      y el cobrado, neutraliza fórmulas y se audita sin el texto buscado. «Incidencias» muestra
+      primero las abiertas y «Resolver» pide una nota (3–500); resolverla no cambia el pago. El
+      resumen añade «Cuotas del periodo» (cobradas e importe bruto, reembolsado y neto,
+      registradas por administración, sin terminar e incidencias abiertas), cada número enlazado
+      a su listado, y el estado de los pagos en línea. No hay ninguna acción que cree, cobre o
+      cambie un pago.
 - **014-membresia-carnet ✅** (rama `014-membresia-carnet`, fusionada en `main` con `--no-ff` el
   2026-12-21, y subida a `origin` el mismo día): planes, anualidades, carnet y verificador. Ciclo
   SDD completo:
@@ -1117,8 +1131,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **015-pagos-stripe**: `implement` de US7 (T073, revisar cuotas y
-     pagos en el panel), con US6 terminada. La
+  1. Seguir el ciclo de la **015-pagos-stripe**: `implement` de US8 (T080, no activar nada si
+     el cobro no coincide), con US7 terminada. La
      validación con Stripe en modo de pruebas (T101–T103) espera a que el propietario prepare
      `.env.stripe-pruebas` y `stripe listen`.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
@@ -1418,6 +1432,7 @@
 | 2026-12-21 | 015 | Punto de control del MVP (T056): pytest completo, ruff, vitest, typecheck, build, `verificar-area-pagos.mjs`, `verificar-area-membresia.mjs`, `verificar-area-cuentas.mjs` y `verificar-rutas.mjs` con el área encendida y apagada | pytest **1102 passed** (2 avisos de pydantic sobre un alias en las pruebas con varios hilos a la vez); ruff correcto (175 archivos); vitest **741 passed**; `index` 304,97 kB, `Area` 71,51 kB; pagos 26/26, membresía 51/51, cuentas 57/57; rutas 82/84 encendida (Mi membresía y el resultado 401, el inicio del pago 403, el webhook sin firma 503) y 82/84 apagada (todo el área, la API nueva y el webhook en 404); los 2 fallos son los conocidos de `/noticias` |
 | 2026-12-21 | 015 | US5 (T058–T062): `test_pagos_consulta` (Mis pagos y la tabla de estados), pytest completo, ruff, vitest, typecheck, build, `verificar-area-pagos.mjs` (US1–US5), `verificar-area-membresia.mjs`, `verificar-area-cuentas.mjs` y `verificar-rutas.mjs` | `test_pagos_consulta` 52 passed (23 nuevas); pytest **1112 passed** antes de los 13 casos de la tabla (1 aviso de pydantic de las pruebas con varios hilos); ruff correcto (175 archivos); vitest **760 passed**; `index` 304,97 kB, `Area` 75,44 kB; pagos 30/30 (20 de 23 pagos, «Más antiguos» con 3 y el foco en el título, recibo en otra pestaña, vacío desde Mi membresía, axe 0 y sin desbordamiento a los cuatro anchos); membresía 51/51; cuentas 57/57; rutas 83/85 con `/api/area/yo/pagos` → 401 (los 2 fallos conocidos de `/noticias`) |
 | 2026-12-21 | 015 | US6 (T064–T071): `test_pagos_anular`, `test_pagos_revision`, `test_cli`, pytest completo, ruff, vitest, typecheck, build, `verificar-area-pagos.mjs` (US1–US6), `verificar-area-membresia.mjs`, `verificar-area-cuentas.mjs` y `verificar-rutas.mjs` | 33 pruebas nuevas (anular 26, revisión 5, CLI 2); pytest **1158 passed** (1 aviso de pydantic de las pruebas con varios hilos); ruff correcto (177 archivos); vitest **781 passed**; `index` 304,97 kB, `Area` 79,85 kB; pagos 38/38 (Mi membresía con el pago abierto y el diálogo a los cuatro anchos, foco atrapado y Esc, «Continuar el pago» a la página sembrada sin salir del equipo, el rechazo de la clave ficticia con el pago abierto, anular en 2 pulsaciones y empezar otro en el acto; axe 0 y sin desbordamiento); membresía 51/51; cuentas 57/57; rutas 84/86 con `POST /api/area/yo/pagos/1/anular` → 403 (los 2 fallos conocidos de `/noticias`) |
+| 2026-12-21 | 015 | US7 (T073–T078): `test_admin_pagos`, `test_admin_socios`, pytest completo, ruff, vitest, typecheck, build, `verificar-area-pagos.mjs` (US1–US7), `verificar-panel.mjs --comparar capturas/panel-antes-015.json`, `verificar-panel-aa.mjs`, `verificar-area-membresia.mjs`, `verificar-area-cuentas.mjs` y `verificar-rutas.mjs` | 64 pruebas nuevas del panel de pagos; `test_admin_socios` 113 con los campos aditivos; pytest **1222 passed**; ruff correcto (178 archivos); vitest **812 passed** (31 nuevas); `index` 304,99 kB, `AreaAdmin` 103,71 kB; pagos 45/45 (filtros con el total de la base, ficha con «Copiar», CSV leído con la fórmula neutralizada y una sola auditoría, «Resolver» con foco atrapado y Esc, las cuatro tarjetas de «Cuotas» con el total de su listado, «Ver pago» y «Ver pagos»; axe 0 y sin desbordamiento a los cuatro anchos); panel 3/3 y 96 vistas AA sin incumplimientos; membresía 51/51; cuentas 57/57; rutas 89/91 con las 5 rutas nuevas del panel (los 2 fallos conocidos de `/noticias`) |
 
 ## Bloqueos
 

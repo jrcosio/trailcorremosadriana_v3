@@ -87,6 +87,10 @@ export function MembresiaDeCuenta({ c, onRegistrar }: { c: CuentaPanelFicha; onR
         <p>Esta cuenta aún no es socia: lo será con su primera anualidad.</p>
       )}
       {m.vigente_hasta && <p>Vigente hasta el {fechaHoraPeninsular(m.vigente_hasta)}.</p>}
+      {/* Feature 015 · US7: el historial completo de pagos de la cuenta, también tras la baja. */}
+      <p>
+        <a href={`/admin/area-penasagra/pagos?cuenta=${c.id}`}>Ver pagos de esta cuenta</a>
+      </p>
       {c.estado === 'activa' ? (
         onRegistrar && (
           <button type="button" className="button" onClick={onRegistrar}>

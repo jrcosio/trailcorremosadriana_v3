@@ -3,9 +3,13 @@
  * apellidos, correo o número; filtros por estado, modalidad, renovación, origen y fechas; tabla
  * paginada en la API (nunca se cargan todos) y exportación CSV del filtro, con confirmación.
  * Los filtros viven en la dirección: los enlaces del resumen abren el listado ya filtrado.
+ *
+ * Feature 015 · US7.8 (FR-046): `admin_desde` y `admin_hasta` (socios con alguna anualidad
+ * registrada por administración en el periodo) llegan solo desde el resumen. No tienen campo
+ * propio: se avisan encima de los filtros y se pueden quitar.
  */
 import { useEffect, useState } from 'react';
-import { Download, Search, Users } from 'lucide-react';
+import { Download, Search, Users, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import Dialogo from '@/area/componentes/Dialogo';
 import { fechaPeninsular, numeroSocio } from '@/area/lib/formato';
@@ -26,6 +30,9 @@ export type FiltrosSocios = {
   vence_desde: string;
   vence_hasta: string;
   caducan_en_dias: string;
+  /** Feature 015 · US7.8: anualidades `manual` o `cortesia` registradas en el periodo (R16). */
+  admin_desde: string;
+  admin_hasta: string;
   desplazamiento: number;
 };
 
@@ -41,6 +48,8 @@ export const SIN_FILTROS: FiltrosSocios = {
   vence_desde: '',
   vence_hasta: '',
   caducan_en_dias: '',
+  admin_desde: '',
+  admin_hasta: '',
   desplazamiento: 0,
 };
 
@@ -80,6 +89,8 @@ export function filtrosDeUrl(busqueda: string | URLSearchParams): FiltrosSocios 
     vence_desde: fecha(p.get('vence_desde')),
     vence_hasta: fecha(p.get('vence_hasta')),
     caducan_en_dias: /^[1-9][0-9]{0,2}$/.test(dias) && Number(dias) <= 366 ? dias : '',
+    admin_desde: fecha(p.get('admin_desde')),
+    admin_hasta: fecha(p.get('admin_hasta')),
     desplazamiento: Number.isInteger(desde) && desde > 0 ? desde : 0,
   };
 }
@@ -101,12 +112,13 @@ export function urlDeFiltros(f: FiltrosSocios): string {
   return RUTA_SOCIOS + consulta(parametrosDeFiltros(f));
 }
 
-export type ErrorFiltros = { grupo: 'alta' | 'vence'; mensaje: string };
+export type ErrorFiltros = { grupo: 'alta' | 'vence' | 'admin'; mensaje: string };
 
 /** «hasta» antes que «desde» no se pide: se avisa junto a los dos campos del intervalo. */
 export function errorFiltros(f: FiltrosSocios): ErrorFiltros | null {
   if (f.alta_desde && f.alta_hasta && f.alta_desde > f.alta_hasta) return { grupo: 'alta', mensaje: 'La fecha final del alta no puede ser anterior a la inicial.' };
   if (f.vence_desde && f.vence_hasta && f.vence_desde > f.vence_hasta) return { grupo: 'vence', mensaje: 'La fecha final del vencimiento no puede ser anterior a la inicial.' };
+  if (f.admin_desde && f.admin_hasta && f.admin_desde > f.admin_hasta) return { grupo: 'admin', mensaje: 'La fecha final del registro por administración no puede ser anterior a la inicial.' };
   return null;
 }
 
@@ -175,6 +187,25 @@ export function FiltrosListaSocios({ filtros, error, onCambiar }: { filtros: Fil
         </p>
       )}
     </form>
+  );
+}
+
+/** «del 21/11/2026 al 21/12/2026», «desde el …» o «hasta el …» (los días de la dirección). */
+function intervalo(desde: string, hasta: string): string {
+  const dia = (d: string) => d.split('-').reverse().join('/');
+  if (desde && hasta) return `del ${dia(desde)} al ${dia(hasta)}`;
+  return desde ? `desde el ${dia(desde)}` : `hasta el ${dia(hasta)}`;
+}
+
+/** Aviso del filtro que llega del resumen (US7.8): dice cuál es y permite quitarlo. */
+export function FiltroAdministracion({ desde, hasta, onQuitar }: { desde: string; hasta: string; onQuitar: () => void }) {
+  return (
+    <p className="area-admin-filtro-fijo">
+      <span>Solo socios con anualidades registradas por administración {intervalo(desde, hasta)}.</span>
+      <button type="button" className="button secondary" onClick={onQuitar}>
+        <X size={15} aria-hidden="true" /> Quitar este filtro
+      </button>
+    </p>
   );
 }
 
@@ -336,7 +367,23 @@ export default function Socios({ onSinSesion }: { onSinSesion: () => void }) {
           <Download size={16} aria-hidden="true" /> Exportar CSV
         </button>
       </div>
-      <FiltrosListaSocios filtros={filtros} error={error} onCambiar={setFiltros} />
+      {(aplicados.admin_desde || aplicados.admin_hasta) && (
+        <FiltroAdministracion
+          desde={aplicados.admin_desde}
+          hasta={aplicados.admin_hasta}
+          onQuitar={() => {
+            const f = { ...filtros, admin_desde: '', admin_hasta: '', desplazamiento: 0 };
+            setFiltros(f);
+            setAplicados(f);
+          }}
+        />
+      )}
+      {error?.grupo === 'admin' && (
+        <p className="area-error-campo" role="alert">
+          {error.mensaje}
+        </p>
+      )}
+      <FiltrosListaSocios filtros={filtros} error={error?.grupo === 'admin' ? null : error} onCambiar={setFiltros} />
       {estado.tipo === 'carga' ? (
         <p className="area-admin-cargando" role="status">
           Cargando socios…

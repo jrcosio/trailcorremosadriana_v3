@@ -148,6 +148,12 @@ const API_AREA = {
   'POST /api/area/yo/checkout': 403,
   'POST /api/area/yo/pagos/1/anular': 403,
   'POST /api/stripe/webhook': [400, 503],
+  // Feature 015 · US7: el panel de pagos e incidencias pide la sesión del panel (y Origin al escribir).
+  '/api/admin/area/pagos': 401,
+  '/api/admin/area/pagos/1': 401,
+  '/api/admin/area/pagos/exportar': 401,
+  '/api/admin/area/incidencias': 401,
+  'POST /api/admin/area/incidencias/1/resolver': 403,
 };
 for (const [clave, encendida] of Object.entries(API_AREA)) {
   const [metodo, ruta] = clave.includes(' ') ? clave.split(' ') : ['GET', clave];

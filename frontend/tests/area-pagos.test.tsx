@@ -2,7 +2,7 @@
  * Feature 015 · Pagos de la cuota con Stripe: base del frontend (T025). Vitest corre sin jsdom:
  * se prueban las funciones puras y el marcado estático (BASE_COMUN §11).
  */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { esFinal, esperasConsulta } from '@/area/lib/consulta';
 import { destinoSeguro, INICIO_AREA, rutaAcceso } from '@/area/lib/destino';
@@ -18,6 +18,16 @@ import { clavePantalla } from '@/area/Area';
 import AreaAdmin from '@/components/admin/area/AreaAdmin';
 import Admin from '@/components/admin/Admin';
 import { CON_FICHA, SECCIONES_AREA, seccionArea } from '@/components/admin/area/secciones';
+import { euros } from '@/area/lib/formato';
+import { pedirPanel, type AnualidadPanel, type CuentaPanelFicha, type IncidenciaPago, type PagoFicha, type PagoFila, type ResumenArea, type ResumenCuotas } from '@/components/admin/area/lib/api';
+import { clasePago, ESTADOS_PAGOS, nombreAccion } from '@/components/admin/area/lib/formato';
+import { cobradoDistinto, DialogoExportarPagos, errorFiltrosPagos, FiltroCuenta, FiltrosListaPagos, filtrosPagosDeUrl, hayFiltrosPagos, nombreArchivoPagos, parametrosDePagos, SIN_FILTROS_PAGOS, TablaPagos, textoExportarPagos, urlDePagos, type FiltrosPagos } from '@/components/admin/area/Pagos';
+import { VistaFichaPago } from '@/components/admin/area/FichaPago';
+import { DialogoResolver, errorNota, filtrosIncidenciasDeUrl, parametrosDeIncidencias, TablaIncidencias, textoConflicto } from '@/components/admin/area/Incidencias';
+import { CuotasDelPeriodo, enlaceCuotas, VistaResumen } from '@/components/admin/area/Resumen';
+import { errorFiltros, FiltroAdministracion, filtrosDeUrl, parametrosDeFiltros } from '@/components/admin/area/Socios';
+import { TablaAnualidades } from '@/components/admin/area/FichaSocio';
+import { MembresiaDeCuenta } from '@/components/admin/area/FichaCuenta';
 
 const nada = () => {};
 
@@ -632,5 +642,383 @@ describe('pago sin terminar: continuar o anular (US6.1, FR-033, SC-009)', () => 
     expect(html).toContain('<a class="button" href="/area-penasagra/membresia">Ir a Mi membresía</a>');
     expect(html).toContain('<a class="text-link" href="/area-penasagra/pagos/resultado?pago=9">Ver el resultado</a>');
     expect(botones(html)).toEqual([]);
+  });
+});
+
+// ── US7 · Panel: cuotas y pagos, ficha del pago e incidencias (T074, FR-041–FR-046, FR-058) ──
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+const BASE_URL = 'https://example.test';
+const ordenados = (consulta: string) => [...new URLSearchParams(consulta)].sort(([a], [b]) => a.localeCompare(b));
+
+const FILA: PagoFila = {
+  id: 12,
+  persona: { cuenta_id: 7, nombre: 'Ana Vega', numero_socio: 42, estado_cuenta: 'activa' },
+  plan: { codigo: 'base', nombre: 'Base' },
+  finalidad: 'cuota_renovacion',
+  concepto: 'Cuota anual de socio · Base · Renovación',
+  renovacion: 'manual',
+  importe_centimos: 2000,
+  cobrado_centimos: 2000,
+  moneda: 'EUR',
+  reembolsado_centimos: 0,
+  estado: 'pagado',
+  estado_texto: 'Pagado',
+  creado_en: '2026-12-21T10:00:00Z',
+  pagado_en: '2026-12-21T10:05:00Z',
+  incidencia_abierta: false,
+  modo_real: false,
+};
+
+const TODOS_PAGOS: FiltrosPagos = {
+  q: 'Ana Vega',
+  estado: 'en_revision',
+  finalidad: 'cuota_alta',
+  plan: 'colaborador',
+  con_incidencia: 'true',
+  desde: '2026-01-01',
+  hasta: '2026-01-31',
+  pagado_desde: '2026-01-02',
+  pagado_hasta: '2028-02-29',
+  cuenta: '7',
+  desplazamiento: 50,
+};
+
+describe('US7: filtros del listado de pagos en la dirección (R16)', () => {
+  it('ida y vuelta: urlDePagos → filtrosPagosDeUrl devuelve lo mismo', () => {
+    const url = new URL(urlDePagos(TODOS_PAGOS), BASE_URL);
+    expect(url.pathname).toBe('/admin/area-penasagra/pagos');
+    expect(filtrosPagosDeUrl(url.search)).toEqual(TODOS_PAGOS);
+    expect(urlDePagos(SIN_FILTROS_PAGOS)).toBe('/admin/area-penasagra/pagos');
+    expect(urlDePagos({ ...SIN_FILTROS_PAGOS, q: '  ana  ' })).toBe('/admin/area-penasagra/pagos?q=ana');
+    expect(hayFiltrosPagos(SIN_FILTROS_PAGOS)).toBe(false);
+    expect(hayFiltrosPagos({ ...SIN_FILTROS_PAGOS, desplazamiento: 25 })).toBe(false);
+    expect(hayFiltrosPagos({ ...SIN_FILTROS_PAGOS, cuenta: '7' })).toBe(true);
+  });
+
+  it('acepta los estados derivados y descarta lo desconocido o mal formado', () => {
+    for (const estado of ['abierto', 'cobrado', 'en_revision', 'pendiente', 'reembolsado_parcial', 'disputado'] as const) expect(filtrosPagosDeUrl(`?estado=${estado}`).estado).toBe(estado);
+    const raro = filtrosPagosDeUrl('?estado=borrado&finalidad=pedido_articulo&plan=oro&con_incidencia=si&desde=2026-02-30&hasta=ayer&pagado_desde=15/01/2026&cuenta=0&desplazamiento=-5&importe=1');
+    expect(raro).toEqual(SIN_FILTROS_PAGOS);
+    expect(filtrosPagosDeUrl(`?cuenta=${'9'.repeat(19)}`).cuenta).toBe('');
+    expect(filtrosPagosDeUrl('?cuenta=abc').cuenta).toBe('');
+    expect(filtrosPagosDeUrl(`?q=${'x'.repeat(150)}`).q).toHaveLength(100);
+  });
+
+  it('las fechas al revés se avisan junto a su intervalo y no se piden', () => {
+    expect(errorFiltrosPagos(SIN_FILTROS_PAGOS)).toBeNull();
+    expect(errorFiltrosPagos({ ...SIN_FILTROS_PAGOS, desde: '2026-02-01', hasta: '2026-01-01' })?.grupo).toBe('creado');
+    expect(errorFiltrosPagos({ ...SIN_FILTROS_PAGOS, pagado_desde: '2026-02-01', pagado_hasta: '2026-01-01' })).toEqual({ grupo: 'cobrado', mensaje: 'La fecha final del cobro no puede ser anterior a la inicial.' });
+    const html = renderToStaticMarkup(<FiltrosListaPagos filtros={{ ...SIN_FILTROS_PAGOS, pagado_desde: '2026-02-01', pagado_hasta: '2026-01-01' }} error={{ grupo: 'cobrado', mensaje: 'Mal.' }} onCambiar={nada} />);
+    expect(html.match(/aria-invalid="true"/g)).toHaveLength(2);
+    expect(html).toContain('<p id="pagos-fechas-error" class="area-error-campo" role="alert">Mal.</p>');
+    for (const etiqueta of ['Estado', 'Concepto', 'Modalidad', 'Incidencias', 'Creado desde', 'Creado hasta', 'Cobrado desde', 'Cobrado hasta']) expect(html).toContain(`${etiqueta}<`);
+    expect(html).toContain('<option value="cobrado">Cobrados (pagados, reembolsados o en disputa)</option>');
+    expect(html).toContain('<option value="true">Con incidencia abierta</option>');
+  });
+
+  it('el filtro por cuenta se avisa con un enlace a la cuenta y se puede quitar', () => {
+    const html = renderToStaticMarkup(<FiltroCuenta cuenta="7" onQuitar={nada} />);
+    expect(texto(html)).toContain('Solo los pagos de la cuenta n.º 7.');
+    expect(html).toContain('href="/admin/area-penasagra/cuentas/7"');
+    expect(html).toContain('Ver todos los pagos</button>');
+  });
+});
+
+describe('US7.1: tabla de pagos (columnas, importe cobrado si difiere, alerta)', () => {
+  it('pinta cada columna con sus datos en palabras', () => {
+    const html = renderToStaticMarkup(<TablaPagos datos={{ total: 1, pagos: [FILA] }} desplazamiento={0} filtrando={false} onPagina={nada} />);
+    for (const cabecera of ['Pago', 'Persona', 'Modalidad', 'Concepto', 'Renovación', 'Importe', 'Cobrado el', 'Estado', 'Reembolsado']) expect(html).toContain(`<th scope="col">${cabecera}</th>`);
+    expect(html).toContain('<a class="area-admin-nombre" href="/admin/area-penasagra/pagos/12"><strong>Pago n.º 12</strong></a><small>Creado el 21/12/2026, 11:00</small>');
+    expect(html).toContain('<a class="area-admin-nombre" href="/admin/area-penasagra/cuentas/7"><strong>Ana Vega</strong></a><small>Socio n.º 0042</small>');
+    expect(html).toContain('<td>Base</td><td>Renovación</td><td>Manual</td>');
+    expect(html).toContain(`<strong>${euros(2000)}</strong></td>`);
+    expect(html).toContain('<td>21/12/2026, 11:05</td>');
+    expect(html).toContain('<span class="status-pill published">Pagado</span>');
+    // Mismo importe cobrado que el esperado: no se repite; ni alerta ni reembolso.
+    expect(html).not.toContain('Cobrado:');
+    expect(html).not.toContain('Incidencia abierta');
+    expect(html).toContain('Del 1 al 1 de 1');
+  });
+
+  it('el importe cobrado solo aparece si difiere; la alerta y lo reembolsado, si los hay', () => {
+    const distinto: PagoFila = { ...FILA, id: 13, cobrado_centimos: 2500, estado_texto: 'Pagado · en revisión', incidencia_abierta: true, reembolsado_centimos: 500, estado: 'reembolsado_parcial' };
+    expect(cobradoDistinto(FILA)).toBe(false);
+    expect(cobradoDistinto({ importe_centimos: 2000, cobrado_centimos: null })).toBe(false);
+    expect(cobradoDistinto(distinto)).toBe(true);
+    const html = renderToStaticMarkup(<TablaPagos datos={{ total: 1, pagos: [distinto] }} desplazamiento={0} filtrando={false} onPagina={nada} />);
+    expect(html).toContain(`<small>Cobrado: ${euros(2500)}</small>`);
+    expect(html).toMatch(/<small class="area-admin-alerta"><svg[^>]*aria-hidden="true"[^>]*>.*?<\/svg> Incidencia abierta<\/small>/);
+    expect(html).toContain(`<td>${euros(500)}</td>`);
+  });
+
+  it('una baja sale anonimizada y sin enlace; sin pago confirmado, rayas', () => {
+    const baja: PagoFila = { ...FILA, persona: { cuenta_id: 9, nombre: 'Cuenta dada de baja', numero_socio: null, estado_cuenta: 'baja' }, pagado_en: null, cobrado_centimos: null, estado: 'expirado', estado_texto: 'Caducado' };
+    const html = renderToStaticMarkup(<TablaPagos datos={{ total: 1, pagos: [baja] }} desplazamiento={0} filtrando={false} onPagina={nada} />);
+    expect(html).toContain('<td><strong>Cuenta dada de baja</strong></td>');
+    expect(html).not.toContain('/cuentas/9');
+    expect(html).toContain('<span class="status-pill area-estado-baja">Caducado</span>');
+    expect(html).toContain('<td>—</td>');
+  });
+
+  it('sin acciones que creen, cobren o cambien un pago (US7.7)', () => {
+    const html = renderToStaticMarkup(<TablaPagos datos={{ total: 30, pagos: [FILA] }} desplazamiento={25} filtrando onPagina={nada} />);
+    const tabla = html.slice(0, html.indexOf('</table>'));
+    expect(tabla).not.toContain('<button');
+    expect(tabla).not.toMatch(/<input|<select|<textarea/);
+    expect(html).toContain('Del 26 al 26 de 30');
+    expect(html).toContain('Anterior</button>');
+  });
+
+  it('vacío: sin pagos o sin coincidencias, sin tabla', () => {
+    const vacia = renderToStaticMarkup(<TablaPagos datos={{ total: 0, pagos: [] }} desplazamiento={0} filtrando={false} onPagina={nada} />);
+    expect(vacia).toContain('Todavía no hay pagos.');
+    expect(vacia).not.toContain('<table');
+    expect(renderToStaticMarkup(<TablaPagos datos={{ total: 0, pagos: [] }} desplazamiento={0} filtrando onPagina={nada} />)).toContain('No hay pagos que coincidan.');
+  });
+
+  it('carga: la sección pide los datos y mientras tanto lo dice; el CSV espera', () => {
+    const html = renderToStaticMarkup(<AreaAdmin path="/admin/area-penasagra/pagos" previewOnly={false} areaActiva onSinSesion={nada} />);
+    expect(html).toContain('<h3>Cuotas y pagos</h3>');
+    expect(html).toContain('Cargando pagos…');
+    expect(html).toMatch(/<button type="button" class="button secondary" disabled="">.*?Exportar CSV<\/button>/);
+    expect(html).toContain('no se pueden crear, cobrar ni cambiar sus importes');
+    expect(html).not.toMatch(/Nuevo pago|Marcar como cobrado|Registrar pago/);
+  });
+
+  it('exportar: confirmación con el número de filas, auditoría y nombre del archivo', () => {
+    expect(textoExportarPagos(1, false)).toBe('El archivo llevará 1 pago: fechas, persona, número de socio, modalidad, concepto, importes, estado, incidencia y referencia de la operación. La exportación queda registrada en la auditoría.');
+    expect(textoExportarPagos(30, true)).toContain('30 pagos con los filtros actuales');
+    const html = renderToStaticMarkup(<DialogoExportarPagos abierto total={3} filtrando={false} enviando={false} error="Revisa el campo «hasta»." onConfirmar={nada} onCerrar={nada} />);
+    expect(html).toContain('Exportar los pagos a CSV');
+    expect(html).toContain('<p class="error-message" role="alert">Revisa el campo «hasta».</p>');
+    expect(renderToStaticMarkup(<DialogoExportarPagos abierto={false} total={3} filtrando={false} enviando={false} error={null} onConfirmar={nada} onCerrar={nada} />)).toBe('');
+    expect(nombreArchivoPagos('attachment; filename="pagos-2026-12-21.csv"')).toBe('pagos-2026-12-21.csv');
+    expect(nombreArchivoPagos(null)).toBe('pagos.csv');
+  });
+
+  it('sesión caducada: un 401 del listado sale del panel (sin_sesion)', async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'Inicia sesión.' }), { status: 401, headers: { 'Content-Type': 'application/json' } }));
+    for (const url of ['/api/admin/area/pagos', '/api/admin/area/pagos/12', '/api/admin/area/incidencias']) expect((await pedirPanel(url)).tipo).toBe('sin_sesion');
+  });
+});
+
+const INCIDENCIA: IncidenciaPago = {
+  id: 5,
+  pago_id: 13,
+  persona: { cuenta_id: 7, nombre: 'Ana Vega', numero_socio: 42, estado_cuenta: 'activa' },
+  tipo: 'importe',
+  tipo_texto: 'Importe distinto',
+  detalle: 'Stripe cobró 25,00 € y se esperaban 20,00 €.',
+  datos: { esperado: 2000, recibido: 2500 },
+  estado: 'abierta',
+  nota_resolucion: null,
+  resuelta_por: null,
+  resuelta_en: null,
+  creado_en: '2026-12-21T10:06:00Z',
+  version: 1,
+};
+
+const FICHA: PagoFicha = {
+  ...FILA,
+  stripe: { checkout: 'cs_test_a1', payment_intent: 'pi_test_b2', precio: 'price_test_c3', checkout_expira_en: null },
+  anualidad: { id: 3, socio_id: 9, numero_socio: 42, inicio: '2026-12-21T10:05:00Z', fin: '2027-12-21T10:05:00Z', revocada_en: null },
+  avisos: [{ id: 1, stripe_event_id: 'evt_test_1', tipo: 'checkout.session.completed', estado: 'procesado', intentos: 1, recibido_en: '2026-12-21T10:05:00Z', procesado_en: '2026-12-21T10:05:01Z', ultimo_error: null }],
+  incidencias: [],
+  url_recibo: 'https://pay.stripe.com/receipts/test',
+  motivo_fallo: null,
+  en_revision: false,
+};
+
+describe('US7.3: ficha del pago (solo lectura)', () => {
+  it('datos, referencias de Stripe con «Copiar», anualidad enlazada y avisos', () => {
+    const html = renderToStaticMarkup(<VistaFichaPago p={FICHA} />);
+    expect(html).toContain('href="/admin/area-penasagra/pagos" class="back-link"');
+    expect(html).toContain('<h2 class="area-admin-titulo-ficha">Pago n.º 12</h2>');
+    expect(html).toContain('<dt>Concepto</dt><dd>Cuota anual de socio · Base · Renovación</dd>');
+    expect(html).toContain(`<dt>Importe esperado</dt><dd>${euros(2000)}</dd>`);
+    expect(html).toContain('<dt>Entorno de Stripe</dt><dd>Modo de pruebas</dd>');
+    expect(html).toContain('<code>pi_test_b2</code>');
+    expect(html).toContain('<code>cs_test_a1</code>');
+    expect(html).toContain('aria-label="Copiar la referencia de la operación de pago"');
+    expect(html).toContain('aria-label="Copiar la referencia de la sesión de pago"');
+    expect(html).toContain('<a href="/admin/area-penasagra/socios/9">Ver socio n.º 0042</a>');
+    expect(html).toContain('<code>checkout.session.completed</code>');
+    expect(html).toMatch(/<td>Procesado<small>El 21\/12\/2026, 11:05<\/small><\/td>/);
+    expect(html).toContain('target="_blank" rel="noopener noreferrer" aria-label="Ver el recibo en Stripe (se abre en otra pestaña)"');
+    expect(html).toContain('Este pago no tiene incidencias.');
+  });
+
+  it('sin ninguna acción de escritura: los únicos botones copian referencias', () => {
+    const html = renderToStaticMarkup(<VistaFichaPago p={FICHA} />);
+    const botones = html.match(/<button[^>]*>/g) ?? [];
+    expect(botones).toHaveLength(3);
+    for (const b of botones) expect(b).toContain('class="area-admin-copiar"');
+    expect(html).not.toMatch(/<input|<select|<textarea|<form/);
+  });
+
+  it('en revisión: lo avisa, no presenta anualidad y lista la incidencia abierta', () => {
+    const html = renderToStaticMarkup(<VistaFichaPago p={{ ...FICHA, estado_texto: 'Pagado · en revisión', en_revision: true, anualidad: null, cobrado_centimos: 2500, incidencias: [INCIDENCIA] }} />);
+    expect(html).toContain('<span class="status-pill draft">Pagado · en revisión</span>');
+    expect(html).toContain('no coincide con lo esperado: no se ha concedido nada');
+    expect(html).toContain('Ninguna: el cobro está en revisión.');
+    expect(html).not.toContain('Ver socio');
+    expect(html).toContain(`<dt>Importe cobrado</dt><dd>${euros(2500)}</dd>`);
+    expect(html).toContain('<strong>Importe distinto</strong>');
+    expect(html).toContain('href="/admin/area-penasagra/incidencias?estado=abierta"');
+  });
+
+  it('sin referencias ni avisos (no llegó a Stripe): lo dice; nunca muestra secretos', () => {
+    const html = renderToStaticMarkup(<VistaFichaPago p={{ ...FICHA, stripe: { checkout: null, payment_intent: null, precio: null, checkout_expira_en: null }, avisos: [], anualidad: null, url_recibo: null, motivo_fallo: 'Stripe no respondió.' }} />);
+    expect(html).toContain('Este pago no llegó a tener referencias en Stripe.');
+    expect(html).toContain('Todavía no ha llegado ningún aviso de Stripe sobre este pago.');
+    expect(html).toContain('<dt>Motivo</dt><dd>Stripe no respondió.</dd>');
+    expect(html).not.toMatch(/sk_(test|live)_|whsec_/);
+  });
+
+  it('carga desde la ruta `pagos/<id>`', () => {
+    expect(renderToStaticMarkup(<AreaAdmin path="/admin/area-penasagra/pagos/12" previewOnly={false} areaActiva onSinSesion={nada} />)).toContain('Cargando el pago…');
+  });
+});
+
+describe('US7.6: incidencias (primero las abiertas; resolver con nota)', () => {
+  it('filtros de estado y tipo desde la dirección', () => {
+    expect(filtrosIncidenciasDeUrl('?estado=abierta&tipo=importe&desplazamiento=25')).toEqual({ estado: 'abierta', tipo: 'importe', desplazamiento: 25 });
+    expect(filtrosIncidenciasDeUrl('?estado=cerrada&tipo=otro&desplazamiento=-1')).toEqual({ estado: '', tipo: '', desplazamiento: 0 });
+    expect(parametrosDeIncidencias({ estado: 'resuelta', tipo: '', desplazamiento: 0 })).toEqual({ estado: 'resuelta' });
+  });
+
+  it('cada fila: fecha, tipo, pago, persona, detalle y estado; «Resolver» solo en las abiertas', () => {
+    const resuelta: IncidenciaPago = { ...INCIDENCIA, id: 6, pago_id: null, persona: null, tipo: 'pago_desconocido', tipo_texto: 'Pago desconocido', estado: 'resuelta', nota_resolucion: 'Era un cobro de prueba.', resuelta_por: 'admin', resuelta_en: '2026-12-21T12:00:00Z', version: 2 };
+    const html = renderToStaticMarkup(<TablaIncidencias datos={{ total: 2, incidencias: [INCIDENCIA, resuelta] }} desplazamiento={0} filtrando={false} onResolver={nada} onPagina={nada} />);
+    expect(html).toContain('<td>21/12/2026, 11:06</td><td><strong>Importe distinto</strong></td><td><a href="/admin/area-penasagra/pagos/13">Pago n.º 13</a></td><td>Ana Vega · socio n.º 0042</td>');
+    expect(html).toContain('<td>Stripe cobró 25,00 € y se esperaban 20,00 €.</td>');
+    expect(html.match(/>.*?Resolver<\/button>/g)).toHaveLength(1);
+    expect(html).toContain('aria-label="Resolver la incidencia «Importe distinto» del 21/12/2026, 11:06"');
+    expect(html).toContain('<td>Sin pago en la web</td><td>Sin identificar</td>');
+    expect(html).toContain('<small>El 21/12/2026, 13:00 por admin: «Era un cobro de prueba.»</small>');
+  });
+
+  it('vacío y carga', () => {
+    expect(renderToStaticMarkup(<TablaIncidencias datos={{ total: 0, incidencias: [] }} desplazamiento={0} filtrando={false} onPagina={nada} />)).toContain('No hay incidencias.');
+    expect(renderToStaticMarkup(<TablaIncidencias datos={{ total: 0, incidencias: [] }} desplazamiento={0} filtrando onPagina={nada} />)).toContain('No hay incidencias que coincidan.');
+    const html = renderToStaticMarkup(<AreaAdmin path="/admin/area-penasagra/incidencias" previewOnly={false} areaActiva onSinSesion={nada} />);
+    expect(html).toContain('Cargando incidencias…');
+    expect(html).toContain('<option value="" selected="">Todas (primero las abiertas)</option>');
+  });
+
+  it('la nota es obligatoria (3–500 caracteres), como en la API', () => {
+    expect(errorNota('  ab ')).toBe('Escribe la nota (al menos 3 caracteres).');
+    expect(errorNota('abc')).toBeNull();
+    expect(errorNota('x'.repeat(500))).toBeNull();
+    expect(errorNota('x'.repeat(501))).toBe('La nota no puede pasar de 500 caracteres.');
+  });
+
+  it('el diálogo «Resolver» explica que no cambia el pago y marca el error en la nota', () => {
+    const html = renderToStaticMarkup(<DialogoResolver incidencia={INCIDENCIA} nota="" error="Escribe la nota (al menos 3 caracteres)." enviando={false} onNota={nada} onConfirmar={nada} onCerrar={nada} />);
+    expect(html).toContain('¿Resolver esta incidencia?');
+    expect(html).toContain('Importe distinto · pago n.º 13.');
+    expect(html).toContain('Resolverla no cambia el pago ni concede nada');
+    expect(html).toMatch(/<textarea id="nota-incidencia" rows="3" maxLength="500" required="" aria-invalid="true" aria-describedby="nota-incidencia-ayuda nota-incidencia-error">/);
+    expect(html).toContain('<span id="nota-incidencia-error" class="area-error-campo">Escribe la nota (al menos 3 caracteres).</span>');
+    expect(html).toContain('Marcar como resuelta</button>');
+    expect(renderToStaticMarkup(<DialogoResolver incidencia={null} nota="" error={null} enviando={false} onNota={nada} onConfirmar={nada} onCerrar={nada} />)).toBe('');
+  });
+
+  it('tras un conflicto, el aviso dice que la lista ya se ha recargado', () => {
+    expect(textoConflicto('Otra persona ha modificado estos datos. Recarga la página antes de guardar.')).toBe('Otra persona ha cambiado esta incidencia. La lista se ha recargado con los datos actuales.');
+    expect(textoConflicto('La incidencia ya está resuelta.')).toBe('La incidencia ya está resuelta. La lista se ha recargado con los datos actuales.');
+    expect(textoConflicto(null)).toBe('La incidencia no existe. La lista se ha recargado con los datos actuales.');
+  });
+});
+
+const CUOTAS: ResumenCuotas = {
+  cobradas: { total: 2, importe_centimos: 4000, filtro: { finalidad: 'cuota', estado: 'cobrado', pagado_desde: '2026-11-22', pagado_hasta: '2026-12-21' }, listado: 'pagos' },
+  reembolsado_centimos: 500,
+  neto_centimos: 3500,
+  por_administracion: { total: 3, importe_centimos: 6000, filtro: { admin_desde: '2026-11-22', admin_hasta: '2026-12-21' }, listado: 'socios' },
+  pendientes: { total: 1, filtro: { finalidad: 'cuota', estado: 'abierto' }, listado: 'pagos' },
+  incidencias_abiertas: { total: 4, filtro: { estado: 'abierta' }, listado: 'incidencias' },
+  estado_pagos: 'activos_pruebas',
+};
+
+describe('US7.8: bloque «Cuotas del periodo» del resumen (FR-046)', () => {
+  it('números, importes y estado de los pagos; cada número enlaza a su listado filtrado', () => {
+    const html = renderToStaticMarkup(<CuotasDelPeriodo c={CUOTAS} periodo={{ desde: '2026-11-22', hasta: '2026-12-21' }} />);
+    expect(html).toContain('Del 22/11/2026 al 21/12/2026.');
+    expect(html).toContain('no el saldo que liquida Stripe');
+    expect(html).toContain('Pagos en línea: <strong>Activos · modo de pruebas</strong>');
+    expect(html).toContain(`<a href="/admin/area-penasagra/pagos?finalidad=cuota&amp;estado=cobrado&amp;pagado_desde=2026-11-22&amp;pagado_hasta=2026-12-21"><svg`);
+    expect(html).toContain(`<strong>2</strong><span>Cuotas cobradas en línea · ${euros(4000)} brutos</span>`);
+    expect(html).toContain('<a href="/admin/area-penasagra/socios?admin_desde=2026-11-22&amp;admin_hasta=2026-12-21"><svg');
+    expect(html).toContain('<strong>3</strong><span>Anualidades registradas por administración</span>');
+    expect(html).toContain('<a href="/admin/area-penasagra/pagos?finalidad=cuota&amp;estado=abierto"><svg');
+    expect(html).toContain('<a href="/admin/area-penasagra/incidencias?estado=abierta"><svg');
+    expect(html).toContain('<strong>4</strong><span>Incidencias abiertas</span>');
+    expect(html).toContain(`<dt>Reembolsado</dt><dd>${euros(500)}</dd>`);
+    expect(html).toContain(`<dt>Neto</dt><dd><strong>${euros(3500)}</strong></dd>`);
+  });
+
+  it('cada listado lee de la dirección exactamente el filtro del indicador (SC-006)', () => {
+    for (const i of [CUOTAS.cobradas, CUOTAS.pendientes]) {
+      const url = new URL(enlaceCuotas(i), BASE_URL);
+      expect(ordenados(new URLSearchParams(parametrosDePagos(filtrosPagosDeUrl(url.search)) as Record<string, string>).toString())).toEqual(ordenados(new URLSearchParams(i.filtro as Record<string, string>).toString()));
+    }
+    const socios = new URL(enlaceCuotas(CUOTAS.por_administracion), BASE_URL);
+    expect(parametrosDeFiltros(filtrosDeUrl(socios.search))).toEqual(CUOTAS.por_administracion.filtro);
+    const incidencias = new URL(enlaceCuotas(CUOTAS.incidencias_abiertas), BASE_URL);
+    expect(parametrosDeIncidencias(filtrosIncidenciasDeUrl(incidencias.search))).toEqual(CUOTAS.incidencias_abiertas.filtro);
+  });
+
+  it('va en el resumen debajo de las altas del periodo, con el mismo periodo', () => {
+    const cero = { total: 0, filtro: {} };
+    const r: ResumenArea = {
+      cuentas: { total: 0, verificadas: 0, activas: 0, suspendidas: 0, bajas: 0 },
+      correos: { pendientes: 0, fallidos: 0 },
+      worker: { ultimo_intento_en: null, ultimo_exito_en: null, ultimo_envio_en: null, ultimo_error: null },
+      socios: { vigentes: cero, caducan_7: cero, caducan_30: cero, caducados: cero, suspendidos: cero, periodo: { desde: '2026-11-22', hasta: '2026-12-21' }, altas: { stripe: cero, manual: cero, cortesia: cero } },
+      cuotas: CUOTAS,
+    };
+    const html = renderToStaticMarkup(<VistaResumen r={r} />);
+    expect(html.indexOf('Altas de socios del periodo')).toBeLessThan(html.indexOf('Cuotas del periodo'));
+    expect(html.indexOf('Cuotas del periodo')).toBeLessThan(html.indexOf('Cuentas registradas'));
+  });
+
+  it('estado de los pagos en palabras, sin secretos', () => {
+    expect(ESTADOS_PAGOS).toEqual({ desactivados: 'Desactivados', sin_configurar: 'Sin configurar', activos_pruebas: 'Activos · modo de pruebas', activos_reales: 'Activos · modo real' });
+  });
+});
+
+describe('US7.8 y US7.9: enlaces desde socios, ficha del socio y ficha de la cuenta', () => {
+  it('socios lee `admin_desde`/`admin_hasta` de la dirección, lo avisa y se puede quitar', () => {
+    const f = filtrosDeUrl('?admin_desde=2026-11-22&admin_hasta=2026-12-21');
+    expect([f.admin_desde, f.admin_hasta]).toEqual(['2026-11-22', '2026-12-21']);
+    expect(filtrosDeUrl('?admin_desde=2026-02-30').admin_desde).toBe('');
+    expect(errorFiltros({ ...f, admin_desde: '2026-12-22' })?.grupo).toBe('admin');
+    const html = renderToStaticMarkup(<FiltroAdministracion desde="2026-11-22" hasta="2026-12-21" onQuitar={nada} />);
+    expect(texto(html)).toContain('Solo socios con anualidades registradas por administración del 22/11/2026 al 21/12/2026.');
+    expect(html).toContain('Quitar este filtro</button>');
+  });
+
+  it('la anualidad pagada en línea enlaza a su pago; las demás, no', () => {
+    const comun: AnualidadPanel = { id: 1, plan: { codigo: 'base', nombre: 'Base' }, inicio: '2026-12-21T10:05:00Z', fin: '2027-12-21T10:05:00Z', origen: 'stripe', medio: null, importe_centimos: 2000, moneda: 'EUR', motivo: null, cobrado_el: null, registrada_por: null, registrada_en: '2026-12-21T10:05:00Z', vigente: true, revocada_en: null, motivo_revocacion: null, revocada_por: null, pago_id: 12 };
+    const html = renderToStaticMarkup(<TablaAnualidades anualidades={[comun, { ...comun, id: 2, origen: 'manual', medio: 'efectivo', motivo: 'Cuota de la asamblea', pago_id: null }]} ahora={Date.parse('2026-12-22T00:00:00Z')} />);
+    expect(html.match(/Ver pago<\/a>/g)).toHaveLength(1);
+    expect(html).toContain('<a class="area-admin-ver-pago" href="/admin/area-penasagra/pagos/12" aria-label="Ver pago de la anualidad del 21/12/2026, 11:05">Ver pago</a>');
+  });
+
+  it('la ficha de la cuenta enlaza a sus pagos', () => {
+    const c = { id: 7, estado: 'activa', membresia: { socio_id: null, numero: null, estado: 'sin_membresia', vigente_hasta: null, inicio_siguiente: null } } as unknown as CuentaPanelFicha;
+    expect(renderToStaticMarkup(<MembresiaDeCuenta c={c} />)).toContain('<a href="/admin/area-penasagra/pagos?cuenta=7">Ver pagos de esta cuenta</a>');
+  });
+
+  it('las acciones nuevas de la auditoría tienen nombre y los estados, su color', () => {
+    expect(nombreAccion('pagos.exportados')).toBe('Pagos exportados');
+    expect(nombreAccion('incidencia.resuelta')).toBe('Incidencia resuelta');
+    expect(nombreAccion('pago.confirmado')).toBe('Pago confirmado');
+    expect([clasePago('pagado'), clasePago('pagado', true), clasePago('pendiente'), clasePago('cancelado'), clasePago('disputado')]).toEqual(['published', 'draft', 'draft', 'area-estado-baja', 'draft']);
   });
 });

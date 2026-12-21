@@ -196,6 +196,8 @@ def anualidad_panel(
         "revocada_en": _fecha(a.revocada_en),
         "motivo_revocacion": a.motivo_revocacion,
         "revocada_por": _nombre_admin(a.revocada_por, administradores),
+        # Feature 015 · US7.9: el pago de Stripe que la concedió, para «Ver pago».
+        "pago_id": a.pago_id,
     }
 
 

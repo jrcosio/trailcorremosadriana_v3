@@ -108,6 +108,8 @@ export type ResumenArea = {
   };
   /** Feature 014 · US8: bloque de socios con su periodo (research R15). */
   socios: ResumenSocios;
+  /** Feature 015 · US7 (FR-046, research R16): cuotas del mismo periodo y estado de los pagos. */
+  cuotas: ResumenCuotas;
 };
 
 // ── Socios, anualidades, planes e invitaciones (feature 014; contracts/admin-socios.openapi.yaml) ──
@@ -153,6 +155,8 @@ export type AnualidadPanel = {
   revocada_en: string | null;
   motivo_revocacion: string | null;
   revocada_por: string | null;
+  /** Feature 015 · US7.9: el pago en línea que la concedió («Ver pago»); nulo en las demás. */
+  pago_id: number | null;
 };
 
 export type SocioFicha = SocioFila & {
@@ -322,6 +326,9 @@ export type PagoFicha = PagoFila & {
 
 export type PaginaPagosPanel = { total: number; pagos: PagoFila[] };
 export type PaginaIncidencias = { total: number; incidencias: IncidenciaPago[] };
+
+/** Estado del filtro del listado: los de la base más los derivados (data-model «Estados derivados»). */
+export type EstadoFiltroPago = EstadoPago | 'abierto' | 'en_revision' | 'cobrado';
 
 /** Indicador de dinero del resumen: total de pagos, su importe y el listado que lo reproduce. */
 export type IndicadorPagos = { total: number; importe_centimos?: number; filtro: Record<string, string | number | boolean>; listado?: 'pagos' | 'socios' | 'incidencias' };

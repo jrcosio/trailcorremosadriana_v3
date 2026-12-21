@@ -554,7 +554,7 @@ dejaron la 013 (`specs/013-area-cuentas/research.md`) y la 014
 | `pago.fallido` | sistema | pago | motivo resumido |
 | `incidencia.abierta` | sistema | incidencia | tipo, pago |
 | `incidencia.resuelta` | administrador | incidencia | sin la nota (va en la incidencia) |
-| `pagos.exportados` | administrador | pago | filtros sin `q`, filas |
+| `pagos.exportados` | administrador | `exportacion` (`entidad_id = 'pagos'`, como `socios.exportados` de la 014) | filtros sin `q` (con `busqueda: true` si la hubo), filas |
 | `plan.actualizado` | administrador | plan | ya existe; añade el precio |
 
 Sin secretos, correos ni datos de tarjeta (FR-061).
@@ -585,9 +585,12 @@ Sin secretos, correos ni datos de tarjeta (FR-061).
 
 - **Decisión**: reutiliza `membresia.celda_segura` y el formato de la 014 (UTF-8 con BOM, `;`).
 - **Columnas**: fecha de creación, fecha de cobro, persona («Nombre Apellidos» o «Cuenta dada de
-  baja»), número de socio, modalidad, concepto, renovación, importe, reembolsado, estado en
-  palabras, incidencia abierta (sí/no) y referencia de la operación (`cs_…`). Sin correo, sin
-  cliente de Stripe y sin `pi_…`.
+  baja»), número de socio, modalidad, concepto, renovación, importe esperado, importe cobrado
+  (vacío si no se cobró), reembolsado, estado en palabras, incidencia abierta (sí/no) y
+  referencia de la operación (`cs_…`). Sin correo, sin cliente de Stripe y sin `pi_…`. Fechas en
+  hora peninsular («dd/mm/aaaa hh:mm») e importes con coma decimal («20,00»). Ajuste de la
+  implementación (US7): el importe se separa en esperado y cobrado, como en la tabla del panel
+  (US7.1), para que una discrepancia se vea también en la hoja de cálculo.
 - **Auditoría** `pagos.exportados`, con los filtros sin `q` y el número de filas (FR-043).
 - **Exportación con GET**, como en la 014 (R22): lectura auditada con `requiere_admin` y la
   cookie `SameSite=Strict`.

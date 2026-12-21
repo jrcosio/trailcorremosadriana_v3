@@ -10,19 +10,33 @@ y «Estado en palabras»), la apertura de incidencias, Mi membresía y el inicio
 
 from __future__ import annotations
 
+import csv
+import io
 import logging
 import uuid
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import case, exists, func, select, text, update
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    and_,
+    case,
+    exists,
+    func,
+    or_,
+    select,
+    text,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.models import (
+    Administrador,
     Anualidad,
     Cuenta,
     EventoStripe,
@@ -30,11 +44,13 @@ from app.models import (
     Pago,
     PlanSocio,
     Proceso,
+    Socio,
 )
 from app.models.pagos import (
     ESTADOS_ABIERTOS,
     ESTADOS_CERRADOS_SIN_COBRO,
     ESTADOS_COBRADOS,
+    ESTADOS_PAGO,
     FINALIDADES_CUOTA,
 )
 from app.pagos.pasarela import (
@@ -1343,3 +1359,456 @@ def revisar_pendientes(
     with fabrica() as db:
         _registrar_revision(db, ahora, r)
     return r
+
+
+# ── US7 · Cuotas, pagos e incidencias en el panel (research R16 y R22) ───────────────────────
+
+PAGO_NO_EXISTE = "El pago no existe."
+INCIDENCIA_NO_EXISTE = "La incidencia no existe."
+YA_RESUELTA = "La incidencia ya está resuelta."
+CUENTA_DE_BAJA = "Cuenta dada de baja"
+LIMITE_PANEL = 100
+BUSQUEDA_MAX = membresia.BUSQUEDA_MAX
+# Un identificador de pago cabe en un `bigint`; uno de socio, en un `integer`.
+CIFRAS_ID_MAX = 18
+NOTA_MIN = 3
+NOTA_MAX = 500
+ESTADOS_FILTRO = (*ESTADOS_PAGO, "abierto", "en_revision", "cobrado")
+
+
+def _revisa(etiqueta: str) -> str:
+    return f"Revisa el campo «{etiqueta}»."
+
+
+def nombre_persona(cuenta: Cuenta) -> str:
+    """«Nombre Apellidos», o «Cuenta dada de baja»: la baja ya está anonimizada (feature 013)."""
+    if cuenta.estado == "baja":
+        return CUENTA_DE_BAJA
+    return f"{cuenta.nombre} {cuenta.apellidos}".strip()
+
+
+@dataclass(frozen=True)
+class FiltrosPagos:
+    """Filtros del listado y de la exportación (contracts/admin-pagos.openapi.yaml)."""
+
+    desde: date | None = None
+    hasta: date | None = None
+    pagado_desde: date | None = None
+    pagado_hasta: date | None = None
+    q: str | None = None
+    cuenta: int | None = None
+    finalidad: str | None = None
+    plan: str | None = None
+    estado: str | None = None
+    con_incidencia: bool | None = None
+
+    def comprobar(self) -> None:
+        """Un intervalo al revés no tiene sentido: 400 nombrando el campo final."""
+        if self.desde and self.hasta and self.desde > self.hasta:
+            raise DatoInvalido(_revisa("hasta"))
+        if self.pagado_desde and self.pagado_hasta and self.pagado_desde > self.pagado_hasta:
+            raise DatoInvalido(_revisa("cobrado hasta"))
+
+    def parametros(self) -> dict[str, str | int | bool]:
+        """Los parámetros de `GET /pagos` que reproducen este filtro (fechas en ISO)."""
+        return {
+            clave: valor.isoformat() if isinstance(valor, date) else valor
+            for clave, valor in asdict(self).items()
+            if valor is not None
+        }
+
+
+def _dia_madrid(columna) -> ColumnElement[date]:
+    return func.date(func.timezone("Europe/Madrid", columna))
+
+
+def _con_anualidad() -> ColumnElement[bool]:
+    return exists().where(Anualidad.pago_id == Pago.id)
+
+
+def _con_incidencias(solo_abiertas: bool) -> ColumnElement[bool]:
+    condiciones = [IncidenciaPago.pago_id == Pago.id]
+    if solo_abiertas:
+        condiciones.append(IncidenciaPago.estado == "abierta")
+    return exists().where(*condiciones)
+
+
+def condicion_estado(estado: str) -> ColumnElement[bool]:
+    """Uno de los nueve estados o un derivado de data-model, como lo dice «Estado en palabras».
+
+    `en_revision` es lo que se lee «Pagado · en revisión»: pagado, sin anualidad y sin estar
+    revisado (alguna incidencia abierta, o ninguna todavía).
+    """
+    if estado == "abierto":
+        return and_(Pago.estado.in_(ESTADOS_ABIERTOS), Pago.stripe_checkout_id.is_not(None))
+    if estado == "cobrado":
+        return Pago.estado.in_(ESTADOS_COBRADOS)
+    if estado == "en_revision":
+        return and_(
+            Pago.estado == "pagado",
+            ~_con_anualidad(),
+            or_(_con_incidencias(True), ~_con_incidencias(False)),
+        )
+    return Pago.estado == estado
+
+
+def _condiciones_pagos(f: FiltrosPagos) -> list[ColumnElement[bool]]:
+    """Las condiciones de un filtro, todas en la base; las comparten listado, CSV y resumen."""
+    condiciones: list[ColumnElement[bool]] = []
+    if f.desde:
+        condiciones.append(_dia_madrid(Pago.creado_en) >= f.desde)
+    if f.hasta:
+        condiciones.append(_dia_madrid(Pago.creado_en) <= f.hasta)
+    if f.pagado_desde:
+        condiciones.append(_dia_madrid(Pago.pagado_en) >= f.pagado_desde)
+    if f.pagado_hasta:
+        condiciones.append(_dia_madrid(Pago.pagado_en) <= f.pagado_hasta)
+    texto = (f.q or "").strip().lower()[:BUSQUEDA_MAX]
+    if texto:
+        # La misma expresión que el índice trigrama de la 013; `%`, `_` y `\` como texto.
+        escapado = texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        persona = func.lower(Cuenta.nombre + " " + Cuenta.apellidos + " " + Cuenta.correo)
+        por_texto = persona.like(f"%{escapado}%", escape="\\")
+        if texto.isascii() and texto.isdigit() and len(texto) <= CIFRAS_ID_MAX:
+            numero = int(texto)
+            por_texto = or_(por_texto, Pago.id == numero)
+            if len(texto) <= membresia.NUMERO_CIFRAS_MAX:
+                por_texto = or_(por_texto, Socio.numero == numero)
+        condiciones.append(por_texto)
+    if f.cuenta:
+        condiciones.append(Pago.cuenta_id == f.cuenta)
+    if f.finalidad == "cuota":
+        condiciones.append(Pago.finalidad.in_(FINALIDADES_CUOTA))
+    elif f.finalidad:
+        condiciones.append(Pago.finalidad == f.finalidad)
+    if f.plan:
+        plan_id = select(PlanSocio.id).where(PlanSocio.codigo == f.plan).scalar_subquery()
+        condiciones.append(Pago.plan_id == plan_id)
+    if f.estado:
+        condiciones.append(condicion_estado(f.estado))
+    if f.con_incidencia is not None:
+        abiertas = _con_incidencias(True)
+        condiciones.append(abiertas if f.con_incidencia else ~abiertas)
+    return condiciones
+
+
+def _filtrada(consulta: Select, filtros: FiltrosPagos) -> Select:
+    """La persona (cuenta y número de socio) y las condiciones del filtro."""
+    return (
+        consulta.join(Cuenta, Cuenta.id == Pago.cuenta_id)
+        .outerjoin(Socio, Socio.cuenta_id == Pago.cuenta_id)
+        .where(*_condiciones_pagos(filtros))
+    )
+
+
+FilaPanel = tuple[Pago, Cuenta, int | None]
+
+
+def listar_panel(
+    db: Session, filtros: FiltrosPagos, limite: int = 25, desplazamiento: int = 0
+) -> tuple[list[FilaPanel], dict[int, VistaPago], int]:
+    """Página del listado, del más reciente al más antiguo, con sus vistas y el total real."""
+    filtros.comprobar()
+    total = db.scalar(_filtrada(select(func.count()).select_from(Pago), filtros)) or 0
+    filas = db.execute(
+        _filtrada(select(Pago, Cuenta, Socio.numero), filtros)
+        .order_by(Pago.creado_en.desc(), Pago.id.desc())
+        .limit(limite)
+        .offset(desplazamiento)
+    ).all()
+    pagina = [(p, c, n) for p, c, n in filas]
+    return pagina, vistas(db, [p for p, _, _ in pagina]), total
+
+
+@dataclass(frozen=True)
+class FichaPanel:
+    """Todo lo que muestra la ficha de un pago en el panel (FR-042)."""
+
+    pago: Pago
+    cuenta: Cuenta
+    numero_socio: int | None
+    vista: VistaPago
+    anualidad: Anualidad | None
+    numero_anualidad: int | None
+    avisos: list[EventoStripe]
+    incidencias: list[IncidenciaPago]
+    administradores: dict[int, str]
+
+
+def nombres_administradores(db: Session, ids: Iterable[int | None]) -> dict[int, str]:
+    validos = {i for i in ids if i is not None}
+    if not validos:
+        return {}
+    consulta = select(Administrador.id, Administrador.usuario).where(Administrador.id.in_(validos))
+    return {i: u for i, u in db.execute(consulta).all()}
+
+
+def ficha_panel(db: Session, pago_id: int) -> FichaPanel:
+    fila = db.execute(
+        select(Pago, Cuenta, Socio.numero)
+        .join(Cuenta, Cuenta.id == Pago.cuenta_id)
+        .outerjoin(Socio, Socio.cuenta_id == Pago.cuenta_id)
+        .where(Pago.id == pago_id)
+    ).first()
+    if fila is None:
+        raise NoEncontrado(PAGO_NO_EXISTE)
+    pago, cuenta, numero = fila
+    enlazada = db.execute(
+        select(Anualidad, Socio.numero)
+        .join(Socio, Socio.id == Anualidad.socio_id)
+        .where(Anualidad.pago_id == pago.id)
+    ).first()
+    avisos = list(
+        db.scalars(
+            select(EventoStripe)
+            .where(EventoStripe.pago_id == pago.id)
+            .order_by(EventoStripe.recibido_en, EventoStripe.id)
+        )
+    )
+    incidencias = list(
+        db.scalars(
+            select(IncidenciaPago)
+            .where(IncidenciaPago.pago_id == pago.id)
+            .order_by(IncidenciaPago.creado_en.desc(), IncidenciaPago.id.desc())
+        )
+    )
+    return FichaPanel(
+        pago=pago,
+        cuenta=cuenta,
+        numero_socio=numero,
+        vista=vistas(db, [pago])[pago.id],
+        anualidad=enlazada[0] if enlazada else None,
+        numero_anualidad=enlazada[1] if enlazada else None,
+        avisos=avisos,
+        incidencias=incidencias,
+        administradores=nombres_administradores(db, (i.resuelta_por for i in incidencias)),
+    )
+
+
+# Exportación (R22): las columnas del listado que sirven para la contabilidad, sin correo,
+# cliente de Stripe ni PaymentIntent. El importe esperado y el cobrado van en columnas
+# separadas, para ver una discrepancia sin abrir la ficha.
+COLUMNAS_CSV = (
+    "Creado",
+    "Cobrado el",
+    "Persona",
+    "N.º de socio",
+    "Modalidad",
+    "Concepto",
+    "Renovación",
+    "Importe esperado (€)",
+    "Importe cobrado (€)",
+    "Reembolsado (€)",
+    "Estado",
+    "Incidencia abierta",
+    "Referencia de la operación",
+)
+
+
+def _momento(instante: datetime | None) -> str:
+    return instante.astimezone(MADRID).strftime("%d/%m/%Y %H:%M") if instante else ""
+
+
+def _euros_csv(centimos: int | None) -> str:
+    """«20,00»: la coma decimal que espera una hoja de cálculo en español, sin el símbolo."""
+    if centimos is None:
+        return ""
+    return f"{centimos // 100},{centimos % 100:02d}"
+
+
+def _fila_csv(pago: Pago, cuenta: Cuenta, numero: int | None, vista: VistaPago) -> list[str]:
+    nombre_plan = vista.plan.nombre if vista.plan else None
+    return [
+        membresia.celda_segura(v)
+        for v in (
+            _momento(pago.creado_en),
+            _momento(pago.pagado_en),
+            nombre_persona(cuenta),
+            f"{numero:04d}" if numero is not None else "",
+            nombre_plan or "",
+            concepto(nombre_plan, pago.finalidad),
+            membresia.RENOVACION_TEXTO.get(pago.renovacion or "", ""),
+            _euros_csv(pago.importe_centimos),
+            _euros_csv(pago.cobrado_centimos),
+            _euros_csv(pago.reembolsado_centimos),
+            vista.texto(pago),
+            "Sí" if vista.incidencias_abiertas else "No",
+            pago.stripe_checkout_id or "",
+        )
+    ]
+
+
+def exportar_csv(
+    db: Session, filtros: FiltrosPagos, administrador_id: int | None, ahora: datetime | None = None
+) -> str:
+    """CSV del filtro, sin paginar, y exactamente un `pagos.exportados` (FR-043, R22).
+
+    UTF-8 con BOM, `;` y CRLF, como el de socios. La auditoría guarda los filtros y el número
+    de filas; de `q`, solo que la hubo. No hace `commit`.
+    """
+    filtros.comprobar()
+    filas = db.execute(
+        _filtrada(select(Pago, Cuenta, Socio.numero), filtros).order_by(
+            Pago.creado_en.desc(), Pago.id.desc()
+        )
+    ).all()
+    de_cada = vistas(db, [p for p, _, _ in filas])
+    salida = io.StringIO()
+    escritor = csv.writer(salida, delimiter=";", lineterminator="\r\n")
+    escritor.writerow(COLUMNAS_CSV)
+    for pago, cuenta, numero in filas:
+        escritor.writerow(_fila_csv(pago, cuenta, numero, de_cada[pago.id]))
+    datos: dict[str, Any] = {k: v for k, v in filtros.parametros().items() if k != "q"}
+    if (filtros.q or "").strip():
+        datos["busqueda"] = True
+    auditoria.registrar(
+        db,
+        "administrador",
+        administrador_id,
+        "pagos.exportados",
+        "exportacion",
+        "pagos",
+        datos={"filtros": datos, "filas": len(filas)},
+    )
+    return "\ufeff" + salida.getvalue()
+
+
+FilaIncidencia = tuple[IncidenciaPago, Cuenta | None, int | None]
+
+
+def listar_incidencias(
+    db: Session, estado: str | None, tipo: str | None, limite: int = 25, desplazamiento: int = 0
+) -> tuple[list[FilaIncidencia], dict[int, str], int]:
+    """Primero las abiertas y, dentro, de la más reciente a la más antigua (FR-044).
+
+    La persona es la de la incidencia o, si no la tiene, la del pago.
+    """
+    condiciones = []
+    if estado:
+        condiciones.append(IncidenciaPago.estado == estado)
+    if tipo:
+        condiciones.append(IncidenciaPago.tipo == tipo)
+    total = db.scalar(select(func.count()).select_from(IncidenciaPago).where(*condiciones)) or 0
+    cuenta_id = func.coalesce(IncidenciaPago.cuenta_id, Pago.cuenta_id)
+    filas = db.execute(
+        select(IncidenciaPago, Cuenta, Socio.numero)
+        .outerjoin(Pago, Pago.id == IncidenciaPago.pago_id)
+        .outerjoin(Cuenta, Cuenta.id == cuenta_id)
+        .outerjoin(Socio, Socio.cuenta_id == Cuenta.id)
+        .where(*condiciones)
+        .order_by(
+            case((IncidenciaPago.estado == "abierta", 0), else_=1),
+            IncidenciaPago.creado_en.desc(),
+            IncidenciaPago.id.desc(),
+        )
+        .limit(limite)
+        .offset(desplazamiento)
+    ).all()
+    pagina = [(i, c, n) for i, c, n in filas]
+    nombres = nombres_administradores(db, (i.resuelta_por for i, _, _ in pagina))
+    return pagina, nombres, total
+
+
+def persona_de_incidencia(db: Session, inc: IncidenciaPago) -> tuple[Cuenta | None, int | None]:
+    cuenta_id = inc.cuenta_id
+    if cuenta_id is None and inc.pago_id is not None:
+        cuenta_id = db.scalar(select(Pago.cuenta_id).where(Pago.id == inc.pago_id))
+    if cuenta_id is None:
+        return None, None
+    numero = db.scalar(select(Socio.numero).where(Socio.cuenta_id == cuenta_id))
+    return db.get(Cuenta, cuenta_id), numero
+
+
+def resolver_incidencia(
+    db: Session,
+    incidencia_id: int,
+    nota: str | None,
+    version: int,
+    administrador_id: int | None,
+    ahora: datetime | None = None,
+) -> IncidenciaPago:
+    """Resuelve una incidencia con una nota (FR-044). No cambia el pago ni concede nada.
+
+    404 si no existe; 400 «nota» fuera de 3 a 500 caracteres tras recortar; 409 si ya está
+    resuelta o si `version` no coincide. No hace `commit`.
+    """
+    inc = db.get(IncidenciaPago, incidencia_id, with_for_update=True, populate_existing=True)
+    if inc is None:
+        raise NoEncontrado(INCIDENCIA_NO_EXISTE)
+    texto = (nota or "").strip()
+    if not NOTA_MIN <= len(texto) <= NOTA_MAX:
+        raise DatoInvalido(_revisa("nota"))
+    if inc.estado != "abierta":
+        raise Conflicto(YA_RESUELTA)
+    if inc.version != version:
+        raise Conflicto()
+    inc.estado = "resuelta"
+    inc.nota_resolucion = texto
+    inc.resuelta_por = administrador_id
+    inc.resuelta_en = ahora or membresia.ahora_utc()
+    inc.version += 1
+    auditoria.registrar(
+        db,
+        "administrador",
+        administrador_id,
+        "incidencia.resuelta",
+        "incidencia",
+        inc.id,
+        datos={"tipo": inc.tipo, "pago_id": inc.pago_id},
+    )
+    db.flush()
+    return inc
+
+
+def resumen_cuotas(
+    db: Session, desde: date, hasta: date, estado_pagos: str, ahora: datetime | None = None
+) -> dict[str, Any]:
+    """Bloque `cuotas` del resumen (FR-046): cada total con el filtro que lo reproduce.
+
+    Las cuotas cobradas y las pendientes salen de las mismas condiciones que el listado de
+    pagos; «por administración», del listado de socios; las incidencias, de su listado. Solo
+    finalidades de cuota, nunca el saldo liquidado por Stripe.
+    """
+    if desde > hasta:
+        raise DatoInvalido(membresia.FECHAS_AL_REVES)
+    cobradas = FiltrosPagos(
+        finalidad="cuota", estado="cobrado", pagado_desde=desde, pagado_hasta=hasta
+    )
+    bruto, reembolsado, total_cobradas = db.execute(
+        _filtrada(
+            select(
+                func.coalesce(func.sum(Pago.cobrado_centimos), 0),
+                func.coalesce(func.sum(Pago.reembolsado_centimos), 0),
+                func.count(),
+            ).select_from(Pago),
+            cobradas,
+        )
+    ).one()
+    pendientes = FiltrosPagos(finalidad="cuota", estado="abierto")
+    total_pendientes = db.scalar(_filtrada(select(func.count()).select_from(Pago), pendientes))
+    abiertas = db.scalar(
+        select(func.count()).select_from(IncidenciaPago).where(IncidenciaPago.estado == "abierta")
+    )
+    por_administracion = membresia.resumen_administracion(db, desde, hasta, ahora)
+    return {
+        "cobradas": {
+            "total": total_cobradas,
+            "importe_centimos": int(bruto),
+            "filtro": cobradas.parametros(),
+            "listado": "pagos",
+        },
+        "reembolsado_centimos": int(reembolsado),
+        "neto_centimos": int(bruto) - int(reembolsado),
+        "por_administracion": {**por_administracion, "listado": "socios"},
+        "pendientes": {
+            "total": total_pendientes or 0,
+            "filtro": pendientes.parametros(),
+            "listado": "pagos",
+        },
+        "incidencias_abiertas": {
+            "total": abiertas or 0,
+            "filtro": {"estado": "abierta"},
+            "listado": "incidencias",
+        },
+        "estado_pagos": estado_pagos,
+    }

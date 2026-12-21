@@ -282,6 +282,8 @@ const anualidad = (cambios: Partial<AnualidadPanel> = {}): AnualidadPanel => ({
   revocada_en: null,
   motivo_revocacion: null,
   revocada_por: null,
+  // Feature 015 · US7.9: campo aditivo; nulo en las anualidades que no vienen de un pago.
+  pago_id: null,
   ...cambios,
 });
 
@@ -616,6 +618,9 @@ const TODOS: FiltrosSocios = {
   vence_desde: '2027-02-28',
   vence_hasta: '2028-02-29',
   caducan_en_dias: '30',
+  // Feature 015 · US7.8: filtro del resumen (anualidades registradas por administración).
+  admin_desde: '2026-11-22',
+  admin_hasta: '2026-12-21',
   desplazamiento: 50,
 };
 
@@ -1190,6 +1195,16 @@ const RESUMEN: ResumenArea = {
       manual: indicador(6, { origen_alta: 'manual', ...PERIODO }),
       cortesia: indicador(2, { origen_alta: 'cortesia', ...PERIODO }),
     },
+  },
+  // Feature 015 · US7.8: bloque de cuotas (se prueba en area-pagos.test.tsx).
+  cuotas: {
+    cobradas: { total: 0, importe_centimos: 0, filtro: {}, listado: 'pagos' },
+    reembolsado_centimos: 0,
+    neto_centimos: 0,
+    por_administracion: { total: 0, importe_centimos: 0, filtro: {}, listado: 'socios' },
+    pendientes: { total: 0, filtro: {}, listado: 'pagos' },
+    incidencias_abiertas: { total: 0, filtro: {}, listado: 'incidencias' },
+    estado_pagos: 'desactivados',
   },
 };
 

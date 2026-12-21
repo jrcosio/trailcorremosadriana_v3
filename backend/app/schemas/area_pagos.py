@@ -130,17 +130,12 @@ def membresia_resultado(e: EstadoMembresia) -> dict[str, Any] | None:
 
 # ── Panel ──────────────────────────────────────────────────────────────────────────────────
 
-CUENTA_DE_BAJA = "Cuenta dada de baja"
-
 
 def persona(cuenta: Cuenta, numero_socio: int | None) -> dict[str, Any]:
     """Esquema Persona. Una cuenta dada de baja ya está anonimizada (feature 013)."""
-    nombre = (
-        CUENTA_DE_BAJA if cuenta.estado == "baja" else f"{cuenta.nombre} {cuenta.apellidos}".strip()
-    )
     return {
         "cuenta_id": cuenta.id,
-        "nombre": nombre,
+        "nombre": servicio.nombre_persona(cuenta),
         "numero_socio": numero_socio,
         "estado_cuenta": cuenta.estado,
     }

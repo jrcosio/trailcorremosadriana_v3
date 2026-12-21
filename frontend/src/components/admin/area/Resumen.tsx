@@ -7,12 +7,21 @@
  * caducan en 7 y 30 días, los caducados y los suspendidos, y las altas de un periodo por origen.
  * Cada número enlaza al listado con el filtro exacto que devuelve la API, así que el listado
  * muestra el mismo total (SC-006).
+ *
+ * Feature 015 · US7.8 (FR-046, research R16): bloque «Cuotas del periodo» debajo de las altas, con
+ * el mismo periodo: cuotas cobradas en línea (número e importe bruto), lo reembolsado y el neto,
+ * las anualidades registradas por administración en su propia línea, los pagos sin terminar y las
+ * incidencias abiertas, y el estado de los pagos en línea. Cada número enlaza a su listado con el
+ * filtro exacto que devuelve la API (pagos, socios o incidencias).
  */
 import { useState, type FormEvent } from 'react';
-import { CalendarClock, CalendarRange, CalendarX, ChevronRight, CirclePause, ClipboardPen, CreditCard, Gift, IdCard, MailCheck, MailWarning, Send, UserCheck, UserMinus, UserPlus, UserX, Users, type LucideIcon } from 'lucide-react';
-import { consulta, type Indicador, type OrigenAnualidad, type ResumenArea, type ResumenSocios } from './lib/api';
-import { fechaHora } from './lib/formato';
+import { CalendarClock, CalendarRange, CalendarX, ChevronRight, CircleAlert, CirclePause, ClipboardPen, CreditCard, Gift, Hourglass, IdCard, MailCheck, MailWarning, Receipt, Send, UserCheck, UserMinus, UserPlus, UserX, Users, type LucideIcon } from 'lucide-react';
+import { euros } from '@/area/lib/formato';
+import { consulta, type Indicador, type IndicadorPagos, type OrigenAnualidad, type ResumenArea, type ResumenCuotas, type ResumenSocios } from './lib/api';
+import { ESTADOS_PAGOS, fechaHora } from './lib/formato';
 import { Cargando, ErrorCarga, useDatosPanel } from './comun';
+import { RUTA_INCIDENCIAS } from './Incidencias';
+import { RUTA_PAGOS } from './Pagos';
 import { RUTA_SOCIOS } from './Socios';
 
 const CUENTAS = '/admin/area-penasagra/cuentas';
@@ -22,6 +31,14 @@ const FECHA = /^\d{4}-\d{2}-\d{2}$/;
 /** Dirección del listado de socios con el filtro que reproduce el total del indicador (R15). */
 export function enlaceIndicador(i: Indicador): string {
   return RUTA_SOCIOS + consulta(i.filtro);
+}
+
+/** Dirección del listado (pagos, socios o incidencias) que reproduce un indicador de cuotas. */
+export function enlaceCuotas(i: IndicadorPagos): string {
+  const ruta = i.listado === 'socios' ? RUTA_SOCIOS : i.listado === 'incidencias' ? RUTA_INCIDENCIAS : RUTA_PAGOS;
+  const filtro: Record<string, string | number> = {};
+  for (const [clave, valor] of Object.entries(i.filtro)) filtro[clave] = String(valor);
+  return ruta + consulta(filtro);
 }
 
 /** «2026-12-21» → «21/12/2026» (las fechas del periodo son días, sin hora). */
@@ -134,6 +151,58 @@ export function AltasDelPeriodo({ s, onPeriodo }: { s: ResumenSocios; onPeriodo?
   );
 }
 
+function TarjetaCuotas({ titulo, indicador, Icono }: { titulo: string; indicador: IndicadorPagos; Icono: LucideIcon }) {
+  return (
+    <a href={enlaceCuotas(indicador)}>
+      <Icono size={21} aria-hidden="true" />
+      <strong>{indicador.total}</strong>
+      <span>{titulo}</span>
+      <ChevronRight size={16} aria-hidden="true" />
+    </a>
+  );
+}
+
+/** Cuotas del periodo (US7.8). Lo cobrado en la web, no el saldo que liquida Stripe. */
+export function CuotasDelPeriodo({ c, periodo }: { c: ResumenCuotas; periodo: Periodo }) {
+  const bruto = c.cobradas.importe_centimos ?? 0;
+  return (
+    <section className="admin-card area-admin-cuotas" aria-labelledby="cuotas-titulo">
+      <div className="admin-card-head">
+        <h3 id="cuotas-titulo">Cuotas del periodo</h3>
+        <Receipt size={20} aria-hidden="true" />
+      </div>
+      <p>
+        Del {fechaDia(periodo.desde)} al {fechaDia(periodo.hasta)}. Son los importes cobrados por la web, no el saldo que liquida Stripe, que descuenta sus comisiones.
+      </p>
+      <p className="area-admin-estado-pagos">
+        Pagos en línea: <strong>{ESTADOS_PAGOS[c.estado_pagos]}</strong>
+      </p>
+      <div className="admin-stat-grid area-admin-cuotas-grid">
+        <TarjetaCuotas titulo={`Cuotas cobradas en línea · ${euros(bruto)} brutos`} indicador={c.cobradas} Icono={CreditCard} />
+        <TarjetaCuotas titulo="Anualidades registradas por administración" indicador={c.por_administracion} Icono={ClipboardPen} />
+        <TarjetaCuotas titulo="Pagos de cuota sin terminar" indicador={c.pendientes} Icono={Hourglass} />
+        <TarjetaCuotas titulo="Incidencias abiertas" indicador={c.incidencias_abiertas} Icono={CircleAlert} />
+      </div>
+      <dl className="area-admin-datos area-admin-importes">
+        <div>
+          <dt>Cobrado en línea (bruto)</dt>
+          <dd>{euros(bruto)}</dd>
+        </div>
+        <div>
+          <dt>Reembolsado</dt>
+          <dd>{euros(c.reembolsado_centimos)}</dd>
+        </div>
+        <div>
+          <dt>Neto</dt>
+          <dd>
+            <strong>{euros(c.neto_centimos)}</strong>
+          </dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
 export function VistaResumen({ r, onPeriodo }: { r: ResumenArea; onPeriodo?: (p: Periodo) => void }) {
   const tarjetas = [
     ['Cuentas registradas', r.cuentas.total, Users, CUENTAS],
@@ -150,6 +219,7 @@ export function VistaResumen({ r, onPeriodo }: { r: ResumenArea; onPeriodo?: (p:
         ))}
       </div>
       <AltasDelPeriodo s={r.socios} onPeriodo={onPeriodo} />
+      {r.cuotas && <CuotasDelPeriodo c={r.cuotas} periodo={r.socios.periodo} />}
       <div className="admin-stat-grid">
         {tarjetas.map(([titulo, n, Icono, href]) => (
           <a key={titulo} href={href}>
