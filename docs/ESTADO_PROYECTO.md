@@ -30,6 +30,19 @@
 
     Cerradas con la recomendación de la ficha: código del carnet derivado de una clave del
     servidor, QR generado en el servidor y número con cuatro cifras (P16).
+  - `plan` ✅: `plan.md`, `research.md` (R1–R24), `data-model.md`, contratos
+    (`area-membresia.openapi.yaml`, `admin-socios.openapi.yaml` y `rutas-web.md`) y
+    `quickstart.md`. Claves del diseño:
+    - migración `0012_membresia`: cinco tablas, exclusión de solapes con `btree_gist`, contador
+      sin huecos, propósito `invitacion` y condiciones nulas solo para la cuenta invitada;
+    - `conceder_anualidad`, el único punto que crea anualidades, con la cuenta bloqueada;
+    - estado de la membresía calculado en cada petición, en Python y en SQL;
+    - token del carnet derivado con HMAC de `CARNET_SECRETO` (≥ 32 caracteres en producción) y
+      QR generado con `segno` como trazado SVG (dependencia nueva);
+    - verificador siempre 200, con respuesta idéntica en los casos no activos, límite
+      `area:verificar-carnet` y el token fuera del registro de uvicorn.
+
+    BASE_COMUN actualizada en el mismo commit (§2, §3, §4.1, §5, §6 y §9).
 - **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
@@ -437,8 +450,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **014-membresia-carnet**: `plan`, `checklist` de seguridad y
-     privacidad, `tasks`, `analyze`, `implement` por historias, pruebas, `converge` y cierre.
+  1. Seguir el ciclo de la **014-membresia-carnet**: `checklist` de seguridad y privacidad,
+     `tasks`, `analyze`, `implement` por historias, pruebas, `converge` y cierre.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
      apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.
