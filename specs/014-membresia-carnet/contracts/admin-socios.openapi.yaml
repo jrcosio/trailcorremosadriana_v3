@@ -276,7 +276,8 @@ paths:
         la cuenta; Alta inicial; Vencimiento; Renovación; Origen del alta. Estados en palabras,
         fechas dd/mm/aaaa (Europe/Madrid). Las celdas que empiezan por =, +, -, @, tabulador o
         retorno llevan un apóstrofo delante. Exactamente un registro de auditoría por petición,
-        con los filtros y el número de filas, también si solo hay cabecera.
+        con los filtros (de q solo consta busqueda: true) y el número de filas, también si solo hay
+        cabecera.
       security: [{ sesion: [] }]
       parameters:
         - { $ref: "#/components/parameters/Q" }

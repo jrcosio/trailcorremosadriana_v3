@@ -515,9 +515,10 @@ que el carnet se ve.
   distinguir los casos.
 - **FR-027**: Si el servicio no responde MUST mostrar «No se ha podido verificar» con un botón
   Reintentar.
-- **FR-028**: Las comprobaciones que no resultan en un socio activo MUST limitarse por origen de
-  red de forma persistente (30 en 15 minutos); al superarlo se muestra un aviso con los minutos de
-  espera.
+- **FR-028**: Las comprobaciones que no resultan en un socio activo, y las de direcciones mal
+  formadas, MUST limitarse por origen de red de forma persistente (30 en 15 minutos). Al
+  superarlo, mientras dura el bloqueo no se comprueba ningún código desde ese origen, tampoco uno
+  vigente, y se muestra un aviso con los minutos de espera que no revela nada del código.
 - **FR-029**: La página y la respuesta del verificador MUST ser no indexables y no almacenables en
   caché, no enviar su dirección a terceros, no cargar recursos de terceros ni analítica, y el
   código del carnet MUST NOT escribirse en ningún registro.
@@ -540,14 +541,19 @@ que el carnet se ve.
 - **FR-033**: El administrador MUST poder exportar el listado filtrado a un archivo de hoja de
   cálculo con las mismas filas que el filtro. Se abre con tildes correctas en una hoja de cálculo
   en español y cualquier celda que empiece por «=», «+», «-», «@», tabulador o retorno se trata
-  como texto. Cada exportación queda auditada con los filtros y el número de filas.
+  como texto. Lleva solo las columnas del listado más los apellidos y el estado de la cuenta
+  (número, nombre, apellidos, correo, modalidad, estado de la membresía, estado de la cuenta,
+  alta inicial, vencimiento, renovación y origen del alta): ni teléfono, ni tallas, ni otros
+  datos del perfil. Cada exportación queda auditada con los filtros y el número de filas; del
+  texto buscado solo consta que hubo búsqueda, porque puede ser un correo o un nombre y la
+  auditoría no guarda datos personales (feature 013).
 - **FR-034**: El administrador MUST poder suspender y reactivar una membresía con un motivo de 3 a
   500 caracteres y control de versión (aviso de conflicto si cambió). La suspensión tiene efecto
   en la siguiente comprobación; la reactivación no crea anualidades ni equivale a un pago.
-- **FR-035**: El administrador MUST poder regenerar el carnet de un socio, con confirmación y
-  motivo; queda auditado.
-- **FR-036**: El administrador MUST poder revocar una anualidad con un motivo; revocar una ya
-  revocada es un conflicto. Queda auditado.
+- **FR-035**: El administrador MUST poder regenerar el carnet de un socio, con confirmación y un
+  motivo de 3 a 500 caracteres; queda auditado.
+- **FR-036**: El administrador MUST poder revocar una anualidad con un motivo de 3 a 500
+  caracteres; revocar una ya revocada es un conflicto. Queda auditado.
 
 **Panel: planes**
 
@@ -574,14 +580,19 @@ que el carnet se ve.
 **Crear cuenta e invitar (decisión P22)**
 
 - **FR-042**: El administrador MUST poder crear una cuenta con nombre, apellidos y correo. Si el
-  correo ya tiene cuenta, el panel lo indica y enlaza a su ficha. La cuenta queda pendiente de
+  correo ya tiene cuenta, el panel lo indica y enlaza a su ficha (solo el panel lo sabe; las
+  respuestas públicas siguen siendo uniformes). La cuenta queda pendiente de
   activar y se envía a ese correo un enlace de un solo uso válido durante 7 días.
 - **FR-043**: Al abrir el enlace, la persona MUST fijar su contraseña (con la política de la
   decisión P20) y aceptar las condiciones; la cuenta queda activada, con el correo confirmado y la
   sesión iniciada. Un enlace usado o caducado se explica sin dar detalles y ofrece cómo pedir otro.
-- **FR-044**: Una cuenta pendiente de activar MUST NOT poder entrar con contraseña. Pedir la
-  recuperación de la contraseña o registrarse con ese correo responde igual que siempre (sin
-  revelar nada) y reenvía la invitación.
+  Como los enlaces de la feature 013, el de invitación se retira de la barra de direcciones al
+  abrirlo, la página no envía su dirección a terceros y los intentos con enlaces no válidos se
+  limitan por origen de red.
+- **FR-044**: Una cuenta pendiente de activar MUST NOT poder entrar con contraseña: el acceso
+  falla con el mismo mensaje y en un tiempo comparable al de un correo sin cuenta. Pedir la
+  recuperación de la contraseña, registrarse con ese correo o pedir de nuevo el enlace de
+  confirmación responde igual que siempre (sin revelar nada) y reenvía la invitación.
 - **FR-045**: El administrador MUST poder reenviar la invitación (el enlace anterior deja de valer)
   y registrar la anualidad de una cuenta pendiente de activar.
 - **FR-046**: Crear, reenviar y aceptar una invitación MUST quedar auditado.
@@ -600,7 +611,7 @@ que el carnet se ve.
 - **FR-050**: Con el área apagada por configuración, el verificador, las pantallas y todas las
   rutas nuevas MUST responder como inexistentes (404), igual que el resto del área.
 - **FR-051**: En producción, el área MUST NOT poder encenderse sin la clave con la que se generan
-  los códigos de los carnets, que no se guarda en el repositorio.
+  los códigos de los carnets, de al menos 32 caracteres, que no se guarda en el repositorio.
 
 **Calidad**
 
@@ -651,8 +662,9 @@ que el carnet se ve.
 - **SC-003**: En el instante del vencimiento, con un margen de 1 segundo, el carnet y el
   verificador dejan de reconocer al socio sin ninguna intervención ni tarea programada.
 - **SC-004**: Los casos no activos (caducada, suspendida, carnet revocado o regenerado, cuenta
-  suspendida o dada de baja y código desconocido) producen respuestas idénticas y ninguna contiene
-  un dato personal.
+  suspendida o dada de baja y código desconocido) producen respuestas idénticas, ninguna contiene
+  un dato personal y su tiempo medio de respuesta no difiere en más de 100 ms entre casos en 20
+  comprobaciones de cada uno.
 - **SC-005**: En 20 repeticiones de dos altas simultáneas para la misma cuenta se crea siempre un
   solo socio con un solo número, y nunca se registran anualidades solapadas.
 - **SC-006**: Los totales del resumen y del listado coinciden al 100 % con un recuento
@@ -685,8 +697,9 @@ que el carnet se ve.
   invitada o sin confirmar (P22); el carnet se ve en el inicio, que una cuenta sin confirmar ya
   puede ver (BASE_COMUN §2).
 - **El código del carnet** se deriva de una clave del servidor, de modo que se puede mostrar el
-  mismo en varios dispositivos guardando solo su huella. Si la clave cambiara, cada carnet se
-  regenera la siguiente vez que su socio lo abre.
+  mismo en varios dispositivos guardando solo su huella. Cambiar la clave (solo ante un
+  compromiso) deja sin valor al instante todos los QR emitidos, y cada carnet se regenera la
+  siguiente vez que su socio lo abre.
 - **El QR se genera en el servidor** como gráfico vectorial propio, sin librerías nuevas en el
   navegador ni recursos externos.
 - **Límite del verificador**: solo cuentan las comprobaciones que no resultan en un socio activo,

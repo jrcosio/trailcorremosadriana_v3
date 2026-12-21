@@ -43,6 +43,16 @@
       `area:verificar-carnet` y el token fuera del registro de uvicorn.
 
     BASE_COMUN actualizada en el mismo commit (§2, §3, §4.1, §5, §6 y §9).
+  - `checklist` ✅: `checklists/seguridad-privacidad.md`, 36 preguntas revisadas por el autor.
+    Nueve huecos corregidos en la spec antes de marcar:
+    - SC-004: el tiempo del verificador (menos de 100 ms en 20 comprobaciones de cada caso);
+    - FR-028: qué cuenta en el límite y que el bloqueo frena también un código vigente;
+    - FR-051: la clave del carnet con 32 caracteres o más; «Assumptions»: cambiarla invalida los
+      QR al instante;
+    - FR-035 y FR-036: motivos de 3 a 500 caracteres;
+    - FR-033: columnas mínimas del CSV y auditoría sin el texto buscado;
+    - FR-042–FR-044: la invitación, indistinguible en el acceso (también en el tiempo) y
+      protegida en la URL.
 - **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
@@ -450,8 +460,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **014-membresia-carnet**: `checklist` de seguridad y privacidad,
-     `tasks`, `analyze`, `implement` por historias, pruebas, `converge` y cierre.
+  1. Seguir el ciclo de la **014-membresia-carnet**: `tasks`, `analyze`, `implement` por
+     historias, pruebas, `converge` y cierre.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
      apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.

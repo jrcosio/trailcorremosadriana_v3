@@ -310,7 +310,7 @@ la constitución, la spec (FR/SC) o una decisión del propietario (P#). Se apoya
 
   Además: `plan.actualizado` (entidad `plan`, con los campos cambiados antes y después),
   `socios.exportados` (entidad `exportacion`, `entidad_id='socios'`, con los filtros y el número
-  de filas) y las tres de la invitación (R12). El motivo de cada acción va en la columna `motivo`.
+  de filas; de `q` solo consta `busqueda: true`, porque puede ser un correo o un nombre) y las tres de la invitación (R12). El motivo de cada acción va en la columna `motivo`.
 - **Razón**: FR-015, FR-033, FR-035, FR-036, FR-046 y SC-007 (exactamente un registro por
   exportación).
 
@@ -544,7 +544,9 @@ la constitución, la spec (FR/SC) o una decisión del propietario (P#). Se apoya
   - **Fórmulas**: cualquier celda que empiece por `=`, `+`, `-`, `@`, tabulador o retorno lleva
     un apóstrofo delante (FR-033, SC-007).
   - **Auditoría**: exactamente un `socios.exportados` por petición, con los filtros y el número
-    de filas, también con el filtro vacío (solo la cabecera).
+    de filas, también con el filtro vacío (solo la cabecera). El texto de `q` no se guarda (puede
+    ser un correo o un nombre, y la auditoría de la 013 no guarda datos personales): solo
+    `busqueda: true`.
 - **Razón**: FR-033, US5 y ficha §10. Una hoja de cálculo en español abre así el archivo con las
   tildes correctas.
 
