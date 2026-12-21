@@ -53,6 +53,12 @@
     - FR-033: columnas mínimas del CSV y auditoría sin el texto buscado;
     - FR-042–FR-044: la invitación, indistinguible en el acceso (también en el tiempo) y
       protegida en la URL.
+  - `tasks` ✅: `tasks.md` con 98 tareas (T001–T004, la preparación, ya hechas):
+    - base bloqueante T005–T027;
+    - MVP US1–US4 en T028–T054, con punto de control al final;
+    - US5, US6, US7, US10, US8 y US9 en T055–T091;
+    - pulido T092–T098: documentación, verificación en navegador, regresión, capturas
+      «después», área apagada, `converge` y cierre.
 - **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
@@ -460,8 +466,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **014-membresia-carnet**: `tasks`, `analyze`, `implement` por
-     historias, pruebas, `converge` y cierre.
+  1. Seguir el ciclo de la **014-membresia-carnet**: `analyze`, `implement` por historias
+     (desde T005), pruebas, `converge` y cierre.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
      apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.
