@@ -31,8 +31,12 @@ def _plan_resumen(plan: PlanResumen | PlanSocio | None) -> dict[str, str] | None
 # ── Área del corredor ──────────────────────────────────────────────────────────────────────
 
 
-def membresia_corredor(e: EstadoMembresia) -> dict[str, Any]:
-    """Campo `membresia` de `GET /api/area/yo` (esquema Membresia)."""
+def membresia_corredor(e: EstadoMembresia, pago_abierto_id: int | None = None) -> dict[str, Any]:
+    """Campo `membresia` de `GET /api/area/yo` (esquema Membresia).
+
+    Feature 015 · US3 (FR-030): `pago_abierto_id` es el pago de cuota sin terminar, también al
+    renovar, para que el inicio ofrezca «Consultar el estado».
+    """
     return {
         "estado": e.estado,
         "numero": e.numero,
@@ -40,6 +44,7 @@ def membresia_corredor(e: EstadoMembresia) -> dict[str, Any]:
         "renovacion": e.renovacion,
         "vigente_hasta": _fecha(e.vigente_hasta),
         "caducada_en": _fecha(e.caducada_en),
+        "pago_abierto_id": pago_abierto_id,
     }
 
 

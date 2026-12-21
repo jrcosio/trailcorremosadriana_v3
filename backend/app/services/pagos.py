@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 import uuid
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
@@ -34,6 +34,7 @@ from app.pagos.pasarela import (
     AVISO_SESION_COMPLETADA,
     COBRO_PAGADO,
     COBRO_SIN_PAGAR,
+    SESION_CADUCADA,
     SESION_COMPLETADA,
     AvisoPasarela,
     ErrorPasarela,
@@ -43,7 +44,7 @@ from app.pagos.pasarela import (
 )
 from app.pagos.pasarela import resumir_error as _resumir
 from app.services import auditoria, correo, membresia, planes
-from app.services.errores import Conflicto
+from app.services.errores import Conflicto, NoEncontrado
 from app.services.fechas import MADRID, a_iso
 from app.services.membresia import DatoInvalido, EstadoMembresia
 
@@ -847,16 +848,17 @@ def _evento_bloqueado(db: Session, aviso: AvisoPasarela) -> EventoStripe:
 
 def procesar_aviso(
     db: Session, aviso: AvisoPasarela, ajustes: Settings, ahora: datetime | None = None
-) -> None:
+) -> int | None:
     """Procesa un aviso con la firma ya verificada, en una transacción (research R6).
 
     Un aviso ya `procesado` o `ignorado` no hace nada (FR-019). No hace `commit`: la ruta lo
-    hace y solo entonces responde 2xx (FR-022).
+    hace y solo entonces responde 2xx (FR-022). Devuelve el pago del aviso, si lo hay, para pedir
+    después el recibo de un cobro (US3, R10).
     """
     ahora = ahora or membresia.ahora_utc()
     evento = _evento_bloqueado(db, aviso)
     if evento.estado in ("procesado", "ignorado"):
-        return
+        return evento.pago_id
     evento.intentos += 1
     estado = "procesado"
     pago_id = None
@@ -882,6 +884,7 @@ def procesar_aviso(
     evento.estado, evento.procesado_en, evento.pago_id = estado, ahora, pago_id
     evento.ultimo_error = None
     db.flush()
+    return pago_id
 
 
 def registrar_error_aviso(db: Session, aviso: AvisoPasarela, exc: BaseException) -> None:
@@ -913,3 +916,109 @@ def registrar_error_aviso(db: Session, aviso: AvisoPasarela, exc: BaseException)
         )
     )
     db.commit()
+
+
+# ── Estado de un pago desde la página de resultado (US3, research R10) ──────────────────────
+
+PAGO_NO_ENCONTRADO = "No encontramos ese pago."
+# Como mucho una consulta a Stripe cada cinco segundos por pago, aunque haya varias pestañas.
+REFRESCO = timedelta(seconds=5)
+
+
+def _toca_consultar(db: Session, pago_id: int, ahora: datetime) -> bool:
+    """Reserva la consulta a Stripe de este pago (`consultado_en`) y confirma la reserva.
+
+    El `UPDATE … RETURNING` es atómico: de dos peticiones simultáneas, solo una la consigue.
+    """
+    reservado = db.scalar(
+        update(Pago)
+        .where(
+            Pago.id == pago_id,
+            (Pago.consultado_en.is_(None)) | (Pago.consultado_en < ahora - REFRESCO),
+        )
+        .values(consultado_en=ahora)
+        .returning(Pago.id)
+    )
+    db.commit()
+    return reservado is not None
+
+
+def _aplicar_sesion(
+    db: Session, sesion: SesionPago, ajustes: Settings, ahora: datetime, origen: str
+) -> None:
+    """Lo que dice Stripe de la sesión, con las mismas reglas que el aviso (FR-019, FR-029)."""
+    if sesion.estado == SESION_COMPLETADA:
+        aplicar_cobro(db, sesion, ajustes, ahora)
+    elif sesion.estado == SESION_CADUCADA:
+        marcar_caducado(db, sesion, origen)
+
+
+def _sin_recibo(pago: Pago) -> bool:
+    return pago.estado in ESTADOS_COBRADOS and not pago.url_recibo and bool(pago.stripe_checkout_id)
+
+
+def consultar(
+    db: Session,
+    cuenta_id: int,
+    pago_id: int,
+    pasarela: Pasarela | None,
+    ajustes: Settings,
+    ahora: datetime | None = None,
+) -> tuple[Pago, bool]:
+    """El pago de la cuenta, actualizado con Stripe si sigue abierto (R10, FR-027–FR-029).
+
+    El filtro por cuenta va en la misma sentencia: un pago ajeno o inexistente da el mismo 404
+    (FR-028). La petición en sí nunca activa nada; si Stripe no responde, se devuelve el estado
+    guardado. Devuelve además si hay que pedir el recibo tras responder (cobrado y sin él).
+    """
+    ahora = ahora or membresia.ahora_utc()
+    consulta = select(Pago).where(Pago.id == pago_id, Pago.cuenta_id == cuenta_id)
+    pago = db.scalar(consulta)
+    if pago is None:
+        raise NoEncontrado(PAGO_NO_ENCONTRADO)
+    abierto_ = pago.estado in ESTADOS_ABIERTOS and pago.stripe_checkout_id is not None
+    if pasarela is None or not (abierto_ or _sin_recibo(pago)):
+        return pago, False
+    if not _toca_consultar(db, pago.id, ahora):
+        return pago, False
+    if abierto_:
+        try:
+            sesion = pasarela.obtener_sesion(pago.stripe_checkout_id or "")
+        except ErrorPasarela as exc:
+            registro.warning(
+                "Stripe no respondió sobre el pago %s: %s", pago_id, resumir_error(exc)
+            )
+        else:
+            _aplicar_sesion(db, sesion, ajustes, ahora, "consulta")
+            db.commit()
+        pago = db.scalars(consulta.execution_options(populate_existing=True)).one()
+    return pago, _sin_recibo(pago)
+
+
+def completar_recibo(fabrica: Callable[[], Session], pasarela: Pasarela, pago_id: int) -> None:
+    """Pide a Stripe la página del recibo de un pago cobrado y la guarda si aún no la tiene.
+
+    Se ejecuta después de responder (`BackgroundTasks`), con una sesión propia. Si falla, lo
+    vuelve a intentar la siguiente consulta del resultado y, en último término, `revisar-pagos`
+    (R10 y R12): `url_recibo` nulo en un pago cobrado es el estado persistente que lo indica.
+    """
+    with fabrica() as db:
+        pago = db.get(Pago, pago_id)
+        if pago is None or not _sin_recibo(pago):
+            return
+        sesion_id = pago.stripe_checkout_id or ""
+        db.rollback()
+        try:
+            sesion = pasarela.obtener_sesion(sesion_id, con_recibo=True)
+        except ErrorPasarela as exc:
+            registro.warning(
+                "No se ha podido obtener el recibo del pago %s: %s", pago_id, resumir_error(exc)
+            )
+            return
+        url = sesion.url_recibo
+        if not url or not url.startswith("https://"):
+            return
+        db.execute(
+            update(Pago).where(Pago.id == pago_id, Pago.url_recibo.is_(None)).values(url_recibo=url)
+        )
+        db.commit()

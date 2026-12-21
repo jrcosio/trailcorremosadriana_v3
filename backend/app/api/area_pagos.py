@@ -4,8 +4,8 @@ Mi membresía, iniciar el pago, Mis pagos, el estado de un pago y anularlo (P26)
 `requiere_cuenta` y escrituras con Origin, sesión y CSRF. Con el área apagada, 404 (FR-057).
 """
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy.orm import Session
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Request
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.deps import SIN_SESION, ajustes
 from app.api.deps_area import (
@@ -17,18 +17,41 @@ from app.api.deps_area import (
     requiere_escritura_verificada,
 )
 from app.core.db import get_db
-from app.models import Cuenta
+from app.models import Cuenta, Pago
 from app.pagos import obtener_pasarela
 from app.pagos.pasarela import Pasarela
 from app.schemas.area_membresia import membresia_corredor
-from app.schemas.area_pagos import InicioPago, membresia_pagos, pago_corredor, plan_membresia
-from app.services import limites, pagos
+from app.schemas.area_pagos import (
+    InicioPago,
+    membresia_pagos,
+    membresia_resultado,
+    pago_corredor,
+    pago_resultado,
+    plan_membresia,
+)
+from app.services import limites, membresia, pagos
 from app.services.sesiones_cuenta import SesionCuentaValida
 
 router = APIRouter(prefix="/api/area", tags=["area-pagos"], dependencies=[Depends(area_activa)])
 
 # BASE_COMUN §5: 10 inicios de pago por cuenta y hora.
 INICIOS_POR_HORA = 10
+# Identificadores de `pagos.id` (BigInteger): fuera de rango, 400 y no un error de la base.
+ID_MAXIMO = 2**63 - 1
+
+
+def fabrica_de(request: Request) -> sessionmaker[Session]:
+    """Sesiones propias para lo que se hace después de responder (`BackgroundTasks`)."""
+    return sessionmaker(bind=request.app.state.engine, expire_on_commit=False)
+
+
+def resultado(db: Session, pago: Pago) -> dict:
+    """Esquema ResultadoPago: número y vigencia solo si el pago concedió una anualidad."""
+    vista = pagos.vistas(db, [pago])[pago.id]
+    bloque = None
+    if vista.con_anualidad:
+        bloque = membresia_resultado(membresia.estado(db, pago.cuenta_id))
+    return pago_resultado(pago, vista, bloque)
 
 
 @router.get("/yo/membresia")
@@ -43,7 +66,7 @@ def mi_membresia(
         raise HTTPException(status_code=401, detail=SIN_SESION)
     d = pagos.datos_membresia(db, cuenta, ajustes(request))
     return membresia_pagos(
-        membresia=membresia_corredor(d.estado),
+        membresia=membresia_corredor(d.estado, d.pago_abierto.id if d.pago_abierto else None),
         pagos_disponibles=d.pagos_disponibles,
         motivo_no_disponible=d.motivo_no_disponible,
         bloqueo=d.bloqueo,
@@ -84,3 +107,24 @@ def iniciar_pago(
         db.rollback()
         raise HTTPException(status_code=503, detail=pagos.NO_SE_PUDO_INICIAR) from None
     return {"pago_id": inicio.pago_id, "checkout_url": inicio.checkout_url}
+
+
+@router.get("/yo/pagos/{pago_id}")
+def estado_pago(
+    request: Request,
+    tareas: BackgroundTasks,
+    pago_id: int = Path(ge=1, le=ID_MAXIMO),
+    sesion: SesionCuentaValida = Depends(requiere_cuenta),
+    pasarela: Pasarela | None = Depends(obtener_pasarela),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Estado de un pago propio para la página de resultado (US3, research R10).
+
+    404 si es de otra cuenta o no existe, sin decir cuál (FR-028). Si sigue abierto, el servidor
+    puede consultar Stripe (como mucho cada 5 s por pago) y aplicar el cobro con las reglas de una
+    sola vez; la petición en sí no activa nada (FR-013, FR-029).
+    """
+    pago, pedir_recibo = pagos.consultar(db, sesion.cuenta_id, pago_id, pasarela, ajustes(request))
+    if pedir_recibo and pasarela is not None:
+        tareas.add_task(pagos.completar_recibo, fabrica_de(request), pasarela, pago.id)
+    return resultado(db, pago)

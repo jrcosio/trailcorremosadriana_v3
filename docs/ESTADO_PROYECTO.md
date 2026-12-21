@@ -151,6 +151,31 @@
 
       Comprobado: pytest **1073** (+32: 24 casos del webhook y 8 de las plantillas), ruff; en el
       navegador, 15/15 con avisos firmados por el script a través de Caddy.
+    - US3 ✅ (T045–T051), volver de Stripe y ver «Verificando el pago»:
+      - `GET /api/area/yo/pagos/{id}`: el estado que ha confirmado el servidor, con el número de
+        socio y la vigencia si se concedió; un pago ajeno o inexistente da el mismo 404 y un
+        identificador no válido, 400;
+      - con el pago abierto, el servidor pregunta a Stripe como mucho una vez cada 5 s por pago
+        (`UPDATE … RETURNING` sobre `consultado_en`, también con varias pestañas) y aplica el
+        cobro o la caducidad con las mismas reglas del aviso; si Stripe no responde, devuelve
+        el estado guardado;
+      - el recibo (solo `https://`) se pide después de responder, desde la consulta y desde el
+        aviso; si falla, lo completa la siguiente consulta;
+      - `ResultadoPago.tsx`: «Verificando el pago» en una región `aria-live="polite"` con
+        consultas espaciadas (unos 62 s), que se pausan con la pestaña oculta y se reanudan al
+        volver; «Pago confirmado», «Pago recibido y en revisión» (nunca como alta), «Pago no
+        completado» (`cancelado=1` o cerrado), «Sigue pendiente de confirmar» y «No encontramos
+        ese pago»; sin sesión, entrar y volver al mismo resultado;
+      - `GET /yo` lleva `membresia.pago_abierto_id`, y el inicio ofrece «Consultar el estado»
+        también al renovar (activa o caducada), junto al carnet o a «Renovar» (FR-030).
+
+      Comprobado:
+      - pytest **1097** (+24: los casos de la consulta y del pago abierto en el inicio), ruff;
+      - vitest **740** (+40: 14 del resultado y del inicio, 26 textos en la ortografía),
+        typecheck y build (`index` 304,97 kB, `Area` 71,51 kB);
+      - `verificar-area-pagos.mjs`, 24/24 (detalle en «Pruebas ejecutadas»);
+      - regresión: `verificar-area-membresia.mjs` 51/51 y `verificar-area-cuentas.mjs` 57/57
+        (su barra lateral esperada se actualiza con «Cuotas y pagos» e «Incidencias», R18).
 - **014-membresia-carnet ✅** (rama `014-membresia-carnet`, fusionada en `main` con `--no-ff` el
   2026-12-21, y subida a `origin` el mismo día): planes, anualidades, carnet y verificador. Ciclo
   SDD completo:
@@ -1063,8 +1088,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **015-pagos-stripe**: `implement` del MVP desde US3 (T045, retorno de
-     Stripe y «Verificando el pago»). La
+  1. Seguir el ciclo de la **015-pagos-stripe**: `implement` del MVP con US4 (T052, renovar sin
+     perder días) y el punto de control del MVP (T056). La
      validación con Stripe en modo de pruebas (T101–T103) espera a que el propietario prepare
      `.env.stripe-pruebas` y `stripe listen`.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
@@ -1359,6 +1384,7 @@
 | 2026-12-21 | 015 | Base (T005–T026): pytest completo y de los archivos nuevos (`test_pagos_configuracion`, `test_pagos_migracion`, `test_pagos_pasarela`), ruff, vitest, typecheck, build, migración local, `verificar-rutas` con el área encendida y apagada, `deploy.sh` con shellcheck y bash 3.2 | pytest **998 passed** (20 de configuración, 56 de migración con la de la 014 adaptada, 35 de la pasarela); ruff correcto (172 archivos); vitest **650 passed**; typecheck correcto; `index` 304,98 kB (+1,26 kB: las dos opciones nuevas del panel), `Area` 54,24 kB y `AreaAdmin` 74,94 kB; `0012 → 0013_pagos` y `/api/ready` «disponible»; rutas 78/80 encendida y 78/80 apagada (todo el área y `POST /api/stripe/webhook` en 404), los 2 fallos conocidos de `proxima-edicion`; shellcheck sin avisos y seis casos del bloque de pagos correctos |
 | 2026-12-21 | 015 | US1 (T028–T036): pytest completo y de `test_pagos_checkout`, `test_membresia_estado`, `test_admin_planes` y `test_carnet`; ruff; vitest, typecheck y build; `verificar-area-pagos.mjs` (US1) y `verificar-area-membresia.mjs` de la 014 como regresión | pytest **1041 passed** (los cuatro archivos, 113); ruff correcto; vitest **700 passed**; typecheck correcto; `index` 304,98 kB (sin cambios), `Area` 63,03 kB. Navegador: sin credenciales, «El alta está temporalmente indisponible» sin botón de pago ni pago creado; el resumen con sus seis datos y sin textos de reembolso; los bloqueos (sin verificar con «Reenviar», suspendida y cuota pagada por delante) a 360, 768, 1024 y 1440 px con axe 0 y sin desbordamiento; «Continuar al pago» en 3 pulsaciones (SC-001); la petición solo lleva `plan` y `renovacion`; con la clave ficticia Stripe rechaza el pago, se ve «No se ha podido iniciar el pago» con «Reintentar» y el pago queda `fallido` sin sesión; sin errores de JavaScript ni peticiones a otros orígenes; API restaurada y datos como estaban. 014: 51/51 |
 | 2026-12-21 | 015 | US2 (T038–T043): pytest completo y de `test_pagos_webhook` y `test_correo`; ruff; `verificar-area-pagos.mjs` (US1 y US2) | pytest **1073 passed**: diez avisos iguales en serie y diez a la vez dejan un pago cobrado, una anualidad, un correo y un aviso `procesado` con 1 intento; firma ausente, inválida, de otro secreto, cuerpo alterado, antigua (301 s) o vacía → 400 sin registro; 413 por encima de 256 KiB sin verificar; 503 sin configuración; con `PAGOS_ACTIVOS=no` se procesa; área apagada → 404; un fallo a mitad no deja nada (ni el número de socio) y la repetición lo completa con 2 intentos. Navegador 15/15: el aviso firmado a través de Caddy deja el pago «pagado» con su anualidad, el socio y un correo en Mailpit; repetido, nada más; con la firma alterada o de otro secreto, 400 sin registro |
+| 2026-12-21 | 015 | US3 (T045–T050): pytest completo y de `test_pagos_consulta`, `test_pagos_webhook`, `test_area_acceso`, `test_carnet`, `test_membresia_estado` y `test_pagos_checkout`; ruff; vitest, typecheck y build; `verificar-area-pagos.mjs` (US1, US2 y US3); `verificar-area-membresia.mjs` y `verificar-area-cuentas.mjs` como regresión | pytest **1097 passed** (los seis archivos, 108; un aviso de pydantic sobre el alias `q` en la prueba de diez avisos a la vez, del arranque concurrente de la aplicación, no del código nuevo); ruff correcto; vitest **740 passed**; typecheck correcto; `index` 304,97 kB, `Area` 71,51 kB. Navegador 24/24: el inicio con un pago sin terminar enlaza «Consultar el estado» a su resultado; «Verificando el pago» en `aria-live="polite"` sin activar nada; tras el aviso firmado, «Pago confirmado» en 0,8 s con el n.º 0004 y la vigencia; «Sigue pendiente de confirmar» tras 11 consultas con el reloj simulado; `cancelado=1` con una sola consulta y el pago sin cambios; un pago ajeno y `?pago=abc` dan «No encontramos ese pago»; la vuelta desde otro origen se ve con sesión y, sin ella, entra y vuelve a `?pago=…&cancelado=1`; una renovación sin terminar muestra el carnet y «Consultar el estado»; axe 0 y sin desbordamiento a 360, 768, 1024 y 1440 px; datos y API como estaban. 014: 51/51; 013: 57/57 |
 
 ## Bloqueos
 

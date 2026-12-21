@@ -301,3 +301,20 @@ p.area-enlaces{font-size:.875rem}
 .area-pago-total{font-weight:800}
 .area-socio>.area-ir-membresia+p{margin-top:16px}
 @media (max-width:480px){.area-pago-resumen{padding:16px}.area-pago-resumen dl{grid-template-columns:minmax(0,1fr);gap:2px}.area-pago-resumen dd{margin-bottom:10px}}
+/*
+ * Feature 015 · US3 · Resultado del pago (research R17, FR-027): una tarjeta con el estado que
+ * confirma el servidor, legible desde 320 px. El icono de «Verificando el pago» gira salvo con
+ * movimiento reducido.
+ */
+.area-resultado{max-width:760px;min-width:0}
+.area-resultado-pago>h2{margin-bottom:14px}
+.area-resultado-pago>p+p{margin-top:12px}
+.area-resultado-concepto{color:var(--forest);font-weight:700}
+.area-resultado-icono-ok{color:var(--forest)}
+.area-resultado-girando{animation:area-giro 1.2s linear infinite}
+@media (prefers-reduced-motion:reduce){.area-resultado-girando{animation:none}}
+.area-resultado-datos{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:10px 20px;margin:20px 0 0}
+.area-resultado-datos dt{font-weight:700}
+.area-resultado-datos dd{margin:0;min-width:0;overflow-wrap:anywhere;color:var(--forest)}
+.area-resultado-pago .text-link{display:inline-flex;align-items:center;gap:6px}
+@media (max-width:480px){.area-resultado-datos{grid-template-columns:minmax(0,1fr);gap:2px}.area-resultado-datos dd{margin-bottom:10px}}

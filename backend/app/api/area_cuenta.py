@@ -300,8 +300,9 @@ def yo(
 
 
 def _yo(db: Session, cuenta: Cuenta) -> dict:
-    """`cuenta_yo` con la membresía calculada ahora (feature 014, US2)."""
-    return cuenta_yo(cuenta, membresia_corredor(membresia.estado(db, cuenta.id)))
+    """`cuenta_yo` con la membresía calculada ahora (feature 014, US2) y el pago abierto (015)."""
+    e = membresia.estado(db, cuenta.id)
+    return cuenta_yo(cuenta, membresia_corredor(e, membresia.pago_de_cuota_abierto(db, cuenta.id)))
 
 
 @router.patch("/yo/perfil")

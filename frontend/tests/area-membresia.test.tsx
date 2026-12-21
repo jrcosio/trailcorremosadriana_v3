@@ -375,7 +375,7 @@ const CON_IMPORTE: PlanArea = {
   motivo_no_contratable: 'El alta en línea está temporalmente indisponible.',
 };
 
-const MEMBRESIA: Membresia = { estado: 'sin_membresia', numero: null, plan: null, renovacion: null, vigente_hasta: null, caducada_en: null };
+const MEMBRESIA: Membresia = { estado: 'sin_membresia', numero: null, plan: null, renovacion: null, vigente_hasta: null, caducada_en: null, pago_abierto_id: null };
 
 /** Texto visible del marcado, sin etiquetas. */
 const texto = (html: string) => html.replace(/<[^>]+>/g, '');

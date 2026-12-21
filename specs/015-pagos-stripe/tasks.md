@@ -306,27 +306,32 @@ pago».
 
 ### Tests for User Story 3
 
-- [ ] T045 [P] [US3] Escribir `backend/tests/test_pagos_consulta.py` (parte de US3):
+- [X] T045 [P] [US3] Escribir `backend/tests/test_pagos_consulta.py` (parte de US3):
   - `GET /api/area/yo/pagos/{id}`: 404 para un pago de otra cuenta o inexistente (FR-028), 401 sin sesión;
   - pendiente con sesión: consulta al doble como mucho una vez cada 5 s por pago aunque haya varias peticiones (`consultado_en`); `complete` → aplica el cobro con las mismas reglas; `expired` → `expirado`; Stripe caído → el estado guardado, sin error;
   - el cobro aplicado por la consulta y por el aviso a la vez → una sola anualidad (FR-019);
   - `url_recibo` se rellena tras el commit y, si falla, se reintenta en la siguiente consulta (y lo completa `revisar-pagos`, T065);
   - SC-004: ninguna variante del retorno (otro identificador, pago no cobrado, `cancelado=1`, parámetros añadidos) cambia nada; la respuesta usa el esquema propio, sin la entidad.
-- [ ] T046 [P] [US3] Añadir a `frontend/tests/area-pagos.test.tsx` el resultado en sus estados: carga, error con Reintentar, sesión caducada (con el destino del resultado), «Verificando el pago» en una región `aria-live="polite"`, «Pago confirmado» con número, vigencia y enlaces al carnet y a Mis pagos, «Pago no completado» con `cancelado=1`, «Sigue pendiente de confirmar» con el correo prometido y el enlace a Mis pagos, y «No encontramos ese pago»
+
+  Evidencia (2026-12-21): `test_pagos_consulta.py` con 18 pruebas (24 casos: el identificador no válido en cuatro variantes y el retorno en cuatro), más el área apagada (404), la cookie del panel (401), cinco pestañas a la vez con una sola consulta a Stripe, un recibo que no es `https://` y el aviso que pide el recibo después de responder; con `test_pagos_webhook.py`, 47 correctas. Añade `pago_abierto_id` en el bloque `membresia` de `GET /yo`, también al renovar (FR-030)
+- [X] T046 [P] [US3] Añadir a `frontend/tests/area-pagos.test.tsx` el resultado en sus estados: carga, error con Reintentar, sesión caducada (con el destino del resultado), «Verificando el pago» en una región `aria-live="polite"`, «Pago confirmado» con número, vigencia y enlaces al carnet y a Mis pagos, «Pago no completado» con `cancelado=1`, «Sigue pendiente de confirmar» con el correo prometido y el enlace a Mis pagos, y «No encontramos ese pago»
+
+  Evidencia (2026-12-21): 14 pruebas nuevas en `area-pagos.test.tsx` (la dirección de vuelta, qué se ve tras cada respuesta, cuándo se sigue esperando, los estados con en revisión, caducado, anulado, fallido y reembolsado, y el inicio con el pago abierto también al renovar); vitest 740 correctas (700 antes), con los 26 textos nuevos de `TEXTOS` revisados por `ortografia.test.tsx`
 
 ### Implementation for User Story 3
 
-- [ ] T047 [US3] Implementar `consultar(db, cuenta_id, pago_id, pasarela, ajustes, ahora)` en `backend/app/services/pagos.py` (R10): filtro por `cuenta_id` en la misma sentencia, refresco limitado con `UPDATE … RETURNING` sobre `data-model.md` `Pago.consultado_en`, y el recibo (`data-model.md` `Pago.url_recibo`, solo `https://`) pedido tras el commit con `BackgroundTasks`, también desde el aviso
-- [ ] T048 [US3] Implementar `GET /yo/pagos/{id}` en `backend/app/api/area_pagos.py` (`requiere_cuenta`, `id` entero) con el esquema `pago_resultado` (estado en palabras, número de socio y fin de la vigencia si se concedió)
-- [ ] T049 [US3] Implementar `frontend/src/area/pantallas/ResultadoPago.tsx` (R17): consulta con `esperasConsulta()`, se detiene en un estado final o al ocultarse la pestaña y se reanuda al volver; `cancelado=1` solo cambia el texto. Resuelve los cinco estados del área con el componente `Estado` (FR-058). Sin sesión, el estado `sesion_caducada` lleva a entrar con `destino` igual a la dirección del resultado. En `frontend/src/area/pantallas/Inicio.tsx`, con un pago abierto, «Tienes un pago sin terminar» con «Consultar el estado» (FR-030)
-- [ ] T050 [US3] Ampliar `frontend/scripts/verificar-area-pagos.mjs` con el resultado:
+- [X] T047 [US3] Implementar `consultar(db, cuenta_id, pago_id, pasarela, ajustes, ahora)` en `backend/app/services/pagos.py` (R10): filtro por `cuenta_id` en la misma sentencia, refresco limitado con `UPDATE … RETURNING` sobre `data-model.md` `Pago.consultado_en`, y el recibo (`data-model.md` `Pago.url_recibo`, solo `https://`) pedido tras el commit con `BackgroundTasks`, también desde el aviso
+- [X] T048 [US3] Implementar `GET /yo/pagos/{id}` en `backend/app/api/area_pagos.py` (`requiere_cuenta`, `id` entero) con el esquema `pago_resultado` (estado en palabras, número de socio y fin de la vigencia si se concedió)
+- [X] T049 [US3] Implementar `frontend/src/area/pantallas/ResultadoPago.tsx` (R17): consulta con `esperasConsulta()`, se detiene en un estado final o al ocultarse la pestaña y se reanuda al volver; `cancelado=1` solo cambia el texto. Resuelve los cinco estados del área con el componente `Estado` (FR-058). Sin sesión, el estado `sesion_caducada` lleva a entrar con `destino` igual a la dirección del resultado. En `frontend/src/area/pantallas/Inicio.tsx`, con un pago abierto, «Tienes un pago sin terminar» con «Consultar el estado» (FR-030)
+- [X] T050 [US3] Ampliar `frontend/scripts/verificar-area-pagos.mjs` con el resultado:
   - un pago pendiente muestra «Verificando el pago»; tras enviar el aviso firmado pasa a «Pago confirmado» con el número, en menos de 10 s (SC-002);
   - sin confirmación, «Sigue pendiente de confirmar» al agotar la espera, con `page.clock` para no esperar un minuto;
   - `cancelado=1` muestra «Pago no completado» y el pago no cambia;
   - el pago de otra cuenta muestra «No encontramos ese pago»;
   - retorno sin sesión desde un enlace de `page.setContent` (otro origen): pide entrar y, tras entrar, vuelve a la consulta del mismo pago (FR-031);
   - el resultado en cada estado y el inicio del área con «Tienes un pago sin terminar» y «Consultar el estado», con axe a 0 y sin desbordamiento a 360, 768, 1024 y 1440 px.
-- [ ] T051 [US3] Seguimiento de US3 en los tres documentos; commit `feat(015): retorno de Stripe y consulta del estado del pago (US3)`
+  Evidencia (2026-12-21): 24 OK y salida 0 (US1, US2 y US3). «Pago confirmado» 0,8 s después del aviso, con el n.º 0004; «Sigue pendiente de confirmar» tras 11 consultas con el reloj simulado; `cancelado=1` con una sola consulta y el pago sin cambios; vuelta desde `page.setContent` con sesión (se ve el resultado) y sin ella (entra y vuelve a `?pago=…&cancelado=1`); axe 0 y sin desbordamiento en el inicio y en cinco estados del resultado a 360, 768, 1024 y 1440 px; datos restaurados
+- [X] T051 [US3] Seguimiento de US3 en los tres documentos; commit `feat(015): retorno de Stripe y consulta del estado del pago (US3)`
 
 ---
 

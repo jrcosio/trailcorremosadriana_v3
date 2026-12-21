@@ -387,7 +387,7 @@ const yo = (verificada: boolean, perfil: Partial<CuentaYo['perfil']> = {}): Cuen
     ...perfil,
   },
   // Feature 014: `membresia` deja de ser el marcador de la 013 y lleva el estado calculado.
-  membresia: { estado: 'sin_membresia', numero: null, plan: null, renovacion: null, vigente_hasta: null, caducada_en: null },
+  membresia: { estado: 'sin_membresia', numero: null, plan: null, renovacion: null, vigente_hasta: null, caducada_en: null, pago_abierto_id: null },
   puede: { editar_perfil: verificada, cambiar_password: verificada },
 });
 

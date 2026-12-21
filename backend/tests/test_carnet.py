@@ -91,6 +91,7 @@ def test_yo_de_socio_vigente(base_migrada: str, corredor: Callable[..., TestClie
         "renovacion": "manual",
         "vigente_hasta": a_iso(fin_de(base_migrada, s["anualidad_id"])),
         "caducada_en": None,
+        "pago_abierto_id": None,
     }
 
 

@@ -81,12 +81,23 @@ components:
         moneda: { type: string, const: EUR }
         contratable: { type: boolean, description: "research R14" }
         motivo_no_contratable: { type: [string, "null"] }
+    MembresiaConPago:
+      description: >
+        Bloque `membresia` de GET /api/area/yo y de MiMembresia: el esquema Membresia de la 014
+        más el pago de cuota sin terminar, también al renovar, para que el inicio ofrezca
+        «Consultar el estado» (FR-030, US3).
+      allOf:
+        - { $ref: "../../014-membresia-carnet/contracts/area-membresia.openapi.yaml#/components/schemas/Membresia" }
+        - type: object
+          required: [pago_abierto_id]
+          properties:
+            pago_abierto_id: { type: [integer, "null"], description: "Pago de cuota pendiente o procesando con sesión de Stripe" }
     MiMembresia:
       type: object
       description: Todo lo que necesita /area-penasagra/membresia en una llamada (research R15).
       required: [membresia, pagos_disponibles, motivo_no_disponible, bloqueo, planes, pago_abierto, finalidad, inicio_previsto, condiciones]
       properties:
-        membresia: { $ref: "../../014-membresia-carnet/contracts/area-membresia.openapi.yaml#/components/schemas/Membresia" }
+        membresia: { $ref: "#/components/schemas/MembresiaConPago" }
         pagos_disponibles: { type: boolean }
         motivo_no_disponible: { type: [string, "null"], example: "El alta en línea está temporalmente indisponible. La asociación puede registrar tu cuota a mano." }
         bloqueo:
@@ -133,6 +144,12 @@ paths:
           description: >
             Igual que en la 014; contratable y motivo_no_contratable siguen las reglas de la 015:
             importe, visibilidad, renovación manual, pagos disponibles y precio único.
+  /api/area/yo:
+    get:
+      summary: Mi cuenta (013/014); su bloque membresia es ahora MembresiaConPago (US3)
+      security: [{ sesionCorredor: [] }]
+      responses:
+        "200": { description: "Igual que en la 014, con membresia.pago_abierto_id" }
   /api/area/yo/membresia:
     get:
       summary: Mi membresía

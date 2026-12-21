@@ -12,9 +12,9 @@ repita (FR-018).
 
 import logging
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, Request
 from fastapi.responses import JSONResponse
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 from starlette.concurrency import run_in_threadpool
 
 from app.api.deps import ajustes
@@ -22,7 +22,7 @@ from app.api.deps_area import area_activa
 from app.core.config import Settings
 from app.core.db import get_db
 from app.pagos import obtener_pasarela
-from app.pagos.pasarela import AvisoPasarela, FirmaInvalida, Pasarela
+from app.pagos.pasarela import AVISO_SESION_COMPLETADA, AvisoPasarela, FirmaInvalida, Pasarela
 from app.services import pagos
 
 router = APIRouter(prefix="/api/stripe", tags=["stripe"], dependencies=[Depends(area_activa)])
@@ -46,9 +46,10 @@ async def _cuerpo_acotado(request: Request) -> bytes | None:
     return bytes(cuerpo)
 
 
-def _procesar(db: Session, aviso: AvisoPasarela, s: Settings) -> None:
-    pagos.procesar_aviso(db, aviso, s)
+def _procesar(db: Session, aviso: AvisoPasarela, s: Settings) -> int | None:
+    pago_id = pagos.procesar_aviso(db, aviso, s)
     db.commit()
+    return pago_id
 
 
 def _registrar_fallo(db: Session, aviso: AvisoPasarela, exc: Exception) -> None:
@@ -69,6 +70,7 @@ def _registrar_fallo(db: Session, aviso: AvisoPasarela, exc: Exception) -> None:
 @router.post("/webhook")
 async def recibir_aviso(
     request: Request,
+    tareas: BackgroundTasks,
     db: Session = Depends(get_db),
     pasarela: Pasarela | None = Depends(obtener_pasarela),
 ):
@@ -85,8 +87,12 @@ async def recibir_aviso(
         # Sin ningún efecto: ni registro del aviso, ni incidencia, ni cambios (FR-014).
         return _error(400, pagos.FIRMA_NO_VALIDA)
     try:
-        await run_in_threadpool(_procesar, db, aviso, ajustes(request))
+        pago_id = await run_in_threadpool(_procesar, db, aviso, ajustes(request))
     except Exception as exc:
         await run_in_threadpool(_registrar_fallo, db, aviso, exc)
         return _error(500, pagos.AVISO_NO_PROCESADO)
+    if pago_id is not None and aviso.tipo == AVISO_SESION_COMPLETADA:
+        # El recibo, después de responder y con una sesión propia (R10); solo si aún falta.
+        fabrica = sessionmaker(bind=request.app.state.engine, expire_on_commit=False)
+        tareas.add_task(pagos.completar_recibo, fabrica, pasarela, pago_id)
     return {"recibido": True}

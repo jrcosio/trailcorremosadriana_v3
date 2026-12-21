@@ -167,22 +167,19 @@ def socio_de_cuenta(db: Session, cuenta_id: int, bloquear: bool = False) -> Soci
     return db.scalar(consulta.with_for_update() if bloquear else consulta)
 
 
-def pago_de_cuota_abierto(db: Session, cuenta_id: int) -> bool:
-    """La cuenta tiene un pago de cuota abierto: pendiente o procesando con sesión de Stripe.
+def pago_de_cuota_abierto(db: Session, cuenta_id: int) -> int | None:
+    """El pago de cuota abierto de la cuenta (pendiente o procesando con sesión de Stripe).
 
-    Feature 015 (data-model «Valores derivados», FR-030). Un pago sin sesión (Stripe falló al
-    crearla) no cuenta: la persona aún no ha podido pagar nada.
+    Feature 015 (data-model «Valores derivados», FR-030). Devuelve su identificador, que el
+    inicio usa para «Consultar el estado» (US3). Un pago sin sesión (Stripe falló al crearla) no
+    cuenta: la persona aún no ha podido pagar nada. Como mucho hay uno (`uq_pagos_cuota_abierta`).
     """
-    return bool(
-        db.scalar(
-            select(
-                exists().where(
-                    Pago.cuenta_id == cuenta_id,
-                    Pago.estado.in_(ESTADOS_ABIERTOS),
-                    Pago.finalidad.in_(FINALIDADES_CUOTA),
-                    Pago.stripe_checkout_id.is_not(None),
-                )
-            )
+    return db.scalar(
+        select(Pago.id).where(
+            Pago.cuenta_id == cuenta_id,
+            Pago.estado.in_(ESTADOS_ABIERTOS),
+            Pago.finalidad.in_(FINALIDADES_CUOTA),
+            Pago.stripe_checkout_id.is_not(None),
         )
     )
 
@@ -197,7 +194,7 @@ def estado(db: Session, cuenta_id: int, ahora: datetime | None = None) -> Estado
     ahora = ahora or ahora_utc()
     socio = socio_de_cuenta(db, cuenta_id)
     if socio is None:
-        pendiente = pago_de_cuota_abierto(db, cuenta_id)
+        pendiente = pago_de_cuota_abierto(db, cuenta_id) is not None
         return EstadoMembresia("pendiente" if pendiente else "sin_membresia")
     return calcular(socio, anualidades_de(db, socio.id), planes_por_id(db), ahora)
 

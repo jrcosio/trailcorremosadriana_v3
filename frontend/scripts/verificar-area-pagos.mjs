@@ -8,7 +8,10 @@
 //   - con credenciales ficticias (`sk_test_verificacion`): la página completa, y Stripe rechaza la
 //     clave al iniciar el pago. Nunca se usa una clave real ni se cobra nada;
 //   - avisos de Stripe (US2): el script los firma con el secreto ficticio (HMAC-SHA256, como
-//     Stripe) y los envía a `/api/stripe/webhook` a través de Caddy, sobre un pago sembrado por SQL.
+//     Stripe) y los envía a `/api/stripe/webhook` a través de Caddy, sobre un pago sembrado por SQL;
+//   - resultado del pago (US3): «Verificando el pago» y su paso a «Pago confirmado» con el aviso,
+//     «Sigue pendiente de confirmar» con el reloj simulado de Playwright, `cancelado=1`, un pago
+//     ajeno y la vuelta desde otro origen con y sin sesión.
 // Deja los datos como estaban: retira los pagos, avisos, incidencias, anualidades, socios,
 // carnets, correos, auditoría y cuentas de esta pasada (`*-<sufijo>@example.test`), las claves
 // nuevas de `limites_login`, devuelve el contador de socios y los planes a su valor anterior y
@@ -303,16 +306,17 @@ async function enviarAviso(cuerpo, firma = firmar(cuerpo)) {
 }
 
 /** Pago pendiente con su sesión, como lo deja `POST /yo/checkout` (Stripe no es real aquí). */
-function sembrarPago(cuenta) {
-  const sesion = `cs_test_verificacion_${sufijo}`;
-  const cliente = `cus_test_verificacion_${sufijo}`;
+function sembrarPago(cuenta, finalidad = 'cuota_alta') {
+  const marca = `${sufijo}_${cuenta.id}`;
+  const sesion = `cs_test_verificacion_${marca}`;
+  const cliente = `cus_test_verificacion_${marca}`;
   psql(`UPDATE cuentas SET stripe_customer_id = ${literal(cliente)} WHERE id = ${cuenta.id}`);
   const id = Number(
     psql(
-      `INSERT INTO pagos (cuenta_id, plan_id, finalidad, renovacion, importe_centimos, estado, modo_real, stripe_price_id, stripe_checkout_id, checkout_url, clave_idempotencia) SELECT ${cuenta.id}, id, 'cuota_alta', 'manual', 2000, 'pendiente', false, ${literal(PRECIO)}, ${literal(sesion)}, ${literal(`https://checkout.stripe.com/c/pay/${sesion}`)}, ${literal(`pago-verificacion-${sufijo}`)} FROM planes_socio WHERE codigo = 'base' RETURNING id`,
+      `INSERT INTO pagos (cuenta_id, plan_id, finalidad, renovacion, importe_centimos, estado, modo_real, stripe_price_id, stripe_checkout_id, checkout_url, clave_idempotencia) SELECT ${cuenta.id}, id, ${literal(finalidad)}, 'manual', 2000, 'pendiente', false, ${literal(PRECIO)}, ${literal(sesion)}, ${literal(`https://checkout.stripe.com/c/pay/${sesion}`)}, ${literal(`pago-verificacion-${marca}`)} FROM planes_socio WHERE codigo = 'base' RETURNING id`,
     ).split('\n')[0],
   );
-  return { id, sesion, cliente };
+  return { id, sesion, cliente, finalidad };
 }
 
 function avisoDeCobro(pago, cuenta, eventoId) {
@@ -334,9 +338,9 @@ function avisoDeCobro(pago, cuenta, eventoId) {
         currency: 'eur',
         customer: pago.cliente,
         client_reference_id: String(pago.id),
-        metadata: { pago_id: String(pago.id), cuenta_id: String(cuenta.id), finalidad: 'cuota_alta', plan: 'base' },
+        metadata: { pago_id: String(pago.id), cuenta_id: String(cuenta.id), finalidad: pago.finalidad, plan: 'base' },
         livemode: false,
-        payment_intent: `pi_test_verificacion_${sufijo}`,
+        payment_intent: `pi_test_verificacion_${sufijo}_${pago.id}`,
       },
     },
   });
@@ -392,6 +396,159 @@ async function us2Avisos(lucia) {
   else ok('US2 un aviso con la firma alterada o de otro secreto da 400 «Firma no válida.» sin registrar nada ni cambiar el pago');
 }
 
+// ── US3 · Volver de Stripe: «Verificando el pago» y su resultado (R10, R17) ─────────────────
+
+const RESULTADO = '#resultado-pago';
+const rutaResultado = (id, cancelado = false) => `/area-penasagra/pagos/resultado?pago=${id}${cancelado ? '&cancelado=1' : ''}`;
+const esConsulta = (id) => (r) => r.url().endsWith(`/api/area/yo/pagos/${id}`);
+
+/** Abre el resultado y espera al título del estado (o al de «No encontramos ese pago»). */
+async function abrirResultado(pg, id, cancelado = false) {
+  await pg.goto(`${base}${rutaResultado(id, cancelado)}`);
+  await pg.waitForSelector(`${RESULTADO}, .area-estado-vacio h2`, { timeout: 15000 });
+  return textoDe(pg, `${RESULTADO}, .area-estado-vacio h2`);
+}
+
+/** axe y desbordamiento del estado que se ve, a los cuatro anchos, en la misma página. */
+async function revisarAnchos(pg, nombre, incidencias) {
+  for (const ancho of ANCHOS) {
+    await pg.setViewportSize({ width: ancho, height: 900 });
+    await revisar(pg, ancho, nombre, incidencias);
+  }
+}
+
+async function us3Resultado(cuentas) {
+  const { marta, nora, rita } = cuentas;
+  const incidencias = [];
+  // Un pago pendiente: el inicio ofrece «Consultar el estado» (FR-030) y el resultado dice
+  // «Verificando el pago» sin activar nada. La clave ficticia hace que la consulta a Stripe
+  // falle: el servidor devuelve el estado guardado.
+  const pago = sembrarPago(marta);
+  const ctx = await contextoConSesion(marta.correo, { viewport: { width: 1440, height: 900 } });
+  const pg = await ctx.newPage();
+  await pg.goto(`${base}/area-penasagra`, { waitUntil: 'networkidle' });
+  await pg.waitForSelector('#pago-pendiente');
+  const enlace = await pg.getAttribute('#pago-pendiente ~ .area-enlaces a.button', 'href');
+  if (enlace !== rutaResultado(pago.id)) fallo(`US3 inicio: «Consultar el estado» lleva a ${enlace}`);
+  else ok('US3 el inicio con un pago sin terminar: «Tienes un pago sin terminar» y «Consultar el estado» abre su resultado (FR-030)');
+  await revisarAnchos(pg, 'inicio con pago sin terminar', incidencias);
+  await pg.setViewportSize({ width: 1440, height: 900 });
+  await pg.click('a:has-text("Consultar el estado")');
+  await pg.waitForSelector(`${RESULTADO}:has-text("Verificando el pago")`, { timeout: 15000 });
+  const vivo = await pg.getAttribute('.area-resultado', 'aria-live');
+  const antes = estadoCobro(pago.id);
+  if (vivo !== 'polite' || antes !== 'pendiente|0|0|0|0|0') fallo(`US3 verificando: aria-live ${vivo}, estado ${antes}`);
+  else ok('US3 «Verificando el pago» en una región aria-live="polite", sin activar nada: el pago sigue pendiente, sin anualidad ni socio');
+  await revisarAnchos(pg, 'verificando', incidencias);
+  await pg.setViewportSize({ width: 1440, height: 900 });
+
+  // El aviso firmado llega con la página abierta: «Pago confirmado» en menos de 10 s (SC-002).
+  const inicio = Date.now();
+  await enviarAviso(avisoDeCobro(pago, marta, `evt_verificacion_${sufijo}_us3`));
+  await pg.waitForSelector(`${RESULTADO}:has-text("Pago confirmado")`, { timeout: 20000 }).catch(() => null);
+  const segundos = (Date.now() - inicio) / 1000;
+  const numero = psql(`SELECT lpad(numero::text, 4, '0') FROM socios WHERE cuenta_id = ${marta.id}`);
+  const dato = (nombre) => textoDe(pg, `.area-resultado-datos dt:text-is("${nombre}") + dd`).catch(() => '');
+  const [visto, vigencia] = [await dato('N.º de socio'), await dato('Vigente hasta')];
+  const datos = `${visto} · ${vigencia}`;
+  const carnet = await pg.getAttribute('a:has-text("Ver mi carnet")', 'href').catch(() => null);
+  const misPagos = await pg.getAttribute('.area-resultado a:has-text("Ver mis pagos")', 'href').catch(() => null);
+  if (segundos >= 10 || visto !== numero || !/^\d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}$/.test(vigencia) || carnet !== '/area-penasagra' || misPagos !== '/area-penasagra/pagos')
+    fallo(`US3 confirmado: ${segundos.toFixed(1)} s, «${datos}», carnet ${carnet}, pagos ${misPagos}`);
+  else ok(`US3 tras el aviso firmado, «Pago confirmado» en ${segundos.toFixed(1)} s con el n.º de socio ${numero}, la vigencia y los enlaces al carnet y a Mis pagos (SC-002)`);
+  await revisarAnchos(pg, 'confirmado', incidencias);
+  await ctx.close();
+
+  // Sin confirmación: «Sigue pendiente de confirmar» al agotar la espera (reloj simulado).
+  const pendiente = sembrarPago(nora);
+  const ctxN = await contextoConSesion(nora.correo, { viewport: { width: 1440, height: 900 } });
+  const pgN = await ctxN.newPage();
+  let consultas = 0;
+  pgN.on('request', (r) => esConsulta(pendiente.id)(r) && consultas++);
+  await pgN.clock.install();
+  await abrirResultado(pgN, pendiente.id);
+  const sigue = `${RESULTADO}:has-text("Sigue pendiente de confirmar")`;
+  for (let i = 0; i < 15 && !(await pgN.locator(sigue).count()); i++) {
+    const respuesta = pgN.waitForResponse(esConsulta(pendiente.id), { timeout: 10000 }).catch(() => null);
+    await pgN.clock.fastForward(10_000);
+    await respuesta;
+    await pgN.waitForTimeout(150);
+  }
+  const textoSigue = await textoDe(pgN, '.area-resultado').catch(() => '');
+  const enlacesSigue = await pgN.locator('.area-resultado a').evaluateAll((as) => as.map((a) => a.getAttribute('href')).join(','));
+  if (!textoSigue.includes('Te enviaremos un correo cuando se confirme') || enlacesSigue !== '/area-penasagra/pagos,/area-penasagra' || consultas !== 11)
+    fallo(`US3 sigue pendiente: «${textoSigue}», enlaces ${enlacesSigue}, ${consultas} consultas`);
+  else ok(`US3 sin confirmación, «Sigue pendiente de confirmar» tras ${consultas} consultas espaciadas, con el correo prometido, Mis pagos y el inicio (FR-027)`);
+  await revisarAnchos(pgN, 'sigue pendiente', incidencias);
+  await ctxN.close();
+
+  // `cancelado=1`: «Pago no completado», una sola consulta y el pago no cambia (FR-032).
+  const ctxC = await contextoConSesion(nora.correo, { viewport: { width: 1440, height: 900 } });
+  const pgC = await ctxC.newPage();
+  let consultasC = 0;
+  pgC.on('request', (r) => esConsulta(pendiente.id)(r) && consultasC++);
+  const tituloC = await abrirResultado(pgC, pendiente.id, true);
+  await pgC.waitForTimeout(4000);
+  const estadoC = estadoCobro(pendiente.id);
+  if (tituloC !== 'Pago no completado' || consultasC !== 1 || estadoC !== 'pendiente|0|0|0|0|0') fallo(`US3 cancelado=1: «${tituloC}», ${consultasC} consultas, estado ${estadoC}`);
+  else ok('US3 con cancelado=1, «Pago no completado» tras una sola consulta; el pago sigue pendiente y nada se activa (FR-032)');
+  await revisarAnchos(pgC, 'no completado', incidencias);
+
+  // El pago de otra cuenta o una dirección sin pago: «No encontramos ese pago» (FR-028).
+  const ajeno = await abrirResultado(pgC, pago.id);
+  await pgC.goto(`${base}/area-penasagra/pagos/resultado?pago=abc`);
+  await pgC.waitForSelector('.area-estado-vacio h2');
+  const sinPago = await textoDe(pgC, '.area-estado-vacio h2');
+  if (ajeno !== 'No encontramos ese pago' || sinPago !== 'No encontramos ese pago') fallo(`US3 pago ajeno: «${ajeno}», sin pago «${sinPago}»`);
+  else ok('US3 el pago de otra cuenta y una dirección sin pago muestran «No encontramos ese pago»');
+  await revisarAnchos(pgC, 'no encontrado', incidencias);
+  await ctxC.close();
+
+  // Vuelta desde otro origen (Stripe) con la sesión abierta: SameSite=Strict no la impide; sin
+  // sesión, se pide entrar y se vuelve a la consulta del mismo pago (FR-031).
+  const enlaceStripe = `<a id="volver" href="${base}${rutaResultado(pendiente.id, true)}">Volver</a>`;
+  const ctxS = await contextoConSesion(nora.correo);
+  const pgS = await ctxS.newPage();
+  await pgS.setContent(enlaceStripe);
+  await pgS.click('#volver');
+  await pgS.waitForSelector(`${RESULTADO}, #acceso-correo`, { timeout: 15000 });
+  const conSesion = await textoDe(pgS, `${RESULTADO}, #acceso-correo`);
+  await ctxS.close();
+  const ctxV = await nuevoContexto();
+  const pgV = await ctxV.newPage();
+  await pgV.setContent(enlaceStripe);
+  await pgV.click('#volver');
+  await pgV.waitForSelector('#acceso-correo', { timeout: 15000 });
+  const destino = new URL(pgV.url()).searchParams.get('destino');
+  await pgV.fill('#acceso-correo', nora.correo);
+  await pgV.fill('#acceso-password', PASSWORD);
+  await pgV.click('form.area-formulario button[type="submit"]');
+  await pgV.waitForSelector(RESULTADO, { timeout: 15000 }).catch(() => null);
+  const vuelta = pgV.url().replace(base, '');
+  const tituloV = await textoDe(pgV, RESULTADO).catch(() => '');
+  await ctxV.close();
+  if (conSesion !== 'Pago no completado' || destino !== rutaResultado(pendiente.id, true) || vuelta !== rutaResultado(pendiente.id, true) || tituloV !== 'Pago no completado')
+    fallo(`US3 vuelta desde otro origen: con sesión «${conSesion}», destino ${destino}, vuelta ${vuelta} «${tituloV}»`);
+  else ok('US3 al volver desde otro origen, con sesión se ve el resultado (SameSite=Strict no lo impide) y sin ella se pide entrar y se vuelve a la consulta del mismo pago (FR-031)');
+
+  // Una renovación sin terminar: el inicio la ofrece junto al carnet (FR-030, US3.5).
+  hacerSocio(rita.id);
+  const renovacion = sembrarPago(rita, 'cuota_renovacion');
+  const ctxR = await contextoConSesion(rita.correo, { viewport: { width: 1440, height: 900 } });
+  const pgR = await ctxR.newPage();
+  await pgR.goto(`${base}/area-penasagra`, { waitUntil: 'networkidle' });
+  await pgR.waitForSelector('.area-carnet', { timeout: 15000 }).catch(() => null);
+  const enlaceR = await pgR.getAttribute('#pago-pendiente ~ .area-enlaces a.button', 'href').catch(() => null);
+  const carnetR = await pgR.locator('.area-carnet').count();
+  if (enlaceR !== rutaResultado(renovacion.id) || carnetR !== 1) fallo(`US3 renovación: enlace ${enlaceR}, ${carnetR} carnets`);
+  else ok('US3 una renovación sin terminar: el inicio muestra el carnet y «Consultar el estado» de ese pago (FR-030)');
+  await revisarAnchos(pgR, 'inicio renovando', incidencias);
+  await ctxR.close();
+
+  if (incidencias.length) fallo(`US3 a 360–1440 px: ${incidencias.join(' | ')}`);
+  else ok(`US3 inicio y resultado (verificando, confirmado, sigue pendiente, no completado y no encontrado) a ${ANCHOS.join(', ')} px: axe 0 incumplimientos A/AA y sin desbordamiento`);
+}
+
 // ── Recorrido ────────────────────────────────────────────────────────────────────────────────
 
 let limitesBorrados = 0;
@@ -403,12 +560,16 @@ try {
     olga: await crearCuenta('olga'),
     fede: await crearCuenta('fede'),
     lucia: await crearCuenta('lucia'),
+    marta: await crearCuenta('marta'),
+    nora: await crearCuenta('nora'),
+    rita: await crearCuenta('rita'),
   };
   hacerSocio(cuentas.olga.id, { suspendido: true });
   hacerSocio(cuentas.fede.id, { futura: true });
   await us1SinCredenciales(cuentas.pablo);
   await us1ConCredenciales(cuentas);
   await us2Avisos(cuentas.lucia);
+  await us3Resultado(cuentas);
   if (erroresJs.length) fallo(`errores de JavaScript: ${[...new Set(erroresJs)].join(' | ')}`);
   else ok('sin errores de JavaScript en las páginas');
   if (externas.size) fallo(`peticiones a otros orígenes: ${[...externas].join(', ')}`);

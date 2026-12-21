@@ -70,6 +70,7 @@ export type PaginaPagos = { total: number; pagos: PagoCorredor[] };
 export type CheckoutCreado = { pago_id: number; checkout_url: string };
 
 export const POR_PAGINA = 20;
+export const RUTA_MIS_PAGOS = '/area-penasagra/pagos';
 
 export function membresia(): Promise<Resultado<MembresiaPagos>> {
   return pedir<MembresiaPagos>('/api/area/yo/membresia');

@@ -11,7 +11,8 @@
  * aparte, cada uno con sus cinco variantes de carga y error (FR-052).
  *
  * Feature 015 · US1 (research R17, SC-001): «Hazte socio» y «Renovar» llevan a Mi membresía,
- * donde se elige la modalidad y se paga; con un pago sin terminar, «Consultar el estado».
+ * donde se elige la modalidad y se paga. US3 (FR-030): con un pago sin terminar, también al
+ * renovar, «Consultar el estado» abre el resultado de ese pago (`yo.membresia.pago_abierto_id`).
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { MailWarning } from 'lucide-react';
@@ -24,6 +25,7 @@ import { enviar, pedir, MENSAJE_RED, type Resultado } from '../lib/api';
 import { INICIO_AREA } from '../lib/destino';
 import type { Carnet as DatosCarnet, CuentaYo, Membresia, PlanArea } from '../lib/cuenta';
 import { euros, fechaHoraPeninsular, numeroSocio } from '../lib/formato';
+import { rutaResultado } from '../lib/pagos';
 import { almacenLocal, guardarPista, type EstadoSesion } from '../lib/sesion';
 import { TEXTOS } from '../lib/textos';
 
@@ -258,19 +260,31 @@ function BloqueSinMembresia() {
   return <HazteSocio planes={planes} onReintentar={recargar} />;
 }
 
-/** Pago de la cuota sin terminar (feature 015, FR-030): se consulta en Mi membresía. */
-export function PagoPendiente() {
+/**
+ * Pago de la cuota sin terminar (feature 015 · US3, FR-030): «Consultar el estado» abre su
+ * resultado; continuarlo o anularlo se hace en Mi membresía (P26).
+ */
+export function PagoPendiente({ pagoId }: { pagoId: number | null }) {
   return (
-    <section className="area-formulario area-socio" aria-labelledby="pago-pendiente">
+    <section className="area-formulario area-socio area-pago-aviso" aria-labelledby="pago-pendiente">
       <h2 id="pago-pendiente">{TEXTOS.pagoSinTerminar}</h2>
       <p>{TEXTOS.pagoSinTerminarTexto}</p>
-      <EnlaceMembresia texto={TEXTOS.consultarEstado} />
+      <div className="area-enlaces">
+        <a className="button" href={pagoId === null ? '/area-penasagra/membresia' : rutaResultado(pagoId)}>
+          {TEXTOS.consultarEstado}
+        </a>
+        {pagoId !== null && (
+          <a className="text-link" href="/area-penasagra/membresia">
+            {TEXTOS.irAMiMembresiaEnlace}
+          </a>
+        )}
+      </div>
     </section>
   );
 }
 
 /** El bloque según `yo.membresia.estado` (research R19; `pendiente`, feature 015 R9). */
-export function BloqueMembresia({ membresia }: { membresia: Membresia }) {
+function BloqueSegunEstado({ membresia }: { membresia: Membresia }) {
   switch (membresia.estado) {
     case 'activa':
       return <BloqueActiva />;
@@ -279,10 +293,25 @@ export function BloqueMembresia({ membresia }: { membresia: Membresia }) {
     case 'suspendida':
       return <AvisoSuspension />;
     case 'pendiente':
-      return <PagoPendiente />;
+      return <PagoPendiente pagoId={membresia.pago_abierto_id} />;
     default:
       return <BloqueSinMembresia />;
   }
+}
+
+/**
+ * Con una renovación sin terminar (activa o caducada), el aviso del pago va antes del bloque de
+ * siempre, para «Consultar el estado» también al renovar (feature 015 · US3, FR-030).
+ */
+export function BloqueMembresia({ membresia }: { membresia: Membresia }) {
+  const renovando = membresia.pago_abierto_id !== null && (membresia.estado === 'activa' || membresia.estado === 'caducada');
+  if (!renovando) return <BloqueSegunEstado membresia={membresia} />;
+  return (
+    <div className="area-membresia">
+      <PagoPendiente pagoId={membresia.pago_abierto_id} />
+      <BloqueSegunEstado membresia={membresia} />
+    </div>
+  );
 }
 
 /** Marcado del inicio con sesión, sin efectos (se prueba con `renderToStaticMarkup`). */

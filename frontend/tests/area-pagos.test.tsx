@@ -6,9 +6,10 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { esFinal, esperasConsulta } from '@/area/lib/consulta';
 import { destinoSeguro, INICIO_AREA, rutaAcceso } from '@/area/lib/destino';
-import { rutaResultado, type MembresiaPagos, type PlanMembresia } from '@/area/lib/pagos';
+import { rutaResultado, type MembresiaPagos, type PagoResultado, type PlanMembresia } from '@/area/lib/pagos';
 import type { Membresia as DatosMembresia } from '@/area/lib/cuenta';
 import Membresia, { CuerpoMembresia, estadoEnUnaLinea, modalidadInicial, VistaMembresia } from '@/area/pantallas/Membresia';
+import { CuerpoResultado, leerRetorno, siguienteVista, sigueEsperando, type VistaResultado } from '@/area/pantallas/ResultadoPago';
 import { BloqueMembresia, HazteSocio, Renovar } from '@/area/pantallas/Inicio';
 import { concepto, ESTADOS_PAGO } from '@/area/lib/textos';
 import { clavePantalla } from '@/area/Area';
@@ -134,7 +135,7 @@ describe('panel: secciones del Área Peñasagra (feature 015, research R18)', ()
 // ── US1 · Mi membresía (T030, research R17, FR-001, FR-002, P27) ───────────────────────────
 
 const texto = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&quot;/g, '"');
-const SIN_MEMBRESIA: DatosMembresia = { estado: 'sin_membresia', numero: null, plan: null, renovacion: null, vigente_hasta: null, caducada_en: null };
+const SIN_MEMBRESIA: DatosMembresia = { estado: 'sin_membresia', numero: null, plan: null, renovacion: null, vigente_hasta: null, caducada_en: null, pago_abierto_id: null };
 const BASE: PlanMembresia = { codigo: 'base', nombre: 'Base', descripcion: 'Cuota básica.', importe_centimos: 2000, moneda: 'EUR', contratable: true, motivo_no_contratable: null };
 const COLABORADOR: PlanMembresia = { ...BASE, codigo: 'colaborador', nombre: 'Colaborador', descripcion: '', importe_centimos: 3500 };
 const DATOS: MembresiaPagos = {
@@ -280,5 +281,176 @@ describe('inicio: «Hazte socio» y «Renovar» llevan a Mi membresía (SC-001)'
     const pendiente = renderToStaticMarkup(<BloqueMembresia membresia={{ ...SIN_MEMBRESIA, estado: 'pendiente' }} />);
     expect(texto(pendiente)).toContain('Tienes un pago sin terminar');
     expect(pendiente).toContain('href="/area-penasagra/membresia">Consultar el estado</a>');
+  });
+
+  // US3 (FR-030): con el identificador del pago abierto, «Consultar el estado» abre su resultado.
+  it('«Consultar el estado» abre el resultado del pago abierto, también al renovar', () => {
+    const pendiente = renderToStaticMarkup(<BloqueMembresia membresia={{ ...SIN_MEMBRESIA, estado: 'pendiente', pago_abierto_id: 12 }} />);
+    expect(pendiente).toContain('href="/area-penasagra/pagos/resultado?pago=12">Consultar el estado</a>');
+    expect(pendiente).toContain('href="/area-penasagra/membresia">Ir a Mi membresía</a>');
+    const caducada = renderToStaticMarkup(<BloqueMembresia membresia={{ ...SIN_MEMBRESIA, estado: 'caducada', numero: 4, pago_abierto_id: 13 }} />);
+    expect(caducada).toContain('href="/area-penasagra/pagos/resultado?pago=13">Consultar el estado</a>');
+    expect(texto(caducada)).toContain('Renovar mi cuota');
+    expect(caducada.indexOf('Tienes un pago sin terminar')).toBeLessThan(caducada.indexOf('Renovar mi cuota'));
+    const activa = renderToStaticMarkup(<BloqueMembresia membresia={{ ...SIN_MEMBRESIA, estado: 'activa', numero: 4, pago_abierto_id: 14 }} />);
+    expect(activa).toContain('href="/area-penasagra/pagos/resultado?pago=14">Consultar el estado</a>');
+    expect(activa).toContain('Cargando tu carnet');
+    // Sin pago abierto, nada cambia; suspendida no lo muestra (no puede pagar).
+    expect(renderToStaticMarkup(<BloqueMembresia membresia={{ ...SIN_MEMBRESIA, estado: 'activa', numero: 4 }} />)).not.toContain('pago sin terminar');
+    expect(renderToStaticMarkup(<BloqueMembresia membresia={{ ...SIN_MEMBRESIA, estado: 'suspendida', pago_abierto_id: 15 }} />)).not.toContain('pago sin terminar');
+  });
+});
+
+// ── US3 · Resultado del pago (T046, research R10 y R17, FR-027–FR-032, FR-040) ─────────────
+
+const PAGO: PagoResultado = {
+  id: 42,
+  finalidad: 'cuota_alta',
+  concepto: 'Cuota anual de socio · Base · Alta',
+  plan: { codigo: 'base', nombre: 'Base' },
+  importe_centimos: 2000,
+  moneda: 'EUR',
+  estado: 'pendiente',
+  estado_texto: 'Pendiente de pago',
+  abierto: true,
+  en_revision: false,
+  creado_en: '2027-01-10T09:00:00.000Z',
+  pagado_en: null,
+  url_recibo: null,
+  checkout_url: 'https://checkout.stripe.com/c/pay/cs_test_1',
+  membresia: null,
+};
+const PAGADO: PagoResultado = {
+  ...PAGO,
+  estado: 'pagado',
+  estado_texto: 'Pagado',
+  abierto: false,
+  pagado_en: '2027-01-10T09:01:00.000Z',
+  checkout_url: null,
+  url_recibo: 'https://pay.stripe.com/receipts/prueba',
+  membresia: { numero: 7, vigente_hasta: '2028-01-10T09:01:00.000Z' },
+};
+
+function resultado(vista: VistaResultado, cancelado = false, id: number | null = 42) {
+  return renderToStaticMarkup(<CuerpoResultado vista={vista} id={id} cancelado={cancelado} onReintentar={nada} />);
+}
+const conPago = (pago: PagoResultado, agotado = false): VistaResultado => ({ tipo: 'pago', pago, agotado });
+
+describe('resultado del pago: la dirección de vuelta (FR-031)', () => {
+  it('lee el pago y la cancelación; cualquier otro valor no es un pago', () => {
+    expect(leerRetorno('?pago=42')).toEqual({ id: 42, cancelado: false });
+    expect(leerRetorno('?pago=42&cancelado=1')).toEqual({ id: 42, cancelado: true });
+    expect(leerRetorno('?pago=42&cancelado=0')).toEqual({ id: 42, cancelado: false });
+    for (const consulta of ['', '?pago=', '?pago=abc', '?pago=0', '?pago=-1', '?pago=1.5', '?pago=1e3', `?pago=${'9'.repeat(18)}`, `?pago=${'9'.repeat(19)}`]) expect(leerRetorno(consulta).id).toBeNull();
+  });
+});
+
+describe('resultado del pago: qué se ve tras cada respuesta (R10)', () => {
+  it('un fallo pasajero no oculta el pago; sin pago aún, error con Reintentar', () => {
+    const pendiente = conPago(PAGO);
+    expect(siguienteVista({ tipo: 'carga' }, { tipo: 'ok', datos: PAGO })).toEqual(pendiente);
+    expect(siguienteVista(pendiente, { tipo: 'red', mensaje: 'Sin conexión.' })).toBe(pendiente);
+    expect(siguienteVista({ tipo: 'carga' }, { tipo: 'red', mensaje: 'Sin conexión.' })).toEqual({ tipo: 'error', mensaje: 'Sin conexión.' });
+    expect(siguienteVista(pendiente, { tipo: 'no_disponible' })).toEqual({ tipo: 'no_encontrado' });
+    expect(siguienteVista(pendiente, { tipo: 'sin_sesion', mensaje: 'Entra.' })).toEqual({ tipo: 'sin_sesion' });
+  });
+
+  it('se espera solo con el pago abierto, sin cancelar y sin agotar la espera', () => {
+    expect(sigueEsperando(conPago(PAGO), false)).toBe(true);
+    expect(sigueEsperando(conPago({ ...PAGO, estado: 'procesando' }), false)).toBe(true);
+    expect(sigueEsperando(conPago(PAGO), true)).toBe(false);
+    expect(sigueEsperando(conPago(PAGO, true), false)).toBe(false);
+    expect(sigueEsperando(conPago(PAGADO), false)).toBe(false);
+    expect(sigueEsperando({ tipo: 'carga' }, false)).toBe(false);
+    expect(sigueEsperando({ tipo: 'error', mensaje: 'x' }, false)).toBe(false);
+  });
+});
+
+describe('resultado del pago: sus estados (FR-027, FR-028, FR-032, FR-040)', () => {
+  it('carga, error con Reintentar y acceso denegado', () => {
+    expect(texto(resultado({ tipo: 'carga' }))).toContain('Consultando tu pago…');
+    const error = resultado({ tipo: 'error', mensaje: 'No se ha podido conectar.' });
+    expect(error).toContain('role="alert"');
+    expect(texto(error)).toContain('Reintentar');
+    expect(texto(resultado({ tipo: 'denegado', mensaje: 'No puedes ver esto.' }))).toContain('No puedes ver esto.');
+  });
+
+  it('sesión caducada: al entrar vuelve a este mismo resultado, con su cancelación', () => {
+    expect(resultado({ tipo: 'sin_sesion' })).toContain(`href="/area-penasagra/acceso?destino=${encodeURIComponent('/area-penasagra/pagos/resultado?pago=42').replace(/&/g, '&amp;')}"`);
+    expect(resultado({ tipo: 'sin_sesion' }, true)).toContain(`href="/area-penasagra/acceso?destino=${encodeURIComponent('/area-penasagra/pagos/resultado?pago=42&cancelado=1')}"`);
+  });
+
+  it('«Verificando el pago» en una región aria-live="polite", sin enlaces que activen nada', () => {
+    const html = resultado(conPago(PAGO));
+    expect(html).toMatch(/<div class="area-resultado" aria-live="polite"><section class="area-formulario area-resultado-pago" aria-labelledby="resultado-pago">/);
+    expect(html).toContain('<h2 id="resultado-pago">Verificando el pago</h2>');
+    expect(texto(html)).toContain('Cuota anual de socio · Base · Alta · 20,00\u00a0€');
+    expect(html).not.toContain('<a ');
+    expect(html).not.toContain('checkout.stripe.com');
+    expect(texto(resultado(conPago({ ...PAGO, estado: 'procesando', estado_texto: 'Procesando' })))).toContain('Verificando el pago');
+  });
+
+  it('«Pago confirmado»: número, modalidad, vigencia, importe y enlaces al carnet, a Mis pagos y al recibo', () => {
+    const html = resultado(conPago(PAGADO));
+    expect(html).toContain('<h2 id="resultado-pago">Pago confirmado</h2>');
+    expect(texto(html)).toContain('Ya eres socio de la Asociación Peñasagra.');
+    expect(html).toContain('<dt>N.º de socio</dt><dd>0007</dd>');
+    expect(html).toContain('<dt>Modalidad</dt><dd>Base</dd>');
+    expect(html).toContain('<dt>Vigente hasta</dt><dd>10/01/2028, 10:01</dd>');
+    expect(html).toContain('<dt>Importe pagado</dt><dd>20,00\u00a0€</dd>');
+    expect(html).toContain('<a class="button" href="/area-penasagra">Ver mi carnet</a>');
+    expect(html).toContain('href="/area-penasagra/pagos">Ver mis pagos</a>');
+    expect(html).toMatch(/href="https:\/\/pay\.stripe\.com\/receipts\/prueba" rel="noopener noreferrer">.*Ver recibo<\/a>/);
+    expect(texto(html)).not.toMatch(/factura/i);
+    const renovacion = resultado(conPago({ ...PAGADO, finalidad: 'cuota_renovacion', url_recibo: null }));
+    expect(texto(renovacion)).toContain('Hemos renovado tu cuota.');
+    expect(renovacion).not.toContain('Ver recibo');
+  });
+
+  it('cobrado y en revisión: nunca como alta (FR-040)', () => {
+    const html = resultado(conPago({ ...PAGADO, en_revision: true, membresia: null, estado_texto: 'Pagado · en revisión' }));
+    expect(html).toContain('<h2 id="resultado-pago">Pago recibido y en revisión</h2>');
+    expect(texto(html)).toContain('no cuenta como alta ni como renovación');
+    expect(texto(html)).not.toContain('Pago confirmado');
+    expect(texto(html)).not.toContain('Ya eres socio');
+    expect(html).toContain('href="/area-penasagra/pagos">Ver mis pagos</a>');
+  });
+
+  it('«Pago no completado» con cancelado=1 mientras sigue abierto, sin esperar ni activar nada (FR-032)', () => {
+    const html = resultado(conPago(PAGO), true);
+    expect(html).toContain('<h2 id="resultado-pago">Pago no completado</h2>');
+    expect(texto(html)).toContain('No has terminado el pago en Stripe y no se ha activado nada.');
+    expect(html).toContain('<a class="button" href="/area-penasagra/membresia">Ir a Mi membresía</a>');
+    // Un pago ya cobrado se muestra como tal aunque la dirección diga cancelado.
+    expect(texto(resultado(conPago(PAGADO), true))).toContain('Pago confirmado');
+  });
+
+  it('caducado, anulado o fallido: «Pago no completado» y empezar otro', () => {
+    for (const estado of ['expirado', 'cancelado', 'fallido'] as const) {
+      const html = resultado(conPago({ ...PAGO, estado, abierto: false, checkout_url: null }));
+      expect(html).toContain('<h2 id="resultado-pago">Pago no completado</h2>');
+      expect(texto(html)).toContain('Puedes empezar otro desde Mi membresía.');
+    }
+  });
+
+  it('«Sigue pendiente de confirmar» con el correo prometido, Mis pagos y el inicio (FR-027)', () => {
+    const html = resultado(conPago(PAGO, true));
+    expect(html).toContain('<h2 id="resultado-pago">Sigue pendiente de confirmar</h2>');
+    expect(texto(html)).toContain('Te enviaremos un correo cuando se confirme');
+    expect(html).toContain('<a class="button" href="/area-penasagra/pagos">Ver mis pagos</a>');
+    expect(html).toContain('href="/area-penasagra">Volver al inicio del área</a>');
+  });
+
+  it('reembolsos y disputas: el estado en palabras', () => {
+    const html = resultado(conPago({ ...PAGADO, estado: 'reembolsado', estado_texto: 'Reembolsado', membresia: null }));
+    expect(html).toContain('<h2 id="resultado-pago">Estado del pago</h2>');
+    expect(texto(html)).toContain('Reembolsado.');
+  });
+
+  it('«No encontramos ese pago» para uno ajeno, inexistente o una dirección sin pago', () => {
+    const html = resultado({ tipo: 'no_encontrado' }, false, null);
+    expect(texto(html)).toContain('No encontramos ese pago');
+    expect(html).toContain('href="/area-penasagra/pagos">Ver mis pagos</a>');
+    expect(resultado({ tipo: 'sin_sesion' }, false, null)).toContain(`destino=${encodeURIComponent('/area-penasagra/pagos')}`);
   });
 });
