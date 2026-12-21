@@ -196,6 +196,7 @@ paths:
                 properties:
                   total: { type: integer }
                   pagos: { type: array, items: { $ref: "#/components/schemas/PagoCorredor" } }
+        "400": { description: "Paginación no válida: {\"error\": …} con «resultados por página» o «página»" }
         "401": { description: Sin sesión }
   /api/area/yo/pagos/{id}:
     get:

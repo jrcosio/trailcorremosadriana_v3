@@ -142,6 +142,7 @@ const API_AREA = {
   '/api/admin/area/socios': 401,
   '/api/admin/area/planes': 401,
   '/api/area/yo/membresia': 401,
+  '/api/area/yo/pagos': 401,
   '/api/area/yo/pagos/1': 401,
   'POST /api/area/yo/checkout': 403,
   'POST /api/stripe/webhook': [400, 503],

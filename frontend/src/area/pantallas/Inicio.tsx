@@ -25,7 +25,7 @@ import { enviar, pedir, MENSAJE_RED, type Resultado } from '../lib/api';
 import { INICIO_AREA } from '../lib/destino';
 import type { Carnet as DatosCarnet, CuentaYo, Membresia, PlanArea } from '../lib/cuenta';
 import { euros, fechaHoraPeninsular, numeroSocio } from '../lib/formato';
-import { rutaResultado } from '../lib/pagos';
+import { RUTA_MIS_PAGOS, rutaResultado } from '../lib/pagos';
 import { almacenLocal, guardarPista, type EstadoSesion } from '../lib/sesion';
 import { TEXTOS } from '../lib/textos';
 
@@ -92,11 +92,17 @@ function ResumenPerfil({ yo }: { yo: CuentaYo }) {
         <dt>Comunicaciones</dt>
         <dd>{yo.perfil.acepta_comunicaciones ? TEXTOS.si : TEXTOS.no}</dd>
       </dl>
-      {yo.verificada && (
-        <a className="text-link" href="/area-penasagra/perfil">
-          {TEXTOS.editarPerfil}
+      {/* Feature 015 · US5 (R17): Mis pagos, también sin verificar y para quien ya no es socio. */}
+      <div className="area-enlaces area-resumen-enlaces">
+        {yo.verificada && (
+          <a className="text-link" href="/area-penasagra/perfil">
+            {TEXTOS.editarPerfil}
+          </a>
+        )}
+        <a className="text-link" href={RUTA_MIS_PAGOS}>
+          {TEXTOS.misPagos}
         </a>
-      )}
+      </div>
     </section>
   );
 }

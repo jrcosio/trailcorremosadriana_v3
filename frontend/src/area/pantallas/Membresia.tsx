@@ -20,7 +20,7 @@ import { CabeceraArea, CuerpoArea, ErrorFormulario } from '../componentes/Pagina
 import { MENSAJE_RED, textoEspera, type Resultado } from '../lib/api';
 import type { CodigoPlan, Membresia as DatosMembresia } from '../lib/cuenta';
 import { euros, fechaHoraPeninsular, fechaPeninsular, numeroSocio } from '../lib/formato';
-import { iniciarPago, membresia as pedirMembresia, rutaResultado, type MembresiaPagos, type PlanMembresia } from '../lib/pagos';
+import { iniciarPago, membresia as pedirMembresia, RUTA_MIS_PAGOS, rutaResultado, type MembresiaPagos, type PlanMembresia } from '../lib/pagos';
 import { concepto, TEXTOS } from '../lib/textos';
 import { AvisoVerificacion } from './Inicio';
 
@@ -59,6 +59,10 @@ function EstadoActual({ membresia }: { membresia: DatosMembresia }) {
         {membresia.numero !== null && membresia.plan && ` · ${membresia.plan.nombre} · `}
         {estadoEnUnaLinea(membresia)}
       </p>
+      {/* Feature 015 · US5 (R17): el historial y los recibos. */}
+      <a className="text-link" href={RUTA_MIS_PAGOS}>
+        {TEXTOS.verMisPagos}
+      </a>
     </section>
   );
 }

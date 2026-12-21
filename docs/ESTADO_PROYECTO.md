@@ -187,6 +187,13 @@
       51/51, `verificar-area-cuentas.mjs` 57/57 y `verificar-rutas.mjs` 82/84 con el área
       encendida y apagada (los 2 fallos conocidos de `/noticias`); al apagarla, las rutas
       nuevas de la API y el webhook dan 404.
+    - US5 ✅ (T058–T063), Mis pagos: `GET /api/area/yo/pagos` pagina en la base (20 por
+      defecto, hasta 100) los pagos propios, del más reciente al más antiguo, con el estado en
+      palabras de data-model (los 13 casos probados) y sin datos de Stripe ni de tarjeta; la
+      pantalla tiene los cinco estados, el estado vacío y «Más recientes»/«Más antiguos» con el
+      foco en el título de la lista; «Ver recibo» se abre en otra pestaña con
+      `noopener noreferrer` (también en el resultado) y nunca se llama «factura». Se llega desde
+      el resumen del inicio y desde Mi membresía; quien ya no es socio conserva su historial.
 - **014-membresia-carnet ✅** (rama `014-membresia-carnet`, fusionada en `main` con `--no-ff` el
   2026-12-21, y subida a `origin` el mismo día): planes, anualidades, carnet y verificador. Ciclo
   SDD completo:
@@ -1099,8 +1106,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **015-pagos-stripe**: `implement` de US5 (T058, Mis pagos y los
-     recibos), tras el MVP comprobado. La
+  1. Seguir el ciclo de la **015-pagos-stripe**: `implement` de US6 (T064, retomar o anular
+     un pago sin terminar, decisión P26), con US5 terminada. La
      validación con Stripe en modo de pruebas (T101–T103) espera a que el propietario prepare
      `.env.stripe-pruebas` y `stripe listen`.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
@@ -1398,6 +1405,7 @@
 | 2026-12-21 | 015 | US3 (T045–T050): pytest completo y de `test_pagos_consulta`, `test_pagos_webhook`, `test_area_acceso`, `test_carnet`, `test_membresia_estado` y `test_pagos_checkout`; ruff; vitest, typecheck y build; `verificar-area-pagos.mjs` (US1, US2 y US3); `verificar-area-membresia.mjs` y `verificar-area-cuentas.mjs` como regresión | pytest **1097 passed** (los seis archivos, 108; un aviso de pydantic sobre el alias `q` en la prueba de diez avisos a la vez, del arranque concurrente de la aplicación, no del código nuevo); ruff correcto; vitest **740 passed**; typecheck correcto; `index` 304,97 kB, `Area` 71,51 kB. Navegador 24/24: el inicio con un pago sin terminar enlaza «Consultar el estado» a su resultado; «Verificando el pago» en `aria-live="polite"` sin activar nada; tras el aviso firmado, «Pago confirmado» en 0,8 s con el n.º 0004 y la vigencia; «Sigue pendiente de confirmar» tras 11 consultas con el reloj simulado; `cancelado=1` con una sola consulta y el pago sin cambios; un pago ajeno y `?pago=abc` dan «No encontramos ese pago»; la vuelta desde otro origen se ve con sesión y, sin ella, entra y vuelve a `?pago=…&cancelado=1`; una renovación sin terminar muestra el carnet y «Consultar el estado»; axe 0 y sin desbordamiento a 360, 768, 1024 y 1440 px; datos y API como estaban. 014: 51/51; 013: 57/57 |
 | 2026-12-21 | 015 | US4 (T052–T055): `test_pagos_consulta` (renovación), vitest del resumen y `verificar-area-pagos.mjs` (US1–US4) | 5 casos nuevos correctos (encadenada con 0 s y el mismo número, tras caducar y con la vigente revocada desde la confirmación, alta tras un alta manual con correo de renovación, renovación sin vigente); vitest 741; navegador 26/26: el resumen de un socio vigente con «El <fin>, cuando termina tu anualidad vigente.» y, tras el aviso, la vigencia nueva con el mismo número y el correo `cuota_renovacion` |
 | 2026-12-21 | 015 | Punto de control del MVP (T056): pytest completo, ruff, vitest, typecheck, build, `verificar-area-pagos.mjs`, `verificar-area-membresia.mjs`, `verificar-area-cuentas.mjs` y `verificar-rutas.mjs` con el área encendida y apagada | pytest **1102 passed** (2 avisos de pydantic sobre un alias en las pruebas con varios hilos a la vez); ruff correcto (175 archivos); vitest **741 passed**; `index` 304,97 kB, `Area` 71,51 kB; pagos 26/26, membresía 51/51, cuentas 57/57; rutas 82/84 encendida (Mi membresía y el resultado 401, el inicio del pago 403, el webhook sin firma 503) y 82/84 apagada (todo el área, la API nueva y el webhook en 404); los 2 fallos son los conocidos de `/noticias` |
+| 2026-12-21 | 015 | US5 (T058–T062): `test_pagos_consulta` (Mis pagos y la tabla de estados), pytest completo, ruff, vitest, typecheck, build, `verificar-area-pagos.mjs` (US1–US5), `verificar-area-membresia.mjs`, `verificar-area-cuentas.mjs` y `verificar-rutas.mjs` | `test_pagos_consulta` 52 passed (23 nuevas); pytest **1112 passed** antes de los 13 casos de la tabla (1 aviso de pydantic de las pruebas con varios hilos); ruff correcto (175 archivos); vitest **760 passed**; `index` 304,97 kB, `Area` 75,44 kB; pagos 30/30 (20 de 23 pagos, «Más antiguos» con 3 y el foco en el título, recibo en otra pestaña, vacío desde Mi membresía, axe 0 y sin desbordamiento a los cuatro anchos); membresía 51/51; cuentas 57/57; rutas 83/85 con `/api/area/yo/pagos` → 401 (los 2 fallos conocidos de `/noticias`) |
 
 ## Bloqueos
 

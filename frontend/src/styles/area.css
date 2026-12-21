@@ -318,3 +318,26 @@ p.area-enlaces{font-size:.875rem}
 .area-resultado-datos dd{margin:0;min-width:0;overflow-wrap:anywhere;color:var(--forest)}
 .area-resultado-pago .text-link{display:inline-flex;align-items:center;gap:6px}
 @media (max-width:480px){.area-resultado-datos{grid-template-columns:minmax(0,1fr);gap:2px}.area-resultado-datos dd{margin-bottom:10px}}
+/*
+ * Feature 015 · US5 · Mis pagos (research R17, FR-038): una tarjeta por pago con su lista de
+ * datos, legible desde 320 px, y la paginación debajo. Mis pagos se enlaza desde el resumen del
+ * perfil y desde Mi membresía.
+ */
+.area-mis-pagos{max-width:760px;min-width:0}
+.area-mis-pagos>h2{margin-bottom:6px}
+.area-mis-pagos>h2:focus{outline:none}
+.area-mis-pagos>h2:focus-visible{outline:2px solid var(--orange-dark);outline-offset:4px}
+.area-mis-pagos-rango{color:var(--muted);font-size:.875rem}
+.area-pagos-lista{list-style:none;margin:20px 0 0;padding:0;display:grid;gap:14px}
+.area-pago-fila{min-width:0;padding:18px 20px;background:#fff;border:1px solid var(--line);border-radius:4px}
+.area-pago-fila>h3{font-family:var(--body);font-size:1rem;font-weight:800;line-height:1.4;margin-bottom:10px;overflow-wrap:anywhere}
+.area-pago-fila dl{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:6px 20px;margin:0}
+.area-pago-fila dt{font-weight:700}
+.area-pago-fila dd{margin:0;min-width:0;overflow-wrap:anywhere;color:var(--forest)}
+.area-pago-fila>.area-enlaces{margin-top:14px}
+.area-pago-fila .text-link{display:inline-flex;align-items:center;gap:6px}
+.area-paginacion{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.area-paginacion .button:disabled{cursor:not-allowed}
+.area-membresia-estado>.text-link{margin-top:12px}
+.area-resumen-enlaces{margin-top:0}
+@media (max-width:480px){.area-pago-fila{padding:16px}.area-pago-fila dl{grid-template-columns:minmax(0,1fr);gap:2px}.area-pago-fila dd{margin-bottom:8px}}

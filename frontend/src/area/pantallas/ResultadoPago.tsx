@@ -127,7 +127,7 @@ function Confirmado({ pago, membresia }: { pago: PagoResultado; membresia: NonNu
           {TEXTOS.verMisPagos}
         </a>
         {pago.url_recibo && (
-          <a className="text-link" href={pago.url_recibo} rel="noopener noreferrer">
+          <a className="text-link" href={pago.url_recibo} target="_blank" rel="noopener noreferrer" aria-label={`${TEXTOS.verRecibo} (${TEXTOS.otraPestana})`}>
             <ReceiptText size={16} aria-hidden="true" />
             {TEXTOS.verRecibo}
           </a>

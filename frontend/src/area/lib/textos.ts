@@ -218,6 +218,20 @@ export const TEXTOS = {
   estadoDelPago: 'Estado del pago',
   pagoNoEncontrado: 'No encontramos ese pago',
   pagoNoEncontradoTexto: 'Comprueba el enlace o busca la operación en Mis pagos.',
+  // Feature 015 · US5 · Mis pagos (FR-038, FR-039): el justificante es el «recibo» de Stripe.
+  misPagos: 'Mis pagos',
+  misPagosTexto: 'Tus pagos a la Asociación Peñasagra, con su estado y su recibo.',
+  cargandoPagos: 'Cargando tus pagos…',
+  historialPagos: 'Tu historial',
+  sinPagos: 'Aún no has hecho ningún pago',
+  sinPagosTexto: 'Cuando pagues tu cuota de socio, aquí verás el pago y su recibo.',
+  fecha: 'Fecha',
+  importe: 'Importe',
+  estado: 'Estado',
+  otraPestana: 'se abre en otra pestaña',
+  paginasPagos: 'Páginas de Mis pagos',
+  masRecientes: 'Más recientes',
+  masAntiguos: 'Más antiguos',
 } as const;
 
 export type Destino = { titulo: string; descripcion: string; href?: string };

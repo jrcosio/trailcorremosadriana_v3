@@ -10,6 +10,7 @@ import { rutaResultado, type MembresiaPagos, type PagoResultado, type PlanMembre
 import type { Membresia as DatosMembresia } from '@/area/lib/cuenta';
 import Membresia, { CuerpoMembresia, estadoEnUnaLinea, modalidadInicial, textoInicio, VistaMembresia } from '@/area/pantallas/Membresia';
 import { CuerpoResultado, leerRetorno, siguienteVista, sigueEsperando, type VistaResultado } from '@/area/pantallas/ResultadoPago';
+import { CuerpoMisPagos, fechaDelPago, ListaPagos, rangoPagos } from '@/area/pantallas/MisPagos';
 import { BloqueMembresia, HazteSocio, Renovar } from '@/area/pantallas/Inicio';
 import { concepto, ESTADOS_PAGO } from '@/area/lib/textos';
 import { clavePantalla } from '@/area/Area';
@@ -413,7 +414,7 @@ describe('resultado del pago: sus estados (FR-027, FR-028, FR-032, FR-040)', () 
     expect(html).toContain('<dt>Importe pagado</dt><dd>20,00\u00a0€</dd>');
     expect(html).toContain('<a class="button" href="/area-penasagra">Ver mi carnet</a>');
     expect(html).toContain('href="/area-penasagra/pagos">Ver mis pagos</a>');
-    expect(html).toMatch(/href="https:\/\/pay\.stripe\.com\/receipts\/prueba" rel="noopener noreferrer">.*Ver recibo<\/a>/);
+    expect(html).toMatch(/href="https:\/\/pay\.stripe\.com\/receipts\/prueba" target="_blank" rel="noopener noreferrer" aria-label="Ver recibo \(se abre en otra pestaña\)">.*Ver recibo<\/a>/);
     expect(texto(html)).not.toMatch(/factura/i);
     const renovacion = resultado(conPago({ ...PAGADO, finalidad: 'cuota_renovacion', url_recibo: null }));
     expect(texto(renovacion)).toContain('Hemos renovado tu cuota.');
@@ -465,5 +466,76 @@ describe('resultado del pago: sus estados (FR-027, FR-028, FR-032, FR-040)', () 
     expect(texto(html)).toContain('No encontramos ese pago');
     expect(html).toContain('href="/area-penasagra/pagos">Ver mis pagos</a>');
     expect(resultado({ tipo: 'sin_sesion' }, false, null)).toContain(`destino=${encodeURIComponent('/area-penasagra/pagos')}`);
+  });
+});
+
+// ── US5 · Mis pagos (T059, research R17, FR-038, FR-039) ───────────────────────────────────
+
+describe('Mis pagos: la lista (FR-038)', () => {
+  const COBRADO = { ...PAGADO, id: 3 } as const;
+  const ABIERTO = { ...PAGO, id: 4, concepto: 'Cuota anual de socio · Base · Renovación', finalidad: 'cuota_renovacion' as const };
+  const CADUCADO = { ...PAGO, id: 2, estado: 'expirado' as const, estado_texto: 'Caducado', abierto: false, checkout_url: null, creado_en: '2026-12-01T09:00:00.000Z' };
+  const pagina = (pagos = [ABIERTO, COBRADO, CADUCADO], total = pagos.length) => ({ total, pagos });
+
+  it('fecha, concepto, importe y estado en palabras de cada pago', () => {
+    const html = renderToStaticMarkup(<ListaPagos pagina={pagina()} desplazamiento={0} />);
+    expect(html.match(/<li class="area-pago-fila">/g)).toHaveLength(3);
+    expect(html).toContain('<h3>Cuota anual de socio · Base · Renovación</h3>');
+    expect(html).toContain('<dt>Fecha</dt><dd>10/01/2027, 10:01</dd>');
+    expect(html).toContain('<dt>Importe</dt><dd>20,00\u00a0€</dd>');
+    expect(html).toContain('<dt>Estado</dt><dd>Pagado</dd>');
+    expect(html).toContain('<dt>Estado</dt><dd>Caducado</dd>');
+    expect(texto(html)).toContain('Pagos 1–3 de 3');
+    expect(fechaDelPago(CADUCADO)).toBe('01/12/2026, 10:00');
+    expect(fechaDelPago(COBRADO)).toBe('10/01/2027, 10:01');
+  });
+
+  it('«Ver recibo» solo con recibo, en otra pestaña y sin enviar la dirección de origen; nunca «factura» (FR-039)', () => {
+    const html = renderToStaticMarkup(<ListaPagos pagina={pagina()} desplazamiento={0} />);
+    expect(html.match(/Ver recibo<\/a>/g)).toHaveLength(1);
+    expect(html).toMatch(/<a class="text-link" href="https:\/\/pay\.stripe\.com\/receipts\/prueba" target="_blank" rel="noopener noreferrer" aria-label="Ver recibo: Cuota anual de socio · Base · Alta, 10\/01\/2027, 10:01 \(se abre en otra pestaña\)">/);
+    expect(texto(html)).not.toMatch(/factura/i);
+    // El abierto enlaza a su resultado; los cerrados, a nada más.
+    expect(html).toContain('<a class="text-link" href="/area-penasagra/pagos/resultado?pago=4">Consultar el estado</a>');
+    expect(html.match(/Consultar el estado/g)).toHaveLength(1);
+    expect(html).not.toContain('checkout.stripe.com');
+  });
+
+  it('paginación: rango, «Más recientes» y «Más antiguos» solo cuando hay más', () => {
+    const una = renderToStaticMarkup(<ListaPagos pagina={pagina()} desplazamiento={0} />);
+    expect(una).not.toContain('area-paginacion');
+    const primera = renderToStaticMarkup(<ListaPagos pagina={pagina(Array.from({ length: 20 }, (_, i) => ({ ...CADUCADO, id: 100 + i })), 45)} desplazamiento={0} />);
+    expect(texto(primera)).toContain('Pagos 1–20 de 45');
+    expect(primera).toContain('<nav class="area-paginacion" aria-label="Páginas de Mis pagos">');
+    expect(primera).toMatch(/<button type="button" class="button secondary" disabled="">.*Más recientes<\/button>/);
+    expect(primera).toMatch(/<button type="button" class="button secondary">Más antiguos/);
+    const ultima = renderToStaticMarkup(<ListaPagos pagina={pagina(Array.from({ length: 5 }, (_, i) => ({ ...CADUCADO, id: 200 + i })), 45)} desplazamiento={40} />);
+    expect(texto(ultima)).toContain('Pagos 41–45 de 45');
+    expect(ultima).toMatch(/<button type="button" class="button secondary" disabled="">Más antiguos/);
+    expect(rangoPagos(3, 2, 1)).toBe('Pago 3 de 3');
+  });
+});
+
+describe('Mis pagos: vacía y los cinco estados (FR-058)', () => {
+  const cuerpo = (resultado: Parameters<typeof CuerpoMisPagos>[0]['resultado']) => renderToStaticMarkup(<CuerpoMisPagos resultado={resultado} desplazamiento={0} onReintentar={nada} />);
+
+  it('sin pagos: «Aún no has hecho ningún pago» y el enlace a Mi membresía', () => {
+    const html = cuerpo({ tipo: 'ok', datos: { total: 0, pagos: [] } });
+    expect(texto(html)).toContain('Aún no has hecho ningún pago');
+    expect(html).toContain('<a class="button" href="/area-penasagra/membresia">Ir a Mi membresía</a>');
+  });
+
+  it('carga, error con Reintentar, sesión caducada que vuelve aquí, denegado y no disponible', () => {
+    expect(texto(cuerpo(null))).toContain('Cargando tus pagos…');
+    const error = cuerpo({ tipo: 'red', mensaje: 'Sin conexión.' });
+    expect(error).toContain('role="alert"');
+    expect(texto(error)).toContain('Reintentar');
+    expect(cuerpo({ tipo: 'sin_sesion', mensaje: 'Entra.' })).toContain(`href="/area-penasagra/acceso?destino=${encodeURIComponent('/area-penasagra/pagos')}"`);
+    expect(texto(cuerpo({ tipo: 'denegado', mensaje: 'No puedes ver esto.' }))).toContain('No puedes ver esto.');
+    expect(texto(cuerpo({ tipo: 'no_disponible' }))).toContain('Esta sección no está disponible.');
+  });
+
+  it('se llega desde Mi membresía y desde el resumen del perfil del inicio (R17)', () => {
+    expect(vista()).toContain('<a class="text-link" href="/area-penasagra/pagos">Ver mis pagos</a>');
   });
 });

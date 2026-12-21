@@ -1022,3 +1022,30 @@ def completar_recibo(fabrica: Callable[[], Session], pasarela: Pasarela, pago_id
             update(Pago).where(Pago.id == pago_id, Pago.url_recibo.is_(None)).values(url_recibo=url)
         )
         db.commit()
+
+
+# ── US5 · Mis pagos (research R15, FR-038 y FR-039) ─────────────────────────────────────────
+
+LIMITE_PAGINA = 100
+
+
+def listar_propios(
+    db: Session, cuenta_id: int, limite: int, desplazamiento: int
+) -> tuple[list[tuple[Pago, VistaPago]], int]:
+    """Los pagos de la cuenta, del más reciente al más antiguo, con su vista y el total.
+
+    Solo filtra por la cuenta: quien ya no es socio sigue viendo todo su historial (FR-039).
+    """
+    propios = Pago.cuenta_id == cuenta_id
+    total = db.scalar(select(func.count()).select_from(Pago).where(propios)) or 0
+    pagina = list(
+        db.scalars(
+            select(Pago)
+            .where(propios)
+            .order_by(Pago.creado_en.desc(), Pago.id.desc())
+            .limit(limite)
+            .offset(desplazamiento)
+        )
+    )
+    v = vistas(db, pagina)
+    return [(p, v[p.id]) for p in pagina], total

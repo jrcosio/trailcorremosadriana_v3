@@ -13,7 +13,8 @@
 //     «Sigue pendiente de confirmar» con el reloj simulado de Playwright, `cancelado=1`, un pago
 //     ajeno y la vuelta desde otro origen con y sin sesión;
 //   - renovación (US4): el resumen de un socio vigente con su fecha de inicio y, tras el aviso,
-//     la vigencia nueva con el mismo número.
+//     la vigencia nueva con el mismo número;
+//   - Mis pagos (US5): 23 pagos sembrados (uno con recibo), la paginación y la lista vacía.
 // Deja los datos como estaban: retira los pagos, avisos, incidencias, anualidades, socios,
 // carnets, correos, auditoría y cuentas de esta pasada (`*-<sufijo>@example.test`), las claves
 // nuevas de `limites_login`, devuelve el contador de socios y los planes a su valor anterior y
@@ -585,6 +586,71 @@ async function us4Renovacion(sofia) {
   else ok(`US4 tras el aviso, «Pago confirmado» con el mismo n.º ${numero} y la vigencia nueva (${vigencia}); la anualidad empieza en el fin exacto de la vigente y el correo es «cuota_renovacion» (SC-005)`);
 }
 
+// ── US5 · Mis pagos y los recibos (FR-038, FR-039) ──────────────────────────────────────────
+
+const RECIBO = 'https://pay.stripe.com/receipts/verificacion-015';
+
+/** 22 pagos cerrados, uno por hora hacia atrás, y uno cobrado (en revisión) con su recibo. */
+function sembrarHistorial(cuenta) {
+  psql(
+    `INSERT INTO pagos (cuenta_id, plan_id, finalidad, renovacion, importe_centimos, estado, modo_real, stripe_price_id, clave_idempotencia, creado_en) SELECT ${cuenta.id}, p.id, 'cuota_alta', 'manual', 2000, (ARRAY['expirado', 'cancelado', 'fallido'])[1 + n % 3], false, ${literal(PRECIO)}, ${literal(`pago-verificacion-${sufijo}-lista-`)} || n, now() - make_interval(hours => n + 1) FROM planes_socio p, generate_series(1, 22) n WHERE p.codigo = 'base'`,
+  );
+  return Number(
+    psql(
+      `INSERT INTO pagos (cuenta_id, plan_id, finalidad, renovacion, importe_centimos, cobrado_centimos, estado, modo_real, stripe_price_id, clave_idempotencia, pagado_en, url_recibo) SELECT ${cuenta.id}, id, 'cuota_alta', 'manual', 2000, 2000, 'pagado', false, ${literal(PRECIO)}, ${literal(`pago-verificacion-${sufijo}-recibo`)}, now(), ${literal(RECIBO)} FROM planes_socio WHERE codigo = 'base' RETURNING id`,
+    ).split('\n')[0],
+  );
+}
+
+async function us5MisPagos({ teo, uma }) {
+  const incidencias = [];
+  const cobrado = sembrarHistorial(teo);
+  const ctx = await contextoConSesion(teo.correo, { viewport: { width: 1440, height: 900 } });
+  const pg = await ctx.newPage();
+  // Se llega desde el resumen del perfil del inicio (R17).
+  await pg.goto(`${base}/area-penasagra`, { waitUntil: 'networkidle' });
+  await pg.click('.area-resumen a:has-text("Mis pagos")');
+  await pg.waitForSelector('.area-pago-fila', { timeout: 15000 });
+  const filas = await pg.locator('.area-pago-fila').count();
+  const rango = await textoDe(pg, '.area-mis-pagos-rango');
+  const primera = await textoDe(pg, '.area-pago-fila:first-child dt:text-is("Estado") + dd');
+  const recibo = pg.locator('.area-pago-fila:first-child a:has-text("Ver recibo")');
+  const atributos = (await recibo.count()) ? await recibo.evaluate((a) => [a.getAttribute('href'), a.target, a.rel].join(' ')) : '';
+  const estados = await pg.locator('.area-pago-fila dt:text-is("Estado") + dd').allTextContents();
+  const cuerpo = await pg.textContent('main');
+  if (!pg.url().endsWith('/area-penasagra/pagos') || filas !== 20 || rango !== 'Pagos 1–20 de 23' || primera !== 'Pagado · en revisión' || atributos !== `${RECIBO} _blank noopener noreferrer` || /factura/i.test(cuerpo ?? ''))
+    fallo(`US5 lista: ${pg.url()}, ${filas} filas, «${rango}», primero «${primera}», recibo «${atributos}»`);
+  else ok(`US5 Mis pagos desde el inicio: 20 de 23 pagos del más reciente al más antiguo (${[...new Set(estados)].join(', ')}) y «Ver recibo» en otra pestaña con rel="noopener noreferrer", sin la palabra «factura» (FR-038, FR-039)`);
+  await revisarAnchos(pg, 'mis pagos', incidencias);
+
+  // Página siguiente: los 3 más antiguos y el foco en el título de la lista.
+  await pg.setViewportSize({ width: 1440, height: 900 });
+  await pg.click('button:has-text("Más antiguos")');
+  await pg.waitForFunction(() => document.querySelector('.area-mis-pagos-rango')?.textContent === 'Pagos 21–23 de 23', null, { timeout: 15000 }).catch(() => null);
+  const filas2 = await pg.locator('.area-pago-fila').count();
+  const foco = await pg.evaluate(() => document.activeElement?.id);
+  const antiguos = await pg.locator('button:has-text("Más antiguos")').isDisabled();
+  if (filas2 !== 3 || foco !== 'historial-pagos' || !antiguos) fallo(`US5 paginación: ${filas2} filas, foco en «${foco}», «Más antiguos» ${antiguos ? 'deshabilitado' : 'activo'}`);
+  else ok('US5 paginación: «Más antiguos» muestra los 3 restantes, deja el foco en el título de la lista y se deshabilita en la última página');
+  await ctx.close();
+
+  // Sin pagos: «Aún no has hecho ningún pago» con el enlace a Mi membresía.
+  const ctxU = await contextoConSesion(uma.correo, { viewport: { width: 1440, height: 900 } });
+  const pgU = await ctxU.newPage();
+  await pgU.goto(`${base}/area-penasagra/membresia`, { waitUntil: 'networkidle' });
+  await pgU.click('.area-membresia-estado a:has-text("Ver mis pagos")');
+  await pgU.waitForSelector('.area-estado-vacio', { timeout: 15000 });
+  const vacio = await textoDe(pgU, '.area-estado-vacio');
+  const enlace = await pgU.getAttribute('.area-estado-vacio a.button', 'href');
+  if (!vacio.includes('Aún no has hecho ningún pago') || enlace !== '/area-penasagra/membresia') fallo(`US5 vacía: «${vacio}», enlace ${enlace}`);
+  else ok('US5 desde Mi membresía, una cuenta sin pagos ve «Aún no has hecho ningún pago» con el enlace a Mi membresía');
+  await revisarAnchos(pgU, 'mis pagos vacía', incidencias);
+  await ctxU.close();
+  if (cobrado <= 0) fallo('US5 no se sembró el pago con recibo');
+  if (incidencias.length) fallo(`US5 a 360–1440 px: ${incidencias.join(' | ')}`);
+  else ok(`US5 Mis pagos con pagos y vacía a ${ANCHOS.join(', ')} px: axe 0 incumplimientos A/AA y sin desbordamiento`);
+}
+
 // ── Recorrido ────────────────────────────────────────────────────────────────────────────────
 
 let limitesBorrados = 0;
@@ -600,6 +666,8 @@ try {
     nora: await crearCuenta('nora'),
     rita: await crearCuenta('rita'),
     sofia: await crearCuenta('sofia'),
+    teo: await crearCuenta('teo'),
+    uma: await crearCuenta('uma'),
   };
   hacerSocio(cuentas.olga.id, { suspendido: true });
   hacerSocio(cuentas.fede.id, { futura: true });
@@ -608,6 +676,7 @@ try {
   await us2Avisos(cuentas.lucia);
   await us3Resultado(cuentas);
   await us4Renovacion(cuentas.sofia);
+  await us5MisPagos(cuentas);
   if (erroresJs.length) fallo(`errores de JavaScript: ${[...new Set(erroresJs)].join(' | ')}`);
   else ok('sin errores de JavaScript en las páginas');
   if (externas.size) fallo(`peticiones a otros orígenes: ${[...externas].join(', ')}`);

@@ -11,8 +11,10 @@ from datetime import UTC, datetime, timedelta
 
 import pytest
 
+from app.models import Pago
 from app.pagos.pasarela import PasarelaCaida
 from app.services.membresia import sumar_meses
+from app.services.pagos import estado_en_palabras
 from tests.conftest import (
     CORREO_CUENTA,
     aviso_sesion,
@@ -501,3 +503,172 @@ def test_quien_ya_fue_socio_paga_una_renovacion_aunque_no_tenga_ninguna_vigente(
         "cuota_renovacion",
     )
     assert d["inicio_previsto"] is None
+
+
+# ── US5 · Mis pagos (T058, FR-038, FR-039) ───────────────────────────────────────────────────
+
+MIS_PAGOS = "/api/area/yo/pagos"
+CLAVES_LISTA = CLAVES - {"membresia"}
+
+
+def sembrar_historial(base, cuenta, pasarela, corredor) -> dict[str, int]:
+    """Un pago en cada estado, de más antiguo a más reciente, y uno cobrado con recibo."""
+    hace = lambda dias: datetime.now(UTC) - timedelta(days=dias)  # noqa: E731
+    ids = {}
+    for dias, estado in [(9, "fallido"), (8, "expirado"), (7, "cancelado")]:
+        ids[estado], _ = pago_pendiente(base, cuenta, estado=estado, creado_en=hace(dias))
+    ids["reembolsado"], _ = pago_pendiente(
+        base,
+        cuenta,
+        estado="reembolsado",
+        creado_en=hace(6),
+        pagado_en=hace(6),
+        cobrado_centimos=2000,
+        reembolsado_centimos=2000,
+    )
+    ids["en_revision"], _ = pago_pendiente(
+        base, cuenta, estado="pagado", pagado_en=hace(5), creado_en=hace(5), cobrado_centimos=1
+    )
+    # Cobrado con su recibo, confirmado por la consulta del resultado (más reciente).
+    ids["pagado"], cs = abrir_pago(base, cuenta, pasarela)
+    consultar(base, "UPDATE pagos SET creado_en = :c WHERE id = :i", c=hace(2), i=ids["pagado"])
+    pasarela.completar(cs, url_recibo="https://pay.stripe.com/receipts/prueba/historial")
+    assert ver(corredor, ids["pagado"]).json()["estado"] == "pagado"
+    ids["pendiente"], _ = abrir_pago(base, cuenta, pasarela, finalidad="cuota_renovacion")
+    return ids
+
+
+def test_mis_pagos_del_mas_reciente_al_mas_antiguo_con_su_estado(base, cuenta, pasarela, corredor):
+    ids = sembrar_historial(base, cuenta, pasarela, corredor)
+    r = corredor.get(MIS_PAGOS)
+    assert r.status_code == 200
+    cuerpo = r.json()
+    assert set(cuerpo) == {"total", "pagos"} and cuerpo["total"] == 7
+    lista = cuerpo["pagos"]
+    assert [p["id"] for p in lista] == [
+        ids[k]
+        for k in [
+            "pendiente",
+            "pagado",
+            "en_revision",
+            "reembolsado",
+            "cancelado",
+            "expirado",
+            "fallido",
+        ]
+    ]
+    assert [p["estado_texto"] for p in lista] == [
+        "Pendiente de pago",
+        "Pagado",
+        "Pagado · en revisión",
+        "Reembolsado",
+        "Anulado",
+        "Caducado",
+        "No se pudo iniciar",
+    ]
+    for p in lista:
+        assert set(p) == CLAVES_LISTA
+        assert p["concepto"].startswith("Cuota anual de socio · Base · ")
+    # El recibo solo donde Stripe lo dio; la página de pago solo en el abierto.
+    assert [p["url_recibo"] for p in lista if p["url_recibo"]] == [
+        "https://pay.stripe.com/receipts/prueba/historial"
+    ]
+    assert [p["id"] for p in lista if p["checkout_url"]] == [ids["pendiente"]]
+    assert lista[2]["en_revision"] is True and lista[1]["en_revision"] is False
+    texto = r.text
+    for prohibido in ("cus_", "pi_", "cs_test", "clave_idempotencia", "pago-", "price_", "tarjeta"):
+        assert prohibido not in texto.replace(lista[0]["checkout_url"], ""), prohibido
+
+
+def test_mis_pagos_paginados(base, cuenta, pasarela, corredor):
+    ids = sembrar_historial(base, cuenta, pasarela, corredor)
+    pagina = lambda **q: corredor.get(MIS_PAGOS, params=q).json()  # noqa: E731
+    primera, segunda = pagina(limite=3), pagina(limite=3, desplazamiento=3)
+    ultima = pagina(limite=3, desplazamiento=6)
+    assert [len(x["pagos"]) for x in (primera, segunda, ultima)] == [3, 3, 1]
+    assert {x["total"] for x in (primera, segunda, ultima)} == {7}
+    vistos = [p["id"] for x in (primera, segunda, ultima) for p in x["pagos"]]
+    assert sorted(vistos) == sorted(ids.values()) and len(set(vistos)) == 7
+    assert pagina(desplazamiento=50) == {"total": 7, "pagos": []}
+    assert len(pagina()["pagos"]) == 7  # 20 por defecto
+    assert len(pagina(limite=100)["pagos"]) == 7
+
+
+@pytest.mark.parametrize(
+    ("consulta", "campo"),
+    [
+        ("limite=0", "resultados por página"),
+        ("limite=101", "resultados por página"),
+        ("limite=abc", "resultados por página"),
+        ("desplazamiento=-1", "página"),
+        (f"desplazamiento={2**63}", "página"),
+    ],
+)
+def test_mis_pagos_rechaza_una_paginacion_no_valida(corredor, consulta, campo):
+    r = corredor.get(f"{MIS_PAGOS}?{consulta}")
+    assert r.status_code == 400
+    assert campo in r.json()["error"]
+
+
+def test_mis_pagos_solo_muestra_los_propios(base, cuenta, pasarela, corredor):
+    propio, _ = abrir_pago(base, cuenta, pasarela)
+    otra = crear_cuenta(base, correo="otra-lista@example.test")
+    pago_pendiente(base, otra, estado="expirado")
+    assert [p["id"] for p in corredor.get(MIS_PAGOS).json()["pagos"]] == [propio]
+
+
+def test_quien_ya_no_es_socio_sigue_viendo_su_historial_y_sus_recibos(
+    base, cuenta, pasarela, corredor
+):
+    pago_id, cs = abrir_pago(base, cuenta, pasarela)
+    pasarela.completar(cs, url_recibo="https://pay.stripe.com/receipts/prueba/antiguo")
+    assert ver(corredor, pago_id).json()["estado"] == "pagado"
+    # La anualidad caduca: ya no es socio, pero Mis pagos sigue igual (FR-039).
+    consultar(
+        base,
+        "UPDATE anualidades SET inicio = now() - interval '2 years', "
+        "fin = now() - interval '1 year' WHERE pago_id = :i",
+        i=pago_id,
+    )
+    assert corredor.get("/api/area/yo").json()["membresia"]["estado"] == "caducada"
+    [pago] = corredor.get(MIS_PAGOS).json()["pagos"]
+    assert (pago["id"], pago["estado_texto"], pago["url_recibo"]) == (
+        pago_id,
+        "Pagado",
+        "https://pay.stripe.com/receipts/prueba/antiguo",
+    )
+
+
+def test_mis_pagos_vacio_sin_sesion_y_con_el_area_apagada(base, cuenta, pasarela, corredor):
+    assert corredor.get(MIS_PAGOS).json() == {"total": 0, "pagos": []}
+    with crear_cliente(base) as c:
+        assert c.get(MIS_PAGOS).status_code == 401
+    with crear_cliente(base, area_activa="no") as c:
+        assert c.get(MIS_PAGOS).status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("estado", "checkout", "con_anualidad", "abiertas", "total", "texto"),
+    [
+        ("pendiente", "cs_test_x", False, 0, 0, "Pendiente de pago"),
+        ("pendiente", None, False, 0, 0, "No iniciado"),
+        ("procesando", "cs_test_x", False, 0, 0, "Procesando"),
+        ("pagado", "cs_test_x", True, 0, 0, "Pagado"),
+        ("pagado", "cs_test_x", False, 1, 1, "Pagado · en revisión"),
+        ("pagado", "cs_test_x", False, 0, 0, "Pagado · en revisión"),
+        ("pagado", "cs_test_x", False, 0, 2, "Pagado · revisado por la asociación"),
+        ("fallido", None, False, 0, 0, "No se pudo iniciar"),
+        ("expirado", "cs_test_x", False, 0, 0, "Caducado"),
+        ("cancelado", "cs_test_x", False, 0, 0, "Anulado"),
+        ("reembolsado_parcial", "cs_test_x", True, 0, 0, "Reembolsado en parte"),
+        ("reembolsado", "cs_test_x", True, 0, 0, "Reembolsado"),
+        ("disputado", "cs_test_x", True, 0, 0, "En disputa"),
+    ],
+)
+def test_cada_estado_de_data_model_tiene_su_texto(
+    estado, checkout, con_anualidad, abiertas, total, texto
+):
+    # Feature 015 · US5 (T058): la tabla «Estado en palabras» de data-model, caso por caso; el
+    # mismo texto sale en Mis pagos y en el panel (BASE_COMUN §3).
+    pago = Pago(estado=estado, stripe_checkout_id=checkout)
+    assert estado_en_palabras(pago, con_anualidad, abiertas, total) == texto

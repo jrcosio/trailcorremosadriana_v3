@@ -4,7 +4,7 @@ Mi membresía, iniciar el pago, Mis pagos, el estado de un pago y anularlo (P26)
 `requiere_cuenta` y escrituras con Origin, sesión y CSRF. Con el área apagada, 404 (FR-057).
 """
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Query, Request
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.deps import SIN_SESION, ajustes
@@ -107,6 +107,18 @@ def iniciar_pago(
         db.rollback()
         raise HTTPException(status_code=503, detail=pagos.NO_SE_PUDO_INICIAR) from None
     return {"pago_id": inicio.pago_id, "checkout_url": inicio.checkout_url}
+
+
+@router.get("/yo/pagos")
+def mis_pagos(
+    limite: int = Query(20, ge=1, le=pagos.LIMITE_PAGINA),
+    desplazamiento: int = Query(0, ge=0, le=ID_MAXIMO),
+    sesion: SesionCuentaValida = Depends(requiere_cuenta),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Mis pagos, del más reciente al más antiguo, también sin ser socio (US5, FR-038, FR-039)."""
+    filas, total = pagos.listar_propios(db, sesion.cuenta_id, limite, desplazamiento)
+    return {"total": total, "pagos": [pago_corredor(p, v) for p, v in filas]}
 
 
 @router.get("/yo/pagos/{pago_id}")
