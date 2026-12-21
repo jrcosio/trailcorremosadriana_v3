@@ -3,9 +3,9 @@
 //   Necesita el Compose de desarrollo en marcha (compose.dev.yaml): `AREA_ACTIVA=si`, el `worker`
 //   y Mailpit con su buzón en 127.0.0.1:8025 (MAILPIT_URL para otro).
 //   Deja los datos como estaban: borra los carnets, anualidades y socios de las cuentas de esta
-//   pasada (direcciones `*-<sufijo>@example.test`), las cuentas, su auditoría y sus correos, las
-//   claves nuevas de `limites_login`, devuelve el contador de socios a su valor anterior y retira
-//   sus mensajes de Mailpit.
+//   pasada (direcciones `*-<sufijo>@example.test` y, por su id, las que se dan de baja), las
+//   cuentas, su auditoría y sus correos, las claves nuevas de `limites_login`, devuelve el
+//   contador de socios a su valor anterior y retira sus mensajes de Mailpit.
 import AxeBuilder from '@axe-core/playwright';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -39,8 +39,12 @@ const patron = literal(`%-${sufijo}@example.test`);
 const clavesPrevias = new Set(psql('SELECT clave FROM limites_login').split('\n').filter(Boolean));
 const contadorPrevio = Number(psql("SELECT valor FROM contadores WHERE nombre = 'socios'"));
 
+/** Cuentas dadas de baja en esta pasada: su correo ya no lleva el sufijo y se limpian por id. */
+const cuentasDeBaja = [];
+const deBaja = () => (cuentasDeBaja.length ? cuentasDeBaja.join(',') : 'NULL');
+
 function limpiar() {
-  const cuentas = `SELECT id FROM cuentas WHERE correo LIKE ${patron} OR id IN (SELECT entidad_id::int FROM auditoria WHERE accion = 'cuenta.invitada' AND datos->>'correo' LIKE ${patron})`;
+  const cuentas = `SELECT id FROM cuentas WHERE correo LIKE ${patron} OR id IN (${deBaja()}) OR id IN (SELECT entidad_id::int FROM auditoria WHERE accion = 'cuenta.invitada' AND datos->>'correo' LIKE ${patron})`;
   psql(
     [
       'BEGIN',
@@ -475,12 +479,79 @@ async function us3({ lucia, socioId }) {
   else ok(`US3 el registro de la API escribe /api/area/verificar/… (${lineas} líneas) y nunca el token`);
 }
 
+// ── US4 · Vencimiento exacto y baja que revoca el carnet ────────────────────────────────────
+
+const ISO = `'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'`;
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** Resultado del verificador para un token, pedido como lo pide la página. */
+async function resultadoDe(ctx, token) {
+  const r = await ctx.request.get(`${base}/api/area/verificar/${token}`);
+  return (await r.json()).resultado;
+}
+
+async function us4() {
+  const { ctx: panel } = await contextoPanel();
+  const paula = await crearCuenta('Paula');
+  const rosa = await crearCuenta('Rosa');
+  const socioPaula = await concederPorApi(panel, paula.id, 'Anualidad del vencimiento 014');
+  const socioRosa = await concederPorApi(panel, rosa.id, 'Anualidad de la baja 014');
+  await panel.close();
+  const comercio = await nuevoContexto({ viewport: { width: 360, height: 800 } });
+  const verificador = await comercio.newPage();
+  const socia = await contextoConSesion(paula.correo, { viewport: { width: 360, height: 900 } });
+  const inicio = await socia.newPage();
+
+  // Escenario 1 (SC-003): el fin a 15 s por SQL; antes, activo; al pasar el fin, no activo, sin
+  // ningún proceso de por medio.
+  const token = tokenDe(socioPaula);
+  psql(`UPDATE anualidades SET fin = now() + interval '15 seconds' WHERE socio_id = ${socioPaula}`);
+  const fin = new Date(psql(`SELECT to_char(fin AT TIME ZONE 'UTC', ${ISO}) FROM anualidades WHERE socio_id = ${socioPaula}`));
+  await verificador.goto(`${base}/verificar/${token}`);
+  const antesVerificador = await verificador.waitForSelector('.area-verificador-activo', { timeout: 10000 }).then(() => true, () => false);
+  await abrirInicio(inicio, '.area-carnet');
+  const antesCarnet = await textoDe(inicio, '.area-carnet');
+  const quedaba = fin.getTime() - Date.now();
+  if (!antesVerificador || !antesCarnet.includes('Activa') || quedaba <= 0) fallo(`US4 antes del fin: verificador activo ${antesVerificador}, carnet «${antesCarnet}», quedaban ${quedaba} ms`);
+  else ok(`US4 antes del fin (${Math.round(quedaba / 1000)} s): «Socio activo» en el verificador y el carnet «Activa» en el inicio`);
+
+  await esperar(Math.max(0, fin.getTime() - Date.now()) + 1000);
+  await verificador.reload();
+  const despuesVerificador = await verificador.waitForSelector('.area-verificador-no_activo', { timeout: 10000 }).then(() => true, () => false);
+  const tarjeta = despuesVerificador ? await textoDe(verificador, '.area-verificador-tarjeta') : '';
+  await abrirInicio(inicio, '#renovar');
+  const renovar = await textoDe(inicio, 'section[aria-labelledby="renovar"]');
+  const carnetApi = (await socia.request.get(`${base}/api/area/yo/carnet`)).status();
+  const caducada = `Caducó el ${fechaHoraPeninsular(fin.toISOString())}.`;
+  if (!tarjeta.includes('Membresía no activa') || tarjeta.includes(paula.nombre) || !renovar.includes(caducada) || (await inicio.$('.area-carnet')) || carnetApi !== 403) fallo(`US4 después del fin: «${tarjeta}», «${renovar}», carnet ${carnetApi}`);
+  else ok(`US4 al pasar el fin: «Membresía no activa» sin datos, «Renovar» con «${caducada}» y el carnet en 403, sin ningún proceso`);
+  await socia.close();
+
+  // Escenario 3: la baja revoca el carnet en la misma operación; número y anualidades quedan.
+  const tokenRosa = tokenDe(socioRosa);
+  const numeroRosa = psql(`SELECT numero FROM socios WHERE id = ${socioRosa}`);
+  const antesBaja = await resultadoDe(comercio, tokenRosa);
+  const sesionRosa = await contextoConSesion(rosa.correo);
+  const csrf = (await sesionRosa.cookies()).find((c) => c.name === 'penasagra_socio_csrf')?.value ?? '';
+  cuentasDeBaja.push(rosa.id);
+  const baja = await sesionRosa.request.post(`${base}/api/area/yo/baja`, { headers: { Origin: origen, 'X-CSRF-Token': csrf }, data: { password: PASSWORD } });
+  await sesionRosa.close();
+  const despuesBaja = await resultadoDe(comercio, tokenRosa);
+  const revocado = psql(`SELECT c.revocado_en = u.baja_en FROM carnets c JOIN socios s ON s.id = c.socio_id JOIN cuentas u ON u.id = s.cuenta_id WHERE s.id = ${socioRosa}`);
+  const conserva = psql(`SELECT (SELECT numero FROM socios WHERE id = ${socioRosa}) || '/' || (SELECT count(*) FROM anualidades WHERE socio_id = ${socioRosa} AND revocada_en IS NULL)`);
+  const auditoria = psql(`SELECT actor_tipo || ' ' || (datos->>'causa') FROM auditoria WHERE accion = 'carnet.revocado' AND entidad = 'socio' AND entidad_id = '${socioRosa}'`);
+  if (antesBaja !== 'activo' || baja.status() !== 200 || despuesBaja !== 'no_activo' || revocado !== 't' || conserva !== `${numeroRosa}/1` || auditoria !== 'cuenta baja') fallo(`US4 baja: ${antesBaja} → ${baja.status()} → ${despuesBaja}; revocado ${revocado}; conserva ${conserva}; auditoría «${auditoria}»`);
+  else ok(`US4 la baja revoca el carnet en la misma operación (auditado «carnet.revocado», causa baja): el verificador pasa a «no activo»; el número ${numeroSocio(numeroRosa)} y la anualidad se conservan`);
+  await comercio.close();
+}
+
 // ── Ejecución ───────────────────────────────────────────────────────────────────────────────
 
 try {
   const datos = await us1();
   await us2(datos);
   await us3(datos);
+  await us4();
   if (externas.size) fallo(`Peticiones a otros orígenes: ${[...externas].join(', ')}`);
   else ok('Ninguna petición a otros orígenes');
 } catch (e) {
@@ -489,7 +560,7 @@ try {
   await browser.close();
   const claves = limpiar();
   const buzon = await limpiarMailpit().catch(() => false);
-  const restos = psql(`SELECT (SELECT count(*) FROM cuentas WHERE correo LIKE ${patron}) + (SELECT count(*) FROM socios s JOIN cuentas c ON c.id = s.cuenta_id WHERE c.correo LIKE ${patron})`);
+  const restos = psql(`SELECT (SELECT count(*) FROM cuentas WHERE correo LIKE ${patron} OR id IN (${deBaja()})) + (SELECT count(*) FROM socios s JOIN cuentas c ON c.id = s.cuenta_id WHERE c.correo LIKE ${patron} OR c.id IN (${deBaja()}))`);
   const contador = Number(psql("SELECT valor FROM contadores WHERE nombre = 'socios'"));
   if (restos !== '0' || !buzon || contador !== contadorPrevio) fallo(`Limpieza incompleta: ${restos} filas, contador ${contador} (antes ${contadorPrevio}), Mailpit ${buzon ? 'limpio' : 'sin limpiar'}`);
   else ok(`Datos como estaban: socios, anualidades, carnets, cuentas, auditoría, correos, ${claves} claves de límite, contador (${contadorPrevio}) y Mailpit`);

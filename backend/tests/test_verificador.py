@@ -19,14 +19,20 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
 from app.models import Socio
-from app.services import carnets
+from app.services import carnets, membresia
 from app.services.fechas import a_iso
 from tests.conftest import (
     CORREO_CUENTA,
+    PASSWORD_CUENTA,
     conceder,
     consultar,
+    crear_admin,
     crear_cliente,
     crear_cuenta,
+    entrar,
+    entrar_cuenta,
+    escribir,
+    escribir_cuenta,
     secreto_de_pruebas,
     socio_vigente,
     token_carnet,
@@ -271,3 +277,127 @@ def test_cuenta_sin_socio_no_tiene_carnet(base_migrada: str, clientes) -> None:
     crear_cuenta(base_migrada)
     assert consultar(base_migrada, "SELECT count(*) FROM carnets")[0][0] == 0
     assert clientes().get(RUTA + token_inventado()).json() == NO_ACTIVO
+
+
+# ── US4: vencimiento exacto, suspensión y baja (FR-004, FR-047, SC-003, research R1 y R13) ──
+
+UN_MS = timedelta(milliseconds=1)
+
+
+def verificar_en(base: str, token: str, ahora: datetime) -> carnets.Verificacion:
+    """El servicio del verificador en un instante dado, en una sesión propia."""
+    engine = create_engine(base)
+    with Session(engine) as db:
+        resultado = carnets.verificar(db, secreto_de_pruebas(base), token, ahora=ahora)
+    engine.dispose()
+    return resultado
+
+
+def estado_en(base: str, cuenta_id: int, ahora: datetime) -> str:
+    engine = create_engine(base)
+    with Session(engine) as db:
+        estado = membresia.estado(db, cuenta_id, ahora).estado
+    engine.dispose()
+    return estado
+
+
+def test_el_vencimiento_es_exacto(base_migrada: str) -> None:
+    """Activo hasta el instante anterior al fin; en el fin, ya no (periodo `[inicio, fin)`)."""
+    s = socio_vigente(base_migrada)
+    token = token_carnet(base_migrada, s["socio_id"])
+    assert verificar_en(base_migrada, token, s["fin"] - UN_MS).resultado == "activo"
+    assert verificar_en(base_migrada, token, s["fin"]) == carnets.NO_ACTIVO
+    assert estado_en(base_migrada, s["cuenta_id"], s["fin"] - UN_MS) == "activa"
+    assert estado_en(base_migrada, s["cuenta_id"], s["fin"]) == "caducada"
+
+
+def test_la_renovacion_anticipada_sigue_activa_al_pasar_el_primer_fin(base_migrada: str) -> None:
+    s = socio_vigente(base_migrada)
+    segunda = conceder(base_migrada, s["cuenta_id"])
+    assert segunda["inicio"] == s["fin"]
+    token = token_carnet(base_migrada, s["socio_id"])
+    for instante in (s["fin"] - UN_MS, s["fin"], s["fin"] + UN_MS):
+        v = verificar_en(base_migrada, token, instante)
+        assert (v.resultado, v.valido_hasta) == ("activo", segunda["fin"]), instante
+    assert verificar_en(base_migrada, token, segunda["fin"]) == carnets.NO_ACTIVO
+
+
+def test_suspender_la_cuenta_cambia_la_siguiente_comprobacion(base_migrada: str, clientes) -> None:
+    """La suspensión de la cuenta (013) se nota en la comprobación siguiente; nada se guarda."""
+    s = socio_vigente(base_migrada)
+    token = token_carnet(base_migrada, s["socio_id"])
+    comercio = clientes()
+    assert comercio.get(RUTA + token).json()["resultado"] == "activo"
+
+    crear_admin(base_migrada)
+    with crear_cliente(base_migrada) as admin:
+        assert entrar(admin).status_code == 200
+        ruta = f"/api/admin/area/cuentas/{s['cuenta_id']}"
+        r = escribir(admin, "POST", ruta + "/suspender", json={"motivo": "Prueba", "version": 1})
+        assert r.status_code == 200, r.text
+        assert comercio.get(RUTA + token).json() == NO_ACTIVO
+
+        r = escribir(admin, "POST", ruta + "/reactivar", json={"motivo": "Prueba", "version": 2})
+        assert r.status_code == 200, r.text
+    # El carnet no se revocó: con la cuenta activa otra vez, vuelve a ser válido.
+    assert comercio.get(RUTA + token).json()["resultado"] == "activo"
+
+
+def test_la_baja_revoca_el_carnet_y_conserva_numero_y_anualidades(
+    base_migrada: str, clientes
+) -> None:
+    s = socio_vigente(base_migrada)
+    token = token_carnet(base_migrada, s["socio_id"])
+    carnet_id = consultar(
+        base_migrada, "SELECT id FROM carnets WHERE socio_id = :s", s=s["socio_id"]
+    )[0][0]
+    with crear_cliente(base_migrada, ip="203.0.113.30") as c:
+        assert entrar_cuenta(c).status_code == 200
+        r = escribir_cuenta(c, "POST", "/api/area/yo/baja", json={"password": PASSWORD_CUENTA})
+        assert (r.status_code, r.json()) == (200, {"ok": True})
+
+    # El carnet queda revocado en la misma transacción que la baja.
+    revocado, baja = consultar(
+        base_migrada,
+        "SELECT c.revocado_en, u.baja_en FROM carnets c JOIN socios s ON s.id = c.socio_id "
+        "JOIN cuentas u ON u.id = s.cuenta_id WHERE c.id = :c",
+        c=carnet_id,
+    )[0]
+    assert revocado is not None and revocado == baja
+    auditoria = consultar(
+        base_migrada,
+        "SELECT actor_tipo, actor_id, entidad, entidad_id, motivo, datos FROM auditoria "
+        "WHERE accion = 'carnet.revocado'",
+    )
+    assert [tuple(f) for f in auditoria] == [
+        (
+            "cuenta",
+            s["cuenta_id"],
+            "socio",
+            str(s["socio_id"]),
+            None,
+            {"carnet": carnet_id, "causa": "baja"},
+        )
+    ]
+    # El número y las anualidades se conservan (FR-047).
+    assert (
+        consultar(base_migrada, "SELECT numero FROM socios WHERE id = :s", s=s["socio_id"])[0][0]
+        == s["numero"]
+    )
+    anualidades = consultar(
+        base_migrada,
+        "SELECT id, revocada_en FROM anualidades WHERE socio_id = :s",
+        s=s["socio_id"],
+    )
+    assert [tuple(f) for f in anualidades] == [(s["anualidad_id"], None)]
+    assert clientes().get(RUTA + token).json() == NO_ACTIVO
+
+
+def test_la_baja_de_una_cuenta_sin_socio_no_toca_carnets(base_migrada: str) -> None:
+    crear_cuenta(base_migrada)
+    with crear_cliente(base_migrada, ip="203.0.113.31") as c:
+        assert entrar_cuenta(c).status_code == 200
+        r = escribir_cuenta(c, "POST", "/api/area/yo/baja", json={"password": PASSWORD_CUENTA})
+        assert r.status_code == 200, r.text
+    acciones = consultar(base_migrada, "SELECT accion FROM auditoria ORDER BY id")
+    assert [f[0] for f in acciones] == ["cuenta.baja"]

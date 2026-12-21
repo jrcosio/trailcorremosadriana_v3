@@ -6,6 +6,7 @@ del verificador. `GET /api/area/planes` enseña las modalidades sin referencias 
 ningún importe inventado. La cookie del panel no abre ninguna de estas rutas.
 """
 
+import time
 from collections.abc import Callable, Iterator
 from contextlib import ExitStack
 from datetime import UTC, datetime, timedelta
@@ -267,6 +268,32 @@ def test_socio_vigente_sin_carnet_recibe_uno(
 
 def test_la_clave_de_pruebas_es_la_de_desarrollo(base_migrada: str) -> None:
     assert secreto_de_pruebas(base_migrada) == Settings(database_url=base_migrada).secreto_carnet
+
+
+def test_vence_en_el_instante_exacto_sin_ningun_proceso(
+    base_migrada: str, corredor: Callable[..., TestClient]
+) -> None:
+    """US4 · SC-003: con el fin a dos segundos, todo cambia al pasar el fin; nada lo ejecuta."""
+    s = socio_vigente(base_migrada)
+    token = token_carnet(base_migrada, s["socio_id"])
+    fin = consultar(
+        base_migrada,
+        "UPDATE anualidades SET fin = now() + interval '2 seconds' WHERE id = :a RETURNING fin",
+        a=s["anualidad_id"],
+    )[0][0]
+    c = corredor()
+    verificador = "/api/area/verificar/" + token
+    assert c.get("/api/area/yo").json()["membresia"]["estado"] == "activa"
+    assert c.get(CARNET).status_code == 200
+    assert c.get(verificador).json()["resultado"] == "activo"
+
+    time.sleep(max(0.0, (fin - datetime.now(UTC)).total_seconds()) + 0.05)
+    m = c.get("/api/area/yo").json()["membresia"]
+    assert (m["estado"], m["caducada_en"]) == ("caducada", a_iso(fin))
+    assert (c.get(CARNET).status_code, c.get(CARNET).json()) == (403, SIN_MEMBRESIA)
+    assert c.get(verificador).json() == {"resultado": "no_activo"}
+    # Todo se comprobó dentro del segundo siguiente al vencimiento.
+    assert datetime.now(UTC) - fin < timedelta(seconds=1)
 
 
 # ── GET /api/area/planes ─────────────────────────────────────────────────────────────────

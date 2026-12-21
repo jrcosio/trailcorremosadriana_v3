@@ -385,7 +385,7 @@ suspensión o baja de la cuenta, sin ningún proceso.
 
 ### Tests for User Story 4
 
-- [ ] T051 [P] [US4] Añadir a `backend/tests/test_verificador.py` y `backend/tests/test_carnet.py`:
+- [X] T051 [P] [US4] Añadir a `backend/tests/test_verificador.py` y `backend/tests/test_carnet.py`:
   - con `data-model.md` `Anualidad.fin` puesto a `now() + 2 s` por SQL, el verificador y `/yo` dicen «activo» antes y «no activo» o `caducada` después, con 1 s de margen (SC-003), y `/yo/carnet` pasa a 403;
   - una renovación anticipada sigue activa sin interrupción al cruzar el primer `fin`;
   - suspender la cuenta (013) o darla de baja la deja «no activa» en la siguiente comprobación;
@@ -393,9 +393,9 @@ suspensión o baja de la cuenta, sin ningún proceso.
 
 ### Implementation for User Story 4
 
-- [ ] T052 [US4] En `dar_de_baja` de `backend/app/services/cuentas.py`, revocar el carnet vigente del socio (`carnets.revocar_de_socio`) en la misma transacción y auditar `carnet.revocado` con `causa: baja` (R8, R13). Comprobar que ningún cálculo de estado usa caché ni datos guardados (R1)
-- [ ] T053 [US4] Ampliar `frontend/scripts/verificar-area-membresia.mjs` con el vencimiento exacto: `fin = now() + 15 s` por SQL; antes, «Socio activo»; después, «Membresía no activa» en el verificador y «Renovar» en el inicio, sin ejecutar nada; se restaura al terminar
-- [ ] T054 [US4] **Punto de control del MVP (US1–US4)**:
+- [X] T052 [US4] En `dar_de_baja` de `backend/app/services/cuentas.py`, revocar el carnet vigente del socio (`carnets.revocar_de_socio`) en la misma transacción y auditar `carnet.revocado` con `causa: baja` (R8, R13). Comprobar que ningún cálculo de estado usa caché ni datos guardados (R1)
+- [X] T053 [US4] Ampliar `frontend/scripts/verificar-area-membresia.mjs` con el vencimiento exacto: `fin = now() + 15 s` por SQL; antes, «Socio activo»; después, «Membresía no activa» en el verificador y «Renovar» en el inicio, sin ejecutar nada; se restaura al terminar
+- [X] T054 [US4] **Punto de control del MVP (US1–US4)**:
   - pytest completo y ruff;
   - vitest, typecheck y build;
   - `verificar-area-membresia.mjs` y `verificar-area-cuentas.mjs`;

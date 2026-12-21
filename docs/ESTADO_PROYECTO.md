@@ -219,6 +219,35 @@
         - T049: `docker compose logs api` escribe `/api/area/verificar/…` (6 líneas) y ninguna
           con el token;
       - capturas `verificador-*` en `capturas/despues-014-area`.
+  - **US4 ✅ · vencimiento exacto y baja que revoca el carnet (T051–T054)**:
+    - `dar_de_baja` revoca el carnet vigente en la misma transacción y audita `carnet.revocado`
+      (actor la cuenta, entidad el socio, `{"carnet", "causa": "baja"}`). El número y las
+      anualidades se conservan (FR-047).
+    - R1 comprobado: el estado se calcula en cada petición; la única caché del backend
+      (`revisiones_cabeza`, las migraciones) no toca la membresía.
+    - Pruebas (+6):
+      - en el servicio, activo 1 ms antes del `fin` y no activo en el `fin` (verificador y
+        estado); la renovación anticipada sigue activa al cruzar el primer `fin`;
+      - en tiempo real, con el `fin` a 2 s por SQL, `/yo`, `/yo/carnet` y el verificador
+        cambian dentro del segundo siguiente (SC-003);
+      - suspender la cuenta desde el panel da «no activo» en la comprobación siguiente y
+        reactivarla lo devuelve (el carnet no se revoca);
+      - la baja por la API revoca el carnet con la misma hora que `baja_en`, audita exactamente
+        y deja el token anterior en «no activo»; sin socio, no audita nada del carnet.
+    - `verificar-area-membresia.mjs`: con el `fin` a 15 s por SQL, «Socio activo» y el carnet
+      «Activa» antes; después, «Membresía no activa» sin datos, «Renovar» con «Caducó el …» y
+      el carnet en 403, sin ejecutar nada; la baja por la API revoca el carnet (número y
+      anualidad conservados). Las cuentas dadas de baja se limpian por su id.
+    - **Punto de control del MVP (US1–US4)**:
+      - pytest completo **758 passed**; ruff sin avisos (156 archivos);
+      - vitest **468 passed**; typecheck y build (fragmento principal 303,67 kB, sin cambios);
+      - `verificar-area-membresia.mjs` **22/22** y `verificar-area-cuentas.mjs` **57/57**, con
+        los datos como estaban;
+      - con `AREA_ACTIVA=no`: `/verificar/<token>`, `/area-penasagra`,
+        `/area-penasagra/invitacion`, `/api/area/planes`, `/api/area/yo/carnet`,
+        `/api/area/verificar/<token>` (con `noindex`, `no-referrer` y `no-store`),
+        `/api/admin/area/socios/1` y `POST /api/admin/area/cuentas/1/anualidades` dan 404; `/` y
+        `/admin`, 200. El área se vuelve a encender después (`AREA_ACTIVA=si`).
 - **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
@@ -626,9 +655,9 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **014-membresia-carnet**: `implement` desde T051 (US4, vencimiento
-     exacto y baja que revoca el carnet) con el punto de control del MVP, el resto de
-     historias, pruebas, `converge` y cierre.
+  1. Seguir el ciclo de la **014-membresia-carnet**: MVP (US1–US4) terminado; `implement`
+     desde T055 (US5, listado, ficha y exportación de socios), después US6, US7, US10, US8, US9,
+     pulido, `converge` y cierre.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
      apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.

@@ -626,6 +626,10 @@ def dar_de_baja(db: Session, cuenta: Cuenta, password: str, motivo: str | None =
     que no existe y una contraseña que nunca verifica. Se revocan sus sesiones, se borran sus
     enlaces y la cola deja de enviarle nada y olvida su dirección (FR-026). El correo original
     queda libre para una cuenta nueva e independiente.
+
+    Feature 014 · US4 (FR-047, research R8 y R13): si la cuenta es de un socio, su carnet vigente
+    se revoca en la misma transacción (`carnet.revocado`, causa `baja`). El número y las
+    anualidades se conservan.
     """
     _comprobar_password(cuenta, password, CLAVE_INCORRECTA)
     motivo_n = (motivo or "").strip()
@@ -654,6 +658,28 @@ def dar_de_baja(db: Session, cuenta: Cuenta, password: str, motivo: str | None =
     auditoria.registrar(
         db, "cuenta", cuenta.id, "cuenta.baja", "cuenta", cuenta.id, motivo=motivo_n or None
     )
+    _revocar_carnet_por_baja(db, cuenta.id, ahora)
+
+
+def _revocar_carnet_por_baja(db: Session, cuenta_id: int, ahora: datetime) -> None:
+    """Revoca el carnet vigente del socio de la cuenta, si lo hay (feature 014, US4)."""
+    # Importación local: `membresia` y `carnets` importan este módulo para el alta (R3).
+    from app.services import carnets, membresia
+
+    socio = membresia.socio_de_cuenta(db, cuenta_id, bloquear=True)
+    if socio is None:
+        return
+    carnet_id = carnets.revocar_de_socio(db, socio.id, ahora)
+    if carnet_id is not None:
+        auditoria.registrar(
+            db,
+            "cuenta",
+            cuenta_id,
+            "carnet.revocado",
+            "socio",
+            socio.id,
+            datos={"carnet": carnet_id, "causa": "baja"},
+        )
 
 
 # ── Panel de administración (US8, R17) ────────────────────────────────────────────────────
