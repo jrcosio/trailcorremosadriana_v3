@@ -9,7 +9,7 @@ import { useState, type ReactNode } from 'react';
 import { ChevronLeft, CircleAlert, Copy, ExternalLink, IdCard } from 'lucide-react';
 import { euros, fechaHoraPeninsular, numeroSocio } from '@/area/lib/formato';
 import type { AvisoStripe, IncidenciaPago, PagoFicha } from './lib/api';
-import { clasePago, ESTADOS_AVISO } from './lib/formato';
+import { clasePago, ESTADOS_AVISO, esperadoRecibido } from './lib/formato';
 import { Cargando, ErrorCarga, useDatosPanel } from './comun';
 import { RUTA_INCIDENCIAS } from './Incidencias';
 import { RUTA_PAGOS } from './Pagos';
@@ -57,7 +57,7 @@ export function DatosPago({ p }: { p: PagoFicha }) {
       </div>
       {p.en_revision && (
         <p className="area-admin-alerta-bloque" role="note">
-          <CircleAlert size={16} aria-hidden="true" /> Stripe confirmó el cobro, pero no coincide con lo esperado: no se ha concedido nada. Revisa sus incidencias.
+          <CircleAlert size={16} aria-hidden="true" /> Stripe confirmó el cobro, pero no se ha concedido ninguna anualidad. Revisa sus incidencias antes de darlo por revisado.
         </p>
       )}
       <dl className="area-admin-datos">
@@ -206,6 +206,7 @@ export function IncidenciasDelPago({ incidencias }: { incidencias: IncidenciaPag
                 <strong>{i.tipo_texto}</strong> <span className={`status-pill ${i.estado === 'abierta' ? 'draft' : 'published'}`}>{i.estado === 'abierta' ? 'Abierta' : 'Resuelta'}</span>
               </p>
               <p>{i.detalle}</p>
+              {esperadoRecibido(i) && <p>{esperadoRecibido(i)}</p>}
               <small>Abierta el {fechaHoraPeninsular(i.creado_en)}</small>
               {i.estado === 'resuelta' && (
                 <small>

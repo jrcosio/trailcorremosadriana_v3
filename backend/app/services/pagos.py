@@ -124,9 +124,20 @@ def abierto(pago: Pago) -> bool:
     return pago.estado in ESTADOS_ABIERTOS and pago.stripe_checkout_id is not None
 
 
-def en_revision(pago: Pago, con_anualidad: bool) -> bool:
-    """Pagado sin anualidad enlazada: nunca se presenta como alta (FR-040)."""
-    return pago.estado == "pagado" and not con_anualidad
+def en_revision(
+    pago: Pago, con_anualidad: bool, incidencias_abiertas: int, incidencias_total: int
+) -> bool:
+    """«Pagado · en revisión» (data-model «En revisión»): pagado, sin anualidad y sin revisar.
+
+    Sin revisar es con alguna incidencia abierta o con ninguna todavía; revisado, cuando la
+    asociación ha resuelto todas. Revisado o no, un cobro sin anualidad nunca se presenta como
+    alta (FR-040): eso lo decide la anualidad, no este valor (US8).
+    """
+    return (
+        pago.estado == "pagado"
+        and not con_anualidad
+        and (incidencias_abiertas > 0 or incidencias_total == 0)
+    )
 
 
 def estado_en_palabras(
@@ -137,10 +148,9 @@ def estado_en_palabras(
     if pago.estado == "pagado":
         if con_anualidad:
             return PAGADO
-        # Revisado solo cuando la asociación ha resuelto todas sus incidencias.
-        if incidencias_total and not incidencias_abiertas:
-            return PAGADO_REVISADO
-        return PAGADO_EN_REVISION
+        if en_revision(pago, con_anualidad, incidencias_abiertas, incidencias_total):
+            return PAGADO_EN_REVISION
+        return PAGADO_REVISADO
     return ESTADOS_PAGO_TEXTO.get(pago.estado, pago.estado)
 
 
@@ -155,6 +165,11 @@ class VistaPago:
 
     def texto(self, pago: Pago) -> str:
         return estado_en_palabras(
+            pago, self.con_anualidad, self.incidencias_abiertas, self.incidencias_total
+        )
+
+    def en_revision(self, pago: Pago) -> bool:
+        return en_revision(
             pago, self.con_anualidad, self.incidencias_abiertas, self.incidencias_total
         )
 
@@ -714,8 +729,11 @@ def _conceder(
     se deshace solo el `SAVEPOINT` y queda la incidencia `concesion_fallida` (FR-018).
     """
     plan = db.get(PlanSocio, pago.plan_id) if pago.plan_id else None
+    # `datos` lleva la operación de Stripe, como las demás incidencias (data-model).
+    sesion = pago.stripe_checkout_id
     if plan is None:
-        _incidencia(db, "concesion_fallida", pago, evento_id, motivo="El pago no tiene modalidad.")
+        motivo = "El pago no tiene modalidad."
+        _incidencia(db, "concesion_fallida", pago, evento_id, motivo=motivo, sesion=sesion)
         return None
     try:
         with db.begin_nested():
@@ -733,7 +751,7 @@ def _conceder(
             )
     except (Conflicto, DatoInvalido) as exc:
         motivo = exc.mensaje if isinstance(exc, Conflicto) else str(exc)
-        _incidencia(db, "concesion_fallida", pago, evento_id, motivo=motivo)
+        _incidencia(db, "concesion_fallida", pago, evento_id, motivo=motivo, sesion=sesion)
         return None
 
 
@@ -820,6 +838,7 @@ def aplicar_cobro(
                 evento_id,
                 esperado="activa",
                 recibido=cuenta.estado if cuenta else None,
+                sesion=sesion.id,
             )
         else:
             alta = membresia.socio_de_cuenta(db, pago.cuenta_id) is None

@@ -2,7 +2,8 @@
  * Textos y formatos de las vistas del área en el panel (feature 013, US8). Funciones puras, para
  * que las pruebas pinten el marcado sin red.
  */
-import type { CuentaPanel, EstadoCuenta, EstadoFiltroPago, EstadoMembresia, EstadoPago, EstadoPagos, MedioPago, OrigenAnualidad, TipoIncidencia } from './api';
+import { euros } from '@/area/lib/formato';
+import type { CuentaPanel, EstadoCuenta, EstadoFiltroPago, EstadoMembresia, EstadoPago, EstadoPagos, IncidenciaPago, MedioPago, OrigenAnualidad, TipoIncidencia } from './api';
 
 const FECHA_HORA = new Intl.DateTimeFormat('es-ES', {
   day: 'numeric',
@@ -175,6 +176,67 @@ export const TIPOS_INCIDENCIA: Record<TipoIncidencia, string> = {
   concesion_fallida: 'Anualidad no concedida',
   duplicado: 'Cobro duplicado',
 };
+
+const MODOS_STRIPE: Record<string, string> = { pruebas: 'modo de pruebas', real: 'modo real' };
+const CONCEPTOS: Record<string, string> = { cuota_alta: 'Alta', cuota_renovacion: 'Renovación', pedido_articulo: 'Pedido' };
+const ESTADOS_PREVIOS: Record<string, string> = { cancelado: 'anulado', expirado: 'caducado', fallido: 'no iniciado' };
+
+function enPalabras(valor: unknown, textos: Record<string, string> = {}): string {
+  if (valor === null || valor === undefined || valor === '') return '—';
+  const texto = String(valor);
+  return textos[texto] ?? texto;
+}
+
+function importe(valor: unknown): string {
+  return typeof valor === 'number' ? euros(valor) : '—';
+}
+
+/** «base» → «Base»: el código de la modalidad tal como lo envió Stripe en los metadatos. */
+function modalidad(valor: unknown): string {
+  const texto = enPalabras(valor);
+  return texto === '—' ? texto : texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+/**
+ * Lo esperado y lo recibido de una incidencia en una línea (feature 015 · US8, FR-017).
+ *
+ * Sale de `datos`, que solo lleva importes, códigos e identificadores de Stripe. Del titular dice
+ * qué cuenta llegó, pero nunca el cliente de Stripe (FR-042, como la exportación de FR-043).
+ */
+export function esperadoRecibido(i: Pick<IncidenciaPago, 'tipo' | 'datos'>): string | null {
+  const { esperado, recibido, motivo } = i.datos;
+  switch (i.tipo) {
+    case 'importe':
+      return `Esperado: ${importe(esperado)} · Recibido: ${importe(recibido)}`;
+    case 'pago_desconocido':
+      return `Cobrado: ${importe(recibido)}`;
+    case 'moneda':
+      return `Esperada: ${enPalabras(esperado).toUpperCase()} · Recibida: ${enPalabras(recibido).toUpperCase()}`;
+    case 'plan':
+      return `Esperada: ${modalidad(esperado)} · Recibida: ${modalidad(recibido)}`;
+    case 'finalidad':
+      return `Esperado: ${enPalabras(esperado, CONCEPTOS)} · Recibido: ${enPalabras(recibido, CONCEPTOS)}`;
+    case 'titular': {
+      const cuentaEsperada = (esperado as { cuenta_id?: unknown } | undefined)?.cuenta_id;
+      const cuentaRecibida = (recibido as { cuenta_id?: unknown } | undefined)?.cuenta_id;
+      if (String(cuentaEsperada) !== String(cuentaRecibida)) return `Cuenta esperada: n.º ${enPalabras(cuentaEsperada)} · Recibida: ${cuentaRecibida ? `n.º ${String(cuentaRecibida)}` : 'ninguna'}`;
+      return 'La cuenta coincide, pero el cliente de Stripe del cobro no es el suyo.';
+    }
+    case 'sesion':
+    case 'duplicado':
+      return `Operación registrada: ${enPalabras(esperado)} · Recibida: ${enPalabras(recibido)}`;
+    case 'entorno':
+      return `Esperado: ${enPalabras(esperado, MODOS_STRIPE)} · Recibido: ${enPalabras(recibido, MODOS_STRIPE)}`;
+    case 'cuenta_no_activa':
+      return `Estado de la cuenta al cobrar: ${enPalabras(recibido, { activa: 'activa', suspendida: 'suspendida', baja: 'dada de baja' })}`;
+    case 'pago_cerrado':
+      return `El pago constaba como ${enPalabras(esperado, ESTADOS_PREVIOS)}.`;
+    case 'concesion_fallida':
+      return motivo ? `Motivo: ${String(motivo)}` : null;
+    default:
+      return null;
+  }
+}
 
 /** Estado de los pagos en línea del servidor, sin ningún secreto (FR-050, US9). */
 export const ESTADOS_PAGOS: Record<EstadoPagos, string> = {

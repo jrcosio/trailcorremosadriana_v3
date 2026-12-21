@@ -373,6 +373,7 @@ def test_las_filas_del_listado(base, admin):
         "creado_en": a_iso(ANTIGUO),
         "pagado_en": a_iso(ANTIGUO),
         "incidencia_abierta": True,
+        "en_revision": True,
         "modo_real": False,
     }
     textos = {p["id"]: p["estado_texto"] for p in admin.get(PAGOS).json()["pagos"]}
@@ -695,8 +696,10 @@ def test_resolver_una_incidencia_no_cambia_el_pago_ni_concede_nada(base, admin):
     assert registro["datos"] == {"tipo": "importe", "pago_id": d["bea_revision"]}
     # Ya revisado: el texto y los filtros derivados cambian, el pago no.
     fila = admin.get(f"{PAGOS}/{d['bea_revision']}").json()
-    assert (fila["estado_texto"], fila["incidencia_abierta"]) == (
+    # US8: deja de estar en revisión también en el valor que colorea la lista y la ficha.
+    assert (fila["estado_texto"], fila["incidencia_abierta"], fila["en_revision"]) == (
         "Pagado · revisado por la asociación",
+        False,
         False,
     )
     assert d["bea_revision"] not in ids_del_listado(admin, {"estado": "en_revision"})[1]

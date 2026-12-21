@@ -282,6 +282,8 @@ export type PagoFila = {
   creado_en: string;
   pagado_en: string | null;
   incidencia_abierta: boolean;
+  /** «Pagado · en revisión» de data-model: pagado, sin anualidad y sin revisar (US8). */
+  en_revision: boolean;
   modo_real: boolean;
 };
 
@@ -321,7 +323,6 @@ export type PagoFicha = PagoFila & {
   incidencias: IncidenciaPago[];
   url_recibo: string | null;
   motivo_fallo: string | null;
-  en_revision: boolean;
 };
 
 export type PaginaPagosPanel = { total: number; pagos: PagoFila[] };

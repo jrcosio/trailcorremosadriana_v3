@@ -52,7 +52,7 @@ components:
         estado: { $ref: "#/components/schemas/EstadoPago" }
         estado_texto: { type: string, description: "En palabras (data-model, ESTADOS_PAGO_TEXTO)", example: "Pendiente de pago" }
         abierto: { type: boolean, description: "pendiente o procesando con sesión de Stripe (FR-030)" }
-        en_revision: { type: boolean, description: "Pagado sin anualidad: nunca se presenta como alta (FR-040)" }
+        en_revision: { type: boolean, description: "«Pagado · en revisión» de data-model: pagado, sin anualidad y sin revisar. Revisado o no, un cobro sin anualidad nunca se presenta como alta (FR-040, US8)" }
         creado_en: { type: string, format: date-time }
         pagado_en: { type: [string, "null"], format: date-time }
         url_recibo: { type: [string, "null"], format: uri, description: "Recibo alojado por Stripe («Ver recibo»; nunca «factura»)" }

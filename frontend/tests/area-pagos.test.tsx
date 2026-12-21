@@ -20,7 +20,7 @@ import Admin from '@/components/admin/Admin';
 import { CON_FICHA, SECCIONES_AREA, seccionArea } from '@/components/admin/area/secciones';
 import { euros } from '@/area/lib/formato';
 import { pedirPanel, type AnualidadPanel, type CuentaPanelFicha, type IncidenciaPago, type PagoFicha, type PagoFila, type ResumenArea, type ResumenCuotas } from '@/components/admin/area/lib/api';
-import { clasePago, ESTADOS_PAGOS, nombreAccion } from '@/components/admin/area/lib/formato';
+import { clasePago, esperadoRecibido, ESTADOS_PAGOS, nombreAccion } from '@/components/admin/area/lib/formato';
 import { cobradoDistinto, DialogoExportarPagos, errorFiltrosPagos, FiltroCuenta, FiltrosListaPagos, filtrosPagosDeUrl, hayFiltrosPagos, nombreArchivoPagos, parametrosDePagos, SIN_FILTROS_PAGOS, TablaPagos, textoExportarPagos, urlDePagos, type FiltrosPagos } from '@/components/admin/area/Pagos';
 import { VistaFichaPago } from '@/components/admin/area/FichaPago';
 import { DialogoResolver, errorNota, filtrosIncidenciasDeUrl, parametrosDeIncidencias, TablaIncidencias, textoConflicto } from '@/components/admin/area/Incidencias';
@@ -670,6 +670,7 @@ const FILA: PagoFila = {
   creado_en: '2026-12-21T10:00:00Z',
   pagado_en: '2026-12-21T10:05:00Z',
   incidencia_abierta: false,
+  en_revision: false,
   modo_real: false,
 };
 
@@ -863,7 +864,7 @@ describe('US7.3: ficha del pago (solo lectura)', () => {
   it('en revisión: lo avisa, no presenta anualidad y lista la incidencia abierta', () => {
     const html = renderToStaticMarkup(<VistaFichaPago p={{ ...FICHA, estado_texto: 'Pagado · en revisión', en_revision: true, anualidad: null, cobrado_centimos: 2500, incidencias: [INCIDENCIA] }} />);
     expect(html).toContain('<span class="status-pill draft">Pagado · en revisión</span>');
-    expect(html).toContain('no coincide con lo esperado: no se ha concedido nada');
+    expect(html).toContain('Stripe confirmó el cobro, pero no se ha concedido ninguna anualidad.');
     expect(html).toContain('Ninguna: el cobro está en revisión.');
     expect(html).not.toContain('Ver socio');
     expect(html).toContain(`<dt>Importe cobrado</dt><dd>${euros(2500)}</dd>`);
@@ -895,7 +896,8 @@ describe('US7.6: incidencias (primero las abiertas; resolver con nota)', () => {
     const resuelta: IncidenciaPago = { ...INCIDENCIA, id: 6, pago_id: null, persona: null, tipo: 'pago_desconocido', tipo_texto: 'Pago desconocido', estado: 'resuelta', nota_resolucion: 'Era un cobro de prueba.', resuelta_por: 'admin', resuelta_en: '2026-12-21T12:00:00Z', version: 2 };
     const html = renderToStaticMarkup(<TablaIncidencias datos={{ total: 2, incidencias: [INCIDENCIA, resuelta] }} desplazamiento={0} filtrando={false} onResolver={nada} onPagina={nada} />);
     expect(html).toContain('<td>21/12/2026, 11:06</td><td><strong>Importe distinto</strong></td><td><a href="/admin/area-penasagra/pagos/13">Pago n.º 13</a></td><td>Ana Vega · socio n.º 0042</td>');
-    expect(html).toContain('<td>Stripe cobró 25,00 € y se esperaban 20,00 €.</td>');
+    // US8: con lo esperado y lo recibido bajo el detalle.
+    expect(html).toContain('<td>Stripe cobró 25,00 € y se esperaban 20,00 €.<small>Esperado: 20,00\u00a0€ · Recibido: 25,00\u00a0€</small></td>');
     expect(html.match(/>.*?Resolver<\/button>/g)).toHaveLength(1);
     expect(html).toContain('aria-label="Resolver la incidencia «Importe distinto» del 21/12/2026, 11:06"');
     expect(html).toContain('<td>Sin pago en la web</td><td>Sin identificar</td>');
@@ -1020,5 +1022,92 @@ describe('US7.8 y US7.9: enlaces desde socios, ficha del socio y ficha de la cue
     expect(nombreAccion('incidencia.resuelta')).toBe('Incidencia resuelta');
     expect(nombreAccion('pago.confirmado')).toBe('Pago confirmado');
     expect([clasePago('pagado'), clasePago('pagado', true), clasePago('pendiente'), clasePago('cancelado'), clasePago('disputado')]).toEqual(['published', 'draft', 'draft', 'area-estado-baja', 'draft']);
+  });
+});
+
+// ── US8 · Pago en revisión y revisado (T081, FR-040, FR-017) ──────────────────────────────
+
+describe('US8: un cobro en revisión o revisado nunca presenta a la persona como socia (FR-040)', () => {
+  const EN_REVISION: PagoResultado = { ...PAGADO, en_revision: true, membresia: null, estado_texto: ESTADOS_PAGO.en_revision };
+  const REVISADO: PagoResultado = { ...PAGADO, en_revision: false, membresia: null, estado_texto: ESTADOS_PAGO.revisado };
+  const NUNCA_SOCIA = ['Pago confirmado', 'Ya eres socio', 'Hemos renovado tu cuota', 'Ver mi carnet', 'Vigente hasta', 'N.º de socio'];
+
+  it('resultado en revisión: cobrado, en revisión y sin alta', () => {
+    const html = resultado(conPago(EN_REVISION));
+    expect(html).toContain('<h2 id="resultado-pago" tabindex="-1">Pago recibido y en revisión</h2>');
+    expect(texto(html)).toContain('Hemos recibido tu pago y la asociación lo está revisando.');
+    for (const frase of NUNCA_SOCIA) expect(texto(html)).not.toContain(frase);
+  });
+
+  it('resultado revisado: lo dice, sin «está revisando» y sin alta', () => {
+    const html = resultado(conPago(REVISADO));
+    expect(html).toContain('<h2 id="resultado-pago" tabindex="-1">Pago revisado por la asociación</h2>');
+    expect(texto(html)).toContain('La asociación ya ha revisado este pago. Por sí solo no cuenta como alta ni como renovación');
+    expect(texto(html)).not.toContain('lo está revisando');
+    for (const frase of NUNCA_SOCIA) expect(texto(html)).not.toContain(frase);
+    expect(html).toContain('<a class="button" href="/area-penasagra/pagos">Ver mis pagos</a>');
+  });
+
+  it('aunque llegara un bloque de membresía, en revisión no se presenta como confirmado', () => {
+    const html = resultado(conPago({ ...EN_REVISION, membresia: { numero: 42, vigente_hasta: '2027-12-21T10:05:00Z' } }));
+    expect(texto(html)).not.toContain('Pago confirmado');
+  });
+
+  it('Mis pagos: «Pagado · en revisión» y «Pagado · revisado por la asociación», sin carnet', () => {
+    const html = renderToStaticMarkup(<ListaPagos pagina={{ total: 2, pagos: [{ ...EN_REVISION, id: 7 }, { ...REVISADO, id: 6 }] }} desplazamiento={0} />);
+    expect(html).toContain('<dt>Estado</dt><dd>Pagado · en revisión</dd>');
+    expect(html).toContain('<dt>Estado</dt><dd>Pagado · revisado por la asociación</dd>');
+    expect(texto(html)).not.toMatch(/carnet|socio n\.º/i);
+  });
+
+  it('panel: la lista colorea como pendiente lo que está en revisión, y como cobrado lo revisado', () => {
+    const enRevision = { ...FILA, id: 20, estado_texto: ESTADOS_PAGO.en_revision, en_revision: true, incidencia_abierta: true };
+    const revisado = { ...FILA, id: 21, estado_texto: ESTADOS_PAGO.revisado, en_revision: false };
+    const html = renderToStaticMarkup(<TablaPagos datos={{ total: 2, pagos: [enRevision, revisado] }} desplazamiento={0} filtrando={false} onPagina={() => undefined} />);
+    expect(html).toContain('<span class="status-pill draft">Pagado · en revisión</span>');
+    expect(html).toContain('<span class="status-pill published">Pagado · revisado por la asociación</span>');
+  });
+
+  it('ficha revisada: sin el aviso de revisión, sin anualidad y con la incidencia resuelta', () => {
+    const resuelta: IncidenciaPago = { ...INCIDENCIA, estado: 'resuelta', nota_resolucion: 'Devuelto en efectivo', resuelta_por: 'admin', resuelta_en: '2026-12-22T09:00:00Z', version: 2 };
+    const html = renderToStaticMarkup(<VistaFichaPago p={{ ...FICHA, estado_texto: ESTADOS_PAGO.revisado, en_revision: false, anualidad: null, cobrado_centimos: 2500, incidencias: [resuelta] }} />);
+    expect(html).toContain('<span class="status-pill published">Pagado · revisado por la asociación</span>');
+    expect(html).not.toContain('no se ha concedido ninguna anualidad. Revisa');
+    expect(html).toContain('Este pago no ha concedido ninguna anualidad.');
+    expect(html).toContain('<p>Esperado: 20,00\u00a0€ · Recibido: 25,00\u00a0€</p>');
+    expect(html).not.toContain('Resolver en Incidencias');
+  });
+});
+
+describe('US8: lo esperado y lo recibido de cada incidencia (FR-017)', () => {
+  const caso = (tipo: IncidenciaPago['tipo'], datos: Record<string, unknown>) => esperadoRecibido({ tipo, datos });
+
+  it('cada tipo en una línea, en palabras', () => {
+    expect(caso('importe', { esperado: 2000, recibido: 1500, sesion: 'cs_test_1' })).toBe('Esperado: 20,00\u00a0€ · Recibido: 15,00\u00a0€');
+    expect(caso('moneda', { esperado: 'eur', recibido: 'usd' })).toBe('Esperada: EUR · Recibida: USD');
+    expect(caso('plan', { esperado: 'base', recibido: 'colaborador' })).toBe('Esperada: Base · Recibida: Colaborador');
+    expect(caso('finalidad', { esperado: 'cuota_alta', recibido: 'cuota_renovacion' })).toBe('Esperado: Alta · Recibido: Renovación');
+    expect(caso('sesion', { esperado: 'cs_test_a', recibido: 'cs_test_b' })).toBe('Operación registrada: cs_test_a · Recibida: cs_test_b');
+    expect(caso('duplicado', { esperado: 'pi_test_1', recibido: 'pi_test_2' })).toBe('Operación registrada: pi_test_1 · Recibida: pi_test_2');
+    expect(caso('pago_desconocido', { recibido: 2000, sesion: 'cs_test_x' })).toBe('Cobrado: 20,00\u00a0€');
+    expect(caso('entorno', { esperado: 'pruebas', recibido: 'real' })).toBe('Esperado: modo de pruebas · Recibido: modo real');
+    expect(caso('cuenta_no_activa', { esperado: 'activa', recibido: 'baja' })).toBe('Estado de la cuenta al cobrar: dada de baja');
+    expect(caso('pago_cerrado', { esperado: 'expirado' })).toBe('El pago constaba como caducado.');
+    expect(caso('concesion_fallida', { motivo: 'La anualidad se solapa con otra del socio.' })).toBe('Motivo: La anualidad se solapa con otra del socio.');
+    expect(caso('concesion_fallida', {})).toBeNull();
+  });
+
+  it('del titular dice qué cuenta llegó, nunca el cliente de Stripe (FR-042)', () => {
+    const otraCuenta = caso('titular', { esperado: { cuenta_id: 7, cliente: 'cus_test_a' }, recibido: { cuenta_id: '999', cliente: 'cus_test_a' } });
+    expect(otraCuenta).toBe('Cuenta esperada: n.º 7 · Recibida: n.º 999');
+    const otroCliente = caso('titular', { esperado: { cuenta_id: 7, cliente: 'cus_test_a' }, recibido: { cuenta_id: '7', cliente: 'cus_test_b' } });
+    expect(otroCliente).toBe('La cuenta coincide, pero el cliente de Stripe del cobro no es el suyo.');
+    expect(`${otraCuenta}${otroCliente}`).not.toContain('cus_');
+    expect(caso('titular', { esperado: { cuenta_id: 7 }, recibido: { cuenta_id: null } })).toBe('Cuenta esperada: n.º 7 · Recibida: ninguna');
+  });
+
+  it('la tabla de incidencias lo muestra bajo el detalle', () => {
+    const html = renderToStaticMarkup(<TablaIncidencias datos={{ total: 1, incidencias: [{ ...INCIDENCIA, datos: { esperado: 2000, recibido: 2500 } }] }} desplazamiento={0} filtrando={false} onPagina={() => undefined} />);
+    expect(html).toContain('<td>Stripe cobró 25,00 € y se esperaban 20,00 €.<small>Esperado: 20,00\u00a0€ · Recibido: 25,00\u00a0€</small></td>');
   });
 });

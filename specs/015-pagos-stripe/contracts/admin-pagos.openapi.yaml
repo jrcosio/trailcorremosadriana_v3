@@ -51,7 +51,7 @@ components:
         estado_cuenta: { type: string, enum: [activa, suspendida, baja] }
     PagoFila:
       type: object
-      required: [id, persona, plan, finalidad, concepto, renovacion, importe_centimos, cobrado_centimos, moneda, reembolsado_centimos, estado, estado_texto, creado_en, pagado_en, incidencia_abierta, modo_real]
+      required: [id, persona, plan, finalidad, concepto, renovacion, importe_centimos, cobrado_centimos, moneda, reembolsado_centimos, estado, estado_texto, creado_en, pagado_en, incidencia_abierta, en_revision, modo_real]
       properties:
         id: { type: integer }
         persona: { $ref: "#/components/schemas/Persona" }
@@ -68,6 +68,7 @@ components:
         creado_en: { type: string, format: date-time }
         pagado_en: { type: [string, "null"], format: date-time }
         incidencia_abierta: { type: boolean }
+        en_revision: { type: boolean, description: "«Pagado · en revisión» de data-model: pagado, sin anualidad y sin revisar (US8)" }
         modo_real: { type: boolean, description: "false = modo de pruebas de Stripe" }
     AvisoStripe:
       type: object
@@ -102,7 +103,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/PagoFila"
         - type: object
-          required: [stripe, anualidad, avisos, incidencias, url_recibo, motivo_fallo, en_revision]
+          required: [stripe, anualidad, avisos, incidencias, url_recibo, motivo_fallo]
           properties:
             stripe:
               type: object
@@ -127,7 +128,6 @@ components:
             incidencias: { type: array, items: { $ref: "#/components/schemas/Incidencia" } }
             url_recibo: { type: [string, "null"], format: uri }
             motivo_fallo: { type: [string, "null"] }
-            en_revision: { type: boolean }
     Indicador:
       type: object
       required: [total, filtro]

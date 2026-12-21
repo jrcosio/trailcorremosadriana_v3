@@ -64,7 +64,7 @@ def pago_corredor(pago: Pago, vista: servicio.VistaPago) -> dict[str, Any]:
         "estado": pago.estado,
         "estado_texto": vista.texto(pago),
         "abierto": abierto,
-        "en_revision": servicio.en_revision(pago, vista.con_anualidad),
+        "en_revision": vista.en_revision(pago),
         "creado_en": _fecha(pago.creado_en),
         "pagado_en": _fecha(pago.pagado_en),
         "url_recibo": pago.url_recibo,
@@ -161,6 +161,8 @@ def pago_fila_panel(
         "creado_en": _fecha(pago.creado_en),
         "pagado_en": _fecha(pago.pagado_en),
         "incidencia_abierta": vista.incidencias_abiertas > 0,
+        # US8: también en la lista, para no colorear como cobrado lo que está en revisión.
+        "en_revision": vista.en_revision(pago),
         "modo_real": pago.modo_real,
     }
 
@@ -222,7 +224,6 @@ def pago_ficha_panel(
         "incidencias": [dict(i) for i in incidencias],
         "url_recibo": pago.url_recibo,
         "motivo_fallo": pago.motivo_fallo,
-        "en_revision": servicio.en_revision(pago, vista.con_anualidad),
     }
 
 

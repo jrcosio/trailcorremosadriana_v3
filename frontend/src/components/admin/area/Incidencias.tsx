@@ -11,7 +11,7 @@ import Dialogo from '@/area/componentes/Dialogo';
 import { Ayuda, descritoPor } from '@/area/componentes/Campo';
 import { fechaHoraPeninsular, numeroSocio } from '@/area/lib/formato';
 import { consulta, enviarPanel, POR_PAGINA, type IncidenciaPago, type PaginaIncidencias, type TipoIncidencia } from './lib/api';
-import { TIPOS_INCIDENCIA } from './lib/formato';
+import { esperadoRecibido, TIPOS_INCIDENCIA } from './lib/formato';
 import { ErrorCarga, Paginacion, parametrosIniciales, useDatosPanel } from './comun';
 import { RUTA_PAGOS } from './Pagos';
 
@@ -90,7 +90,10 @@ export function TablaIncidencias({ datos, desplazamiento, filtrando, onResolver,
                   </td>
                   <td>{i.pago_id !== null ? <a href={`${RUTA_PAGOS}/${i.pago_id}`}>Pago n.º {i.pago_id}</a> : 'Sin pago en la web'}</td>
                   <td>{personaTexto(i)}</td>
-                  <td>{i.detalle}</td>
+                  <td>
+                    {i.detalle}
+                    {esperadoRecibido(i) && <small>{esperadoRecibido(i)}</small>}
+                  </td>
                   <td>
                     <span className={`status-pill ${i.estado === 'abierta' ? 'draft' : 'published'}`}>{i.estado === 'abierta' ? 'Abierta' : 'Resuelta'}</span>
                     {i.estado === 'resuelta' ? (
@@ -114,7 +117,7 @@ export function TablaIncidencias({ datos, desplazamiento, filtrando, onResolver,
         <div className="admin-empty">
           <ShieldCheck size={30} aria-hidden="true" />
           <h3>{filtrando ? 'No hay incidencias que coincidan.' : 'No hay incidencias.'}</h3>
-          <p>{filtrando ? 'Cambia los filtros.' : 'Aparece una cuando un cobro de Stripe no coincide con lo esperado.'}</p>
+          <p>{filtrando ? 'Cambia los filtros.' : 'Aparece una cuando un cobro de Stripe necesita que la asociación lo revise.'}</p>
         </div>
       )}
       <Paginacion total={datos.total} limite={POR_PAGINA} desplazamiento={desplazamiento} mostrados={datos.incidencias.length} onCambiar={onPagina} />
@@ -234,7 +237,7 @@ export default function Incidencias({ onSinSesion }: { onSinSesion: () => void }
       <div className="admin-card-head area-admin-cabecera-lista">
         <h3>Incidencias</h3>
       </div>
-      <p className="area-admin-nota-lista">Cobros de Stripe que no coinciden con lo esperado. Mientras haya una abierta, el pago no concede nada.</p>
+      <p className="area-admin-nota-lista">Cobros de Stripe que la asociación debe revisar: no coinciden con lo esperado, llegan para una cuenta no activa o un pago cerrado, o se repiten. Resolver una no cambia el pago ni concede nada.</p>
       <div ref={refAviso} tabIndex={-1} className="area-admin-aviso-accion">
         {aviso?.tipo === 'ok' && (
           <p className="success-message" role="status">

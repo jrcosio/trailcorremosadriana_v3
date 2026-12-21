@@ -209,6 +209,9 @@ export const TEXTOS = {
   verRecibo: 'Ver recibo',
   pagoEnRevision: 'Pago recibido y en revisión',
   pagoEnRevisionTexto: 'Hemos recibido tu pago y la asociación lo está revisando. Mientras tanto, este pago no cuenta como alta ni como renovación.',
+  // Feature 015 · US8 (FR-040): revisado sigue sin anualidad; nunca se presenta como alta.
+  pagoRevisado: 'Pago revisado por la asociación',
+  pagoRevisadoTexto: 'La asociación ya ha revisado este pago. Por sí solo no cuenta como alta ni como renovación: tu membresía está en el inicio del área.',
   pagoNoCompletado: 'Pago no completado',
   pagoNoTerminado: 'No has terminado el pago en Stripe y no se ha activado nada. Puedes continuarlo en la misma página de Stripe o anularlo.',
   pagoCerrado: 'Este pago no se completó y no ha activado nada. Puedes empezar otro desde Mi membresía.',

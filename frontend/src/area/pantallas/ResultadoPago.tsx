@@ -27,7 +27,7 @@ import { esFinal, esperasConsulta } from '../lib/consulta';
 import { INICIO_AREA } from '../lib/destino';
 import { euros, fechaHoraPeninsular, numeroSocio } from '../lib/formato';
 import { pago as pedirPago, RUTA_MIS_PAGOS, rutaResultado, type PagoResultado } from '../lib/pagos';
-import { TEXTOS } from '../lib/textos';
+import { ESTADOS_PAGO, TEXTOS } from '../lib/textos';
 
 const RUTA_MEMBRESIA = '/area-penasagra/membresia';
 const CIERRES_SIN_COBRO = new Set(['expirado', 'cancelado', 'fallido']);
@@ -157,6 +157,17 @@ function ContenidoPago({ pago, agotado, cancelado, onAnulado }: { pago: PagoResu
         <EnlacesFinales principal="pagos" />
       </>
     );
+  // US8: ya revisado por la asociación, pero sin anualidad; tampoco es un alta.
+  if (pago.estado_texto === ESTADOS_PAGO.revisado)
+    return (
+      <>
+        <ReceiptText className="area-icono" aria-hidden="true" />
+        <h2 id="resultado-pago" tabIndex={-1}>{TEXTOS.pagoRevisado}</h2>
+        <Concepto pago={pago} />
+        <p>{TEXTOS.pagoRevisadoTexto}</p>
+        <EnlacesFinales principal="pagos" />
+      </>
+    );
   if (pago.estado === 'pagado' && pago.membresia) return <Confirmado pago={pago} membresia={pago.membresia} />;
   const abierto = !esFinal(pago.estado);
   if ((abierto && cancelado) || CIERRES_SIN_COBRO.has(pago.estado))
@@ -189,7 +200,7 @@ function ContenidoPago({ pago, agotado, cancelado, onAnulado }: { pago: PagoResu
         <p>{TEXTOS.verificandoPagoTexto}</p>
       </>
     );
-  // Reembolsos, disputas o un cobro ya revisado sin anualidad: el estado en palabras.
+  // Reembolsos, disputas o un cobro con su anualidad ya revocada: el estado en palabras.
   return (
     <>
       <ReceiptText className="area-icono" aria-hidden="true" />

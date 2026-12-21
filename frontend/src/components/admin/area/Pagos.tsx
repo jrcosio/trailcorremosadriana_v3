@@ -245,7 +245,7 @@ export function TablaPagos({ datos, desplazamiento, filtrando, onPagina }: { dat
                   </td>
                   <td>{p.pagado_en ? fechaHoraPeninsular(p.pagado_en) : '—'}</td>
                   <td>
-                    <span className={`status-pill ${clasePago(p.estado)}`}>{p.estado_texto}</span>
+                    <span className={`status-pill ${clasePago(p.estado, p.en_revision)}`}>{p.estado_texto}</span>
                     {p.incidencia_abierta && (
                       <small className="area-admin-alerta">
                         <CircleAlert size={14} aria-hidden="true" /> Incidencia abierta

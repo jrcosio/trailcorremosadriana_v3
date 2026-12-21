@@ -23,7 +23,10 @@
 //     CSV descargado y leído (fórmula neutralizada, una sola auditoría sin el texto buscado),
 //     «Resolver» una incidencia sembrada (foco atrapado, Esc, nota obligatoria, el pago sin
 //     cambios), los enlaces del bloque «Cuotas» del resumen con el mismo total que su listado,
-//     «Ver pago» desde la ficha del socio y «Ver pagos» desde la ficha de la cuenta.
+//     «Ver pago» desde la ficha del socio y «Ver pagos» desde la ficha de la cuenta;
+//   - cobro que no coincide (US8): un aviso firmado de 15,00 € para un pago de 20,00 € deja el
+//     pago cobrado sin anualidad; la persona ve «en revisión» (y puede elegir modalidad otra vez),
+//     el panel la incidencia con lo esperado y lo recibido, y tras resolverla, «revisado».
 // Deja los datos como estaban: retira los pagos, avisos, incidencias, anualidades, socios,
 // carnets, correos, auditoría y cuentas de esta pasada (`*-<sufijo>@example.test`), las claves
 // nuevas de `limites_login`, devuelve el contador de socios y los planes a su valor anterior y
@@ -1024,7 +1027,9 @@ async function us7Panel({ lucia, uma }) {
     for (const [ruta, espera, nombre] of [
       [`${RUTA_PAGOS}?q=${sufijo}&estado=cobrado`, '.area-admin-pagos', 'pagos con filtros'],
       [`${RUTA_PAGOS}?cuenta=${uma.id}`, '.area-admin-filtro-fijo', 'pagos de una cuenta'],
-      [`${RUTA_PAGOS}/${revision.id}`, '.area-admin-alerta-bloque', 'ficha del pago en revisión'],
+      // Ya resuelta su incidencia (escenario 6): revisado, sin el aviso; la ficha en revisión la
+      // revisa US8 a los cuatro anchos.
+      [`${RUTA_PAGOS}/${revision.id}`, '.area-admin-incidencias-pago', 'ficha del pago revisado'],
       [`${RUTA_PAGOS}/${pagoLucia}`, '.area-admin-avisos', 'ficha del pago con su anualidad'],
       ['/admin/area-penasagra', '.area-admin-cuotas', 'resumen con «Cuotas»'],
       [`/admin/area-penasagra/socios/${socioLucia}`, '.area-admin-ver-pago', 'ficha del socio con «Ver pago»'],
@@ -1036,7 +1041,96 @@ async function us7Panel({ lucia, uma }) {
   }
   await panel.close();
   if (vistas.length) fallo(`US7 a 360–1440 px: ${vistas.join(' | ')}`);
-  else ok(`US7 listado con filtros, pagos de una cuenta, ficha del pago (en revisión y con anualidad), «Incidencias» con «Resolver» abierto, resumen con «Cuotas» y ficha del socio con «Ver pago» a ${ANCHOS.join(', ')} px: axe 0 incumplimientos A/AA y sin desbordamiento`);
+  else ok(`US7 listado con filtros, pagos de una cuenta, ficha del pago (revisado y con anualidad), «Incidencias» con «Resolver» abierto, resumen con «Cuotas» y ficha del socio con «Ver pago» a ${ANCHOS.join(', ')} px: axe 0 incumplimientos A/AA y sin desbordamiento`);
+}
+
+// ── US8 · Un cobro que no coincide: en revisión, su incidencia y revisado (FR-017, FR-040) ───
+
+const ES_SOCIA = /Ya eres socio|Pago confirmado|N\.º de socio|Ver mi carnet/;
+
+async function us8Revision(yago) {
+  if (!ADMIN || !process.env.ADMIN_PASSWORD) {
+    fallo('US8 panel: faltan ADMIN_USUARIO y ADMIN_PASSWORD (el administrador de la verificación)');
+    return;
+  }
+  // El aviso firmado dice que Stripe cobró 15,00 € de un pago de 20,00 €; repetido, no cambia nada.
+  const pago = sembrarPago(yago);
+  const aviso = JSON.parse(avisoDeCobro(pago, yago, `evt_verificacion_${sufijo}_us8`));
+  aviso.data.object.amount_total = 1500;
+  const cuerpo = JSON.stringify(aviso);
+  const respuestas = [await enviarAviso(cuerpo), await enviarAviso(cuerpo)].map((r) => r.estado);
+  const cobro = psql(`SELECT estado || '|' || cobrado_centimos || '|' || (SELECT count(*) FROM anualidades WHERE pago_id = ${pago.id}) || '|' || (SELECT count(*) FROM socios WHERE cuenta_id = ${yago.id}) || '|' || (SELECT count(*) FROM correos WHERE clave_unica = 'pago-${pago.id}-confirmacion') FROM pagos WHERE id = ${pago.id}`);
+  const incidencia = psql(`SELECT id || '|' || tipo || '|' || estado || '|' || (datos->>'esperado') || '|' || (datos->>'recibido') FROM incidencias_pago WHERE pago_id = ${pago.id}`);
+  const abiertas = psql(`SELECT count(*) FROM auditoria WHERE accion = 'incidencia.abierta' AND datos->>'pago_id' = '${pago.id}'`);
+  const incidenciaId = incidencia.split('|')[0];
+  if (respuestas.join(',') !== '200,200' || cobro !== 'pagado|1500|0|0|0' || incidencia !== `${incidenciaId}|importe|abierta|2000|1500` || abiertas !== '1')
+    fallo(`US8 aviso con otro importe: ${respuestas.join(',')}, pago ${cobro}, incidencia «${incidencia}», ${abiertas} auditorías`);
+  else ok('US8 aviso firmado con 15,00 € para un pago de 20,00 € (dos veces): el pago queda cobrado por 15,00 € sin anualidad, socio ni correo de alta, y una sola incidencia «importe» abierta con lo esperado y lo recibido (US8.1, FR-017)');
+
+  // La persona: «Pago recibido y en revisión», «Pagado · en revisión» en Mis pagos, y puede elegir
+  // modalidad otra vez; nunca se presenta como socia.
+  const vistas = [];
+  const persona = await contextoConSesion(yago.correo, { viewport: { width: 1440, height: 900 } });
+  const pg = await persona.newPage();
+  const titulo = await abrirResultado(pg, pago.id);
+  const textoResultado = await textoDe(pg, '.area-resultado');
+  await revisarAnchos(pg, 'resultado en revisión', vistas);
+  await pg.setViewportSize({ width: 1440, height: 900 });
+  await pg.goto(`${base}/area-penasagra/pagos`, { waitUntil: 'networkidle' });
+  await pg.waitForSelector('.area-pago-fila', { timeout: 15000 });
+  const enMisPagos = await textoDe(pg, '.area-pago-fila:first-child dt:text-is("Estado") + dd');
+  const membresia = await abrirMembresia(persona);
+  const textoMembresia = await textoDe(membresia, '.area-mi-membresia');
+  const puedePagar = await membresia.locator('#modalidad-base').count();
+  await membresia.close();
+  if (titulo !== 'Pago recibido y en revisión' || ES_SOCIA.test(textoResultado) || enMisPagos !== 'Pagado · en revisión' || !puedePagar || /pago sin terminar|suspendida|Ya tienes pagada/i.test(textoMembresia))
+    fallo(`US8 persona en revisión: «${titulo}» («${textoResultado}»), Mis pagos «${enMisPagos}», modalidades ${puedePagar}, «${textoMembresia.slice(0, 160)}»`);
+  else ok('US8 la persona ve «Pago recibido y en revisión» sin número de socio ni carnet, «Pagado · en revisión» en Mis pagos, y Mi membresía le deja elegir modalidad otra vez (US8.6, FR-040)');
+
+  // El panel: la ficha en revisión con su aviso e «Importe distinto» con lo esperado y lo recibido.
+  const panel = await contextoPanel({ viewport: { width: 1440, height: 900 } });
+  const admin = await panel.newPage();
+  await admin.goto(`${base}${RUTA_PAGOS}/${pago.id}`, { waitUntil: 'networkidle' });
+  await admin.waitForSelector('.area-admin-ficha', { timeout: 15000 });
+  const pastilla = await admin.locator('.area-admin-ficha .admin-card-head .status-pill').first().evaluate((e) => `${e.className}|${e.textContent}`);
+  const alerta = await admin.locator('.area-admin-alerta-bloque').count();
+  const lineaFicha = await textoDe(admin, '.area-admin-incidencias-pago li');
+  await revisarAnchos(admin, 'ficha del pago en revisión', vistas);
+  await admin.setViewportSize({ width: 1440, height: 900 });
+  const fila = `.area-admin-incidencias tr:has(a[href="${RUTA_PAGOS}/${pago.id}"])`;
+  await admin.goto(`${base}${RUTA_INCIDENCIAS}?estado=abierta`, { waitUntil: 'networkidle' });
+  await admin.waitForSelector(fila, { timeout: 15000 });
+  const lineaTabla = await textoDe(admin, `${fila} td:nth-child(5) small`);
+  const ESPERADO = 'Esperado: 20,00 € · Recibido: 15,00 €';
+  if (pastilla !== 'status-pill draft|Pagado · en revisión' || alerta !== 1 || !lineaFicha.includes('Importe distinto') || !lineaFicha.includes(ESPERADO) || lineaTabla !== ESPERADO)
+    fallo(`US8 panel en revisión: pastilla «${pastilla}», ${alerta} avisos, ficha «${lineaFicha}», tabla «${lineaTabla}»`);
+  else ok(`US8 el panel muestra el pago «Pagado · en revisión» con su aviso, y la incidencia «Importe distinto» con «${ESPERADO}» en la ficha y en Incidencias (FR-017, FR-042)`);
+
+  // Resuelta con su nota: revisado para la persona y para el panel, todavía sin anualidad.
+  await admin.click(`${fila} button:has-text("Resolver")`);
+  await admin.waitForSelector('.area-dialogo');
+  await admin.fill('#nota-incidencia', 'Devuelta la diferencia en la secretaría de la asociación.');
+  await admin.click('.area-dialogo button:has-text("Marcar como resuelta")');
+  await admin.waitForSelector('.area-admin-aviso-accion .success-message', { timeout: 10000 });
+  await admin.goto(`${base}${RUTA_PAGOS}/${pago.id}`, { waitUntil: 'networkidle' });
+  await admin.waitForSelector('.area-admin-ficha', { timeout: 15000 });
+  const pastillaRevisada = await admin.locator('.area-admin-ficha .admin-card-head .status-pill').first().evaluate((e) => `${e.className}|${e.textContent}`);
+  const alertaRevisada = await admin.locator('.area-admin-alerta-bloque').count();
+  await panel.close();
+  const tituloRevisado = await abrirResultado(pg, pago.id);
+  const textoRevisado = await textoDe(pg, '.area-resultado');
+  await revisarAnchos(pg, 'resultado revisado', vistas);
+  await pg.setViewportSize({ width: 1440, height: 900 });
+  await pg.goto(`${base}/area-penasagra/pagos`, { waitUntil: 'networkidle' });
+  await pg.waitForSelector('.area-pago-fila', { timeout: 15000 });
+  const revisadoMisPagos = await textoDe(pg, '.area-pago-fila:first-child dt:text-is("Estado") + dd');
+  await persona.close();
+  const tras = psql(`SELECT estado || '|' || cobrado_centimos || '|' || (SELECT count(*) FROM anualidades WHERE pago_id = ${pago.id}) FROM pagos WHERE id = ${pago.id}`);
+  if (pastillaRevisada !== 'status-pill published|Pagado · revisado por la asociación' || alertaRevisada || tituloRevisado !== 'Pago revisado por la asociación' || ES_SOCIA.test(textoRevisado) || /lo está revisando/.test(textoRevisado) || revisadoMisPagos !== 'Pagado · revisado por la asociación' || tras !== 'pagado|1500|0')
+    fallo(`US8 revisado: panel «${pastillaRevisada}» (${alertaRevisada} avisos), persona «${tituloRevisado}» («${textoRevisado}»), Mis pagos «${revisadoMisPagos}», pago ${tras}`);
+  else ok('US8 resuelta la incidencia: «Pagado · revisado por la asociación» en el panel (sin el aviso) y en Mis pagos, y «Pago revisado por la asociación» en el resultado; el pago sigue cobrado sin anualidad y nunca presenta a la persona como socia (FR-040, FR-044)');
+  if (vistas.length) fallo(`US8 a 360–1440 px: ${vistas.join(' | ')}`);
+  else ok(`US8 resultado en revisión y revisado, y ficha del pago en revisión, a ${ANCHOS.join(', ')} px: axe 0 incumplimientos A/AA y sin desbordamiento`);
 }
 
 // ── Recorrido ────────────────────────────────────────────────────────────────────────────────
@@ -1058,6 +1152,7 @@ try {
     uma: await crearCuenta('uma'),
     vera: await crearCuenta('vera'),
     xavi: await crearCuenta('xavi'),
+    yago: await crearCuenta('yago'),
   };
   hacerSocio(cuentas.olga.id, { suspendido: true });
   hacerSocio(cuentas.fede.id, { futura: true });
@@ -1069,6 +1164,7 @@ try {
   await us5MisPagos(cuentas);
   await us6PagoAbierto(cuentas);
   await us7Panel(cuentas);
+  await us8Revision(cuentas.yago);
   if (erroresJs.length) fallo(`errores de JavaScript: ${[...new Set(erroresJs)].join(' | ')}`);
   else ok('sin errores de JavaScript en las páginas');
   if (externas.size) fallo(`peticiones a otros orígenes: ${[...externas].join(', ')}`);

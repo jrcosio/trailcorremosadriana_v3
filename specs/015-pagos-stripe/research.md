@@ -265,6 +265,16 @@ dejaron la 013 (`specs/013-area-cuentas/research.md`) y la 014
 - **«En revisión»**: no es un estado guardado. Es un pago `pagado` sin anualidad enlazada (ni
   siquiera revocada). Mientras tenga una incidencia abierta se muestra «Pagado · en revisión»; con
   todas resueltas, «Pagado · revisado por la asociación». Nunca se presenta como alta (FR-040).
+  Ajuste de la implementación (US8): el campo `en_revision` de la API (área, lista y ficha del
+  panel) sigue esa misma definición de data-model, así que vale `false` una vez revisado; antes
+  valía `true` para todo cobro sin anualidad y el resultado seguía diciendo «lo está revisando»
+  tras la revisión. Lo que impide presentar a la persona como socia es la falta de anualidad (el
+  bloque `membresia` del resultado), no este valor. La lista del panel lo lleva también, para
+  colorear la pastilla del estado.
+- **Datos de la incidencia** (data-model `IncidenciaPago.datos`): lo esperado, lo recibido y la
+  operación de Stripe (`sesion`) en todos los tipos que tienen pago, también en
+  `cuenta_no_activa` y `concesion_fallida` (ajuste de US8); `concesion_fallida` lleva además el
+  `motivo` de la 014.
 - **Concurrencia**: el aviso, la consulta del navegador y la anulación pueden llegar a la vez. El
   bloqueo del pago los ordena; el segundo ve `pagado` y no hace nada. Las unicidades de
   `stripe_payment_intent_id` y `anualidades.pago_id` son la última garantía (FR-019).
@@ -522,6 +532,10 @@ dejaron la 013 (`specs/013-area-cuentas/research.md`) y la 014
   - `FichaPago.tsx`: datos, referencias de Stripe con «Copiar», anualidad enlazada al socio,
     avisos e incidencias. Sin ninguna acción de escritura;
   - `Incidencias.tsx`: lista con filtro de estado y «Resolver» con un diálogo de nota.
+  - Lo esperado y lo recibido de cada incidencia, en una línea bajo su detalle, en «Incidencias»
+    y en la ficha del pago (`esperadoRecibido` en `lib/formato.ts`, US8): importes en euros,
+    modalidad, concepto, entorno, estado de la cuenta, estado previo del pago y referencias de
+    la operación. Del titular dice qué cuenta llegó, nunca el cliente de Stripe (FR-042).
 - **Ampliadas**:
   - `Resumen.tsx`: bloque «Cuotas», con enlaces filtrados, y el estado de los pagos en línea;
   - `FichaSocio.tsx`: «Ver pago» en las anualidades de Stripe;
