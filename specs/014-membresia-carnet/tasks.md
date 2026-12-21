@@ -417,7 +417,7 @@ celda que empezaba por «=».
 
 ### Tests for User Story 5
 
-- [ ] T055 [P] [US5] Ampliar `backend/tests/test_admin_socios.py` con el listado, la ficha y la exportación:
+- [X] T055 [P] [US5] Ampliar `backend/tests/test_admin_socios.py` con el listado, la ficha y la exportación:
   - **Listado**:
     - con un conjunto de socios en cada estado, cada filtro (`q` por número, nombre, apellidos y correo, `estado`, `estado_cuenta`, `plan`, `renovacion`, `origen_alta`, fechas de alta y de vencimiento y `caducan_en_dias`) da el mismo `total` que una consulta directa;
     - `%`, `_` y `\` se buscan como texto;
@@ -432,24 +432,24 @@ celda que empezaba por «=».
     - el filtro vacío da solo la cabecera;
     - exactamente un `socios.exportados` por petición, con los filtros, `busqueda: true` sin el texto de `q` y el número de filas (SC-007).
   - **Aislamiento**: una cookie de corredor da 401.
-- [ ] T056 [P] [US5] Añadir a `frontend/tests/area-membresia.test.tsx`: las funciones puras `filtrosDeUrl` y `urlDeFiltros` (ida y vuelta, y descarte de valores desconocidos), el marcado de la tabla de socios (número con cuatro cifras, estado en palabras, origen del alta en palabras —«Registrada por administración», «Cortesía»— y «Cuenta dada de baja») y el de la ficha (origen y revocación)
+- [X] T056 [P] [US5] Añadir a `frontend/tests/area-membresia.test.tsx`: las funciones puras `filtrosDeUrl` y `urlDeFiltros` (ida y vuelta, y descarte de valores desconocidos), el marcado de la tabla de socios (número con cuatro cifras, estado en palabras, origen del alta en palabras —«Registrada por administración», «Cortesía»— y «Cuenta dada de baja») y el de la ficha (origen y revocación)
 
 ### Implementation for User Story 5
 
-- [ ] T057 [US5] Implementar en `backend/app/services/membresia.py` (R15, R22):
+- [X] T057 [US5] Implementar en `backend/app/services/membresia.py` (R15, R22):
   - `listar_socios(db, filtros, limite, desplazamiento, ahora)`, con las expresiones de T011, la búsqueda trigrama de la 013 y el número si `q` son cifras;
   - `exportar_csv(db, filtros, ahora)`, con la neutralización de fórmulas y la auditoría `socios.exportados`;
   - `ficha_socio(db, socio_id, ahora)`.
-- [ ] T058 [US5] Añadir a `backend/app/api/admin_area_socios.py` `GET /api/admin/area/socios` y `GET /api/admin/area/socios/exportar` (`text/csv; charset=utf-8`, `Content-Disposition` con `socios-AAAA-MM-DD.csv`), y completar `GET /api/admin/area/socios/{id}` según `contracts/admin-socios.openapi.yaml`
-- [ ] T059 [US5] Crear `frontend/src/components/admin/area/Socios.tsx`:
+- [X] T058 [US5] Añadir a `backend/app/api/admin_area_socios.py` `GET /api/admin/area/socios` y `GET /api/admin/area/socios/exportar` (`text/csv; charset=utf-8`, `Content-Disposition` con `socios-AAAA-MM-DD.csv`), y completar `GET /api/admin/area/socios/{id}` según `contracts/admin-socios.openapi.yaml`
+- [X] T059 [US5] Crear `frontend/src/components/admin/area/Socios.tsx`:
   - búsqueda y filtros sincronizados con la URL (`history.replaceState`);
   - tabla paginada con el patrón de `Cuentas.tsx` y `Paginacion`, con las columnas de FR-031 y el origen del alta en palabras (FR-016);
   - los cinco estados de FR-052 con `useDatosPanel`, `Cargando` y `ErrorCarga` (vacío, carga, error con Reintentar, sesión caducada y acceso denegado);
   - «Exportar CSV» con una confirmación que muestra el número de filas, y descarga con `fetch` y `Blob`.
 
   Completar `FichaSocio.tsx` con contacto, estado de la cuenta y de la membresía, anualidades con todos sus datos, carnet y últimas acciones. Engancharlas en `AreaAdmin.tsx`.
-- [ ] T060 [US5] Ampliar `frontend/scripts/verificar-area-membresia.mjs`: búsqueda por número y por nombre, filtros por estado con el total esperado, exportación descargada y leída (BOM, columnas y una celda «=» de un nombre de prueba con el apóstrofo), auditoría de la exportación y vistas a 4 anchos con axe 0
-- [ ] T061 [US5] Ejecutar pytest, ruff, vitest, typecheck y el script; seguimiento y commit `feat(014): listado, ficha y exportación de socios (US5)`
+- [X] T060 [US5] Ampliar `frontend/scripts/verificar-area-membresia.mjs`: búsqueda por número y por nombre, filtros por estado con el total esperado, exportación descargada y leída (BOM, columnas y una celda «=» de un nombre de prueba con el apóstrofo), auditoría de la exportación y vistas a 4 anchos con axe 0
+- [X] T061 [US5] Ejecutar pytest, ruff, vitest, typecheck y el script; seguimiento y commit `feat(014): listado, ficha y exportación de socios (US5)`
 
 ---
 

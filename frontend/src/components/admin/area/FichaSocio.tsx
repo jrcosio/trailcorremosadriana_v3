@@ -58,6 +58,7 @@ export function TablaAnualidades({ anualidades, ahora }: { anualidades: Anualida
               </td>
               <td>
                 {situacionAnualidad(a, ahora)}
+                {a.revocada_en && <small>Por {a.revocada_por ?? 'un usuario borrado'}</small>}
                 {a.motivo_revocacion && <small>Motivo: «{a.motivo_revocacion}»</small>}
               </td>
             </tr>

@@ -121,6 +121,15 @@ ETIQUETAS_AREA = {
     "importe_centimos": "importe",
     "cobrado_el": "fecha de cobro",
     "inicio_previsto": "fecha de inicio",
+    # Feature 014 · US5 (research R15): filtros del listado de socios.
+    "estado_cuenta": "estado de la cuenta",
+    "renovacion": "renovación",
+    "origen_alta": "origen del alta",
+    "alta_desde": "alta desde",
+    "alta_hasta": "alta hasta",
+    "vence_desde": "vencimiento desde",
+    "vence_hasta": "vencimiento hasta",
+    "caducan_en_dias": "caducan en días",
 }
 ETIQUETAS_POR_RUTA = {
     "/api/admin/entidades/": {"image": "logotipo", "url": "web de la entidad"},

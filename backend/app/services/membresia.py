@@ -10,12 +10,14 @@ Como en `cuentas`, las operaciones no hacen `commit`: lo hace la ruta.
 """
 
 import calendar
+import csv
+import io
 from collections.abc import Sequence
-from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from dataclasses import asdict, dataclass
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, case, exists, func, literal, select, text
+from sqlalchemy import ColumnElement, Select, case, exists, func, literal, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
@@ -523,3 +525,199 @@ def consulta_socios(ahora: datetime) -> Select:
 def fila_socio(db: Session, socio_id: int, ahora: datetime) -> dict[str, Any] | None:
     fila = db.execute(consulta_socios(ahora).where(Socio.id == socio_id)).first()
     return dict(fila._mapping) if fila else None
+
+
+# ── Listado, filtros y exportación (US5, research R15 y R22) ─────────────────────────────
+
+BUSQUEDA_MAX = 100
+LIMITE_MAX = 100
+CADUCAN_MAX = 366
+# Un número de socio cabe en un `integer`; una búsqueda de más cifras solo se compara como texto.
+NUMERO_CIFRAS_MAX = 9
+
+
+@dataclass(frozen=True)
+class FiltrosSocios:
+    """Filtros del listado y de la exportación (contracts/admin-socios.openapi.yaml)."""
+
+    q: str | None = None
+    estado: str | None = None
+    estado_cuenta: str | None = None
+    plan: str | None = None
+    renovacion: str | None = None
+    origen_alta: str | None = None
+    alta_desde: date | None = None
+    alta_hasta: date | None = None
+    vence_desde: date | None = None
+    vence_hasta: date | None = None
+    caducan_en_dias: int | None = None
+
+    def comprobar(self) -> None:
+        """Un intervalo al revés no tiene sentido: 400 nombrando el campo final."""
+        if self.alta_desde and self.alta_hasta and self.alta_desde > self.alta_hasta:
+            raise DatoInvalido(_revisa("alta hasta"))
+        if self.vence_desde and self.vence_hasta and self.vence_desde > self.vence_hasta:
+            raise DatoInvalido(_revisa("vencimiento hasta"))
+
+
+def _texto_busqueda() -> ColumnElement[str]:
+    """La misma expresión que el índice trigrama `ix_cuentas_busqueda` de la 013."""
+    return func.lower(Cuenta.nombre + " " + Cuenta.apellidos + " " + Cuenta.correo)
+
+
+def _dia_madrid(columna) -> ColumnElement[date]:
+    return func.date(func.timezone("Europe/Madrid", columna))
+
+
+def _socios_filtrados(filtros: FiltrosSocios, ahora: datetime):
+    """Subconsulta del listado con los filtros aplicados, todo en la base (FR-031)."""
+    sub = consulta_socios(ahora).add_columns(_texto_busqueda().label("texto")).subquery()
+    condiciones: list[ColumnElement[bool]] = []
+    texto = (filtros.q or "").strip().lower()[:BUSQUEDA_MAX]
+    if texto:
+        # `%`, `_` y `\` se buscan como texto, no como comodines (como en la 013).
+        escapado = texto.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        por_texto = sub.c.texto.like(f"%{escapado}%", escape="\\")
+        if texto.isascii() and texto.isdigit() and len(texto) <= NUMERO_CIFRAS_MAX:
+            por_texto = or_(por_texto, sub.c.numero == int(texto))
+        condiciones.append(por_texto)
+    if filtros.estado:
+        condiciones.append(sub.c.estado == filtros.estado)
+    if filtros.estado_cuenta:
+        condiciones.append(sub.c.estado_cuenta == filtros.estado_cuenta)
+    if filtros.plan:
+        condiciones.append(sub.c.plan_codigo == filtros.plan)
+    if filtros.renovacion:
+        condiciones.append(sub.c.renovacion == filtros.renovacion)
+    if filtros.origen_alta:
+        condiciones.append(sub.c.origen_alta == filtros.origen_alta)
+    if filtros.alta_desde:
+        condiciones.append(_dia_madrid(sub.c.alta) >= filtros.alta_desde)
+    if filtros.alta_hasta:
+        condiciones.append(_dia_madrid(sub.c.alta) <= filtros.alta_hasta)
+    if filtros.vence_desde:
+        condiciones.append(_dia_madrid(sub.c.vencimiento) >= filtros.vence_desde)
+    if filtros.vence_hasta:
+        condiciones.append(_dia_madrid(sub.c.vencimiento) <= filtros.vence_hasta)
+    if filtros.caducan_en_dias:
+        limite = ahora + timedelta(days=filtros.caducan_en_dias)
+        condiciones.append(sub.c.estado == "activa")
+        condiciones.append(sub.c.vencimiento <= limite)
+    return sub, condiciones
+
+
+def listar_socios(
+    db: Session,
+    filtros: FiltrosSocios,
+    limite: int = 25,
+    desplazamiento: int = 0,
+    ahora: datetime | None = None,
+) -> tuple[list[dict[str, Any]], int]:
+    """Página de socios por número ascendente (único: orden estable) y el total del filtro."""
+    filtros.comprobar()
+    ahora = ahora or ahora_utc()
+    sub, condiciones = _socios_filtrados(filtros, ahora)
+    total = db.scalar(select(func.count()).select_from(sub).where(*condiciones)) or 0
+    filas = db.execute(
+        select(sub).where(*condiciones).order_by(sub.c.numero).limit(limite).offset(desplazamiento)
+    ).all()
+    return [dict(f._mapping) for f in filas], total
+
+
+# Textos del CSV, los mismos que el panel (frontend/src/components/admin/area/lib/formato.ts).
+ESTADOS_TEXTO = {
+    "sin_membresia": "Sin membresía",
+    "pendiente": "Pendiente de pago",
+    "activa": "Activa",
+    "caducada": "Caducada",
+    "suspendida": "Suspendida",
+}
+ESTADOS_CUENTA_TEXTO = {"activa": "Activa", "suspendida": "Suspendida", "baja": "Dada de baja"}
+RENOVACION_TEXTO = {"manual": "Manual", "automatica": "Automática"}
+ORIGENES_TEXTO = {
+    "stripe": "Pago en línea",
+    "manual": "Registrada por administración",
+    "cortesia": "Cortesía",
+}
+COLUMNAS_CSV = (
+    "Número",
+    "Nombre",
+    "Apellidos",
+    "Correo",
+    "Modalidad",
+    "Estado de la membresía",
+    "Estado de la cuenta",
+    "Alta inicial",
+    "Vencimiento",
+    "Renovación",
+    "Origen del alta",
+)
+# Lo que una hoja de cálculo tomaría por el principio de una fórmula (FR-033, SC-007).
+INICIOS_DE_FORMULA = ("=", "+", "-", "@", "\t", "\r")
+
+
+def celda_segura(valor: str) -> str:
+    """Una celda que empezaría una fórmula lleva un apóstrofo delante y se lee como texto."""
+    return "'" + valor if valor.startswith(INICIOS_DE_FORMULA) else valor
+
+
+def _dia(instante: datetime | None) -> str:
+    return instante.astimezone(MADRID).strftime("%d/%m/%Y") if instante else ""
+
+
+def _fila_csv(f: dict[str, Any]) -> list[str]:
+    return [
+        celda_segura(v)
+        for v in (
+            f"{f['numero']:04d}",
+            f["nombre"],
+            f["apellidos"],
+            f["correo"],
+            f["plan_nombre"],
+            ESTADOS_TEXTO.get(f["estado"], f["estado"]),
+            ESTADOS_CUENTA_TEXTO.get(f["estado_cuenta"], f["estado_cuenta"]),
+            _dia(f["alta"]),
+            _dia(f["vencimiento"]),
+            RENOVACION_TEXTO.get(f["renovacion"], f["renovacion"]),
+            ORIGENES_TEXTO.get(f["origen_alta"], f["origen_alta"] or ""),
+        )
+    ]
+
+
+def exportar_csv(
+    db: Session,
+    filtros: FiltrosSocios,
+    administrador_id: int | None,
+    ahora: datetime | None = None,
+) -> str:
+    """CSV del filtro, sin paginar, y exactamente un `socios.exportados` (R22).
+
+    UTF-8 con BOM, `;` y CRLF, para que una hoja de cálculo en español lo abra con las tildes
+    correctas. La auditoría guarda los filtros y el número de filas; de `q`, solo que la hubo.
+    """
+    filtros.comprobar()
+    ahora = ahora or ahora_utc()
+    sub, condiciones = _socios_filtrados(filtros, ahora)
+    filas = db.execute(select(sub).where(*condiciones).order_by(sub.c.numero)).all()
+    salida = io.StringIO()
+    escritor = csv.writer(salida, delimiter=";", lineterminator="\r\n")
+    escritor.writerow(COLUMNAS_CSV)
+    for fila in filas:
+        escritor.writerow(_fila_csv(dict(fila._mapping)))
+    datos: dict[str, Any] = {
+        k: v.isoformat() if isinstance(v, date) else v
+        for k, v in asdict(filtros).items()
+        if v is not None and k != "q"
+    }
+    if (filtros.q or "").strip():
+        datos["busqueda"] = True
+    auditoria.registrar(
+        db,
+        "administrador",
+        administrador_id,
+        "socios.exportados",
+        "exportacion",
+        "socios",
+        datos={"filtros": datos, "filas": len(filas)},
+    )
+    return "\ufeff" + salida.getvalue()

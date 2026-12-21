@@ -5,9 +5,10 @@ Feature 014 (research R15–R17; contracts/admin-socios.openapi.yaml). Lecturas 
 corredor no abre nada de aquí (401). Con el área apagada, 404 (FR-047).
 """
 
-from typing import Any
+from datetime import date
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -16,10 +17,16 @@ from app.api.deps_area import area_activa
 from app.core.db import get_db
 from app.models import Administrador, Anualidad, Socio
 from app.schemas.area_cuenta import auditoria_panel
-from app.schemas.area_membresia import AltaAnualidadEntrada, anualidad_panel, socio_ficha
+from app.schemas.area_membresia import (
+    AltaAnualidadEntrada,
+    anualidad_panel,
+    socio_ficha,
+    socio_fila,
+)
 from app.services import auditoria, carnets, membresia
 from app.services.cuentas import obtener_cuenta
 from app.services.errores import NoEncontrado
+from app.services.fechas import MADRID
 from app.services.sesiones import SesionValida
 
 router = APIRouter(
@@ -65,6 +72,81 @@ def ficha_socio(db: Session, socio_id: int) -> dict[str, Any]:
         historial,
         carnets.vigente_de(db, socio.id),
         [auditoria_panel(f, nombres) for f in ultimas],
+    )
+
+
+def filtros_socios(
+    q: str | None = Query(None, max_length=membresia.BUSQUEDA_MAX),
+    estado: Literal["sin_membresia", "pendiente", "activa", "caducada", "suspendida"] | None = None,
+    estado_cuenta: Literal["activa", "suspendida", "baja"] | None = None,
+    plan: Literal["base", "colaborador"] | None = None,
+    renovacion: Literal["manual", "automatica"] | None = None,
+    origen_alta: Literal["stripe", "manual", "cortesia"] | None = None,
+    alta_desde: date | None = None,
+    alta_hasta: date | None = None,
+    vence_desde: date | None = None,
+    vence_hasta: date | None = None,
+    caducan_en_dias: int | None = Query(None, ge=1, le=membresia.CADUCAN_MAX),
+) -> membresia.FiltrosSocios:
+    """Los filtros del listado y de la exportación (US5, research R15)."""
+    return membresia.FiltrosSocios(
+        q=q,
+        estado=estado,
+        estado_cuenta=estado_cuenta,
+        plan=plan,
+        renovacion=renovacion,
+        origen_alta=origen_alta,
+        alta_desde=alta_desde,
+        alta_hasta=alta_hasta,
+        vence_desde=vence_desde,
+        vence_hasta=vence_hasta,
+        caducan_en_dias=caducan_en_dias,
+    )
+
+
+@router.get("/socios")
+def listar_socios(
+    filtros: membresia.FiltrosSocios = Depends(filtros_socios),
+    limite: int = Query(25, ge=1, le=membresia.LIMITE_MAX),
+    desplazamiento: int = Query(0, ge=0),
+    _: SesionValida = Depends(requiere_admin),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Listado paginado y filtrado en la base, por número ascendente (FR-031)."""
+    try:
+        filas, total = membresia.listar_socios(db, filtros, limite, desplazamiento)
+    except membresia.DatoInvalido as error:
+        raise HTTPException(status_code=400, detail=str(error)) from None
+    return {
+        "elementos": [socio_fila(f) for f in filas],
+        "total": total,
+        "limite": limite,
+        "desplazamiento": desplazamiento,
+    }
+
+
+@router.get("/socios/exportar")
+def exportar_socios(
+    filtros: membresia.FiltrosSocios = Depends(filtros_socios),
+    sesion: SesionValida = Depends(requiere_admin),
+    db: Session = Depends(get_db),
+) -> Response:
+    """CSV del filtro, auditado (FR-033, research R22).
+
+    Con `requiere_admin`, como las lecturas: la cookie `SameSite=Strict` del panel impide que
+    otra web dispare la descarga.
+    """
+    ahora = membresia.ahora_utc()
+    try:
+        contenido = membresia.exportar_csv(db, filtros, sesion.administrador_id, ahora)
+    except membresia.DatoInvalido as error:
+        raise HTTPException(status_code=400, detail=str(error)) from None
+    db.commit()
+    nombre = f"socios-{ahora.astimezone(MADRID).date().isoformat()}.csv"
+    return Response(
+        content=contenido.encode("utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{nombre}"'},
     )
 
 

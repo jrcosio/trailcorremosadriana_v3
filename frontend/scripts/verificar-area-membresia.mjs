@@ -8,6 +8,7 @@
 //   contador de socios a su valor anterior y retira sus mensajes de Mailpit.
 import AxeBuilder from '@axe-core/playwright';
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { ANCHOS, fallo, navegador, ok } from './comun.mjs';
 
@@ -37,6 +38,8 @@ const literal = (texto) => `'${String(texto).replaceAll("'", "''")}'`;
 const patron = literal(`%-${sufijo}@example.test`);
 
 const clavesPrevias = new Set(psql('SELECT clave FROM limites_login').split('\n').filter(Boolean));
+// Las exportaciones de esta pasada (US5) se auditan con el administrador de la verificación.
+const inicioPasada = psql("SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')");
 const contadorPrevio = Number(psql("SELECT valor FROM contadores WHERE nombre = 'socios'"));
 
 /** Cuentas dadas de baja en esta pasada: su correo ya no lleva el sufijo y se limpian por id. */
@@ -54,6 +57,7 @@ function limpiar() {
       'DELETE FROM anualidades WHERE socio_id IN (SELECT id FROM s014)',
       'DELETE FROM socios WHERE id IN (SELECT id FROM s014)',
       "DELETE FROM auditoria WHERE (entidad = 'socio' AND entidad_id IN (SELECT id::text FROM s014)) OR (entidad = 'cuenta' AND entidad_id IN (SELECT id::text FROM c014)) OR (actor_tipo = 'cuenta' AND actor_id IN (SELECT id FROM c014))",
+      `DELETE FROM auditoria WHERE accion = 'socios.exportados' AND actor_tipo = 'administrador' AND actor_id = (SELECT id FROM administradores WHERE usuario = ${literal(process.env.ADMIN_USUARIO ?? '')}) AND creado_en >= ${literal(inicioPasada)}::timestamp AT TIME ZONE 'UTC'`,
       `DELETE FROM correos WHERE cuenta_id IN (SELECT id FROM c014) OR destinatario LIKE ${patron}`,
       'DELETE FROM cuentas WHERE id IN (SELECT id FROM c014)',
       `UPDATE contadores SET valor = ${contadorPrevio} WHERE nombre = 'socios'`,
@@ -545,6 +549,116 @@ async function us4() {
   await comercio.close();
 }
 
+// ── US5 · Buscar socios, ver su ficha y exportar ────────────────────────────────────────────
+
+/** Filas visibles de la tabla de socios: número y nombre. */
+async function filasSocios(pg) {
+  return pg.$$eval('.area-admin-socios tbody tr', (trs) => trs.map((tr) => ({ numero: tr.cells[0].textContent.trim(), nombre: tr.cells[1].querySelector('strong')?.textContent.trim() ?? '' })));
+}
+
+/** Total de la API para unos filtros (lo que debe enseñar la tabla). */
+async function totalApi(panel, filtros) {
+  const r = await panel.request.get(`${base}/api/admin/area/socios?${new URLSearchParams({ ...filtros, limite: '100' })}`);
+  return (await r.json()).total;
+}
+
+/** Espera a que la tabla (o el vacío) enseñe el total de la última respuesta del listado. */
+async function esperarLista(pg, accion) {
+  const respuesta = pg.waitForResponse((r) => r.url().includes('/api/admin/area/socios?') && r.request().method() === 'GET');
+  await accion();
+  const { total } = await (await respuesta).json();
+  const esperado = total ? `de ${total}` : 'Sin resultados';
+  await pg.waitForFunction((t) => (document.querySelector('.area-admin-paginacion .table-total')?.textContent ?? '').trim().endsWith(t), esperado, { timeout: 10000 });
+}
+
+async function us5({ lucia, numero }) {
+  const { ctx: panel } = await contextoPanel({ viewport: { width: 1024, height: 900 }, acceptDownloads: true });
+  // Una socia con un nombre que una hoja de cálculo tomaría por fórmula (FR-033, SC-007).
+  const valeria = await crearCuenta('Valeria', 'Fórmula');
+  psql(`UPDATE cuentas SET nombre = '=HIPERVINCULO("x")' WHERE id = ${valeria.id}`);
+  const socioValeria = await concederPorApi(panel, valeria.id, 'Anualidad de la exportación 014');
+  const pg = await panel.newPage();
+  const incidencias = [];
+
+  // Escenario 1: búsqueda por número y por nombre.
+  await pg.goto(`${base}/admin/area-penasagra/socios`, { waitUntil: 'networkidle' });
+  await pg.waitForSelector('.area-admin-socios, .admin-empty', { timeout: 15000 });
+  await esperarLista(pg, () => pg.fill('input[aria-label="Buscar socios"]', numeroSocio(numero)));
+  const porNumero = await filasSocios(pg);
+  if (!porNumero.some((f) => f.numero === numeroSocio(numero) && f.nombre.startsWith('Lucía'))) incidencias.push(`por número ${numeroSocio(numero)}: ${JSON.stringify(porNumero)}`);
+  await esperarLista(pg, () => pg.fill('input[aria-label="Buscar socios"]', `lucia-${sufijo}`));
+  const porNombre = await filasSocios(pg);
+  if (porNombre.length !== 1 || porNombre[0].nombre !== `${lucia.nombre} ${lucia.apellidos}`) incidencias.push(`por correo: ${JSON.stringify(porNombre)}`);
+  if (incidencias.length) fallo(`US5 búsqueda:\n  ${incidencias.join('\n  ')}`);
+  else ok(`US5 búsqueda por número (${numeroSocio(numero)}) y por correo: la fila de ${lucia.nombre}`);
+
+  // Escenario 2: filtros por estado con el total de la API, y la dirección que los conserva.
+  await esperarLista(pg, () => pg.fill('input[aria-label="Buscar socios"]', sufijo));
+  const totales = [];
+  for (const [estado, nombres] of [['activa', ['Lucía', '=HIPERVINCULO']], ['caducada', ['Nuria', 'Paula']], ['suspendida', ['Olga']]]) {
+    await esperarLista(pg, () => pg.selectOption('label:has-text("Membresía") select', estado));
+    const filas = await filasSocios(pg);
+    const esperado = await totalApi(panel, { q: sufijo, estado });
+    const rango = await textoDe(pg, '.area-admin-paginacion .table-total');
+    const faltan = nombres.filter((n) => !filas.some((f) => f.nombre.startsWith(n)));
+    if (filas.length !== esperado || faltan.length || !rango.endsWith(`de ${esperado}`)) incidencias.push(`${estado}: ${filas.length} filas, API ${esperado}, «${rango}», faltan ${faltan.join(', ')}`);
+    totales.push(`${estado} ${esperado}`);
+  }
+  const direccion = new URL(pg.url());
+  await pg.reload({ waitUntil: 'networkidle' });
+  await pg.waitForSelector('.area-admin-socios', { timeout: 10000 });
+  const tras = { q: await pg.inputValue('input[aria-label="Buscar socios"]'), estado: await pg.inputValue('label:has-text("Membresía") select'), filas: (await filasSocios(pg)).length };
+  if (direccion.searchParams.get('q') !== sufijo || direccion.searchParams.get('estado') !== 'suspendida' || tras.q !== sufijo || tras.estado !== 'suspendida' || tras.filas !== 1) incidencias.push(`dirección ${direccion.search} → ${JSON.stringify(tras)}`);
+  if (incidencias.length) fallo(`US5 filtros:\n  ${incidencias.join('\n  ')}`);
+  else ok(`US5 filtros por estado con el total de la API (${totales.join(', ')}); la dirección ${direccion.search} los conserva al recargar`);
+
+  // Escenario 4: exportación con confirmación, descargada y leída.
+  await esperarLista(pg, () => pg.selectOption('label:has-text("Membresía") select', ''));
+  const totalExportar = await totalApi(panel, { q: sufijo });
+  await pg.click('button:has-text("Exportar CSV")');
+  await pg.waitForSelector('.area-dialogo');
+  const aviso = await textoDe(pg, '.area-dialogo');
+  const dialogo = [];
+  await pg.setViewportSize({ width: 360, height: 800 });
+  await revisar(pg, 360, 'diálogo de exportación', dialogo);
+  await pg.setViewportSize({ width: 1024, height: 900 });
+  const [descarga] = await Promise.all([pg.waitForEvent('download'), pg.click('.area-dialogo button:has-text("Exportar")')]);
+  await pg.waitForSelector('.area-dialogo', { state: 'detached' });
+  const bytes = readFileSync(await descarga.path());
+  const textoCsv = bytes.toString('utf8');
+  const lineas = textoCsv.replace(/^\uFEFF/, '').split('\r\n').filter(Boolean);
+  const cabecera = 'Número;Nombre;Apellidos;Correo;Modalidad;Estado de la membresía;Estado de la cuenta;Alta inicial;Vencimiento;Renovación;Origen del alta';
+  const filaValeria = lineas.find((l) => l.includes(valeria.correo)) ?? '';
+  const auditoria = psql(`SELECT datos::text FROM auditoria WHERE accion = 'socios.exportados' AND creado_en >= ${literal(inicioPasada)}::timestamp AT TIME ZONE 'UTC' ORDER BY id DESC LIMIT 1`);
+  const exportaciones = Number(psql(`SELECT count(*) FROM auditoria WHERE accion = 'socios.exportados' AND creado_en >= ${literal(inicioPasada)}::timestamp AT TIME ZONE 'UTC'`));
+  const problemas = [];
+  if (!aviso.includes(`El archivo llevará ${totalExportar} socios con los filtros actuales`) || dialogo.length) problemas.push(`diálogo «${aviso}» ${dialogo.join(' ')}`);
+  if (!/^socios-\d{4}-\d{2}-\d{2}\.csv$/.test(descarga.suggestedFilename())) problemas.push(`nombre ${descarga.suggestedFilename()}`);
+  if (bytes[0] !== 0xef || bytes[1] !== 0xbb || bytes[2] !== 0xbf) problemas.push('sin BOM');
+  if (lineas[0] !== cabecera || lineas.length !== totalExportar + 1) problemas.push(`cabecera «${lineas[0]}», ${lineas.length - 1} filas de ${totalExportar}`);
+  if (!filaValeria.includes(`;"'=HIPERVINCULO(""x"")";`) && !filaValeria.includes(`;'=HIPERVINCULO("x");`)) problemas.push(`fila de la fórmula: «${filaValeria}»`);
+  if (exportaciones !== 1 || !auditoria.includes('"busqueda": true') || !auditoria.includes(`"filas": ${totalExportar}`) || auditoria.includes(sufijo)) problemas.push(`auditoría ${exportaciones}: ${auditoria}`);
+  if (problemas.length) fallo(`US5 exportación:\n  ${problemas.join('\n  ')}`);
+  else ok(`US5 exportación tras confirmar (axe 0 en el diálogo): ${descarga.suggestedFilename()} con BOM, cabecera y ${totalExportar} filas; la celda «=HIPERVINCULO…» lleva el apóstrofo; un único «socios.exportados» con busqueda: true y sin el texto buscado`);
+
+  // Escenario 3 y vistas: la lista y la ficha a 4 anchos con axe 0.
+  const vistas = [];
+  for (const ancho of ANCHOS) {
+    await pg.setViewportSize({ width: ancho, height: 900 });
+    await pg.goto(`${base}/admin/area-penasagra/socios?q=${sufijo}`, { waitUntil: 'networkidle' });
+    await pg.waitForSelector('.area-admin-socios', { timeout: 10000 });
+    await revisar(pg, ancho, 'lista de socios', vistas);
+    await pg.goto(`${base}/admin/area-penasagra/socios/${socioValeria}`, { waitUntil: 'networkidle' });
+    await pg.waitForSelector('.area-admin-anualidades', { timeout: 10000 });
+    const ficha = await textoDe(pg, '.admin-main');
+    for (const t of ['Datos del socio', 'Anualidades', 'Cortesía', 'Últimas acciones', 'Anualidad registrada', 'Emitido el']) if (!ficha.includes(t)) vistas.push(`${ancho}px ficha sin «${t}»`);
+    await revisar(pg, ancho, 'ficha del socio', vistas);
+  }
+  await panel.close();
+  if (vistas.length) fallo(`US5 vistas:\n  ${vistas.join('\n  ')}`);
+  else ok(`US5 lista y ficha (datos, anualidades con su origen, carnet y últimas acciones): axe 0 y sin desbordamiento a ${ANCHOS.join('/')} px`);
+}
+
 // ── Ejecución ───────────────────────────────────────────────────────────────────────────────
 
 try {
@@ -552,6 +666,7 @@ try {
   await us2(datos);
   await us3(datos);
   await us4();
+  await us5(datos);
   if (externas.size) fallo(`Peticiones a otros orígenes: ${[...externas].join(', ')}`);
   else ok('Ninguna petición a otros orígenes');
 } catch (e) {

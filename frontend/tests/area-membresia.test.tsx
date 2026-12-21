@@ -11,8 +11,9 @@ import { CON_FICHA, SECCIONES_AREA, seccionArea } from '@/components/admin/area/
 import { ALTA_INICIAL, campoDeError, cuerpoAlta, FormularioAnualidad, hoyPeninsular, textoInicio, validarAlta, type DatosAlta } from '@/components/admin/area/FormularioAnualidad';
 import { MembresiaDeCuenta } from '@/components/admin/area/FichaCuenta';
 import { situacionAnualidad, VistaFichaSocio } from '@/components/admin/area/FichaSocio';
+import { DialogoExportar, errorFiltros, filtrosDeUrl, FiltrosListaSocios, nombreArchivo, SIN_FILTROS, TablaSocios, textoExportar, urlDeFiltros, type FiltrosSocios } from '@/components/admin/area/Socios';
 import { ESTADOS_MEMBRESIA, origenTexto } from '@/components/admin/area/lib/formato';
-import type { AnualidadPanel, CuentaPanelFicha, SocioFicha } from '@/components/admin/area/lib/api';
+import type { AnualidadPanel, CuentaPanelFicha, Pagina, SocioFicha, SocioFila } from '@/components/admin/area/lib/api';
 import { VistaCarnet } from '@/area/componentes/Carnet';
 import { AvisoSuspension, BloqueMembresia, CarnetDelSocio, HazteSocio, Renovar } from '@/area/pantallas/Inicio';
 import type { Carnet, Membresia, PlanArea } from '@/area/lib/cuenta';
@@ -586,5 +587,163 @@ describe('Verificador: la petición (US3)', () => {
       throw new TypeError('sin red');
     }) as typeof fetch;
     expect(await comprobar(TOKEN, caida)).toEqual({ tipo: 'error' });
+  });
+});
+
+// ── US5 · Socios: filtros en la dirección, tabla, ficha y exportación (FR-031–FR-033) ──────────
+
+const TODOS: FiltrosSocios = {
+  q: 'Ana Vega',
+  estado: 'activa',
+  estado_cuenta: 'suspendida',
+  plan: 'colaborador',
+  renovacion: 'automatica',
+  origen_alta: 'cortesia',
+  alta_desde: '2026-01-01',
+  alta_hasta: '2026-01-31',
+  vence_desde: '2027-02-28',
+  vence_hasta: '2028-02-29',
+  caducan_en_dias: '30',
+  desplazamiento: 50,
+};
+
+describe('US5: filtros del listado de socios en la dirección', () => {
+  it('ida y vuelta: urlDeFiltros → filtrosDeUrl devuelve lo mismo', () => {
+    const url = new URL(urlDeFiltros(TODOS), 'https://example.test');
+    expect(url.pathname).toBe('/admin/area-penasagra/socios');
+    expect(filtrosDeUrl(url.search)).toEqual(TODOS);
+    expect(filtrosDeUrl(new URL(urlDeFiltros(SIN_FILTROS), 'https://example.test').searchParams)).toEqual(SIN_FILTROS);
+  });
+
+  it('sin filtros, la dirección limpia; la búsqueda va recortada y la primera página no se anota', () => {
+    expect(urlDeFiltros(SIN_FILTROS)).toBe('/admin/area-penasagra/socios');
+    expect(urlDeFiltros({ ...SIN_FILTROS, q: '  ana  ' })).toBe('/admin/area-penasagra/socios?q=ana');
+    expect(urlDeFiltros({ ...SIN_FILTROS, q: '   ' })).toBe('/admin/area-penasagra/socios');
+  });
+
+  it('los filtros de un indicador del resumen abren el listado con los mismos parámetros (R15)', () => {
+    expect(urlDeFiltros(filtrosDeUrl('?estado=activa&estado_cuenta=activa&caducan_en_dias=7'))).toBe('/admin/area-penasagra/socios?estado=activa&estado_cuenta=activa&caducan_en_dias=7');
+    expect(urlDeFiltros(filtrosDeUrl('?origen_alta=manual&alta_desde=2026-11-21&alta_hasta=2026-12-21'))).toBe('/admin/area-penasagra/socios?origen_alta=manual&alta_desde=2026-11-21&alta_hasta=2026-12-21');
+  });
+
+  it('descarta los valores desconocidos o mal formados', () => {
+    const raro = filtrosDeUrl('?estado=desconocido&estado_cuenta=borrada&plan=oro&renovacion=nunca&origen_alta=regalo&alta_desde=2026-02-30&alta_hasta=15/01/2026&vence_desde=ayer&caducan_en_dias=367&desplazamiento=-5&otro=1');
+    expect(raro).toEqual(SIN_FILTROS);
+    for (const dias of ['0', '367', 'abc', '07', '1.5']) expect(filtrosDeUrl(`?caducan_en_dias=${dias}`).caducan_en_dias).toBe('');
+    expect(filtrosDeUrl('?caducan_en_dias=366').caducan_en_dias).toBe('366');
+    expect(filtrosDeUrl('?desplazamiento=abc').desplazamiento).toBe(0);
+    expect(filtrosDeUrl(`?q=${'x'.repeat(150)}`).q).toHaveLength(100);
+    expect(filtrosDeUrl('?alta_desde=2028-02-29').alta_desde).toBe('2028-02-29');
+  });
+
+  it('un intervalo al revés se avisa y no se pide', () => {
+    expect(errorFiltros(SIN_FILTROS)).toBeNull();
+    expect(errorFiltros({ ...SIN_FILTROS, alta_desde: '2026-02-01', alta_hasta: '2026-01-31' })?.grupo).toBe('alta');
+    expect(errorFiltros({ ...SIN_FILTROS, vence_desde: '2026-02-01', vence_hasta: '2026-01-31' })?.mensaje).toBe('La fecha final del vencimiento no puede ser anterior a la inicial.');
+    expect(errorFiltros({ ...SIN_FILTROS, alta_desde: '2026-01-31', alta_hasta: '2026-01-31' })).toBeNull();
+  });
+
+  it('el formulario: búsqueda, desplegables y fechas con etiqueta; el error marca su intervalo', () => {
+    const f = { ...SIN_FILTROS, alta_desde: '2026-02-01', alta_hasta: '2026-01-31' };
+    const html = renderToStaticMarkup(<FiltrosListaSocios filtros={f} error={errorFiltros(f)} onCambiar={nada} />);
+    expect(html).toContain('role="search" aria-label="Buscar y filtrar socios"');
+    expect(html).toContain('aria-label="Buscar socios" placeholder="Nombre, apellidos, correo o número"');
+    for (const etiqueta of ['Membresía', 'Cuenta', 'Modalidad', 'Renovación', 'Origen del alta', 'Alta desde', 'Alta hasta', 'Vence desde', 'Vence hasta', 'Caducan en (días)']) expect(html).toContain(`<label>${etiqueta}<`);
+    expect(html.match(/aria-invalid="true"/g)).toHaveLength(2);
+    expect(html).toContain('<p id="socios-fechas-error" class="area-error-campo" role="alert">La fecha final del alta no puede ser anterior a la inicial.</p>');
+    expect(html).toContain('<option value="pendiente">Pendiente de pago</option>');
+    expect(html).toContain('<option value="manual">Registrada por administración</option>');
+  });
+});
+
+const fila = (cambios: Partial<SocioFila> = {}): SocioFila => ({
+  id: 9,
+  cuenta_id: 3,
+  numero: 7,
+  nombre: 'Ana',
+  apellidos: 'Vega',
+  correo: 'ana@example.test',
+  plan: { codigo: 'base', nombre: 'Base' },
+  estado: 'activa',
+  estado_cuenta: 'activa',
+  alta: '2026-12-21T10:32:00.000Z',
+  vencimiento: '2027-12-21T10:32:00.000Z',
+  renovacion: 'manual',
+  origen_alta: 'manual',
+  ...cambios,
+});
+
+const pagina = (elementos: SocioFila[], total = elementos.length): Pagina<SocioFila> => ({ elementos, total, limite: 25, desplazamiento: 0 });
+
+describe('US5: tabla de socios', () => {
+  it('número con cuatro cifras, enlace a la ficha, estado y origen en palabras', () => {
+    const html = renderToStaticMarkup(
+      <TablaSocios
+        pagina={pagina([
+          fila(),
+          fila({ id: 10, numero: 12, nombre: '', apellidos: '', correo: 'baja-4-0@baja.invalid', estado: 'caducada', estado_cuenta: 'baja', origen_alta: 'cortesia', vencimiento: null, renovacion: 'automatica', plan: { codigo: 'colaborador', nombre: 'Colaborador' } }),
+        ])}
+        filtrando={false}
+        onPagina={nada}
+      />,
+    );
+    const t = texto(html);
+    expect(html).toContain('role="region" aria-label="Socios" tabindex="0"');
+    expect(html).toContain('<strong>0007</strong>');
+    expect(html).toContain('href="/admin/area-penasagra/socios/9"');
+    expect(html).toContain('class="status-pill published">Activa');
+    expect(t).toContain('Registrada por administración');
+    expect(t).toContain('Cortesía');
+    expect(t).toContain('21/12/2026');
+    expect(t).toContain('21/12/2027');
+    // Una cuenta dada de baja no conserva el nombre: se dice así, y el estado de la cuenta.
+    expect(t).toContain('Cuenta dada de bajabaja-4-0@baja.invalid');
+    expect(html).toContain('<small>Cuenta dada de baja</small>');
+    expect(t).toContain('Automática');
+    expect(t).toContain('—');
+    expect(t).toContain('Del 1 al 2 de 2');
+    expect(t).not.toContain('Pago en línea');
+  });
+
+  it('vacía: sin socios o sin coincidencias', () => {
+    expect(texto(renderToStaticMarkup(<TablaSocios pagina={pagina([])} filtrando={false} onPagina={nada} />))).toContain('Todavía no hay socios.');
+    const filtrada = texto(renderToStaticMarkup(<TablaSocios pagina={pagina([])} filtrando onPagina={nada} />));
+    expect(filtrada).toContain('No hay socios que coincidan.');
+    expect(filtrada).toContain('Sin resultados');
+  });
+
+  it('en el panel real, la sección Socios pide la lista (carga)', () => {
+    const html = renderToStaticMarkup(<AreaAdmin path="/admin/area-penasagra/socios" previewOnly={false} areaActiva onSinSesion={nada} />);
+    expect(html).toContain('Cargando socios…');
+    expect(html).toContain('Exportar CSV');
+    expect(html).not.toContain('Esta sección se está preparando.');
+  });
+});
+
+describe('US5: exportación', () => {
+  it('el diálogo dice cuántas filas lleva y que queda auditada', () => {
+    expect(textoExportar(1, false)).toBe('El archivo llevará 1 socio: número, nombre, apellidos, correo, modalidad, estados, fechas, renovación y origen del alta. La exportación queda registrada en la auditoría.');
+    expect(textoExportar(12, true)).toContain('12 socios con los filtros actuales');
+    const html = renderToStaticMarkup(<DialogoExportar abierto total={3} filtrando={false} enviando={false} error={null} onConfirmar={nada} onCerrar={nada} />);
+    expect(html).toContain('role="dialog" aria-modal="true"');
+    expect(html).toContain('Exportar los socios a CSV');
+    expect(texto(html)).toContain('El archivo llevará 3 socios');
+    expect(renderToStaticMarkup(<DialogoExportar abierto={false} total={3} filtrando={false} enviando={false} error={null} onConfirmar={nada} onCerrar={nada} />)).toBe('');
+  });
+
+  it('el nombre del archivo sale de Content-Disposition', () => {
+    expect(nombreArchivo('attachment; filename="socios-2026-12-21.csv"')).toBe('socios-2026-12-21.csv');
+    expect(nombreArchivo(null)).toBe('socios.csv');
+  });
+});
+
+describe('US5: ficha del socio completa (FR-032)', () => {
+  it('una anualidad revocada dice cuándo, quién y por qué', () => {
+    const revocada = anualidad({ id: 2, vigente: false, origen: 'cortesia', medio: null, importe_centimos: 0, revocada_en: '2026-12-22T09:00:00.000Z', revocada_por: 'admin', motivo_revocacion: 'Registrada por error' });
+    const t = texto(renderToStaticMarkup(<VistaFichaSocio s={socio({ anualidades: [revocada, anualidad()] })} />));
+    expect(t).toContain('Revocada el 22/12/2026, 10:00Por adminMotivo: «Registrada por error»');
+    expect(t).toContain('Cortesía');
+    expect(t).toContain('Emitido el');
+    expect(t).toContain('Una anualidad registrada ahora empezaría el 21/12/2027, 11:32.');
   });
 });

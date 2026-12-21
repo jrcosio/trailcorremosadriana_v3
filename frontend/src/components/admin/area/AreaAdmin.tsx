@@ -10,6 +10,7 @@ import Cuentas from './Cuentas';
 import FichaCuenta from './FichaCuenta';
 import FichaSocio from './FichaSocio';
 import Resumen from './Resumen';
+import Socios from './Socios';
 import { CON_FICHA, seccionArea } from './secciones';
 
 type Props = { path: string; previewOnly: boolean; areaActiva: boolean; onSinSesion: () => void };
@@ -36,9 +37,9 @@ export default function AreaAdmin({ path, previewOnly, areaActiva, onSinSesion }
   const sobra = resto.some(Boolean) || Boolean(id && !(seccion && CON_FICHA.includes(seccion.ruta)));
   if (!seccion || sobra) return <Aviso titulo="Esta sección no existe." texto="Elige Resumen, Socios, Cuentas, Planes o Auditoría en la barra lateral." />;
   if (seccion.ruta === 'cuentas') return id ? <FichaCuenta key={id} id={id} onSinSesion={onSinSesion} /> : <Cuentas onSinSesion={onSinSesion} />;
-  if (seccion.ruta === 'socios' && id) return <FichaSocio key={id} id={id} onSinSesion={onSinSesion} />;
-  // Vistas provisionales de la base de la 014: las sustituyen las historias US5 y US7.
-  if (seccion.ruta === 'socios' || seccion.ruta === 'planes') return <Aviso titulo={seccion.titulo} texto="Esta sección se está preparando." />;
+  if (seccion.ruta === 'socios') return id ? <FichaSocio key={id} id={id} onSinSesion={onSinSesion} /> : <Socios onSinSesion={onSinSesion} />;
+  // Vista provisional de la base de la 014: la sustituye la historia US7.
+  if (seccion.ruta === 'planes') return <Aviso titulo={seccion.titulo} texto="Esta sección se está preparando." />;
   if (seccion.ruta === 'auditoria') return <Auditoria onSinSesion={onSinSesion} />;
   return <Resumen onSinSesion={onSinSesion} />;
 }

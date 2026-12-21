@@ -248,6 +248,36 @@
         `/api/area/verificar/<token>` (con `noindex`, `no-referrer` y `no-store`),
         `/api/admin/area/socios/1` y `POST /api/admin/area/cuentas/1/anualidades` dan 404; `/` y
         `/admin`, 200. El área se vuelve a encender después (`AREA_ACTIVA=si`).
+  - **US5 ✅ · listado, ficha y exportación de socios (T055–T061)**:
+    - API:
+      - `GET /api/admin/area/socios`: búsqueda por nombre, apellidos o correo (sin comodines)
+        y, si son cifras, también por número; filtros por estado, estado de la cuenta,
+        modalidad mostrada, renovación, origen del alta, fechas de alta y de vencimiento (días
+        peninsulares) y `caducan_en_dias`; total, página y orden por número en la base;
+      - `GET /api/admin/area/socios/exportar`: los mismos filtros sin paginar; CSV UTF-8 con BOM,
+        `;` y CRLF, `socios-AAAA-MM-DD.csv`, once columnas sin teléfono ni tallas, estados en
+        palabras y fechas dd/mm/aaaa; las celdas que empiezan por `=`, `+`, `-`, `@`, tabulador
+        o retorno llevan un apóstrofo; un `socios.exportados` por petición (entidad
+        `exportacion`) con los filtros, `busqueda: true` sin el texto y el número de filas;
+      - 400 nombrando el campo (etiquetas nuevas en `ETIQUETAS_AREA`).
+    - Panel: `Socios.tsx` con búsqueda, nueve filtros con etiqueta, intervalos al revés avisados
+      sin pedir nada, la dirección con los filtros aplicados (`replaceState`, enlazable desde el
+      resumen), tabla paginada (número con cuatro cifras, estado y origen en palabras, «Cuenta
+      dada de baja») y «Exportar CSV» con un diálogo que dice cuántas filas lleva. La ficha del
+      socio dice además quién revocó cada anualidad.
+    - Pruebas:
+      - pytest completo **785 passed** (+27): cada filtro da el mismo total y las mismas filas
+        que un recuento hecho con `calcular` en Python; comodines como texto; orden estable entre
+        páginas; 13 casos de 400; ficha con la anualidad revocada; CSV seguro y auditoría exacta;
+        las rutas nuevas, 401 con la cookie del corredor y 404 con el área apagada;
+      - ruff sin avisos; vitest **484 passed** (+16: filtros en la dirección de ida y vuelta,
+        valores desconocidos descartados, tabla, diálogo y ortografía);
+      - build: fragmento principal 303,68 kB (Socios va en el fragmento del área del panel);
+      - `verificar-area-membresia.mjs` **26/26**: búsqueda por número y por correo, filtros con
+        el total de la API, la dirección que conserva los filtros al recargar, CSV descargado y
+        leído (BOM, cabecera, filas y la celda «=HIPERVINCULO…» con apóstrofo), auditoría única
+        sin el texto buscado y lista y ficha con axe 0 a 4 anchos; `verificar-area-cuentas.mjs`
+        **57/57**.
 - **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
@@ -655,9 +685,9 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **014-membresia-carnet**: MVP (US1–US4) terminado; `implement`
-     desde T055 (US5, listado, ficha y exportación de socios), después US6, US7, US10, US8, US9,
-     pulido, `converge` y cierre.
+  1. Seguir el ciclo de la **014-membresia-carnet**: MVP (US1–US4) y US5 terminados;
+     `implement` desde T062 (US6, suspender o reactivar a un socio y regenerar su carnet),
+     después US7, US10, US8, US9, pulido, `converge` y cierre.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
      apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.

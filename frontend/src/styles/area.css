@@ -220,3 +220,13 @@ p.area-enlaces{font-size:.875rem}
 .area-verificador-reintentar{margin-top:20px}
 .area-verificador-web{display:flex;width:100%;margin-top:28px;font-family:var(--heading);font-size:1.25rem;letter-spacing:.04em;text-transform:uppercase}
 @media (max-width:420px){.area-verificador-tarjeta{padding:28px 18px 20px}.area-verificador-cuerpo{padding:24px 16px 40px}}
+/* Feature 014 · US5: lista de socios con sus filtros (FR-031) y exportación (FR-033). Los filtros
+   van en una rejilla que se adapta al ancho; la búsqueda ocupa una fila entera. */
+.area-admin-cabecera-lista{flex-wrap:wrap}
+.area-admin-cabecera-lista .button{min-height:40px;padding:8px 14px;font-size:.75rem}
+.area-admin-filtros-socios{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:15px;align-items:end;margin-bottom:25px}
+.area-admin-filtros-socios label{font-size:.75rem}
+.area-admin-filtros-socios select,.area-admin-filtros-socios input{margin-bottom:0}
+.area-admin-filtros-socios>.admin-search{grid-column:1/-1;max-width:none}
+.area-admin-filtros-socios>p{grid-column:1/-1;margin:0}
+.area-admin-socios td:first-child strong{white-space:nowrap}
