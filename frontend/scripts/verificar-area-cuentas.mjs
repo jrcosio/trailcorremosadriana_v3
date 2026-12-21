@@ -137,7 +137,13 @@ async function us1() {
   await ir('/area-penasagra/registro');
   await page.click('form.area-formulario button[type="submit"]');
   await page.waitForSelector('#registro-nombre[aria-invalid="true"]');
-  const enfocado = await page.evaluate(() => document.activeElement?.id);
+  // El foco llega tras pintar los errores: se espera a él (con carga, leerlo en el acto falla).
+  const enfocado = await page
+    .waitForFunction(() => document.activeElement?.id === 'registro-nombre', null, { timeout: 5000 })
+    .then(
+      () => 'registro-nombre',
+      () => page.evaluate(() => document.activeElement?.id),
+    );
   const errores = await page.locator('.area-error-campo').count();
   if (enfocado !== 'registro-nombre' || errores !== 5) fallo(`US1 validación: foco en «${enfocado}», ${errores} errores`);
   else ok('US1 validación: 5 errores junto a su campo y foco en el primero');

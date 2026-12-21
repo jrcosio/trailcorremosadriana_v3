@@ -306,6 +306,42 @@
         nuevas), regenerar (QR anterior no activo, nuevo activo y otro QR en el área) y los tres
         diálogos con axe 0 y sin desbordamiento a 360, 768, 1024 y 1440 px;
         `verificar-area-cuentas.mjs` **57/57 (dos pasadas)**.
+  - **US7 ✅ · configurar los planes (T069–T074)**:
+    - API: `GET /api/admin/area/planes` (Base y Colaborador, en ese orden, visibles u ocultos),
+      `GET /planes/{id}` y `PATCH /planes/{id}` con los campos recibidos y `version`: nombre
+      (1–60), descripción (0–1000), importe (nulo o de 1 a 100 000 000 céntimos, entero
+      estricto), visibilidad y renovación manual. Versión distinta → 409 sin tocar nada;
+      `codigo`, `moneda`, `renovacion_automatica` y `stripe_price_*` → 400 nombrando el campo
+      (llegan con la 015 y la 016); sin `POST`, `PUT` ni `DELETE` (405). Solo sube la versión y
+      audita `plan.actualizado` (con el valor anterior y el nuevo de cada campo) si algo cambia.
+      Cambiar el importe no toca las anualidades; ningún plan es contratable en línea.
+    - Panel: «Planes» con dos tarjetas (lámina 10 sin «Nuevo plan» ni importes inventados):
+      importe o «Importe pendiente de aprobación», visibilidad, renovación manual y por qué no se
+      contrata en línea. Editor (lámina 12, patrón `admin-editor`): importe en euros enviado en
+      céntimos, errores junto a su campo con el foco en el primero, referencias de precio y
+      renovación automática desactivadas con «Llegan con el pago en línea…», y ante el 409 un
+      aviso con «Recargar el plan». Estilos nuevos solo en `area.css`.
+    - Pruebas:
+      - pytest completo **854 passed** (+41 en `test_admin_planes.py`: lectura, edición y
+        auditoría de los cambios, guardar sin cambios, 409, 20 casos de 400, 404, 403 sin CSRF,
+        405 sin alta ni borrado, anualidades intactas, plan oculto fuera del área, importe sin
+        contratar, 401 con la cookie del corredor y 404 con el área apagada); ruff sin avisos;
+      - vitest **527 passed** (+19: tarjetas, importe nunca como 0 €, editor con los campos
+        desactivados, validación igual que la API, cuerpo en céntimos, errores asociados,
+        conflicto y ortografía); typecheck; build con el fragmento principal en 303,70 kB y el
+        del área del panel en 62,03 kB;
+      - `verificar-area-membresia.mjs` **38/38**: dos tarjetas sin «Nuevo plan», lista y
+        editor con axe 0 y sin desbordamiento a 4 anchos, campos del pago en línea
+        desactivados, importe no válido avisado con el foco, importe «20» y descripción
+        guardados y auditados, «Hazte socio» de una cuenta sin membresía con «20,00 €» y sin
+        opción de contratar, conflicto con dos pestañas y «Recargar el plan», y los planes
+        restaurados como estaban (también en la limpieza final);
+      - `verificar-area-cuentas.mjs` **57/57**. Con pytest en paralelo falló una vez la
+        comprobación del foco del registro (la leía antes de que llegara); ahora la espera, y
+        sin carga da 57/57 en tres pasadas.
+    - Revisión visual de la lista y del editor a 360 y 1440 px: se corrigieron la separación
+      de los títulos de las tarjetas, la alineación de las etiquetas y el texto repetido del
+      lateral.
 - **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
@@ -713,9 +749,9 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **014-membresia-carnet**: MVP (US1–US4), US5 y US6 terminados;
-     `implement` desde T069 (US7, configurar los planes), después US10, US8, US9, pulido,
-     `converge` y cierre.
+  1. Seguir el ciclo de la **014-membresia-carnet**: MVP (US1–US4), US5, US6 y US7
+     terminados; `implement` desde T075 (US10, crear la cuenta de una persona e invitarla),
+     después US8, US9, pulido, `converge` y cierre.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
      apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.

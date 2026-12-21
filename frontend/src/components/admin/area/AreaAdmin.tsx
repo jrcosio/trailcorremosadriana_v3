@@ -7,8 +7,10 @@ import { Eye, LockKeyhole } from 'lucide-react';
 import '@/styles/area.css';
 import Auditoria from './Auditoria';
 import Cuentas from './Cuentas';
+import EditorPlan from './EditorPlan';
 import FichaCuenta from './FichaCuenta';
 import FichaSocio from './FichaSocio';
+import Planes from './Planes';
 import Resumen from './Resumen';
 import Socios from './Socios';
 import { CON_FICHA, seccionArea } from './secciones';
@@ -38,8 +40,7 @@ export default function AreaAdmin({ path, previewOnly, areaActiva, onSinSesion }
   if (!seccion || sobra) return <Aviso titulo="Esta sección no existe." texto="Elige Resumen, Socios, Cuentas, Planes o Auditoría en la barra lateral." />;
   if (seccion.ruta === 'cuentas') return id ? <FichaCuenta key={id} id={id} onSinSesion={onSinSesion} /> : <Cuentas onSinSesion={onSinSesion} />;
   if (seccion.ruta === 'socios') return id ? <FichaSocio key={id} id={id} onSinSesion={onSinSesion} /> : <Socios onSinSesion={onSinSesion} />;
-  // Vista provisional de la base de la 014: la sustituye la historia US7.
-  if (seccion.ruta === 'planes') return <Aviso titulo={seccion.titulo} texto="Esta sección se está preparando." />;
+  if (seccion.ruta === 'planes') return id ? <EditorPlan key={id} id={id} onSinSesion={onSinSesion} /> : <Planes onSinSesion={onSinSesion} />;
   if (seccion.ruta === 'auditoria') return <Auditoria onSinSesion={onSinSesion} />;
   return <Resumen onSinSesion={onSinSesion} />;
 }

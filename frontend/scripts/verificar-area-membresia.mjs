@@ -41,6 +41,14 @@ const clavesPrevias = new Set(psql('SELECT clave FROM limites_login').split('\n'
 // Las exportaciones de esta pasada (US5) se auditan con el administrador de la verificación.
 const inicioPasada = psql("SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')");
 const contadorPrevio = Number(psql("SELECT valor FROM contadores WHERE nombre = 'socios'"));
+// Los planes tal como estaban, con su versión (US7 los edita y se restauran al terminar).
+const planesPrevios = psql('SELECT json_agg(p ORDER BY id) FROM planes_socio p');
+
+function restaurarPlanes() {
+  psql(
+    `UPDATE planes_socio p SET nombre = x.nombre, descripcion = x.descripcion, importe_centimos = x.importe_centimos, visible = x.visible, renovacion_manual = x.renovacion_manual, version = x.version, actualizado_en = x.actualizado_en FROM json_populate_recordset(NULL::planes_socio, ${literal(planesPrevios)}::json) x WHERE p.id = x.id`,
+  );
+}
 
 /** Cuentas dadas de baja en esta pasada: su correo ya no lleva el sufijo y se limpian por id. */
 const cuentasDeBaja = [];
@@ -57,7 +65,7 @@ function limpiar() {
       'DELETE FROM anualidades WHERE socio_id IN (SELECT id FROM s014)',
       'DELETE FROM socios WHERE id IN (SELECT id FROM s014)',
       "DELETE FROM auditoria WHERE (entidad = 'socio' AND entidad_id IN (SELECT id::text FROM s014)) OR (entidad = 'cuenta' AND entidad_id IN (SELECT id::text FROM c014)) OR (actor_tipo = 'cuenta' AND actor_id IN (SELECT id FROM c014))",
-      `DELETE FROM auditoria WHERE accion = 'socios.exportados' AND actor_tipo = 'administrador' AND actor_id = (SELECT id FROM administradores WHERE usuario = ${literal(process.env.ADMIN_USUARIO ?? '')}) AND creado_en >= ${literal(inicioPasada)}::timestamp AT TIME ZONE 'UTC'`,
+      `DELETE FROM auditoria WHERE accion IN ('socios.exportados', 'plan.actualizado') AND actor_tipo = 'administrador' AND actor_id = (SELECT id FROM administradores WHERE usuario = ${literal(process.env.ADMIN_USUARIO ?? '')}) AND creado_en >= ${literal(inicioPasada)}::timestamp AT TIME ZONE 'UTC'`,
       `DELETE FROM correos WHERE cuenta_id IN (SELECT id FROM c014) OR destinatario LIKE ${patron}`,
       'DELETE FROM cuentas WHERE id IN (SELECT id FROM c014)',
       `UPDATE contadores SET valor = ${contadorPrevio} WHERE nombre = 'socios'`,
@@ -68,6 +76,7 @@ function limpiar() {
     .split('\n')
     .filter((c) => c && !clavesPrevias.has(c));
   if (nuevas.length) psql(`DELETE FROM limites_login WHERE clave IN (${nuevas.map(literal).join(',')})`);
+  restaurarPlanes();
   return nuevas.length;
 }
 
@@ -771,6 +780,117 @@ async function us6() {
   await panel.close();
 }
 
+// ── US7 · Configurar los planes ─────────────────────────────────────────────────────────────
+
+const planDe = (id) => psql(`SELECT coalesce(importe_centimos::text, 'nulo') || ' | ' || descripcion || ' | ' || version FROM planes_socio WHERE id = ${id}`);
+
+async function abrirEditorPlan(pg, id) {
+  await pg.goto(`${base}/admin/area-penasagra/planes/${id}`, { waitUntil: 'networkidle' });
+  await pg.waitForSelector('#plan-nombre', { timeout: 15000 });
+}
+
+/** Pulsa «Guardar cambios» y espera al aviso del editor (lo hecho o el error). */
+async function guardarPlan(pg) {
+  await pg.click('.area-admin-editor-plan button[type="submit"]');
+  await pg.waitForSelector('.area-admin-aviso-accion > *', { timeout: 10000 });
+  return textoDe(pg, '.area-admin-aviso-accion');
+}
+
+async function us7() {
+  const { ctx: panel } = await contextoPanel({ viewport: { width: 1440, height: 900 } });
+  const elena = await crearCuenta('Elena');
+  const baseId = Number(psql("SELECT id FROM planes_socio WHERE codigo = 'base'"));
+  const nombres = psql("SELECT string_agg(nombre, ',' ORDER BY codigo) FROM planes_socio");
+  const anualidades = () => psql(`SELECT count(*) || ' / ' || coalesce(sum(importe_centimos), 0) FROM anualidades`);
+  const anualidadesAntes = anualidades();
+  const pg = await panel.newPage();
+
+  // Escenario 1: exactamente dos planes, sin «Nuevo plan»; lista y editor a cuatro anchos.
+  const vistas = [];
+  for (const ancho of ANCHOS) {
+    await pg.setViewportSize({ width: ancho, height: 900 });
+    await pg.goto(`${base}/admin/area-penasagra/planes`, { waitUntil: 'networkidle' });
+    await pg.waitForSelector('.area-admin-planes', { timeout: 15000 });
+    await revisar(pg, ancho, 'lista de planes', vistas);
+    await abrirEditorPlan(pg, baseId);
+    await revisar(pg, ancho, 'editor del plan', vistas);
+  }
+  await pg.setViewportSize({ width: 1440, height: 900 });
+  await pg.goto(`${base}/admin/area-penasagra/planes`, { waitUntil: 'networkidle' });
+  await pg.waitForSelector('.area-admin-planes', { timeout: 15000 });
+  const tarjetas = await pg.$$eval('.area-admin-plan h3', (hs) => hs.map((h) => h.textContent.trim()).join(','));
+  const lista = await textoDe(pg, '.admin-main');
+  if (tarjetas !== nombres || lista.includes('Nuevo plan') || vistas.length) fallo(`US7 lista: «${tarjetas}» (base: ${nombres}) ${vistas.join(' ')}`);
+  else ok(`US7 «Planes»: exactamente ${nombres.replace(',', ' y ')}, sin «Nuevo plan»; lista y editor con axe 0 y sin desbordamiento a ${ANCHOS.join('/')} px`);
+
+  // Escenario 3: renovación automática y referencias de precio, visibles pero desactivadas.
+  await pg.click(`a[href="/admin/area-penasagra/planes/${baseId}"]`);
+  await pg.waitForSelector('#plan-nombre', { timeout: 15000 });
+  const desactivados = await pg.$$eval('#plan-precio-unico, #plan-precio-recurrente, .area-admin-pago-en-linea input[type="checkbox"]', (els) => els.map((e) => e.disabled));
+  const nota = await textoDe(pg, '#nota-pago-en-linea');
+  if (desactivados.length !== 3 || desactivados.some((d) => !d) || !nota.startsWith('Llegan con el pago en línea')) fallo(`US7 campos del pago en línea: ${JSON.stringify(desactivados)} «${nota}»`);
+  else ok('US7 renovación automática y las dos referencias de precio se ven desactivadas, con «Llegan con el pago en línea…»');
+
+  // Un importe no válido se avisa junto al campo, con el foco en él, y no se guarda nada.
+  const antes = planDe(baseId);
+  await pg.fill('#plan-importe', '12,345');
+  await pg.click('.area-admin-editor-plan button[type="submit"]');
+  const errorImporte = await pg.waitForSelector('#plan-importe-error', { timeout: 5000 }).then(() => textoDe(pg, '#plan-importe-error'), () => '');
+  const foco = await pg.evaluate(() => document.activeElement?.id);
+  if (!errorImporte.startsWith('Escribe el importe en euros') || foco !== 'plan-importe' || planDe(baseId) !== antes) fallo(`US7 importe no válido: «${errorImporte}», foco ${foco}, plan ${planDe(baseId)}`);
+  else ok('US7 «12,345» se avisa junto al importe, con el foco en el campo, sin guardar nada');
+
+  // Escenario 2: importe y descripción de Base; «Hazte socio» lo muestra sin dejar contratar y
+  // las anualidades ya registradas no cambian.
+  const descripcion = `Cuota de prueba de la verificación ${sufijo}.`;
+  await pg.fill('#plan-importe', '20');
+  await pg.fill('#plan-descripcion', descripcion);
+  const guardado = await guardarPlan(pg);
+  const tras = planDe(baseId);
+  const versionAntes = Number(antes.split(' | ').at(-1));
+  const auditado = psql(`SELECT count(*) FROM auditoria WHERE accion = 'plan.actualizado' AND entidad_id = '${baseId}' AND creado_en >= ${literal(inicioPasada)}::timestamp AT TIME ZONE 'UTC'`);
+  const socia = await contextoConSesion(elena.correo, { viewport: { width: 360, height: 900 } });
+  const inicio = await socia.newPage();
+  await abrirInicio(inicio, '#hazte-socio');
+  await inicio.waitForSelector('.area-modalidad', { timeout: 15000 });
+  const modalidad = (await inicio.$$eval('.area-modalidad', (ls) => ls.map((l) => l.textContent.replace(/\s+/g, ' ').trim()))).find((t) => t.includes(descripcion)) ?? '';
+  const contratar = await inicio.$$eval('section[aria-labelledby="hazte-socio"] button, section[aria-labelledby="hazte-socio"] a', (els) => els.map((e) => e.textContent.trim()).filter((t) => /contratar|pagar|hazte socio ahora/i.test(t)));
+  const zonaArea = [];
+  await revisar(inicio, 360, '«Hazte socio» con importe', zonaArea);
+  await socia.close();
+  if (guardado !== 'Plan guardado.' || tras !== `2000 | ${descripcion} | ${versionAntes + 1}` || auditado !== '1') fallo(`US7 guardar: «${guardado}», plan ${tras}, auditoría ${auditado}`);
+  else ok(`US7 importe «20» y descripción guardados (2000 céntimos, versión ${versionAntes + 1}, «plan.actualizado» auditado)`);
+  if (!modalidad.includes('20,00 €') || !modalidad.includes('El pago en línea aún no está disponible.') || contratar.length || zonaArea.length || anualidades() !== anualidadesAntes) fallo(`US7 área: «${modalidad}», botones ${contratar.join(', ')}, ${zonaArea.join(' ')}, anualidades ${anualidades()} (antes ${anualidadesAntes})`);
+  else ok('US7 «Hazte socio» de una cuenta sin membresía muestra «20,00 €» y la descripción, sin opción de contratar (axe 0 a 360 px); las anualidades registradas no cambian');
+
+  // Escenario 5: dos pestañas; la segunda recibe el conflicto, no pisa nada y recarga el plan.
+  const primera = await panel.newPage();
+  const segunda = await panel.newPage();
+  await abrirEditorPlan(primera, baseId);
+  await abrirEditorPlan(segunda, baseId);
+  const otraDescripcion = `Cambio de la primera pestaña ${sufijo}.`;
+  await primera.fill('#plan-descripcion', otraDescripcion);
+  const primeraGuarda = await guardarPlan(primera);
+  await segunda.fill('#plan-importe', '25');
+  const conflicto = await guardarPlan(segunda);
+  const conflictoAxe = [];
+  await revisar(segunda, 1440, 'editor con conflicto', conflictoAxe);
+  const trasConflicto = planDe(baseId);
+  await segunda.click('button:has-text("Recargar el plan")');
+  const recargado = await segunda
+    .waitForFunction((d) => document.querySelector('#plan-descripcion')?.value === d, otraDescripcion, { timeout: 10000 })
+    .then(() => segunda.inputValue('#plan-importe'), () => '');
+  if (primeraGuarda !== 'Plan guardado.' || !conflicto.includes('Otra persona ha guardado este plan') || !conflicto.includes('Recargar el plan') || trasConflicto !== `2000 | ${otraDescripcion} | ${versionAntes + 2}` || recargado !== '20,00' || conflictoAxe.length)
+    fallo(`US7 conflicto: «${conflicto}», plan ${trasConflicto}, recargado «${recargado}» ${conflictoAxe.join(' ')}`);
+  else ok('US7 conflicto con dos pestañas: la segunda avisa «Otra persona ha guardado este plan…» sin sobrescribir (axe 0) y «Recargar el plan» trae los datos actuales');
+
+  await panel.close();
+  restaurarPlanes();
+  const restaurado = psql('SELECT json_agg(p ORDER BY id) FROM planes_socio p') === planesPrevios;
+  if (!restaurado) fallo('US7 los planes no quedan como estaban');
+  else ok('US7 los planes quedan como estaban (importe, descripción y versión)');
+}
+
 // ── Ejecución ───────────────────────────────────────────────────────────────────────────────
 
 try {
@@ -780,6 +900,7 @@ try {
   await us4();
   await us5(datos);
   await us6();
+  await us7();
   if (externas.size) fallo(`Peticiones a otros orígenes: ${[...externas].join(', ')}`);
   else ok('Ninguna petición a otros orígenes');
 } catch (e) {

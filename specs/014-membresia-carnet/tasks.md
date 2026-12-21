@@ -491,7 +491,7 @@ registradas conservan su importe y dos pestañas dan conflicto.
 
 ### Tests for User Story 7
 
-- [ ] T069 [P] [US7] Escribir `backend/tests/test_admin_planes.py`:
+- [X] T069 [P] [US7] Escribir `backend/tests/test_admin_planes.py`:
   - `GET /planes` devuelve dos planes en orden `base` y `colaborador`;
   - `PATCH` de `data-model.md` `PlanSocio.nombre`, `PlanSocio.descripcion`, `PlanSocio.importe_centimos` (nulo o de 1 a 100 000 000), `PlanSocio.visible` y `PlanSocio.renovacion_manual` incrementa `PlanSocio.version` y audita `plan.actualizado` con los cambios;
   - 409 con una versión vieja;
@@ -501,14 +501,14 @@ registradas conservan su importe y dos pestañas dan conflicto.
   - `contratable` sigue falso con importe;
   - no existen `POST` ni `DELETE`;
   - una cookie de corredor da 401.
-- [ ] T070 [P] [US7] Añadir a `frontend/tests/area-membresia.test.tsx` el marcado de `EditorPlan`: importe en euros, renovación automática y referencias de precio desactivadas con «Llegan con el pago en línea», y lista sin «Nuevo plan»
+- [X] T070 [P] [US7] Añadir a `frontend/tests/area-membresia.test.tsx` el marcado de `EditorPlan`: importe en euros, renovación automática y referencias de precio desactivadas con «Llegan con el pago en línea», y lista sin «Nuevo plan»
 
 ### Implementation for User Story 7
 
-- [ ] T071 [US7] Implementar `actualizar(db, plan_id, cambios, version, admin_id)` en `backend/app/services/planes.py` (R14), con validación, 409 y auditoría, y `GET /api/admin/area/planes`, `GET /planes/{id}` y `PATCH /planes/{id}` en `backend/app/api/admin_area_planes.py`. Registrar las etiquetas «nombre», «descripción», «importe», «visibilidad», «renovación manual» y «versión»
-- [ ] T072 [US7] Crear `frontend/src/components/admin/area/Planes.tsx` y `EditorPlan.tsx` (patrón `admin-editor`, importe en euros con `centimosDeEuros`, `version`, mensaje de conflicto y los cinco estados de FR-052) y engancharlos en `AreaAdmin.tsx`
-- [ ] T073 [US7] Ampliar `frontend/scripts/verificar-area-membresia.mjs`: editar el importe y la descripción de Base, ver «20,00 €» en «Hazte socio» de una cuenta sin membresía sin opción de contratar, conflicto con dos pestañas, la lista y el editor a 360, 768, 1024 y 1440 px con axe 0 y sin desbordamiento (constitución I, SC-009) y restaurar el plan como estaba
-- [ ] T074 [US7] Ejecutar las pruebas y el script; seguimiento y commit `feat(014): configuración de los planes (US7)`
+- [X] T071 [US7] Implementar `actualizar(db, plan_id, cambios, version, admin_id)` en `backend/app/services/planes.py` (R14), con validación, 409 y auditoría, y `GET /api/admin/area/planes`, `GET /planes/{id}` y `PATCH /planes/{id}` en `backend/app/api/admin_area_planes.py`. Registrar las etiquetas «nombre», «descripción», «importe», «visibilidad», «renovación manual» y «versión»
+- [X] T072 [US7] Crear `frontend/src/components/admin/area/Planes.tsx` y `EditorPlan.tsx` (patrón `admin-editor`, importe en euros con `centimosDeEuros`, `version`, mensaje de conflicto y los cinco estados de FR-052) y engancharlos en `AreaAdmin.tsx`
+- [X] T073 [US7] Ampliar `frontend/scripts/verificar-area-membresia.mjs`: editar el importe y la descripción de Base, ver «20,00 €» en «Hazte socio» de una cuenta sin membresía sin opción de contratar, conflicto con dos pestañas, la lista y el editor a 360, 768, 1024 y 1440 px con axe 0 y sin desbordamiento (constitución I, SC-009) y restaurar el plan como estaba
+- [X] T074 [US7] Ejecutar las pruebas y el script; seguimiento y commit `feat(014): configuración de los planes (US7)`
 
 ---
 

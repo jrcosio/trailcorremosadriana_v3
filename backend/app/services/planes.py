@@ -1,14 +1,20 @@
 """Planes de socio: Base y Colaborador (feature 014, research R14).
 
 La migración siembra los dos sin importe (FR-037). No hay alta ni borrado. Ningún plan es
-contratable en línea hasta la feature 015, que sustituirá `PAGO_EN_LINEA` (FR-040).
+contratable en línea hasta la feature 015, que sustituirá `PAGO_EN_LINEA` (FR-040). El panel
+edita nombre, descripción, importe, visibilidad y renovación manual con control de versión
+(US7); cambiar el importe no toca las anualidades, que guardan su propia copia (FR-039).
 """
+
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import PlanSocio
-from app.services.errores import NoEncontrado
+from app.services import auditoria
+from app.services.errores import Conflicto, NoEncontrado
+from app.services.membresia import IMPORTE_MAX, DatoInvalido
 
 PAGO_EN_LINEA = False
 IMPORTE_PENDIENTE = "Importe pendiente de aprobación."
@@ -46,3 +52,79 @@ def contratable(plan: PlanSocio) -> tuple[bool, str | None]:
     if not (PAGO_EN_LINEA and plan.visible and plan.stripe_price_unico):
         return False, PAGO_NO_DISPONIBLE
     return True, None
+
+
+# ── Edición desde el panel (US7, FR-038 y FR-039) ─────────────────────────────────────────
+
+NOMBRE_MAX = 60
+DESCRIPCION_MAX = 1000
+# Campo editable → etiqueta del error, la misma que nombra la validación del esquema.
+EDITABLES = {
+    "nombre": "nombre",
+    "descripcion": "descripción",
+    "importe_centimos": "importe",
+    "visible": "visibilidad",
+    "renovacion_manual": "renovación manual",
+}
+
+
+def _revisa(campo: str) -> DatoInvalido:
+    return DatoInvalido(f"Revisa el campo «{EDITABLES[campo]}».")
+
+
+def _validar(campo: str, valor: Any) -> Any:
+    """Valor limpio de un campo editable; `DatoInvalido` con su etiqueta si no vale."""
+    if campo == "importe_centimos":
+        if valor is None:
+            return None
+        if isinstance(valor, bool) or not isinstance(valor, int) or not 1 <= valor <= IMPORTE_MAX:
+            raise _revisa(campo)
+        return valor
+    if campo in ("visible", "renovacion_manual"):
+        if not isinstance(valor, bool):
+            raise _revisa(campo)
+        return valor
+    if not isinstance(valor, str):
+        raise _revisa(campo)
+    texto = valor.strip()
+    if campo == "nombre" and not 1 <= len(texto) <= NOMBRE_MAX:
+        raise _revisa(campo)
+    if campo == "descripcion" and len(texto) > DESCRIPCION_MAX:
+        raise _revisa(campo)
+    return texto
+
+
+def actualizar(
+    db: Session, plan_id: int, cambios: dict[str, Any], version: int, admin_id: int
+) -> PlanSocio:
+    """Guarda los campos recibidos del plan con control de versión (R14).
+
+    Valida antes de bloquear la fila; una versión distinta da `Conflicto` (409) sin tocar
+    nada. Solo sube la versión y audita `plan.actualizado` si algo cambia de verdad, con el
+    valor anterior y el nuevo de cada campo.
+    """
+    limpios = {campo: _validar(campo, valor) for campo, valor in cambios.items()}
+    plan = obtener(db, plan_id, bloquear=True)
+    if plan.version != version:
+        raise Conflicto()
+    diferencias = {
+        campo: [getattr(plan, campo), valor]
+        for campo, valor in limpios.items()
+        if getattr(plan, campo) != valor
+    }
+    if not diferencias:
+        return plan
+    for campo, (_, valor) in diferencias.items():
+        setattr(plan, campo, valor)
+    plan.version += 1
+    auditoria.registrar(
+        db,
+        "administrador",
+        admin_id,
+        "plan.actualizado",
+        "plan",
+        plan.id,
+        datos={"codigo": plan.codigo, "cambios": diferencias},
+    )
+    db.flush()
+    return plan

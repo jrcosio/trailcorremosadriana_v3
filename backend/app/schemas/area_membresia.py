@@ -98,6 +98,29 @@ class MotivoVersionEntrada(MotivoEntrada):
     version: int = Field(ge=1)
 
 
+class PlanCambioEntrada(BaseModel):
+    """Editar un plan (US7, R14): los campos recibidos y la versión leída del editor.
+
+    Estricto: el importe es un entero de céntimos (ni texto ni decimales) y las casillas,
+    booleanos. `codigo`, `moneda`, `renovacion_automatica` y `stripe_price_*` no se aceptan
+    (400 nombrando el campo): llegan con la 015 y la 016 (FR-038). Los límites de cada valor
+    los aplica `planes.actualizar`.
+    """
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    nombre: str | None = Field(default=None, max_length=1000)
+    descripcion: str | None = Field(default=None, max_length=5000)
+    importe_centimos: int | None = None
+    visible: bool | None = None
+    renovacion_manual: bool | None = None
+    version: int = Field(ge=1)
+
+    def cambios(self) -> dict[str, Any]:
+        """Solo los campos que llegaron en la petición (un nulo explícito cuenta)."""
+        return {c: getattr(self, c) for c in self.model_fields_set if c != "version"}
+
+
 class AltaAnualidadEntrada(BaseModel):
     """Alta manual o de cortesía (R16). Las reglas cruzadas (medio, importe y motivo según el
     origen; fecha de cobro no futura) las aplica `membresia.conceder_anualidad`."""

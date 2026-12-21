@@ -230,3 +230,15 @@ p.area-enlaces{font-size:.875rem}
 .area-admin-filtros-socios>.admin-search{grid-column:1/-1;max-width:none}
 .area-admin-filtros-socios>p{grid-column:1/-1;margin:0}
 .area-admin-socios td:first-child strong{white-space:nowrap}
+/* Feature 014 · US7: planes en tarjetas (lámina 10, sin «Nuevo plan») y su editor (lámina 12). */
+.area-admin-nota-planes{font-size:.875rem;margin-bottom:22px;max-width:760px}
+.area-admin-planes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:23px}
+.area-admin-plan{display:flex;flex-direction:column}
+.area-admin-plan>p{overflow-wrap:anywhere}
+.area-admin-plan>.area-admin-importe{font-family:var(--heading);font-size:1.6rem;line-height:1.2;color:var(--forest);margin:0 0 12px}
+.area-admin-plan .area-admin-datos{margin-bottom:18px}
+.area-admin-editar-plan{margin-top:auto;align-self:flex-start;min-height:44px;font-weight:700}
+.area-admin-editor-plan .area-admin-columna>.admin-card>h3{border-bottom:1px solid var(--line);padding-bottom:20px;margin-bottom:24px}
+.area-admin-editor-plan .editor-fields>.area-campo+.area-campo{margin-top:0}
+.area-admin-pago-en-linea .switch-label{margin-top:22px}
+.area-admin-pago-en-linea .info-bar{margin:0}

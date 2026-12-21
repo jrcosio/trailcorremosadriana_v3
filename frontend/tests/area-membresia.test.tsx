@@ -10,10 +10,13 @@ import Admin from '@/components/admin/Admin';
 import { CON_FICHA, SECCIONES_AREA, seccionArea } from '@/components/admin/area/secciones';
 import { ALTA_INICIAL, campoDeError, cuerpoAlta, FormularioAnualidad, hoyPeninsular, textoInicio, validarAlta, type DatosAlta } from '@/components/admin/area/FormularioAnualidad';
 import { MembresiaDeCuenta } from '@/components/admin/area/FichaCuenta';
+import { NOTA_PLANES, textoImporte, VistaPlanes } from '@/components/admin/area/Planes';
+import { CONFLICTO_PLAN, cuerpoPlan, formularioDePlan, importeEnEuros, NOTA_PAGO_EN_LINEA, validarPlan, VistaEditorPlan, type FormularioPlan } from '@/components/admin/area/EditorPlan';
+import AreaAdminPlanes from '@/components/admin/area/AreaAdmin';
 import { AccionesSocio, CONFLICTO_FICHA, DialogoAccionSocio, mensajeConflicto, rutaAccion, situacionAnualidad, TEXTOS_ACCION_SOCIO, VistaFichaSocio, type AccionSocio } from '@/components/admin/area/FichaSocio';
 import { DialogoExportar, errorFiltros, filtrosDeUrl, FiltrosListaSocios, nombreArchivo, SIN_FILTROS, TablaSocios, textoExportar, urlDeFiltros, type FiltrosSocios } from '@/components/admin/area/Socios';
 import { ESTADOS_MEMBRESIA, origenTexto } from '@/components/admin/area/lib/formato';
-import type { AnualidadPanel, CuentaPanelFicha, Pagina, SocioFicha, SocioFila } from '@/components/admin/area/lib/api';
+import type { AnualidadPanel, CuentaPanelFicha, Pagina, PlanPanel, SocioFicha, SocioFila } from '@/components/admin/area/lib/api';
 import { VistaCarnet } from '@/area/componentes/Carnet';
 import { AvisoSuspension, BloqueMembresia, CarnetDelSocio, HazteSocio, Renovar } from '@/area/pantallas/Inicio';
 import type { Carnet, Membresia, PlanArea } from '@/area/lib/cuenta';
@@ -825,5 +828,127 @@ describe('US6: acciones de la ficha del socio', () => {
     expect(rutaAccion(7, 'suspender')).toBe('/api/admin/area/socios/7/suspender');
     expect(rutaAccion(7, 'reactivar')).toBe('/api/admin/area/socios/7/reactivar');
     expect(rutaAccion(7, 'regenerar')).toBe('/api/admin/area/socios/7/carnet/regenerar');
+  });
+});
+
+// ── US7 · Configurar los planes (FR-037–FR-040, R14) ─────────────────────────────────────────
+
+const plan = (cambios: Partial<PlanPanel> = {}): PlanPanel => ({
+  id: 1,
+  codigo: 'base',
+  nombre: 'Base',
+  descripcion: '',
+  importe_centimos: null,
+  moneda: 'EUR',
+  visible: true,
+  renovacion_manual: true,
+  renovacion_automatica: false,
+  stripe_price_unico: null,
+  stripe_price_recurrente: null,
+  contratable: false,
+  motivo_no_contratable: 'Importe pendiente de aprobación.',
+  version: 1,
+  actualizado_en: '2026-12-21T10:00:00.000Z',
+  ...cambios,
+});
+
+describe('US7: lista de planes', () => {
+  it('dos tarjetas, sin «Nuevo plan» ni importes inventados', () => {
+    const colaborador = plan({ id: 2, codigo: 'colaborador', nombre: 'Colaborador', importe_centimos: 3000, visible: false, motivo_no_contratable: 'El pago en línea aún no está disponible.' });
+    const html = renderToStaticMarkup(<VistaPlanes planes={[plan(), colaborador]} />);
+    const t = texto(html);
+    expect(t).not.toContain('Nuevo plan');
+    expect(t).not.toMatch(/(?<!\d)0,00/);
+    expect(t).toContain(NOTA_PLANES);
+    expect(t).toContain('Importe pendiente de aprobación');
+    expect(t).toContain('30,00\u00a0€ / año');
+    expect(t).toContain('Visible en el área');
+    expect(t).toContain('Oculto en el área');
+    expect(t).toContain('Contratación en línea');
+    expect(t).toContain('El pago en línea aún no está disponible.');
+    // Sin importe, la contratación no repite «Importe pendiente de aprobación».
+    expect(t).toContain('No disponible: falta el importe.');
+    expect(t.match(/Importe pendiente de aprobación/g)?.length).toBe(1);
+    expect(html).toContain('href="/admin/area-penasagra/planes/1"');
+    expect(html).toContain('aria-label="Editar el plan Colaborador"');
+    expect((html.match(/class="admin-card area-admin-plan"/g) ?? []).length).toBe(2);
+  });
+
+  it('sin planes, el vacío lo explica', () => {
+    expect(texto(renderToStaticMarkup(<VistaPlanes planes={[]} />))).toContain('No hay planes.');
+  });
+
+  it('el importe nunca se muestra como 0 €', () => {
+    expect(textoImporte(null)).toBe('Importe pendiente de aprobación');
+    expect(textoImporte(2000)).toBe('20,00\u00a0€ / año');
+  });
+
+  it('la sección del panel ya no es provisional', () => {
+    const html = renderToStaticMarkup(<AreaAdminPlanes path="/admin/area-penasagra/planes" previewOnly={false} areaActiva onSinSesion={nada} />);
+    expect(html).not.toContain('Esta sección se está preparando.');
+    expect(html).toContain('Cargando los planes…');
+    expect(renderToStaticMarkup(<AreaAdminPlanes path="/admin/area-penasagra/planes/1" previewOnly={false} areaActiva onSinSesion={nada} />)).toContain('Cargando el plan…');
+  });
+});
+
+describe('US7: editor del plan', () => {
+  const vista = (p: PlanPanel, cambios: Partial<{ f: FormularioPlan; errores: Record<string, string>; enviando: boolean; aviso: { tipo: 'ok' | 'conflicto' | 'error'; texto: string } | null }> = {}) =>
+    renderToStaticMarkup(<VistaEditorPlan plan={p} f={formularioDePlan(p)} errores={{}} enviando={false} aviso={null} onCambio={nada} onGuardar={nada} onRecargar={nada} {...cambios} />);
+
+  it('el importe se escribe en euros', () => {
+    expect(importeEnEuros(null)).toBe('');
+    expect(importeEnEuros(2000)).toBe('20,00');
+    expect(importeEnEuros(1250)).toBe('12,50');
+    expect(importeEnEuros(5)).toBe('0,05');
+    const html = vista(plan({ importe_centimos: 1250 }));
+    expect(html).toMatch(/<input id="plan-importe" inputMode="decimal"[^>]* value="12,50"/);
+    expect(html).toContain('<label for="plan-importe">Importe anual en euros</label>');
+  });
+
+  it('renovación automática y referencias de precio desactivadas con la nota', () => {
+    const html = vista(plan({ stripe_price_unico: 'price_123' }));
+    expect(html).toMatch(/<input id="plan-precio-unico" disabled=""[^>]* value="price_123"/);
+    expect(html).toMatch(/<input id="plan-precio-recurrente" disabled=""[^>]* value=""/);
+    expect(html).toMatch(/<input type="checkbox" role="switch" disabled=""/);
+    expect(texto(html)).toContain('Renovación automática');
+    expect(texto(html)).toContain(NOTA_PAGO_EN_LINEA);
+    expect(NOTA_PAGO_EN_LINEA).toContain('Llegan con el pago en línea');
+    // Lo editable: nombre, importe, descripción, visibilidad y renovación manual.
+    expect((html.match(/disabled=""/g) ?? []).length).toBe(3);
+    expect(texto(html)).toContain('Visible en el área');
+    expect(texto(html)).toContain('Renovación manual disponible');
+  });
+
+  it('valida como la API', () => {
+    const f = formularioDePlan(plan());
+    expect(validarPlan(f)).toEqual({});
+    expect(validarPlan({ ...f, nombre: '   ' })).toEqual({ nombre: 'Escribe el nombre del plan.' });
+    expect(validarPlan({ ...f, nombre: 'x'.repeat(61) }).nombre).toBe('El nombre no puede pasar de 60 caracteres.');
+    expect(validarPlan({ ...f, descripcion: 'x'.repeat(1001) }).descripcion).toBe('La descripción no puede pasar de 1000 caracteres.');
+    expect(validarPlan({ ...f, importe: '12,345' }).importe).toBe('Escribe el importe en euros, por ejemplo 20 o 12,50.');
+    expect(validarPlan({ ...f, importe: '-5' }).importe).toBe('Escribe el importe en euros, por ejemplo 20 o 12,50.');
+    expect(validarPlan({ ...f, importe: '0' }).importe).toBe('El importe tiene que ser mayor que cero. Déjalo vacío si aún no está aprobado.');
+    expect(validarPlan({ ...f, importe: '1000000,01' }).importe).toBe('El importe no puede pasar de 1.000.000,00\u00a0€.');
+    expect(validarPlan({ ...f, importe: '1000000' })).toEqual({});
+  });
+
+  it('envía céntimos, textos recortados y la versión leída', () => {
+    const f: FormularioPlan = { nombre: '  Base anual ', descripcion: ' Cuota. ', importe: '12,5', visible: false, renovacion_manual: true };
+    expect(cuerpoPlan(f, 3)).toEqual({ nombre: 'Base anual', descripcion: 'Cuota.', importe_centimos: 1250, visible: false, renovacion_manual: true, version: 3 });
+    expect(cuerpoPlan({ ...f, importe: '  ' }, 3).importe_centimos).toBeNull();
+  });
+
+  it('los errores quedan asociados a su campo', () => {
+    const html = vista(plan(), { errores: { importe: 'Escribe el importe en euros, por ejemplo 20 o 12,50.' } });
+    expect(html).toMatch(/id="plan-importe"[^>]*aria-invalid="true"[^>]*aria-describedby="plan-importe-ayuda plan-importe-error"/);
+    expect(html).toContain('<span id="plan-importe-error" class="area-error-campo">Escribe el importe en euros, por ejemplo 20 o 12,50.</span>');
+  });
+
+  it('el conflicto avisa y ofrece recargar el plan', () => {
+    const t = texto(vista(plan(), { aviso: { tipo: 'conflicto', texto: CONFLICTO_PLAN } }));
+    expect(t).toContain('No se ha sobrescrito nada');
+    expect(t).toContain('Recargar el plan');
+    expect(texto(vista(plan(), { aviso: { tipo: 'ok', texto: 'Plan guardado.' } }))).toContain('Plan guardado.');
+    expect(vista(plan(), { enviando: true })).toContain('Guardando…');
   });
 });

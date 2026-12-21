@@ -12,6 +12,8 @@ import { SECCIONES_AREA } from '@/components/admin/area/secciones';
 import { TEXTOS_VERIFICADOR, textoLimite } from '@/area/pantallas/Verificador';
 import { errorFiltros, SIN_FILTROS, textoExportar } from '@/components/admin/area/Socios';
 import { CONFLICTO_FICHA, TEXTOS_ACCION_SOCIO } from '@/components/admin/area/FichaSocio';
+import { NOTA_PLANES, textoContratacion, textoImporte } from '@/components/admin/area/Planes';
+import { CONFLICTO_PLAN, NOTA_PAGO_EN_LINEA, validarPlan } from '@/components/admin/area/EditorPlan';
 
 describe('Portada: título (FR-032)', () => {
   it('dice «TRAIL» y «PEÑASAGRA», con Ñ, en dos líneas', () => {
@@ -103,6 +105,14 @@ describe('Área Peñasagra: textos visibles (FR-049)', () => {
     ...Object.values(TEXTOS_ACCION_SOCIO).flatMap((t) => [t.titulo, t.efecto, t.boton, t.hecho]),
     CONFLICTO_FICHA,
     'Una cuenta dada de baja no admite acciones.',
+    // Feature 014 · US7: planes y su editor.
+    NOTA_PLANES,
+    textoImporte(null),
+    textoContratacion({ contratable: false, importe_centimos: null, motivo_no_contratable: null }),
+    NOTA_PAGO_EN_LINEA,
+    CONFLICTO_PLAN,
+    ...Object.values(validarPlan({ nombre: '', descripcion: 'x'.repeat(1001), importe: '0', visible: true, renovacion_manual: true })),
+    ...Object.values(validarPlan({ nombre: 'Base', descripcion: '', importe: 'doce', visible: true, renovacion_manual: true })),
   ];
   const SIN_TILDE = /\b(Area|area|Penasagra|PENASAGRA|contrasena|sesion|todavia|aqui|podras|proximamente|Proximamente|articulos|Articulos|asociacion|contratacion|publicacion|Auditoria|auditoria|accion|tambien|despues|membresia|Membresia|cortesia|Cortesia|numero|Numero|invitacion|Invitacion|renovacion|Renovacion|codigo|Codigo|caduco|Caduco)\b/;
 

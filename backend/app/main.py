@@ -130,6 +130,15 @@ ETIQUETAS_AREA = {
     "vence_desde": "vencimiento desde",
     "vence_hasta": "vencimiento hasta",
     "caducan_en_dias": "caducan en días",
+    # Feature 014 · US7 (research R14): editor de planes; los cinco últimos no se aceptan.
+    "descripcion": "descripción",
+    "visible": "visibilidad",
+    "renovacion_manual": "renovación manual",
+    "codigo": "código",
+    "moneda": "moneda",
+    "renovacion_automatica": "renovación automática",
+    "stripe_price_unico": "referencia de precio único",
+    "stripe_price_recurrente": "referencia de precio recurrente",
 }
 ETIQUETAS_POR_RUTA = {
     "/api/admin/entidades/": {"image": "logotipo", "url": "web de la entidad"},
