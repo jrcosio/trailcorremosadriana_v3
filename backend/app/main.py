@@ -12,6 +12,8 @@ from starlette.formparsers import MultiPartException
 from app.api import (
     admin_albumes,
     admin_area_cuentas,
+    admin_area_planes,
+    admin_area_socios,
     admin_carreras,
     admin_clasificaciones,
     admin_contacto,
@@ -22,6 +24,8 @@ from app.api import (
     admin_reglamento,
     archivos,
     area_cuenta,
+    area_membresia,
+    area_verificar,
     clasificaciones,
     contenido,
     media,
@@ -29,6 +33,7 @@ from app.api import (
     salud,
     sesion,
 )
+from app.core import registros
 from app.core.config import Settings, get_settings
 from app.core.db import crear_engine
 from app.services.contenido import cargar_contenido
@@ -119,6 +124,8 @@ ETIQUETAS_POR_RUTA = {
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
+    # Feature 014 (research R10): el código del carnet nunca llega al registro de acceso.
+    registros.instalar()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -215,6 +222,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(clasificaciones.router)
     app.include_router(area_cuenta.router)
     app.include_router(admin_area_cuentas.router)
+    # Feature 014 (research R17): membresía, carnet, verificador, socios y planes.
+    app.include_router(area_membresia.router)
+    app.include_router(area_verificar.router)
+    app.include_router(admin_area_socios.router)
+    app.include_router(admin_area_planes.router)
     return app
 
 

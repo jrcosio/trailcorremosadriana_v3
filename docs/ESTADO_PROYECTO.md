@@ -70,6 +70,45 @@
       el listado (FR-031), `no-referrer` en la invitación y casos límite del alta.
 
     Cobertura: 65 de 67 requisitos con tareas antes de corregir; ahora, todos.
+  - `implement` 🔄 · **base (T005–T027) ✅**:
+    - backend:
+      - `segno` 1.6.6 fijado;
+      - `CARNET_SECRETO` en `Settings`: obligatorio con 32 caracteres o más en producción con el
+        área encendida; fuera de producción, una clave de desarrollo;
+      - migración `0012_membresia` y modelos (`PlanSocio`, `Socio`, `Anualidad`, `Carnet`,
+        `Contador`; propósito `invitacion` y `cuentas.invitada_*`);
+      - servicios `membresia` (fechas y estado en Python y en SQL), `carnets` (token HMAC, QR
+        como trazado SVG, titular «Ana V.» y verificación con una consulta y siempre un HMAC) y
+        `planes` (nunca contratables en la 014);
+      - filtro `OcultarTokens` instalado desde `create_app`;
+      - esquemas por audiencia, `requiere_socio` y cuatro routers vacíos;
+      - ayudantes `conceder`, `socio_vigente` y `token_carnet` en `conftest.py`.
+    - infraestructura:
+      - `CARNET_SECRETO` en `compose.yaml`, `compose.produccion.yaml` y `.env.example`;
+      - `deploy.sh` lo exige con el área encendida (shellcheck sin avisos; probado con bash 3.2);
+      - Caddyfile con un bloque `handle` propio para `/verificar*`, excluyente con el general.
+        Así no hacen falta `orig_uri` ni excluirlo de `@plantilla`: solo
+        `/verificar/<43 caracteres>` con el área encendida sirve el HTML.
+    - frontend:
+      - `/verificar` en `RUTAS_NOINDEX` y `robots.txt`;
+      - `area/lib/formato.ts`;
+      - tipos de membresía, plan, carnet y verificación;
+      - «Socios» y «Planes» en la barra lateral, con vistas provisionales;
+      - `tests/area-membresia.test.tsx`.
+    - Pruebas del punto de control (T026):
+      - pytest **669 passed** (614 + 55); ruff sin avisos (152 archivos);
+      - vitest **395 passed** (366 + 29); typecheck y build sin errores;
+      - fragmento principal 303,19 kB (+0,92 kB: las dos secciones nuevas de la barra lateral y
+        sus iconos, porque `Admin.tsx` va en el fragmento principal); `Area` sin cambios
+        (44,51 kB);
+      - `dist/verificar/index.html` con `noindex, nofollow`;
+      - con `curl`, `/verificar/<43>` da 200 con `no-referrer`, `noindex`, `no-store` y la CSP;
+      - `/verificar`, `/verificar/`, `/verificar/abc`, `/verificar/index.html`, `…/<43>/x`, 44
+        caracteres y caracteres no válidos dan 404, todos con `no-referrer`;
+      - `/area-penasagra/invitacion` da 200 con `no-referrer`;
+      - con `AREA_ACTIVA=no`, todo el área, `/verificar` y las rutas de API nuevas dan 404 y la
+        web pública sigue con 200;
+      - el registro real de uvicorn escribe `GET /api/area/verificar/… HTTP/1.1`, sin el token.
 - **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
@@ -477,7 +516,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **014-membresia-carnet**: `implement` por historias (desde T005),
+  1. Seguir el ciclo de la **014-membresia-carnet**: `implement` del MVP desde T028 (US1, alta
+     manual o de cortesía), luego US2–US4 con su punto de control, el resto de historias,
      pruebas, `converge` y cierre.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue

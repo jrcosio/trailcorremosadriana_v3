@@ -59,9 +59,9 @@ filtro de registros, rutas vacías, infraestructura y armazones del frontend.
 
 ### Backend
 
-- [ ] T005 Añadir `segno` con `cd backend && uv add segno` (versión fijada en `pyproject.toml` y `uv.lock`) y comprobar que la imagen de `api` se construye (`dc build api`) (R11)
-- [ ] T006 Ampliar `Settings` en `backend/app/core/config.py` con `carnet_secreto` (vacío por defecto), la constante `SECRETO_CARNET_DESARROLLO` y la propiedad `secreto_carnet`, que devuelve la configurada o, solo si `entorno != "produccion"`, la de desarrollo. El validador `_area_en_produccion` exige además, con el área encendida en producción, un `CARNET_SECRETO` de 32 caracteres o más, con un mensaje sin valores secretos (R21, FR-051). Añadir los casos (falta, 31 caracteres, 32 caracteres, área apagada) a `backend/tests/test_area_aislamiento.py`, junto a las pruebas del validador de la 013
-- [ ] T007 [P] Crear `backend/app/models/membresia.py` con los modelos:
+- [X] T005 Añadir `segno` con `cd backend && uv add segno` (versión fijada en `pyproject.toml` y `uv.lock`) y comprobar que la imagen de `api` se construye (`dc build api`) (R11)
+- [X] T006 Ampliar `Settings` en `backend/app/core/config.py` con `carnet_secreto` (vacío por defecto), la constante `SECRETO_CARNET_DESARROLLO` y la propiedad `secreto_carnet`, que devuelve la configurada o, solo si `entorno != "produccion"`, la de desarrollo. El validador `_area_en_produccion` exige además, con el área encendida en producción, un `CARNET_SECRETO` de 32 caracteres o más, con un mensaje sin valores secretos (R21, FR-051). Añadir los casos (falta, 31 caracteres, 32 caracteres, área apagada) a `backend/tests/test_area_aislamiento.py`, junto a las pruebas del validador de la 013
+- [X] T007 [P] Crear `backend/app/models/membresia.py` con los modelos:
   - `PlanSocio`: `data-model.md` `PlanSocio.id`, `PlanSocio.codigo`, `PlanSocio.nombre`, `PlanSocio.descripcion`, `PlanSocio.importe_centimos`, `PlanSocio.moneda`, `PlanSocio.visible`, `PlanSocio.renovacion_manual`, `PlanSocio.renovacion_automatica`, `PlanSocio.stripe_price_unico`, `PlanSocio.stripe_price_recurrente`, `PlanSocio.version`, `PlanSocio.creado_en` y `PlanSocio.actualizado_en`;
   - `Socio`: `data-model.md` `Socio.id`, `Socio.cuenta_id`, `Socio.numero`, `Socio.plan_id`, `Socio.renovacion`, `Socio.suspendido_en`, `Socio.motivo_suspension`, `Socio.version`, `Socio.creado_en` y `Socio.actualizado_en`;
   - `Anualidad`: `data-model.md` `Anualidad.id`, `Anualidad.socio_id`, `Anualidad.plan_id`, `Anualidad.inicio`, `Anualidad.fin`, `Anualidad.origen`, `Anualidad.medio`, `Anualidad.importe_centimos`, `Anualidad.moneda`, `Anualidad.motivo`, `Anualidad.cobrado_el`, `Anualidad.registrada_por`, `Anualidad.pago_id`, `Anualidad.revocada_en`, `Anualidad.motivo_revocacion`, `Anualidad.revocada_por` y `Anualidad.creado_en`, con `ck_anualidades_origen_coherente`, `ck_anualidades_revocacion_completa` y la `ExcludeConstraint` `ex_anualidades_sin_solape` (R5);
@@ -69,7 +69,7 @@ filtro de registros, rutas vacías, infraestructura y armazones del frontend.
   - `Contador`: `data-model.md` `Contador.nombre` y `Contador.valor`.
 
   Registrarlos en `backend/app/models/__init__.py`.
-- [ ] T008 [P] Ampliar `backend/app/models/cuentas.py`:
+- [X] T008 [P] Ampliar `backend/app/models/cuentas.py`:
   - columnas nuevas: `data-model.md` `Cuenta.invitada_en` y `Cuenta.invitada_por`;
   - columnas que pasan a anulables: `data-model.md` `Cuenta.condiciones_version` y `Cuenta.condiciones_aceptadas_en`;
   - los CHECK `condiciones_completas` y `condiciones_o_invitada`;
@@ -77,7 +77,7 @@ filtro de registros, rutas vacías, infraestructura y armazones del frontend.
   - `data-model.md` `TokenCuenta.proposito` con `invitacion`.
 
   Añadir `"invitacion": timedelta(days=7)` a `VIGENCIA_TOKEN` en `backend/app/services/cuentas.py` (R12)
-- [ ] T009 Escribir la migración `backend/alembic/versions/0012_membresia.py` sobre `0011_area_cuentas`:
+- [X] T009 Escribir la migración `backend/alembic/versions/0012_membresia.py` sobre `0011_area_cuentas`:
   - `upgrade`:
     - `CREATE EXTENSION IF NOT EXISTS btree_gist`;
     - las cinco tablas con sus CHECK, índices y la restricción de exclusión;
@@ -89,7 +89,7 @@ filtro de registros, rutas vacías, infraestructura y armazones del frontend.
     - suspender las cuentas con la invitación pendiente, con `motivo_suspension` y `suspendida_en`, `condiciones_version='pendiente'` y `condiciones_aceptadas_en=creado_en`, antes de restaurar `NOT NULL`;
     - borrar las columnas nuevas y las cinco tablas;
     - conservar la extensión.
-- [ ] T010 [P] Escribir `backend/tests/test_membresia_migracion.py`:
+- [X] T010 [P] Escribir `backend/tests/test_membresia_migracion.py`:
   - subir y bajar la 0012 sobre una base poblada (`importar_datos` y cuentas de la 013, una de ellas con la invitación pendiente) sin modificar los datos existentes, y comprobar que tras bajar esa cuenta queda suspendida;
   - planes sembrados sin importe y contador a 0;
   - la base rechaza:
@@ -106,13 +106,13 @@ filtro de registros, rutas vacías, infraestructura y armazones del frontend.
     - un plan con importe 0 o moneda distinta de `EUR`;
     - una cuenta no invitada sin condiciones;
     - un propósito desconocido.
-- [ ] T011 Crear `backend/app/services/membresia.py` con la parte de cálculo (R1, R2, data-model «Valores derivados»):
+- [X] T011 Crear `backend/app/services/membresia.py` con la parte de cálculo (R1, R2, data-model «Valores derivados»):
   - `sumar_meses`;
   - el dataclass `EstadoMembresia`, con `estado`, `socio_id`, `numero`, `plan`, `renovacion`, `vigente_hasta`, `caducada_en` e `inicio_siguiente`;
   - `estado(db, cuenta_id, ahora)` sobre las anualidades no revocadas y `data-model.md` `Socio.suspendido_en`;
   - `socio_vigente(db, cuenta_id, ahora)` (membresía `activa` y cuenta `activa`);
   - las expresiones SQL reutilizables `expr_estado`, `expr_vencimiento`, `expr_plan_mostrado` y `expr_origen_alta`, con `ahora` como parámetro.
-- [ ] T012 [P] Escribir `backend/tests/test_membresia_fechas.py` sobre `sumar_meses` y las reglas de fechas (SC-001):
+- [X] T012 [P] Escribir `backend/tests/test_membresia_fechas.py` sobre `sumar_meses` y las reglas de fechas (SC-001):
   - 31-01 → 31-01;
   - 31-03 + 1 mes → 30-04;
   - 29-02 → 28-02;
@@ -121,7 +121,7 @@ filtro de registros, rutas vacías, infraestructura y armazones del frontend.
   - `vencimiento`, `caducada_en` e `inicio_siguiente` en cada caso.
 
   Las filas se insertan por SQL: el ayudante `conceder` no funciona hasta T031.
-- [ ] T013 [P] Escribir `backend/tests/test_membresia_estado.py`:
+- [X] T013 [P] Escribir `backend/tests/test_membresia_estado.py`:
   - `sin_membresia` sin socio y con todas las anualidades revocadas;
   - `activa` en `inicio` y un microsegundo antes de `fin`, y `caducada` en `fin` exacto;
   - `suspendida` con anualidad vigente;
@@ -129,7 +129,7 @@ filtro de registros, rutas vacías, infraestructura y armazones del frontend.
   - las expresiones SQL de T011 dan el mismo estado, vencimiento, plan mostrado y origen del alta que el cálculo en Python en un conjunto de casos (SC-006).
 
   Como en T012, las filas se insertan por SQL.
-- [ ] T014 Crear `backend/app/services/carnets.py` (R8, R9, R11):
+- [X] T014 Crear `backend/app/services/carnets.py` (R8, R9, R11):
   - `derivar_token(secreto, carnet_id)` con HMAC-SHA256 y base64url de 43 caracteres;
   - `emitir(db, socio, ahora)`, que guarda solo `data-model.md` `Carnet.token_hash` con `huella`;
   - `vigente_de(db, socio_id)`;
@@ -139,14 +139,14 @@ filtro de registros, rutas vacías, infraestructura y armazones del frontend.
   - `trazado_qr(url)` con `segno`: corrección M, zona tranquila de 4 y trazado solo con `M`, `h`, `v` y `z`;
   - `titular(nombre, apellidos)` (P24, data-model «Valores derivados»);
   - `verificar(db, s, token, ahora)`: una sola consulta y siempre un HMAC; devuelve `("activo", titular, valido_hasta)` o `("no_activo",)`.
-- [ ] T015 [P] Crear `backend/app/services/planes.py` con `listar(db, solo_visibles)`, `obtener(db, id)`, la constante `PAGO_EN_LINEA = False` y `contratable(plan) → (bool, motivo)` con los dos mensajes de R14 (FR-040)
-- [ ] T016 [P] Crear el filtro `OcultarTokens` en `backend/app/core/registros.py`, que sustituye lo que sigue a `/api/area/verificar/` y `/verificar/` por `…` en los argumentos del registro, e instalarlo en el logger `uvicorn.access` desde `backend/app/main.py`. Escribir `backend/tests/test_registros.py`, que formatea un `LogRecord` con el formato de uvicorn y comprueba que el token no aparece y que otras rutas no cambian (R10, FR-029)
-- [ ] T017 Crear `backend/app/schemas/area_membresia.py` con las funciones de serialización por audiencia de los contratos:
+- [X] T015 [P] Crear `backend/app/services/planes.py` con `listar(db, solo_visibles)`, `obtener(db, id)`, la constante `PAGO_EN_LINEA = False` y `contratable(plan) → (bool, motivo)` con los dos mensajes de R14 (FR-040)
+- [X] T016 [P] Crear el filtro `OcultarTokens` en `backend/app/core/registros.py`, que sustituye lo que sigue a `/api/area/verificar/` y `/verificar/` por `…` en los argumentos del registro, e instalarlo en el logger `uvicorn.access` desde `backend/app/main.py`. Escribir `backend/tests/test_registros.py`, que formatea un `LogRecord` con el formato de uvicorn y comprueba que el token no aparece y que otras rutas no cambian (R10, FR-029)
+- [X] T017 Crear `backend/app/schemas/area_membresia.py` con las funciones de serialización por audiencia de los contratos:
   - `membresia_corredor`, `plan_area` (sin `stripe_price_*`), `carnet_corredor` y `verificacion` (exactamente las claves del contrato);
   - `anualidad_panel`, `socio_fila`, `socio_ficha` y `plan_panel` (nunca `token_hash`).
 
   Añadir `requiere_socio` (403 «No tienes una membresía activa.») a `backend/app/api/deps_area.py`. Crear los routers vacíos `backend/app/api/area_membresia.py`, `area_verificar.py`, `admin_area_socios.py` y `admin_area_planes.py`, con `dependencies=[Depends(area_activa)]`, y registrarlos en `backend/app/main.py` (R17)
-- [ ] T018 Añadir a `backend/tests/conftest.py`:
+- [X] T018 Añadir a `backend/tests/conftest.py`:
   - el ayudante `conceder(database_url, cuenta_id, *, plan="base", origen="cortesia", ahora=None, **kw)`, que llama a `membresia.conceder_anualidad` con una sesión propia y devuelve los identificadores;
   - el ayudante `socio_vigente(database_url)`, que crea una cuenta y le concede una anualidad;
   - el ayudante `token_carnet(database_url, socio_id)`, que deriva el token con el secreto de pruebas.
@@ -155,9 +155,9 @@ filtro de registros, rutas vacías, infraestructura y armazones del frontend.
 
 ### Infraestructura
 
-- [ ] T019 [P] Añadir `CARNET_SECRETO: ${CARNET_SECRETO:-}` al bloque `x-area-env` de `compose.yaml` (`api` y `worker`), documentarlo en `compose.produccion.yaml` y en `.env.example` sin valor, con la nota de 32 caracteres, `openssl rand -hex 32` y «no cambiar salvo compromiso: invalida todos los QR» (R21)
-- [ ] T020 [P] Ampliar el paso 1 de `deploy.sh`: con `AREA_ACTIVA=si`, exigir `CARNET_SECRETO` de 32 caracteres o más y sugerir `openssl rand -hex 32` (bash 3.2: `${VAR}` entre llaves antes de no ASCII); comprobar con `uv run --with shellcheck-py shellcheck deploy.sh`
-- [ ] T021 [P] Ampliar `infra/caddy/Caddyfile` según `contracts/rutas-web.md` (R18):
+- [X] T019 [P] Añadir `CARNET_SECRETO: ${CARNET_SECRETO:-}` al bloque `x-area-env` de `compose.yaml` (`api` y `worker`), documentarlo en `compose.produccion.yaml` y en `.env.example` sin valor, con la nota de 32 caracteres, `openssl rand -hex 32` y «no cambiar salvo compromiso: invalida todos los QR» (R21)
+- [X] T020 [P] Ampliar el paso 1 de `deploy.sh`: con `AREA_ACTIVA=si`, exigir `CARNET_SECRETO` de 32 caracteres o más y sugerir `openssl rand -hex 32` (bash 3.2: `${VAR}` entre llaves antes de no ASCII); comprobar con `uv run --with shellcheck-py shellcheck deploy.sh`
+- [X] T021 [P] Ampliar `infra/caddy/Caddyfile` según `contracts/rutas-web.md` (R18):
   - `@verificador` (`path_regexp ^/verificar/[A-Za-z0-9_-]{43}$` y área encendida) con `Referrer-Policy "no-referrer"`, `X-Robots-Tag "noindex"` y `Cache-Control "no-store"` y `rewrite /verificar/index.html`;
   - 404 para el resto de `/verificar*`, para `/verificar/index.html` pedido directamente (`orig_uri`) y para todo `/verificar*` con el área apagada;
   - `no-referrer` en `handle_errors` para `/verificar*`;
@@ -166,8 +166,8 @@ filtro de registros, rutas vacías, infraestructura y armazones del frontend.
 
 ### Frontend
 
-- [ ] T022 [P] Añadir `/verificar` a `RUTAS_NOINDEX` en `frontend/src/seo/rutas.ts` y `Disallow: /verificar` a `frontend/public/robots.txt`; comprobar que el build genera `dist/verificar/index.html` con `noindex` y que `frontend/tests/metadatos.test.ts` sigue con 11 rutas públicas
-- [ ] T023 [P] Crear `frontend/src/area/lib/formato.ts` con funciones puras:
+- [X] T022 [P] Añadir `/verificar` a `RUTAS_NOINDEX` en `frontend/src/seo/rutas.ts` y `Disallow: /verificar` a `frontend/public/robots.txt`; comprobar que el build genera `dist/verificar/index.html` con `noindex` y que `frontend/tests/metadatos.test.ts` sigue con 11 rutas públicas
+- [X] T023 [P] Crear `frontend/src/area/lib/formato.ts` con funciones puras:
   - `numeroSocio(n)`: cuatro cifras, o las que tenga desde 10000;
   - `euros(centimos)`: «20,00 €» con `Intl`;
   - `centimosDeEuros(texto)`: admite «12», «12,5», «12,50» y «12.50»; rechaza negativos, más de dos decimales y texto;
@@ -175,19 +175,19 @@ filtro de registros, rutas vacías, infraestructura y armazones del frontend.
   - `fechaPeninsular(iso)`.
 
   Ampliar `frontend/src/area/lib/cuenta.ts` con el tipo `Membresia` de `contracts/area-membresia.openapi.yaml` y crear los tipos `PlanArea`, `Carnet` y `Verificacion`.
-- [ ] T024 [P] Añadir «Socios» y «Planes» a `frontend/src/components/admin/area/secciones.ts`, en el orden Resumen, Socios, Cuentas, Planes y Auditoría (tipo `SeccionArea.ruta` ampliado). En `frontend/src/components/admin/area/AreaAdmin.tsx`, admitir `id` en `socios` y `planes`, con vistas provisionales, el aviso de demostración (`previewOnly`, sin API) y el de área apagada. Añadir a `frontend/src/components/admin/area/lib/api.ts` los tipos del panel de `contracts/admin-socios.openapi.yaml`
-- [ ] T025 Crear `frontend/tests/area-membresia.test.tsx` con la base: `numeroSocio` (1 → «0001», 42 → «0042», 12345 → «12345»), `euros`, `centimosDeEuros` (casos válidos y rechazos), `fechaHoraPeninsular` en invierno y en verano, y el orden de `SECCIONES_AREA`. Comprobar que `/pantallas/admin/area-penasagra/socios` y `/planes` (`previewOnly`) muestran el aviso «Vista de diseño» sin llamar a la API (constitución III), como `frontend/tests/area-cuentas.test.tsx`. Preparar en `frontend/tests/ortografia.test.tsx` la inclusión de los textos nuevos del área y del panel
+- [X] T024 [P] Añadir «Socios» y «Planes» a `frontend/src/components/admin/area/secciones.ts`, en el orden Resumen, Socios, Cuentas, Planes y Auditoría (tipo `SeccionArea.ruta` ampliado). En `frontend/src/components/admin/area/AreaAdmin.tsx`, admitir `id` en `socios` y `planes`, con vistas provisionales, el aviso de demostración (`previewOnly`, sin API) y el de área apagada. Añadir a `frontend/src/components/admin/area/lib/api.ts` los tipos del panel de `contracts/admin-socios.openapi.yaml`
+- [X] T025 Crear `frontend/tests/area-membresia.test.tsx` con la base: `numeroSocio` (1 → «0001», 42 → «0042», 12345 → «12345»), `euros`, `centimosDeEuros` (casos válidos y rechazos), `fechaHoraPeninsular` en invierno y en verano, y el orden de `SECCIONES_AREA`. Comprobar que `/pantallas/admin/area-penasagra/socios` y `/planes` (`previewOnly`) muestran el aviso «Vista de diseño» sin llamar a la API (constitución III), como `frontend/tests/area-cuentas.test.tsx`. Preparar en `frontend/tests/ortografia.test.tsx` la inclusión de los textos nuevos del área y del panel
 
 ### Punto de control de la base
 
-- [ ] T026 Reconstruir y migrar (`dc build`, `dc run --rm api alembic upgrade head`, `dc up -d`) y comprobar:
+- [X] T026 Reconstruir y migrar (`dc build`, `dc run --rm api alembic upgrade head`, `dc up -d`) y comprobar:
   - pytest completo y ruff;
   - vitest, typecheck y build;
   - `curl -I` a `/verificar/<43 caracteres>`: 200 con `noindex`, `no-referrer` y `no-store`;
   - `/verificar`, `/verificar/abc` y `/verificar/index.html`: 404;
   - `/area-penasagra/invitacion`: 200 con `Referrer-Policy: no-referrer` (FR-043);
   - con `AREA_ACTIVA=no dc up -d web api`, todas en 404.
-- [ ] T027 Seguimiento de la base en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(014): base de membresía (tablas, cálculo, carnet, filtro de registros y rutas)`
+- [X] T027 Seguimiento de la base en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(014): base de membresía (tablas, cálculo, carnet, filtro de registros y rutas)`
 
 **Checkpoint**: base lista; las historias pueden empezar.
 

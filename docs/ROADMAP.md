@@ -30,7 +30,7 @@ están en [`docs/socios/BASE_COMUN.md`](socios/BASE_COMUN.md) y hay una ficha po
 | # | Feature | Depende de | Estado | Rama / spec |
 |---|---|---|---|---|
 | 13 | Cuentas de corredor, acceso y armazón del área; correo transaccional y cola | 12 | ✅ terminada el 2026-12-21: `specify` (US1–US10), `clarify` (P18–P21), `plan` (R1–R25, 6 tablas, contratos), `checklist` (seguridad y privacidad, 35 preguntas), `tasks` (106 tareas), `analyze` (0 críticos; 14 hallazgos corregidos), `implement` (base, US1–US10 y pulido) y `converge` (sin tareas nuevas). Pruebas: pytest 614, vitest 366, navegador 57/57, `worker` en Compose 5/5, axe 0 en 23 rutas y 81 vistas del panel; con el área apagada, cabecera y pie con 0 px y capturas idénticas. Fusionada en `main` (`--no-ff`) y subida a `origin` a petición del propietario | `013-area-cuentas` |
-| 14 | Planes, anualidades, carnet con QR y verificador; alta manual (P15) | 13 | 🔄 activa: `specify` ✅ (US1–US10), `clarify` ✅ (P22–P24), `plan` ✅ (R1–R24), `checklist` ✅ (36/36), `tasks` ✅ (98), `analyze` ✅ (1 crítico corregido) | `014-membresia-carnet` |
+| 14 | Planes, anualidades, carnet con QR y verificador; alta manual (P15) | 13 | 🔄 activa: `specify` ✅ (US1–US10), `clarify` ✅ (P22–P24), `plan` ✅ (R1–R24), `checklist` ✅ (36/36), `tasks` ✅ (98), `analyze` ✅ (1 crítico corregido), `implement` 🔄: base ✅ (T005–T027; pytest 669, vitest 395) | `014-membresia-carnet` |
 | 15 | Cuota con pago único en Stripe: Checkout, webhook, Mis pagos | 14 | ⏳ | `015-pagos-stripe` |
 | 16 | Renovación automática: suscripción, portal, reembolsos y conciliación | 15 | ⏳ | `016-renovacion-automatica` |
 | 17 | Recordatorios de vencimiento y proceso periódico | 16 | ⏳ | `017-avisos-vencimiento` |

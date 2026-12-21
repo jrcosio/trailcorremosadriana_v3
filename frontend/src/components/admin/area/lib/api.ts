@@ -99,3 +99,127 @@ export type ResumenArea = {
     ultimo_error: string | null;
   };
 };
+
+// ── Socios, anualidades, planes e invitaciones (feature 014; contracts/admin-socios.openapi.yaml) ──
+
+export type EstadoMembresia = 'sin_membresia' | 'pendiente' | 'activa' | 'caducada' | 'suspendida';
+export type CodigoPlan = 'base' | 'colaborador';
+/** `stripe` = «Pago en línea»; `manual` = «Registrada por administración»; `cortesia` = «Cortesía». */
+export type OrigenAnualidad = 'stripe' | 'manual' | 'cortesia';
+export type MedioPago = 'efectivo' | 'bizum' | 'transferencia';
+export type Renovacion = 'manual' | 'automatica';
+export type PlanResumen = { codigo: CodigoPlan; nombre: string };
+
+export type SocioFila = {
+  id: number;
+  cuenta_id: number;
+  numero: number;
+  nombre: string;
+  apellidos: string;
+  correo: string;
+  plan: PlanResumen;
+  estado: EstadoMembresia;
+  estado_cuenta: EstadoCuenta;
+  alta: string;
+  vencimiento: string | null;
+  renovacion: Renovacion;
+  origen_alta: OrigenAnualidad;
+};
+
+export type AnualidadPanel = {
+  id: number;
+  plan: PlanResumen;
+  inicio: string;
+  fin: string;
+  origen: OrigenAnualidad;
+  medio: MedioPago | null;
+  importe_centimos: number;
+  moneda: 'EUR';
+  motivo: string | null;
+  cobrado_el: string | null;
+  registrada_por: string | null;
+  registrada_en: string;
+  vigente: boolean;
+  revocada_en: string | null;
+  motivo_revocacion: string | null;
+  revocada_por: string | null;
+};
+
+export type SocioFicha = SocioFila & {
+  telefono: string | null;
+  verificada: boolean;
+  invitacion_pendiente: boolean;
+  vigente_hasta: string | null;
+  /** Inicio de una anualidad registrada ahora; nulo = «ahora» (research R16). */
+  inicio_siguiente: string | null;
+  suspendido_en: string | null;
+  motivo_suspension: string | null;
+  version: number;
+  anualidades: AnualidadPanel[];
+  carnet_emitido_en: string | null;
+  ultimas_acciones: RegistroAuditoria[];
+};
+
+export type AltaAnualidad = {
+  plan: CodigoPlan;
+  origen: 'manual' | 'cortesia';
+  medio?: MedioPago | null;
+  importe_centimos: number;
+  motivo: string;
+  cobrado_el?: string | null;
+  inicio_previsto: string | null;
+};
+
+export type PlanPanel = {
+  id: number;
+  codigo: CodigoPlan;
+  nombre: string;
+  descripcion: string;
+  importe_centimos: number | null;
+  moneda: 'EUR';
+  visible: boolean;
+  renovacion_manual: boolean;
+  /** Solo lectura hasta la feature 016. */
+  renovacion_automatica: boolean;
+  /** Solo lectura hasta la feature 015. */
+  stripe_price_unico: string | null;
+  /** Solo lectura hasta la feature 016. */
+  stripe_price_recurrente: string | null;
+  contratable: boolean;
+  motivo_no_contratable: string | null;
+  version: number;
+  actualizado_en: string;
+};
+
+export type PlanCambio = {
+  nombre?: string;
+  descripcion?: string;
+  importe_centimos?: number | null;
+  visible?: boolean;
+  renovacion_manual?: boolean;
+  version: number;
+};
+
+export type Invitar = { nombre: string; apellidos: string; correo: string };
+
+/** Bloque `membresia` de la ficha de la cuenta (feature 014). */
+export type MembresiaCuenta = {
+  socio_id: number | null;
+  numero: number | null;
+  estado: EstadoMembresia;
+  vigente_hasta: string | null;
+  inicio_siguiente: string | null;
+};
+
+/** Total de un indicador y los filtros exactos de `GET /socios` que lo reproducen (R15). */
+export type Indicador = { total: number; filtro: Record<string, string | number> };
+
+export type ResumenSocios = {
+  vigentes: Indicador;
+  caducan_7: Indicador;
+  caducan_30: Indicador;
+  caducados: Indicador;
+  suspendidos: Indicador;
+  periodo: { desde: string; hasta: string };
+  altas: Record<OrigenAnualidad, Indicador>;
+};

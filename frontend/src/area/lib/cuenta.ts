@@ -22,5 +22,55 @@ export type CuentaYo = {
   correo: string;
   verificada: boolean;
   perfil: PerfilCuenta;
+  membresia: Membresia;
   puede: { editar_perfil: boolean; cambiar_password: boolean };
 };
+
+// ── Membresía, planes, carnet y verificador (feature 014; contracts/area-membresia.openapi.yaml) ──
+
+/** Calculado en cada petición; la 014 nunca produce «pendiente» (llega con el pago, 015). */
+export type EstadoMembresia = 'sin_membresia' | 'pendiente' | 'activa' | 'caducada' | 'suspendida';
+
+export type CodigoPlan = 'base' | 'colaborador';
+
+export type PlanResumen = { codigo: CodigoPlan; nombre: string };
+
+/** Campo `membresia` de `GET /api/area/yo`. */
+export type Membresia = {
+  estado: EstadoMembresia;
+  numero: number | null;
+  plan: PlanResumen | null;
+  renovacion: 'manual' | 'automatica' | null;
+  vigente_hasta: string | null;
+  caducada_en: string | null;
+};
+
+/** Modalidad de `GET /api/area/planes`: importe nulo = «Importe pendiente de aprobación». */
+export type PlanArea = {
+  codigo: CodigoPlan;
+  nombre: string;
+  descripcion: string;
+  importe_centimos: number | null;
+  moneda: 'EUR';
+  renovacion_manual: boolean;
+  renovacion_automatica: boolean;
+  contratable: boolean;
+  motivo_no_contratable: string | null;
+};
+
+/** `GET /api/area/yo/carnet`. El QR es un trazado SVG (`d` de un único `<path>`). */
+export type Carnet = {
+  numero: number;
+  nombre: string;
+  apellidos: string;
+  plan: PlanResumen;
+  estado: 'activa';
+  vigente_hasta: string;
+  emitido_en: string;
+  qr: { tamano: number; trazado: string };
+};
+
+/** `GET /api/area/verificar/{token}`: uno de dos cuerpos, sin más datos (P24). */
+export type Verificacion =
+  | { resultado: 'activo'; titular: string; valido_hasta: string }
+  | { resultado: 'no_activo' };

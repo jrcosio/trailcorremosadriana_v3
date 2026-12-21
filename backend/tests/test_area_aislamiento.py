@@ -29,6 +29,8 @@ CORREO_COMPLETO = {
     "smtp_password": "secreto-que-no-se-imprime",
     "correo_remitente": "Trail Peñasagra <no-responder@example.test>",
     "condiciones_version": "2027-01",
+    # Feature 014 (FR-051): 32 caracteres o más.
+    "carnet_secreto": "c" * 32,
 }
 
 
@@ -57,6 +59,38 @@ def test_produccion_con_area_encendida_exige_correo_y_condiciones(falta):
 def test_produccion_con_todo_configurado_arranca():
     s = Settings(**PRODUCCION, **CORREO_COMPLETO, area_activa="si")
     assert s.area_encendida
+
+
+# --- Feature 014 (T006): clave del carnet en producción (FR-051, research R21) -----------------
+
+
+@pytest.mark.parametrize("secreto", ["", "c" * 31])
+def test_produccion_con_area_encendida_exige_carnet_secreto_de_32(secreto):
+    ajustes = {**PRODUCCION, **CORREO_COMPLETO, "area_activa": "si", "carnet_secreto": secreto}
+    with pytest.raises(ValidationError) as error:
+        Settings(**ajustes)
+    texto = str(error.value)
+    assert "CARNET_SECRETO de 32 caracteres o más" in texto
+    assert secreto == "" or secreto not in texto  # sin el valor
+
+
+def test_produccion_con_carnet_secreto_de_32_arranca_y_lo_usa():
+    s = Settings(**PRODUCCION, **CORREO_COMPLETO, area_activa="si")
+    assert s.secreto_carnet == "c" * 32
+
+
+def test_produccion_con_area_apagada_no_exige_carnet_secreto_ni_usa_el_de_desarrollo():
+    s = Settings(**PRODUCCION)
+    assert not s.area_encendida
+    with pytest.raises(RuntimeError):
+        s.secreto_carnet  # noqa: B018 - la propiedad es la que falla
+
+
+def test_fuera_de_produccion_sin_clave_usa_la_de_desarrollo():
+    from app.core.config import SECRETO_CARNET_DESARROLLO
+
+    assert Settings(database_url=URL).secreto_carnet == SECRETO_CARNET_DESARROLLO
+    assert Settings(database_url=URL, carnet_secreto="otra").secreto_carnet == "otra"
 
 
 # --- US3 (T049): sesiones de corredor y de panel separadas (FR-012, FR-013, R1) ---------------

@@ -264,3 +264,73 @@ def cliente_cuenta(base_con_cuenta: str) -> Iterator[TestClient]:
         r = entrar_cuenta(c)
         assert r.status_code == 200, r.text
         yield c
+
+
+# ── Membresía y carnet (feature 014) ───────────────────────────────────────────────────────
+
+
+def secreto_de_pruebas(database_url: str) -> str:
+    """La clave del carnet que usa `crear_cliente` (la de desarrollo si no hay otra)."""
+    return Settings(database_url=database_url).secreto_carnet
+
+
+def conceder(
+    database_url: str,
+    cuenta_id: int,
+    *,
+    plan: str = "base",
+    origen: str = "cortesia",
+    ahora=None,
+    **kw,
+) -> dict:
+    """Concede una anualidad con `membresia.conceder_anualidad` en una sesión propia.
+
+    Por defecto, de cortesía y sin comprobar el inicio previsto. Devuelve los identificadores
+    del socio y de la anualidad, el número y el periodo.
+    """
+    from sqlalchemy.orm import Session
+
+    from app.services import membresia
+
+    kw.setdefault("motivo", "Anualidad de prueba")
+    kw.setdefault("importe_centimos", 0 if origen == "cortesia" else 2000)
+    if origen == "manual":
+        kw.setdefault("medio", "efectivo")
+    kw.setdefault("secreto", secreto_de_pruebas(database_url))
+    engine = create_engine(database_url)
+    with Session(engine) as db:
+        anualidad = membresia.conceder_anualidad(
+            db, cuenta_id, plan=plan, origen=origen, ahora=ahora, **kw
+        )
+        db.commit()
+        datos = {
+            "cuenta_id": cuenta_id,
+            "socio_id": anualidad.socio_id,
+            "anualidad_id": anualidad.id,
+            "numero": db.scalar(
+                text("SELECT numero FROM socios WHERE id = :id"), {"id": anualidad.socio_id}
+            ),
+            "inicio": anualidad.inicio,
+            "fin": anualidad.fin,
+        }
+    engine.dispose()
+    return datos
+
+
+def socio_vigente(database_url: str, correo: str = CORREO_CUENTA, **kw) -> dict:
+    """Crea una cuenta verificada (con `crear_cuenta`) y le concede una anualidad vigente."""
+    datos_cuenta = {k: kw.pop(k) for k in ("password", "nombre", "apellidos") if k in kw}
+    cuenta_id = crear_cuenta(database_url, correo=correo, **datos_cuenta)
+    return conceder(database_url, cuenta_id, **kw)
+
+
+def token_carnet(database_url: str, socio_id: int, secreto: str | None = None) -> str:
+    """Token del carnet vigente del socio, derivado como lo deriva el servidor (research R8)."""
+    from app.services.carnets import derivar_token
+
+    filas = consultar(
+        database_url,
+        "SELECT id FROM carnets WHERE socio_id = :s AND revocado_en IS NULL",
+        s=socio_id,
+    )
+    return derivar_token(secreto or secreto_de_pruebas(database_url), filas[0].id)

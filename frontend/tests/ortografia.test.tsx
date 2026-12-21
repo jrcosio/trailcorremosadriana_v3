@@ -79,6 +79,8 @@ describe('CSV: errores de longitud con el campo en español (FR-035)', () => {
 /**
  * Feature 013 · Área Peñasagra (FR-049): los textos visibles del área, con tildes, «ñ», signos de
  * apertura y comillas «». Se revisan todos los de `area/lib/textos.ts` y las secciones del panel.
+ * Feature 014: también los de la membresía, el carnet, el verificador, los socios y los planes
+ * (los que entran en `TEXTOS` y en las secciones se revisan solos).
  */
 describe('Área Peñasagra: textos visibles (FR-049)', () => {
   const textos = [
@@ -86,7 +88,7 @@ describe('Área Peñasagra: textos visibles (FR-049)', () => {
     ...DESTINOS.flatMap((d) => [d.titulo, d.descripcion]),
     ...SECCIONES_AREA.flatMap((s) => [s.titulo, s.descripcion]),
   ];
-  const SIN_TILDE = /\b(Area|area|Penasagra|PENASAGRA|contrasena|sesion|todavia|aqui|podras|proximamente|Proximamente|articulos|Articulos|asociacion|contratacion|publicacion|Auditoria|auditoria|accion|tambien|despues)\b/;
+  const SIN_TILDE = /\b(Area|area|Penasagra|PENASAGRA|contrasena|sesion|todavia|aqui|podras|proximamente|Proximamente|articulos|Articulos|asociacion|contratacion|publicacion|Auditoria|auditoria|accion|tambien|despues|membresia|Membresia|cortesia|Cortesia|numero|Numero|invitacion|Invitacion|renovacion|Renovacion|codigo|Codigo|caduco|Caduco)\b/;
 
   it.each(textos)('«%s»', (texto) => {
     expect(texto).not.toMatch(SIN_TILDE);

@@ -1,0 +1,187 @@
+"""Esquemas de la membresía, el carnet, el verificador y los planes (feature 014, research R17).
+
+Una función de serialización por audiencia, con exactamente las claves de los contratos
+(`contracts/area-membresia.openapi.yaml` y `contracts/admin-socios.openapi.yaml`). Nunca se
+devuelve la entidad: ni `token_hash`, ni el token del carnet fuera del QR, ni las referencias de
+precio en el área del corredor.
+"""
+
+from collections.abc import Mapping
+from datetime import datetime
+from typing import Any
+
+from app.models import Anualidad, Carnet, Cuenta, PlanSocio
+from app.services import planes as servicio_planes
+from app.services.carnets import Verificacion
+from app.services.fechas import a_iso
+from app.services.membresia import EstadoMembresia, PlanResumen
+
+
+def _fecha(valor: datetime | None) -> str | None:
+    return a_iso(valor) if valor else None
+
+
+def _plan_resumen(plan: PlanResumen | PlanSocio | None) -> dict[str, str] | None:
+    return {"codigo": plan.codigo, "nombre": plan.nombre} if plan else None
+
+
+# ── Área del corredor ──────────────────────────────────────────────────────────────────────
+
+
+def membresia_corredor(e: EstadoMembresia) -> dict[str, Any]:
+    """Campo `membresia` de `GET /api/area/yo` (esquema Membresia)."""
+    return {
+        "estado": e.estado,
+        "numero": e.numero,
+        "plan": _plan_resumen(e.plan),
+        "renovacion": e.renovacion,
+        "vigente_hasta": _fecha(e.vigente_hasta),
+        "caducada_en": _fecha(e.caducada_en),
+    }
+
+
+def plan_area(plan: PlanSocio) -> dict[str, Any]:
+    """Modalidad para «Hazte socio» y «Renovar» (PlanArea): sin las referencias de precio."""
+    contratable, motivo = servicio_planes.contratable(plan)
+    return {
+        "codigo": plan.codigo,
+        "nombre": plan.nombre,
+        "descripcion": plan.descripcion,
+        "importe_centimos": plan.importe_centimos,
+        "moneda": plan.moneda,
+        "renovacion_manual": plan.renovacion_manual,
+        "renovacion_automatica": plan.renovacion_automatica,
+        "contratable": contratable,
+        "motivo_no_contratable": motivo,
+    }
+
+
+def carnet_corredor(
+    cuenta: Cuenta, e: EstadoMembresia, carnet: Carnet, qr: Mapping[str, Any]
+) -> dict[str, Any]:
+    """Carnet del socio vigente (esquema Carnet). El token solo viaja dentro del QR (FR-019)."""
+    return {
+        "numero": e.numero,
+        "nombre": cuenta.nombre,
+        "apellidos": cuenta.apellidos,
+        "plan": _plan_resumen(e.plan),
+        "estado": e.estado,
+        "vigente_hasta": _fecha(e.vigente_hasta),
+        "emitido_en": _fecha(carnet.creado_en),
+        "qr": {"tamano": qr["tamano"], "trazado": qr["trazado"]},
+    }
+
+
+def verificacion(v: Verificacion) -> dict[str, Any]:
+    """Uno de los dos cuerpos del verificador, sin ninguna otra clave (FR-026, P24)."""
+    if v.resultado == "activo":
+        return {"resultado": "activo", "titular": v.titular, "valido_hasta": _fecha(v.valido_hasta)}
+    return {"resultado": "no_activo"}
+
+
+# ── Panel de administración ────────────────────────────────────────────────────────────────
+
+
+def _nombre_admin(admin_id: int | None, administradores: Mapping[int, str]) -> str | None:
+    if admin_id is None:
+        return None
+    return administradores.get(admin_id, f"Administrador n.º {admin_id}")
+
+
+def anualidad_panel(
+    a: Anualidad,
+    planes: Mapping[int, PlanSocio],
+    administradores: Mapping[int, str],
+    ahora: datetime,
+) -> dict[str, Any]:
+    """Anualidad de la ficha del socio, con su origen propio (P15: nunca «pago confirmado»)."""
+    return {
+        "id": a.id,
+        "plan": _plan_resumen(planes.get(a.plan_id)),
+        "inicio": _fecha(a.inicio),
+        "fin": _fecha(a.fin),
+        "origen": a.origen,
+        "medio": a.medio,
+        "importe_centimos": a.importe_centimos,
+        "moneda": a.moneda,
+        "motivo": a.motivo,
+        "cobrado_el": a.cobrado_el.isoformat() if a.cobrado_el else None,
+        "registrada_por": _nombre_admin(a.registrada_por, administradores),
+        "registrada_en": _fecha(a.creado_en),
+        "vigente": a.revocada_en is None and a.inicio <= ahora < a.fin,
+        "revocada_en": _fecha(a.revocada_en),
+        "motivo_revocacion": a.motivo_revocacion,
+        "revocada_por": _nombre_admin(a.revocada_por, administradores),
+    }
+
+
+def socio_fila(fila: Mapping[str, Any]) -> dict[str, Any]:
+    """Fila del listado de socios (SocioFila) a partir de una fila calculada en la base.
+
+    `fila` trae `id`, `cuenta_id`, `numero`, `nombre`, `apellidos`, `correo`, `plan_codigo`,
+    `plan_nombre`, `estado`, `estado_cuenta`, `alta`, `vencimiento`, `renovacion` y
+    `origen_alta`. Una cuenta dada de baja ya está anonimizada (feature 013).
+    """
+    return {
+        "id": fila["id"],
+        "cuenta_id": fila["cuenta_id"],
+        "numero": fila["numero"],
+        "nombre": fila["nombre"],
+        "apellidos": fila["apellidos"],
+        "correo": fila["correo"],
+        "plan": {"codigo": fila["plan_codigo"], "nombre": fila["plan_nombre"]},
+        "estado": fila["estado"],
+        "estado_cuenta": fila["estado_cuenta"],
+        "alta": _fecha(fila["alta"]),
+        "vencimiento": _fecha(fila["vencimiento"]),
+        "renovacion": fila["renovacion"],
+        "origen_alta": fila["origen_alta"],
+    }
+
+
+def socio_ficha(
+    fila: Mapping[str, Any],
+    cuenta: Cuenta,
+    e: EstadoMembresia,
+    version: int,
+    anualidades: list[dict[str, Any]],
+    carnet: Carnet | None,
+    ultimas: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """Ficha del socio (SocioFicha): la fila más contacto, estado, historial y carnet."""
+    return {
+        **socio_fila(fila),
+        "telefono": cuenta.telefono or None,
+        "verificada": cuenta.verificada,
+        "invitacion_pendiente": cuenta.invitacion_pendiente,
+        "vigente_hasta": _fecha(e.vigente_hasta),
+        "inicio_siguiente": _fecha(e.inicio_siguiente),
+        "suspendido_en": _fecha(e.suspendido_en),
+        "motivo_suspension": fila.get("motivo_suspension"),
+        "version": version,
+        "anualidades": anualidades,
+        "carnet_emitido_en": _fecha(carnet.creado_en) if carnet else None,
+        "ultimas_acciones": ultimas,
+    }
+
+
+def plan_panel(plan: PlanSocio) -> dict[str, Any]:
+    """Plan en el panel (PlanPanel), con las referencias de precio en solo lectura."""
+    contratable, motivo = servicio_planes.contratable(plan)
+    return {
+        "id": plan.id,
+        "codigo": plan.codigo,
+        "nombre": plan.nombre,
+        "descripcion": plan.descripcion,
+        "importe_centimos": plan.importe_centimos,
+        "moneda": plan.moneda,
+        "visible": plan.visible,
+        "renovacion_manual": plan.renovacion_manual,
+        "renovacion_automatica": plan.renovacion_automatica,
+        "stripe_price_unico": plan.stripe_price_unico,
+        "stripe_price_recurrente": plan.stripe_price_recurrente,
+        "contratable": contratable,
+        "motivo_no_contratable": motivo,
+        "version": plan.version,
+        "actualizado_en": _fecha(plan.actualizado_en),
+    }

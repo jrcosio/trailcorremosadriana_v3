@@ -25,7 +25,8 @@ from app.models.base import Base
 AHORA = func.now()
 TALLAS = ("XS", "S", "M", "L", "XL", "XXL")
 ESTADOS_CUENTA = ("activa", "suspendida", "baja")
-PROPOSITOS = ("verificar_correo", "restablecer", "cambiar_correo")
+# `invitacion`: cuenta creada desde el panel (feature 014, decisión P22, research R12).
+PROPOSITOS = ("verificar_correo", "restablecer", "cambiar_correo", "invitacion")
 
 
 def _lista(valores: tuple[str, ...]) -> str:
@@ -48,6 +49,16 @@ class Cuenta(Base):
         CheckConstraint(
             "estado <> 'suspendida' OR suspendida_en IS NOT NULL", name="suspension_fechada"
         ),
+        # Feature 014 (R12): las condiciones solo faltan en una cuenta invitada sin activar, que
+        # no ha aceptado nada todavía.
+        CheckConstraint(
+            "(condiciones_version IS NULL) = (condiciones_aceptadas_en IS NULL)",
+            name="condiciones_completas",
+        ),
+        CheckConstraint(
+            "condiciones_aceptadas_en IS NOT NULL OR invitada_en IS NOT NULL",
+            name="condiciones_o_invitada",
+        ),
     )
 
     id: Mapped[int] = mapped_column(Integer, Identity(), primary_key=True)
@@ -67,9 +78,9 @@ class Cuenta(Base):
         Boolean, nullable=False, server_default="false"
     )
     visible_en_listados_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    condiciones_version: Mapped[str] = mapped_column(String(40), nullable=False)
-    condiciones_aceptadas_en: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=AHORA
+    condiciones_version: Mapped[str | None] = mapped_column(String(40))
+    condiciones_aceptadas_en: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), server_default=AHORA
     )
     estado: Mapped[str] = mapped_column(String(12), nullable=False, server_default="activa")
     suspendida_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -86,10 +97,20 @@ class Cuenta(Base):
     actualizado_en: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=AHORA, onupdate=AHORA
     )
+    # Feature 014 (P22): cuenta creada desde el panel para una persona que no se registra sola.
+    invitada_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    invitada_por: Mapped[int | None] = mapped_column(
+        ForeignKey("administradores.id", ondelete="SET NULL")
+    )
 
     @property
     def verificada(self) -> bool:
         return self.correo_verificado_en is not None
+
+    @property
+    def invitacion_pendiente(self) -> bool:
+        """Invitada y sin activar: no ha fijado contraseña ni aceptado las condiciones (R12)."""
+        return self.condiciones_aceptadas_en is None
 
 
 class SesionCuenta(Base):

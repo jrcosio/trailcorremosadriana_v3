@@ -39,6 +39,8 @@ VIGENCIA_TOKEN = {
     "verificar_correo": timedelta(hours=48),
     "restablecer": timedelta(hours=1),
     "cambiar_correo": timedelta(hours=24),
+    # Feature 014 (P22, research R12): la persona invitada puede no mirar el correo a diario.
+    "invitacion": timedelta(days=7),
 }
 CONSERVAR_TOKENS = timedelta(days=7)
 

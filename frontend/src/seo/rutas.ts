@@ -63,7 +63,7 @@ export const RUTAS_PUBLICAS: Record<string, MetadatosRuta> = {
   },
 };
 
-/** Rutas privadas o de revisión: HTML propio con `noindex` (el área desde la feature 013). */
-export const RUTAS_NOINDEX = ['/admin', '/pantallas', '/area-penasagra'] as const;
+/** Rutas privadas o de revisión: HTML propio con `noindex` (el área desde la 013; el verificador del carnet desde la 014). */
+export const RUTAS_NOINDEX = ['/admin', '/pantallas', '/area-penasagra', '/verificar'] as const;
 
 export const IMAGEN_COMPARTIR = '/reused/logos/corremos_por_adriana.webp';

@@ -15,6 +15,8 @@ dependencies = [
     "boto3>=1.44,<1.45",
     "python-multipart>=0.0.34,<0.1",
     "defusedxml>=0.7.1,<0.8",
+    # QR del carnet como trazado SVG propio (feature 014, research R11).
+    "segno>=1.6.6,<1.7",
 ]
 
 [dependency-groups]

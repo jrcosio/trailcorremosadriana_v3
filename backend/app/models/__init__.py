@@ -11,18 +11,22 @@ from app.models.cuentas import Cuenta, SesionCuenta, TokenCuenta
 from app.models.entidades import Entidad
 from app.models.evento import Carrera, CarreraEdicion, Edicion
 from app.models.galeria import Album, Fotografia
+from app.models.membresia import Anualidad, Carnet, Contador, PlanSocio, Socio
 from app.models.noticias import Noticia
 
 __all__ = [
     "Administrador",
     "Album",
+    "Anualidad",
     "Archivo",
     "Auditoria",
     "Base",
+    "Carnet",
     "Carrera",
     "Clasificacion",
     "CarreraEdicion",
     "Configuracion",
+    "Contador",
     "Correo",
     "Cuenta",
     "Edicion",
@@ -31,9 +35,11 @@ __all__ = [
     "ImportacionCsv",
     "LimiteLogin",
     "Noticia",
+    "PlanSocio",
     "Proceso",
     "Resultado",
     "Sesion",
     "SesionCuenta",
+    "Socio",
     "TokenCuenta",
 ]

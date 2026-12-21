@@ -14,7 +14,7 @@ from app.api.deps import SIN_SESION, ajustes, comprobar_csrf, comprobar_origen
 from app.core.config import Settings
 from app.core.db import get_db
 from app.core.seguridad import huella
-from app.services import limites, sesiones_cuenta
+from app.services import limites, membresia, sesiones_cuenta
 from app.services.sesiones_cuenta import SesionCuentaValida
 
 COOKIE_CUENTA = "penasagra_socio"
@@ -22,6 +22,7 @@ COOKIE_CSRF_CUENTA = "penasagra_socio_csrf"
 
 NO_ENCONTRADO = "No encontrado."
 SIN_VERIFICAR = "Confirma tu correo para continuar."
+SIN_MEMBRESIA = "No tienes una membresía activa."
 DEMASIADOS_INTENTOS = "Demasiados intentos. Espera unos minutos antes de volver a intentarlo."
 
 # Ventanas de los límites del área (research R23).
@@ -72,6 +73,19 @@ def requiere_verificada(
 ) -> SesionCuentaValida:
     if not sesion.verificada:
         raise HTTPException(status_code=403, detail=SIN_VERIFICAR)
+    return sesion
+
+
+def requiere_socio(
+    sesion: SesionCuentaValida = Depends(requiere_cuenta), db: Session = Depends(get_db)
+) -> SesionCuentaValida:
+    """Funciones de socio (carnet): membresía activa y cuenta activa (feature 014, FR-004).
+
+    El estado se calcula en esta misma petición: en el instante del vencimiento deja de valer
+    sin ningún proceso programado (FR-003).
+    """
+    if not membresia.socio_vigente(db, sesion.cuenta_id):
+        raise HTTPException(status_code=403, detail=SIN_MEMBRESIA)
     return sesion
 
 

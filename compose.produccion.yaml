@@ -25,6 +25,8 @@ services:
   # Área Peñasagra (feature 013): las variables del área y del correo vienen de compose.yaml y
   # del `.env`, sin valores inventados. Con AREA_ACTIVA=si, la API y el worker no arrancan sin
   # SMTP_HOST, CORREO_REMITENTE y CONDICIONES_VERSION (validación de la configuración).
+  # Feature 014: tampoco sin CARNET_SECRETO de 32 caracteres o más (`openssl rand -hex 32`). No se
+  # cambia salvo compromiso: cambiarla invalida todos los QR emitidos (research R21).
   worker:
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
