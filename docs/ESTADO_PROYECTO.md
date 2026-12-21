@@ -38,6 +38,26 @@
     tras el commit, caducidad de Stripe con revisión de pendientes antiguos y un minuto de espera
     en «Verificando el pago». El propietario configurará una cuenta de Stripe en modo de pruebas
     para la validación obligatoria (la clave y los precios, en un archivo local fuera de Git).
+  - `plan` ✅: `plan.md` (Constitution Check I–VII sin violaciones), `research.md` (R1–R25),
+    `data-model.md`, contratos `area-pagos.openapi.yaml` (corredor y webhook),
+    `admin-pagos.openapi.yaml` y `rutas-web.md`, y `quickstart.md` (sin Stripe y con Stripe en
+    modo de pruebas). Decisiones principales:
+    - SDK `stripe` 17.2 con la API `2026-12-16.endive` fijada, 10 s por llamada y 2 reintentos;
+    - interfaz `Pasarela` en `app/pagos/`; el doble vive en `backend/tests/` y no entra en la
+      imagen de producción (FR-052);
+    - migración `0013_pagos`: `pagos` (importe esperado y cobrado, un solo pago de cuota abierto
+      por cuenta), `eventos_stripe`, `incidencias_pago`, `cuentas.stripe_customer_id` y la clave
+      ajena de `anualidades.pago_id`;
+    - iniciar en dos transacciones con Stripe entre ellas; webhook en línea con firma sobre el
+      cuerpo en bruto y 2xx tras el commit; `aplicar_cobro` registra siempre el dinero y concede
+      con `conceder_anualidad` o abre una incidencia;
+    - consulta a Stripe desde el resultado como mucho cada 5 s por pago; anular cierra antes en
+      Stripe (P26); `revisar-pagos` para los pendientes antiguos;
+    - precio único editable y comprobado en Stripe al guardar el plan;
+    - `PAGOS_ACTIVOS`, `STRIPE_SECRET_KEY` y `STRIPE_WEBHOOK_SECRET` (como `SecretStr`); para
+      la validación, `.env.stripe-pruebas` (ignorado por Git y Docker).
+
+    BASE_COMUN §5–§7 y §9 actualizados en el mismo commit.
 - **014-membresia-carnet ✅** (rama `014-membresia-carnet`, fusionada en `main` con `--no-ff` el
   2026-12-21, y subida a `origin` el mismo día): planes, anualidades, carnet y verificador. Ciclo
   SDD completo:

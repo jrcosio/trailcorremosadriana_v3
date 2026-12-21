@@ -1,0 +1,365 @@
+openapi: 3.1.0
+info:
+  title: Trail Peñasagra API — Panel del Área Peñasagra, cuotas, pagos e incidencias (feature 015)
+  version: 0.15.0
+  description: >
+    Amplía specs/014-membresia-carnet/contracts/admin-socios.openapi.yaml sin eliminar ni
+    renombrar campos. Con AREA_ACTIVA distinta de «si», todas las rutas responden 404. Lectura con
+    requiere_admin (cookie penasagra_admin; una cookie de corredor da 401) y escritura con
+    requiere_escritura (Origin y X-CSRF-Token). No existe ninguna ruta para crear un pago,
+    marcarlo como cobrado, fabricar una confirmación ni cambiar un importe (FR-045). Las
+    respuestas no llevan secretos, datos de tarjeta, la clave de idempotencia ni el cliente de
+    Stripe. Errores {"error": "..."} en español; 400 con el nombre del campo; 409 por versión o
+    estado; 503 si Stripe no responde al comprobar un precio.
+components:
+  securitySchemes:
+    sesion: { type: apiKey, in: cookie, name: penasagra_admin }
+    csrf: { type: apiKey, in: header, name: X-CSRF-Token }
+  parameters:
+    Origin: { name: Origin, in: header, required: true, schema: { type: string } }
+    Limite: { name: limite, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+    Desplazamiento: { name: desplazamiento, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+    Id: { name: id, in: path, required: true, schema: { type: integer } }
+    Desde: { name: desde, in: query, schema: { type: string, format: date }, description: "Día de creación (Europe/Madrid), incluido" }
+    Hasta: { name: hasta, in: query, schema: { type: string, format: date } }
+    PagadoDesde: { name: pagado_desde, in: query, schema: { type: string, format: date }, description: "Día de cobro (Europe/Madrid), incluido; lo usan los indicadores del resumen" }
+    PagadoHasta: { name: pagado_hasta, in: query, schema: { type: string, format: date } }
+    Q: { name: q, in: query, schema: { type: string, maxLength: 100 }, description: "Nombre, apellidos o correo; si son solo cifras, también el número de socio o el identificador del pago" }
+    Finalidad: { name: finalidad, in: query, schema: { type: string, enum: [cuota_alta, cuota_renovacion, cuota] }, description: "cuota = las dos finalidades de cuota" }
+    Plan: { name: plan, in: query, schema: { type: string, enum: [base, colaborador] } }
+    Estado: { name: estado, in: query, schema: { type: string, enum: [pendiente, procesando, pagado, fallido, expirado, cancelado, reembolsado_parcial, reembolsado, disputado, abierto, en_revision, cobrado] }, description: "abierto, en_revision y cobrado (pagado, reembolsado_parcial, reembolsado o disputado) son valores derivados de data-model" }
+    ConIncidencia: { name: con_incidencia, in: query, schema: { type: boolean }, description: "Solo pagos con alguna incidencia abierta" }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties: { error: { type: string } }
+    PlanResumen:
+      type: object
+      required: [codigo, nombre]
+      properties:
+        codigo: { type: string, enum: [base, colaborador] }
+        nombre: { type: string }
+    Persona:
+      type: object
+      required: [cuenta_id, nombre, numero_socio, estado_cuenta]
+      properties:
+        cuenta_id: { type: integer }
+        nombre: { type: string, description: "«Nombre Apellidos», o «Cuenta dada de baja» si está anonimizada" }
+        numero_socio: { type: [integer, "null"] }
+        estado_cuenta: { type: string, enum: [activa, suspendida, baja] }
+    PagoFila:
+      type: object
+      required: [id, persona, plan, finalidad, concepto, renovacion, importe_centimos, cobrado_centimos, moneda, reembolsado_centimos, estado, estado_texto, creado_en, pagado_en, incidencia_abierta, modo_real]
+      properties:
+        id: { type: integer }
+        persona: { $ref: "#/components/schemas/Persona" }
+        plan: { oneOf: [{ $ref: "#/components/schemas/PlanResumen" }, { type: "null" }] }
+        finalidad: { type: string, enum: [cuota_alta, cuota_renovacion, pedido_articulo] }
+        concepto: { type: string }
+        renovacion: { type: [string, "null"], enum: [manual, automatica, null] }
+        importe_centimos: { type: integer, description: Importe esperado }
+        cobrado_centimos: { type: [integer, "null"], description: "Lo que Stripe cobró; se resalta si difiere del esperado" }
+        moneda: { type: string, const: EUR }
+        reembolsado_centimos: { type: integer }
+        estado: { type: string }
+        estado_texto: { type: string }
+        creado_en: { type: string, format: date-time }
+        pagado_en: { type: [string, "null"], format: date-time }
+        incidencia_abierta: { type: boolean }
+        modo_real: { type: boolean, description: "false = modo de pruebas de Stripe" }
+    AvisoStripe:
+      type: object
+      required: [id, stripe_event_id, tipo, estado, intentos, recibido_en, procesado_en, ultimo_error]
+      properties:
+        id: { type: integer }
+        stripe_event_id: { type: string }
+        tipo: { type: string }
+        estado: { type: string, enum: [recibido, procesado, ignorado, error] }
+        intentos: { type: integer }
+        recibido_en: { type: string, format: date-time }
+        procesado_en: { type: [string, "null"], format: date-time }
+        ultimo_error: { type: [string, "null"] }
+    Incidencia:
+      type: object
+      required: [id, pago_id, persona, tipo, tipo_texto, detalle, datos, estado, nota_resolucion, resuelta_por, resuelta_en, creado_en, version]
+      properties:
+        id: { type: integer }
+        pago_id: { type: [integer, "null"] }
+        persona: { oneOf: [{ $ref: "#/components/schemas/Persona" }, { type: "null" }] }
+        tipo: { type: string, enum: [importe, moneda, plan, finalidad, titular, sesion, pago_desconocido, entorno, cuenta_no_activa, pago_cerrado, concesion_fallida, duplicado] }
+        tipo_texto: { type: string, example: "Importe distinto" }
+        detalle: { type: string }
+        datos: { type: object, description: "esperado y recibido, e identificadores de Stripe; sin datos personales" }
+        estado: { type: string, enum: [abierta, resuelta] }
+        nota_resolucion: { type: [string, "null"] }
+        resuelta_por: { type: [string, "null"] }
+        resuelta_en: { type: [string, "null"], format: date-time }
+        creado_en: { type: string, format: date-time }
+        version: { type: integer }
+    PagoFicha:
+      allOf:
+        - $ref: "#/components/schemas/PagoFila"
+        - type: object
+          required: [stripe, anualidad, avisos, incidencias, url_recibo, motivo_fallo, en_revision]
+          properties:
+            stripe:
+              type: object
+              description: Referencias útiles para soporte (FR-042)
+              required: [checkout, payment_intent, precio, checkout_expira_en]
+              properties:
+                checkout: { type: [string, "null"], example: "cs_test_…" }
+                payment_intent: { type: [string, "null"], example: "pi_…" }
+                precio: { type: [string, "null"], example: "price_…" }
+                checkout_expira_en: { type: [string, "null"], format: date-time }
+            anualidad:
+              type: [object, "null"]
+              required: [id, socio_id, numero_socio, inicio, fin, revocada_en]
+              properties:
+                id: { type: integer }
+                socio_id: { type: integer }
+                numero_socio: { type: integer }
+                inicio: { type: string, format: date-time }
+                fin: { type: string, format: date-time }
+                revocada_en: { type: [string, "null"], format: date-time }
+            avisos: { type: array, items: { $ref: "#/components/schemas/AvisoStripe" } }
+            incidencias: { type: array, items: { $ref: "#/components/schemas/Incidencia" } }
+            url_recibo: { type: [string, "null"], format: uri }
+            motivo_fallo: { type: [string, "null"] }
+            en_revision: { type: boolean }
+    Indicador:
+      type: object
+      required: [total, filtro]
+      properties:
+        total: { type: integer }
+        importe_centimos: { type: integer, description: "Solo en los indicadores de dinero" }
+        filtro: { type: object, additionalProperties: { type: [string, integer, boolean] }, description: "Parámetros exactos del listado que reproducen el total (SC-007)" }
+        listado: { type: string, enum: [pagos, socios, incidencias] }
+    ResumenCuotas:
+      type: object
+      description: Bloque cuotas del resumen (FR-046). Solo finalidades de cuota; nunca el saldo liquidado por Stripe.
+      required: [cobradas, reembolsado_centimos, neto_centimos, por_administracion, pendientes, incidencias_abiertas, estado_pagos]
+      properties:
+        cobradas: { $ref: "#/components/schemas/Indicador" }
+        reembolsado_centimos: { type: integer }
+        neto_centimos: { type: integer }
+        por_administracion:
+          allOf: [{ $ref: "#/components/schemas/Indicador" }]
+          description: >
+            Socios con alguna anualidad manual o de cortesía registrada en el periodo, con la suma
+            de sus importes. Enlaza a GET /socios con admin_desde y admin_hasta (filtro nuevo de la
+            015 sobre el listado de la 014).
+        pendientes: { $ref: "#/components/schemas/Indicador" }
+        incidencias_abiertas: { $ref: "#/components/schemas/Indicador" }
+        estado_pagos: { $ref: "#/components/schemas/EstadoPagos" }
+    EstadoPagos:
+      type: string
+      enum: [desactivados, sin_configurar, activos_pruebas, activos_reales]
+      description: "Sin ningún secreto (FR-050, research R3)"
+    Configuracion:
+      type: object
+      required: [estado_pagos, planes]
+      properties:
+        estado_pagos: { $ref: "#/components/schemas/EstadoPagos" }
+        planes:
+          type: array
+          items:
+            type: object
+            required: [codigo, nombre, importe_centimos, stripe_price_unico, contratable, motivo_no_contratable]
+            properties:
+              codigo: { type: string }
+              nombre: { type: string }
+              importe_centimos: { type: [integer, "null"] }
+              stripe_price_unico: { type: [string, "null"] }
+              contratable: { type: boolean }
+              motivo_no_contratable: { type: [string, "null"] }
+    Resolver:
+      type: object
+      additionalProperties: false
+      required: [nota, version]
+      properties:
+        nota: { type: string, minLength: 3, maxLength: 500, description: "Se recorta antes de medir" }
+        version: { type: integer, minimum: 1 }
+    PlanCambio:
+      type: object
+      required: [version]
+      additionalProperties: false
+      description: >
+        La de la 014 más stripe_price_unico. stripe_price_recurrente, codigo, moneda y
+        renovacion_automatica siguen dando 400. Si el plan queda con precio y cambia el precio o
+        el importe, se comprueba en Stripe antes de guardar (research R14).
+      properties:
+        nombre: { type: string, minLength: 1, maxLength: 60 }
+        descripcion: { type: string, maxLength: 1000 }
+        importe_centimos: { type: [integer, "null"], minimum: 1, maximum: 100000000 }
+        visible: { type: boolean }
+        renovacion_manual: { type: boolean }
+        stripe_price_unico: { type: [string, "null"], pattern: "^price_[A-Za-z0-9]{1,90}$" }
+        version: { type: integer, minimum: 1 }
+  responses:
+    SinSesion:
+      description: Sin sesión del panel (también con una cookie de corredor)
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    SinPermiso:
+      description: Origin o CSRF no válidos
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+    NoEncontrada:
+      description: Área apagada o recurso inexistente
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" }, example: { error: "No encontrado." } } }
+    Invalido:
+      description: Validación, con el nombre del campo
+      content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+paths:
+  /api/admin/area/resumen:
+    get:
+      summary: Resumen del área con el bloque cuotas (015)
+      security: [{ sesion: [] }]
+      parameters: [{ $ref: "#/components/parameters/Desde" }, { $ref: "#/components/parameters/Hasta" }]
+      responses:
+        "200":
+          description: "{cuentas, correos, worker, socios} de la 013 y la 014, más cuotas"
+          content: { application/json: { schema: { type: object, required: [cuentas, correos, worker, socios, cuotas], properties: { cuotas: { $ref: "#/components/schemas/ResumenCuotas" } } } } }
+        "400": { $ref: "#/components/responses/Invalido" }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+  /api/admin/area/pagos:
+    get:
+      summary: Cuotas y pagos, filtrados y paginados en el servidor (FR-041)
+      security: [{ sesion: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/Desde" }
+        - { $ref: "#/components/parameters/Hasta" }
+        - { $ref: "#/components/parameters/PagadoDesde" }
+        - { $ref: "#/components/parameters/PagadoHasta" }
+        - { $ref: "#/components/parameters/Q" }
+        - { $ref: "#/components/parameters/Finalidad" }
+        - { $ref: "#/components/parameters/Plan" }
+        - { $ref: "#/components/parameters/Estado" }
+        - { $ref: "#/components/parameters/ConIncidencia" }
+        - { $ref: "#/components/parameters/Limite" }
+        - { $ref: "#/components/parameters/Desplazamiento" }
+      responses:
+        "200":
+          description: Del más reciente al más antiguo (creado_en DESC, id DESC)
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, pagos]
+                properties:
+                  total: { type: integer, description: Total real del filtro }
+                  pagos: { type: array, items: { $ref: "#/components/schemas/PagoFila" } }
+        "400": { $ref: "#/components/responses/Invalido" }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+  /api/admin/area/pagos/exportar:
+    get:
+      summary: CSV del filtro actual (FR-043, research R22)
+      description: >
+        UTF-8 con BOM y «;», celdas protegidas contra fórmulas. Auditado como pagos.exportados con
+        los filtros (sin q) y el número de filas. Sin correo, cliente de Stripe ni PaymentIntent.
+      security: [{ sesion: [] }]
+      parameters:
+        - { $ref: "#/components/parameters/Desde" }
+        - { $ref: "#/components/parameters/Hasta" }
+        - { $ref: "#/components/parameters/PagadoDesde" }
+        - { $ref: "#/components/parameters/PagadoHasta" }
+        - { $ref: "#/components/parameters/Q" }
+        - { $ref: "#/components/parameters/Finalidad" }
+        - { $ref: "#/components/parameters/Plan" }
+        - { $ref: "#/components/parameters/Estado" }
+        - { $ref: "#/components/parameters/ConIncidencia" }
+      responses:
+        "200":
+          description: Archivo pagos-AAAA-MM-DD.csv
+          content: { text/csv: { schema: { type: string } } }
+        "400": { $ref: "#/components/responses/Invalido" }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+  /api/admin/area/pagos/configuracion:
+    get:
+      summary: Estado de los pagos en línea y precios de los planes, sin secretos (FR-050)
+      security: [{ sesion: [] }]
+      responses:
+        "200": { description: Configuración, content: { application/json: { schema: { $ref: "#/components/schemas/Configuracion" } } } }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+  /api/admin/area/pagos/{id}:
+    get:
+      summary: Detalle de un pago (FR-042)
+      security: [{ sesion: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: Ficha, content: { application/json: { schema: { $ref: "#/components/schemas/PagoFicha" } } } }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+  /api/admin/area/incidencias:
+    get:
+      summary: Incidencias de pago, primero las abiertas (FR-044)
+      security: [{ sesion: [] }]
+      parameters:
+        - { name: estado, in: query, schema: { type: string, enum: [abierta, resuelta] } }
+        - { name: tipo, in: query, schema: { type: string } }
+        - { $ref: "#/components/parameters/Limite" }
+        - { $ref: "#/components/parameters/Desplazamiento" }
+      responses:
+        "200":
+          description: Orden estado (abiertas primero), creado_en DESC, id DESC
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, incidencias]
+                properties:
+                  total: { type: integer }
+                  incidencias: { type: array, items: { $ref: "#/components/schemas/Incidencia" } }
+        "400": { $ref: "#/components/responses/Invalido" }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+  /api/admin/area/incidencias/{id}/resolver:
+    post:
+      summary: Resolver una incidencia con una nota (no cambia el pago ni concede nada)
+      security: [{ sesion: [], csrf: [] }]
+      parameters: [{ $ref: "#/components/parameters/Origin" }, { $ref: "#/components/parameters/Id" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/Resolver" } } } }
+      responses:
+        "200": { description: Incidencia resuelta, auditada como incidencia.resuelta, content: { application/json: { schema: { $ref: "#/components/schemas/Incidencia" } } } }
+        "400": { $ref: "#/components/responses/Invalido" }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "403": { $ref: "#/components/responses/SinPermiso" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+        "409": { description: "Versión distinta o ya resuelta", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/admin/area/planes/{id}:
+    patch:
+      summary: Editar un plan (014) con el precio de pago único comprobado en Stripe (FR-049)
+      security: [{ sesion: [], csrf: [] }]
+      parameters: [{ $ref: "#/components/parameters/Origin" }, { $ref: "#/components/parameters/Id" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/PlanCambio" } } } }
+      responses:
+        "200": { description: "PlanPanel de la 014, con contratable calculado por la 015" }
+        "400": { $ref: "#/components/responses/Invalido" }
+        "401": { $ref: "#/components/responses/SinSesion" }
+        "403": { $ref: "#/components/responses/SinPermiso" }
+        "404": { $ref: "#/components/responses/NoEncontrada" }
+        "409":
+          description: >
+            Versión distinta, o el precio no cuadra (no existe, archivado, recurrente, no en euros,
+            otro entorno, otro importe, plan sin importe) o no hay credenciales para comprobarlo.
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "503": { description: Stripe no responde, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/admin/area/socios:
+    get:
+      summary: Listado de socios (014) con dos filtros más
+      security: [{ sesion: [] }]
+      parameters:
+        - { name: admin_desde, in: query, schema: { type: string, format: date }, description: "Socios con una anualidad manual o de cortesía registrada desde este día (Europe/Madrid), incluido" }
+        - { name: admin_hasta, in: query, schema: { type: string, format: date } }
+      responses:
+        "200": { description: "Igual que en la 014; los demás filtros no cambian" }
+  /api/admin/area/socios/{id}:
+    get:
+      summary: Ficha del socio (014); cada anualidad añade pago_id (US7.9)
+      security: [{ sesion: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: "SocioFicha de la 014; Anualidad gana pago_id (integer o null) para enlazar a /admin/area-penasagra/pagos/{pago_id}" }

@@ -1,0 +1,231 @@
+openapi: 3.1.0
+info:
+  title: Trail Peñasagra API — Área Peñasagra, pago de la cuota y avisos de Stripe (feature 015)
+  version: 0.15.0
+  description: >
+    Amplía specs/014-membresia-carnet/contracts/area-membresia.openapi.yaml sin eliminar ni
+    renombrar campos. Con AREA_ACTIVA distinta de «si», todas las rutas responden 404 {"error":
+    "No encontrado."}, también el webhook. Las rutas del corredor usan la cookie penasagra_socio
+    (la del panel no abre ninguna); las de escritura exigen además Origin y X-CSRF-Token. El
+    webhook se autentica solo con la firma de Stripe sobre el cuerpo en bruto. Ninguna respuesta
+    lleva secretos, datos de tarjeta, el cliente de Stripe ni la clave de idempotencia. Errores
+    {"error": "..."} en español; la validación responde 400 con el nombre del campo; 409 por
+    estado; 429 con Retry-After; 503 si Stripe no responde.
+components:
+  securitySchemes:
+    sesionCorredor: { type: apiKey, in: cookie, name: penasagra_socio }
+    csrfCorredor: { type: apiKey, in: header, name: X-CSRF-Token }
+    firmaStripe: { type: apiKey, in: header, name: Stripe-Signature, description: "t=<segundos>,v1=<HMAC-SHA256 de «t.cuerpo» con STRIPE_WEBHOOK_SECRET>" }
+  parameters:
+    Origin: { name: Origin, in: header, required: true, schema: { type: string } }
+    Id: { name: id, in: path, required: true, schema: { type: integer, minimum: 1 } }
+    Limite: { name: limite, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+    Desplazamiento: { name: desplazamiento, in: query, schema: { type: integer, minimum: 0, default: 0 } }
+  headers:
+    RetryAfter: { schema: { type: integer }, description: Segundos hasta poder repetir }
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties: { error: { type: string } }
+    EstadoPago:
+      type: string
+      enum: [pendiente, procesando, pagado, fallido, expirado, cancelado, reembolsado_parcial, reembolsado, disputado]
+    Finalidad: { type: string, enum: [cuota_alta, cuota_renovacion], description: "En el área solo hay cuotas; pedido_articulo llega con la 022" }
+    PlanResumen:
+      type: object
+      required: [codigo, nombre]
+      properties:
+        codigo: { type: string, enum: [base, colaborador] }
+        nombre: { type: string }
+    PagoCorredor:
+      type: object
+      description: Esquema propio del corredor (FR-054). Sin cliente de Stripe, PaymentIntent ni clave de idempotencia.
+      required: [id, finalidad, concepto, plan, importe_centimos, moneda, estado, estado_texto, abierto, en_revision, creado_en, pagado_en, url_recibo, checkout_url]
+      properties:
+        id: { type: integer }
+        finalidad: { $ref: "#/components/schemas/Finalidad" }
+        concepto: { type: string, example: "Cuota anual de socio · Base · Alta" }
+        plan: { $ref: "#/components/schemas/PlanResumen" }
+        importe_centimos: { type: integer, description: Importe esperado (el cobrado, si difiere, solo lo ve el panel) }
+        moneda: { type: string, const: EUR }
+        estado: { $ref: "#/components/schemas/EstadoPago" }
+        estado_texto: { type: string, description: "En palabras (data-model, ESTADOS_PAGO_TEXTO)", example: "Pendiente de pago" }
+        abierto: { type: boolean, description: "pendiente o procesando con sesión de Stripe (FR-030)" }
+        en_revision: { type: boolean, description: "Pagado sin anualidad: nunca se presenta como alta (FR-040)" }
+        creado_en: { type: string, format: date-time }
+        pagado_en: { type: [string, "null"], format: date-time }
+        url_recibo: { type: [string, "null"], format: uri, description: "Recibo alojado por Stripe («Ver recibo»; nunca «factura»)" }
+        checkout_url: { type: [string, "null"], format: uri, description: "Solo si está abierto: «Continuar el pago» (FR-033)" }
+    ResultadoPago:
+      allOf:
+        - $ref: "#/components/schemas/PagoCorredor"
+        - type: object
+          required: [membresia]
+          properties:
+            membresia:
+              type: [object, "null"]
+              description: Solo si el pago concedió una anualidad (FR-028)
+              required: [numero, vigente_hasta]
+              properties:
+                numero: { type: integer, description: Número de socio (el cliente lo muestra con cuatro cifras) }
+                vigente_hasta: { type: string, format: date-time }
+    PlanMembresia:
+      type: object
+      required: [codigo, nombre, descripcion, importe_centimos, moneda, contratable, motivo_no_contratable]
+      properties:
+        codigo: { type: string, enum: [base, colaborador] }
+        nombre: { type: string }
+        descripcion: { type: string }
+        importe_centimos: { type: [integer, "null"], description: "Nulo = «Importe pendiente de aprobación»" }
+        moneda: { type: string, const: EUR }
+        contratable: { type: boolean, description: "research R14" }
+        motivo_no_contratable: { type: [string, "null"] }
+    MiMembresia:
+      type: object
+      description: Todo lo que necesita /area-penasagra/membresia en una llamada (research R15).
+      required: [membresia, pagos_disponibles, motivo_no_disponible, bloqueo, planes, pago_abierto, finalidad, inicio_previsto, condiciones]
+      properties:
+        membresia: { $ref: "../../014-membresia-carnet/contracts/area-membresia.openapi.yaml#/components/schemas/Membresia" }
+        pagos_disponibles: { type: boolean }
+        motivo_no_disponible: { type: [string, "null"], example: "El alta en línea está temporalmente indisponible. La asociación puede registrar tu cuota a mano." }
+        bloqueo:
+          type: [object, "null"]
+          description: Por qué esta cuenta no puede iniciar un pago ahora, aunque los pagos estén disponibles
+          required: [motivo, texto, hasta]
+          properties:
+            motivo: { type: string, enum: [sin_verificar, cuenta_no_activa, suspendida, anualidad_futura] }
+            texto: { type: string }
+            hasta: { type: [string, "null"], format: date-time, description: "Con anualidad_futura: fin de lo ya pagado" }
+        planes: { type: array, items: { $ref: "#/components/schemas/PlanMembresia" } }
+        pago_abierto:
+          oneOf: [{ $ref: "#/components/schemas/PagoCorredor" }, { type: "null" }]
+          description: "«Tienes un pago sin terminar» con Continuar y Anularlo (P26)"
+        finalidad: { $ref: "#/components/schemas/Finalidad" }
+        inicio_previsto: { type: [string, "null"], format: date-time, description: "Fin de la vigente; nulo = «el día en que se confirme el pago» (FR-002, US4.3)" }
+        condiciones:
+          type: object
+          description: Las condiciones del área aceptadas por la cuenta (P27)
+          required: [version, aceptadas_en]
+          properties:
+            version: { type: [string, "null"] }
+            aceptadas_en: { type: [string, "null"], format: date-time }
+    Checkout:
+      type: object
+      additionalProperties: false
+      description: Cualquier otro campo (importe, cuenta, finalidad, estado…) da 400 con su nombre (FR-003).
+      required: [plan, renovacion]
+      properties:
+        plan: { type: string, enum: [base, colaborador] }
+        renovacion: { type: string, const: manual, description: "automatica llega con la 016" }
+    CheckoutCreado:
+      type: object
+      required: [pago_id, checkout_url]
+      properties:
+        pago_id: { type: integer }
+        checkout_url: { type: string, format: uri }
+paths:
+  /api/area/planes:
+    get:
+      summary: Planes visibles (014), ahora con contratable real (research R14)
+      responses:
+        "200":
+          description: >
+            Igual que en la 014; contratable y motivo_no_contratable siguen las reglas de la 015:
+            importe, visibilidad, renovación manual, pagos disponibles y precio único.
+  /api/area/yo/membresia:
+    get:
+      summary: Mi membresía
+      security: [{ sesionCorredor: [] }]
+      responses:
+        "200": { description: Datos de la pantalla, content: { application/json: { schema: { $ref: "#/components/schemas/MiMembresia" } } } }
+        "401": { description: Sin sesión, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/area/yo/checkout:
+    post:
+      summary: Iniciar el pago de la cuota (research R5)
+      description: >
+        Bloquea la cuenta, registra el pago pendiente con el importe del plan, crea la sesión de
+        Checkout (modo payment, solo tarjeta, metadatos pago_id, cuenta_id, finalidad y plan) con
+        una clave de idempotencia estable, y devuelve su dirección. Un pago sin sesión de un
+        intento anterior con el mismo plan se reutiliza (FR-011).
+      security: [{ sesionCorredor: [], csrfCorredor: [] }]
+      parameters: [{ $ref: "#/components/parameters/Origin" }]
+      requestBody: { required: true, content: { application/json: { schema: { $ref: "#/components/schemas/Checkout" } } } }
+      responses:
+        "201": { description: Pago iniciado, content: { application/json: { schema: { $ref: "#/components/schemas/CheckoutCreado" } } } }
+        "400": { description: "Campo no válido o no permitido, con su nombre", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { description: Sin sesión }
+        "403": { description: Correo sin verificar, Origin o CSRF no válidos }
+        "409":
+          description: >
+            Pagos no disponibles, cuenta no activa, membresía suspendida, plan no contratable,
+            anualidad futura ya pagada o pago abierto (data-model, Validación).
+          content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
+        "429": { description: "Límite area:pago (10 por hora)", headers: { Retry-After: { $ref: "#/components/headers/RetryAfter" } } }
+        "503": { description: "«No se ha podido iniciar el pago. Inténtalo de nuevo.» El pago queda recuperable", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/area/yo/pagos:
+    get:
+      summary: Mis pagos, del más reciente al más antiguo (también sin ser socio)
+      security: [{ sesionCorredor: [] }]
+      parameters: [{ $ref: "#/components/parameters/Limite" }, { $ref: "#/components/parameters/Desplazamiento" }]
+      responses:
+        "200":
+          description: Página de pagos propios
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, pagos]
+                properties:
+                  total: { type: integer }
+                  pagos: { type: array, items: { $ref: "#/components/schemas/PagoCorredor" } }
+        "401": { description: Sin sesión }
+  /api/area/yo/pagos/{id}:
+    get:
+      summary: Estado de un pago propio (página de resultado)
+      description: >
+        Si el pago está abierto, el servidor puede consultar Stripe, como mucho una vez cada
+        cinco segundos por pago, y aplicar el cobro con las reglas de una sola vez (FR-029,
+        research R10). Nunca activa nada por la petición en sí.
+      security: [{ sesionCorredor: [] }]
+      parameters: [{ $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: Estado confirmado, content: { application/json: { schema: { $ref: "#/components/schemas/ResultadoPago" } } } }
+        "401": { description: Sin sesión }
+        "404": { description: "No existe o es de otra cuenta (no se revela cuál)", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/area/yo/pagos/{id}/anular:
+    post:
+      summary: Anular un pago abierto (P26, research R11)
+      description: >
+        Cierra primero la sesión en Stripe y solo entonces marca el pago como cancelado
+        («Anulado»). Si Stripe dice que ya se cobró, aplica el cobro y devuelve el pago pagado.
+      security: [{ sesionCorredor: [], csrfCorredor: [] }]
+      parameters: [{ $ref: "#/components/parameters/Origin" }, { $ref: "#/components/parameters/Id" }]
+      responses:
+        "200": { description: "Pago anulado, o confirmado si ya estaba cobrado", content: { application/json: { schema: { $ref: "#/components/schemas/ResultadoPago" } } } }
+        "401": { description: Sin sesión }
+        "403": { description: Origin o CSRF no válidos }
+        "404": { description: No existe o es de otra cuenta }
+        "409": { description: "«Este pago ya no está abierto.»", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "503": { description: "«No se ha podido anular el pago. Inténtalo de nuevo.» Sigue abierto", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+  /api/stripe/webhook:
+    post:
+      summary: Avisos de Stripe (research R6)
+      description: >
+        Sin sesión, Origin ni CSRF. Lee el cuerpo en bruto (máximo 256 KiB) y verifica
+        Stripe-Signature con STRIPE_WEBHOOK_SECRET y una tolerancia de 300 s antes de
+        interpretarlo. Registra el aviso una vez por su identificador y lo procesa en una
+        transacción: checkout.session.completed aplica el cobro; checkout.session.expired
+        caduca el pago si seguía abierto; cualquier otro tipo queda ignorado. PAGOS_ACTIVOS=no
+        no lo apaga (FR-048).
+      security: [{ firmaStripe: [] }]
+      requestBody: { required: true, content: { application/json: { schema: { type: object, description: "Evento de Stripe, API 2026-12-16.endive" } } } }
+      responses:
+        "200":
+          description: Recibido, tras el commit (también si estaba repetido, era ignorado o abrió una incidencia)
+          content: { application/json: { schema: { type: object, required: [recibido], properties: { recibido: { type: boolean, const: true } } } } }
+        "400": { description: "«Firma no válida.» Sin ningún efecto", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "404": { description: Área apagada }
+        "413": { description: Cuerpo demasiado grande }
+        "500": { description: "Fallo al procesar: nada aplicado, el aviso queda en error y Stripe lo repite", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "503": { description: "«Los pagos no están configurados.» Stripe lo repite", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
