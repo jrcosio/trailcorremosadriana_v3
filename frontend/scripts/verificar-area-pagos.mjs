@@ -6,13 +6,16 @@
 // `web` (como verificar-cierre.mjs), y la deja como estaba al terminar, pase lo que pase:
 //   - sin credenciales: el alta aparece como temporalmente indisponible y no se crea nada;
 //   - con credenciales ficticias (`sk_test_verificacion`): la página completa, y Stripe rechaza la
-//     clave al iniciar el pago. Nunca se usa una clave real ni se cobra nada.
+//     clave al iniciar el pago. Nunca se usa una clave real ni se cobra nada;
+//   - avisos de Stripe (US2): el script los firma con el secreto ficticio (HMAC-SHA256, como
+//     Stripe) y los envía a `/api/stripe/webhook` a través de Caddy, sobre un pago sembrado por SQL.
 // Deja los datos como estaban: retira los pagos, avisos, incidencias, anualidades, socios,
 // carnets, correos, auditoría y cuentas de esta pasada (`*-<sufijo>@example.test`), las claves
 // nuevas de `limites_login`, devuelve el contador de socios y los planes a su valor anterior y
 // borra sus mensajes de Mailpit.
 import AxeBuilder from '@axe-core/playwright';
 import { execFileSync } from 'node:child_process';
+import { createHmac } from 'node:crypto';
 import { delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ANCHOS, fallo, navegador, ok } from './comun.mjs';
@@ -80,8 +83,10 @@ function limpiar() {
       `CREATE TEMP TABLE c015 AS SELECT id FROM cuentas WHERE correo LIKE ${patron}`,
       'CREATE TEMP TABLE s015 AS SELECT id FROM socios WHERE cuenta_id IN (SELECT id FROM c015)',
       'CREATE TEMP TABLE p015 AS SELECT id FROM pagos WHERE cuenta_id IN (SELECT id FROM c015)',
-      'DELETE FROM incidencias_pago WHERE pago_id IN (SELECT id FROM p015) OR cuenta_id IN (SELECT id FROM c015)',
-      'DELETE FROM eventos_stripe WHERE pago_id IN (SELECT id FROM p015)',
+      'CREATE TEMP TABLE i015 AS SELECT id FROM incidencias_pago WHERE pago_id IN (SELECT id FROM p015) OR cuenta_id IN (SELECT id FROM c015)',
+      "DELETE FROM auditoria WHERE entidad = 'incidencia' AND entidad_id IN (SELECT id::text FROM i015)",
+      'DELETE FROM incidencias_pago WHERE id IN (SELECT id FROM i015)',
+      `DELETE FROM eventos_stripe WHERE pago_id IN (SELECT id FROM p015) OR stripe_event_id LIKE ${literal(`%${sufijo}%`)}`,
       'DELETE FROM carnets WHERE socio_id IN (SELECT id FROM s015)',
       'DELETE FROM anualidades WHERE socio_id IN (SELECT id FROM s015)',
       'DELETE FROM pagos WHERE id IN (SELECT id FROM p015)',
@@ -283,6 +288,110 @@ async function us1ConCredenciales(cuentas) {
   else ok(`US1 Stripe rechaza la clave ficticia: «${aviso}» con Reintentar; el pago queda ${pagos[0].split(':')[0]} y sin sesión (US1.9)`);
 }
 
+// ── US2 · Avisos firmados: el cobro se aplica una sola vez (R6, R7) ─────────────────────────
+
+/** Cabecera `Stripe-Signature` como la calcula Stripe: `t=…,v1=HMAC-SHA256(secreto, "t.cuerpo")`. */
+function firmar(cuerpo, secreto = FICTICIAS.STRIPE_WEBHOOK_SECRET) {
+  const t = Math.floor(Date.now() / 1000);
+  return `t=${t},v1=${createHmac('sha256', secreto).update(`${t}.${cuerpo}`).digest('hex')}`;
+}
+
+/** Envía un aviso a través de Caddy, sin sesión, Origin ni CSRF (como Stripe). */
+async function enviarAviso(cuerpo, firma = firmar(cuerpo)) {
+  const r = await fetch(`${base}/api/stripe/webhook`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'Stripe-Signature': firma }, body: cuerpo });
+  return { estado: r.status, cuerpo: await r.json().catch(() => null) };
+}
+
+/** Pago pendiente con su sesión, como lo deja `POST /yo/checkout` (Stripe no es real aquí). */
+function sembrarPago(cuenta) {
+  const sesion = `cs_test_verificacion_${sufijo}`;
+  const cliente = `cus_test_verificacion_${sufijo}`;
+  psql(`UPDATE cuentas SET stripe_customer_id = ${literal(cliente)} WHERE id = ${cuenta.id}`);
+  const id = Number(
+    psql(
+      `INSERT INTO pagos (cuenta_id, plan_id, finalidad, renovacion, importe_centimos, estado, modo_real, stripe_price_id, stripe_checkout_id, checkout_url, clave_idempotencia) SELECT ${cuenta.id}, id, 'cuota_alta', 'manual', 2000, 'pendiente', false, ${literal(PRECIO)}, ${literal(sesion)}, ${literal(`https://checkout.stripe.com/c/pay/${sesion}`)}, ${literal(`pago-verificacion-${sufijo}`)} FROM planes_socio WHERE codigo = 'base' RETURNING id`,
+    ).split('\n')[0],
+  );
+  return { id, sesion, cliente };
+}
+
+function avisoDeCobro(pago, cuenta, eventoId) {
+  return JSON.stringify({
+    id: eventoId,
+    object: 'event',
+    api_version: '2026-12-16.endive',
+    created: Math.floor(Date.now() / 1000),
+    livemode: false,
+    type: 'checkout.session.completed',
+    data: {
+      object: {
+        id: pago.sesion,
+        object: 'checkout.session',
+        mode: 'payment',
+        status: 'complete',
+        payment_status: 'paid',
+        amount_total: 2000,
+        currency: 'eur',
+        customer: pago.cliente,
+        client_reference_id: String(pago.id),
+        metadata: { pago_id: String(pago.id), cuenta_id: String(cuenta.id), finalidad: 'cuota_alta', plan: 'base' },
+        livemode: false,
+        payment_intent: `pi_test_verificacion_${sufijo}`,
+      },
+    },
+  });
+}
+
+/** Mensajes de Mailpit con ese asunto para ese destinatario (espera hasta `segundos`). */
+async function mensajesEnMailpit(correo, asunto, segundos = 30) {
+  let iguales = 0;
+  for (let i = 0; i < segundos * 2; i++) {
+    const r = await fetch(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${correo}"`)}`).catch(() => null);
+    iguales = r?.ok ? ((await r.json()).messages ?? []).filter((m) => m.Subject === asunto).length : 0;
+    if (iguales) return iguales;
+    await new Promise((res) => setTimeout(res, 500));
+  }
+  return iguales;
+}
+
+const ALTA = 'Ya eres socio de la Asociación Peñasagra';
+
+const estadoCobro = (pagoId) =>
+  psql(
+    `SELECT p.estado || '|' || (SELECT count(*) FROM anualidades a WHERE a.pago_id = p.id AND a.origen = 'stripe') || '|' || (SELECT count(*) FROM socios s WHERE s.cuenta_id = p.cuenta_id) || '|' || (SELECT count(*) FROM correos c WHERE c.clave_unica = 'pago-' || p.id || '-confirmacion' AND c.plantilla = 'cuota_alta') || '|' || (SELECT count(*) FROM eventos_stripe e WHERE e.pago_id = p.id) || '|' || (SELECT coalesce(sum(intentos), 0) FROM eventos_stripe e WHERE e.pago_id = p.id) FROM pagos p WHERE p.id = ${pagoId}`,
+  );
+
+async function us2Avisos(lucia) {
+  // La API sigue con las credenciales ficticias de US1: el secreto de avisos es el del script.
+  const pago = sembrarPago(lucia);
+  const cuerpo = avisoDeCobro(pago, lucia, `evt_verificacion_${sufijo}_1`);
+  const primero = await enviarAviso(cuerpo);
+  const tras1 = estadoCobro(pago.id);
+  const llegados = await mensajesEnMailpit(lucia.correo, ALTA);
+  if (primero.estado !== 200 || primero.cuerpo?.recibido !== true || tras1 !== 'pagado|1|1|1|1|1' || llegados !== 1)
+    fallo(`US2 aviso de cobro: ${primero.estado} ${JSON.stringify(primero.cuerpo)}, estado ${tras1}, ${llegados} correos «${ALTA}» en Mailpit`);
+  else ok('US2 aviso firmado a través de Caddy: el pago pasa a «pagado» con su anualidad «stripe», el socio y un correo «Ya eres socio de la Asociación Peñasagra» que llega a Mailpit');
+
+  // El mismo aviso repetido (y firmado de nuevo, como en los reintentos de Stripe) no cambia nada.
+  const repetido = await enviarAviso(cuerpo);
+  const tras2 = estadoCobro(pago.id);
+  // El trabajador revisa la cola cada pocos segundos: se le da tiempo a enviar un segundo correo.
+  await new Promise((res) => setTimeout(res, 6000));
+  const llegados2 = await mensajesEnMailpit(lucia.correo, ALTA, 1);
+  if (repetido.estado !== 200 || tras2 !== tras1 || llegados2 !== 1) fallo(`US2 aviso repetido: ${repetido.estado}, estado ${tras2}, ${llegados2} correos «${ALTA}»`);
+  else ok('US2 el mismo aviso repetido responde «recibido» sin duplicar el pago, la anualidad, el socio, el correo ni el registro del aviso');
+
+  // Firma alterada y otro secreto: 400 sin ningún efecto ni registro del aviso.
+  const otro = avisoDeCobro(pago, lucia, `evt_verificacion_${sufijo}_2`);
+  const alterada = await enviarAviso(otro, firmar(otro).replace(/v1=./, (m) => (m.endsWith('0') ? 'v1=1' : 'v1=0')));
+  const ajena = await enviarAviso(otro, firmar(otro, 'whsec_otro_secreto'));
+  const registrados = psql(`SELECT count(*) FROM eventos_stripe WHERE stripe_event_id = ${literal(`evt_verificacion_${sufijo}_2`)}`);
+  const ok400 = (r) => r.estado === 400 && r.cuerpo?.error === 'Firma no válida.';
+  if (!ok400(alterada) || !ok400(ajena) || registrados !== '0' || estadoCobro(pago.id) !== tras1)
+    fallo(`US2 firma no válida: ${alterada.estado} ${JSON.stringify(alterada.cuerpo)}, ${ajena.estado}, ${registrados} avisos registrados`);
+  else ok('US2 un aviso con la firma alterada o de otro secreto da 400 «Firma no válida.» sin registrar nada ni cambiar el pago');
+}
+
 // ── Recorrido ────────────────────────────────────────────────────────────────────────────────
 
 let limitesBorrados = 0;
@@ -293,11 +402,13 @@ try {
     sara: await crearCuenta('sara', { verificada: false }),
     olga: await crearCuenta('olga'),
     fede: await crearCuenta('fede'),
+    lucia: await crearCuenta('lucia'),
   };
   hacerSocio(cuentas.olga.id, { suspendido: true });
   hacerSocio(cuentas.fede.id, { futura: true });
   await us1SinCredenciales(cuentas.pablo);
   await us1ConCredenciales(cuentas);
+  await us2Avisos(cuentas.lucia);
   if (erroresJs.length) fallo(`errores de JavaScript: ${[...new Set(erroresJs)].join(' | ')}`);
   else ok('sin errores de JavaScript en las páginas');
   if (externas.size) fallo(`peticiones a otros orígenes: ${[...externas].join(', ')}`);

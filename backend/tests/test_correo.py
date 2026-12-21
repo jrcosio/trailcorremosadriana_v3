@@ -65,6 +65,20 @@ DATOS = {
     },
     "prueba": {"fecha": "2026-12-20T17:30:00+00:00", "area": AREA},
 }
+# Feature 015 · US2 (research R19): confirmaciones de la cuota, de alta y de renovación.
+CUOTA = {
+    "nombre": "Ana",
+    "numero": "0042",
+    "modalidad": "Colaborador",
+    # 23:30 UTC del 31 de diciembre ya es 1 de enero en hora peninsular.
+    "hasta": "2027-12-31T23:30:00.000Z",
+    "importe_centimos": 3500,
+    "carnet": AREA,
+    "pagos": f"{AREA}/pagos",
+    "area": AREA,
+}
+DATOS["cuota_alta"] = CUOTA
+DATOS["cuota_renovacion"] = CUOTA
 
 
 @pytest.fixture
@@ -239,6 +253,50 @@ def test_plantillas_texto_html_escape_y_hora_peninsular():
     assert "a=1&amp;b=2" in m.html
     with pytest.raises(KeyError):
         plantillas.renderizar("verificar_correo", "a@example.test", {"nombre": "Ana"})
+
+
+@pytest.mark.parametrize(
+    ("plantilla", "asunto", "frase"),
+    [
+        (
+            "cuota_alta",
+            "Ya eres socio de la Asociación Peñasagra",
+            "ya eres socio de la Asociación Peñasagra",
+        ),
+        ("cuota_renovacion", "Hemos renovado tu cuota", "hemos renovado tu membresía"),
+    ],
+)
+def test_confirmaciones_de_la_cuota(plantilla, asunto, frase):
+    m = plantillas.renderizar(plantilla, "a@example.test", CUOTA)
+    assert m.asunto == asunto and frase in m.texto
+    for dato in (
+        "Número de socio: 0042",
+        "Modalidad: Colaborador",
+        "Vigente hasta: 01/01/2028 (hora peninsular)",
+        "Importe pagado: 35,00 €",
+        f"Ver mi carnet: {AREA}",
+        f"Ver mis pagos: {AREA}/pagos",
+    ):
+        assert dato in m.texto
+    assert f'href="{AREA}/pagos"' in m.html
+    # Sin referencias de Stripe ni de la tarjeta, ni textos de reembolso (P27).
+    for ausente in ("Stripe", "stripe", "tarjeta", "cs_", "pi_", "reembolso", "factura"):
+        assert ausente not in m.texto and ausente not in m.html
+
+
+@pytest.mark.parametrize(
+    ("centimos", "texto"),
+    [
+        (0, "0,00 €"),
+        (5, "0,05 €"),
+        (2000, "20,00 €"),
+        (123456, "1234,56 €"),
+        (1234500, "12.345,00 €"),
+        (100_000_000, "1.000.000,00 €"),
+    ],
+)
+def test_importe_en_euros_como_en_el_area(centimos, texto):
+    assert plantillas.importe_en_euros(centimos) == texto
 
 
 def test_orden_procesar_correos_sin_direcciones_en_la_salida(fabrica, base_migrada):

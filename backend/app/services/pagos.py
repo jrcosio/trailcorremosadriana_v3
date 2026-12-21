@@ -22,14 +22,30 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.models import Anualidad, Cuenta, IncidenciaPago, Pago, PlanSocio
-from app.models.pagos import ESTADOS_ABIERTOS, FINALIDADES_CUOTA
-from app.pagos.pasarela import ErrorPasarela, OperacionRechazada, Pasarela
+from app.models import Anualidad, Cuenta, EventoStripe, IncidenciaPago, Pago, PlanSocio
+from app.models.pagos import (
+    ESTADOS_ABIERTOS,
+    ESTADOS_CERRADOS_SIN_COBRO,
+    ESTADOS_COBRADOS,
+    FINALIDADES_CUOTA,
+)
+from app.pagos.pasarela import (
+    AVISO_SESION_CADUCADA,
+    AVISO_SESION_COMPLETADA,
+    COBRO_PAGADO,
+    COBRO_SIN_PAGAR,
+    SESION_COMPLETADA,
+    AvisoPasarela,
+    ErrorPasarela,
+    OperacionRechazada,
+    Pasarela,
+    SesionPago,
+)
 from app.pagos.pasarela import resumir_error as _resumir
-from app.services import auditoria, membresia, planes
+from app.services import auditoria, correo, membresia, planes
 from app.services.errores import Conflicto
-from app.services.fechas import MADRID
-from app.services.membresia import EstadoMembresia
+from app.services.fechas import MADRID, a_iso
+from app.services.membresia import DatoInvalido, EstadoMembresia
 
 registro = logging.getLogger(__name__)
 
@@ -526,3 +542,374 @@ def iniciar(
             "No se pudo cerrar la sesión huérfana del pago %s: %s", pago_id, resumir_error(exc)
         )
     raise Conflicto(PAGO_YA_NO_ABIERTO)
+
+
+# ── Avisos de Stripe y aplicación del cobro (US2, research R6–R8 y R10) ─────────────────────
+
+PAGOS_NO_CONFIGURADOS = "Los pagos no están configurados."
+FIRMA_NO_VALIDA = "Firma no válida."
+AVISO_NO_PROCESADO = "No se ha podido procesar el aviso."
+AVISO_DEMASIADO_GRANDE = "El aviso es demasiado grande."
+# Un aviso de Checkout ocupa unos pocos KiB; más de esto no es de Stripe (FR-014).
+CUERPO_MAXIMO_AVISO = 256 * 1024
+MONEDA = "eur"
+
+# Texto de cada incidencia que abre un cobro (data-model «Tipos»; sin datos personales).
+DETALLES_INCIDENCIA = {
+    "sesion": "La operación de Stripe no es la registrada para este pago.",
+    "titular": "La cuenta o el cliente de Stripe del cobro no son los de este pago.",
+    "importe": "El importe cobrado no coincide con el esperado.",
+    "moneda": "El cobro no es en euros.",
+    "plan": "La modalidad del cobro no es la de este pago.",
+    "finalidad": "El concepto del cobro no es el de este pago.",
+    "pago_desconocido": "Stripe ha confirmado un cobro que no corresponde a ningún pago.",
+    "entorno": "Ha llegado un aviso del otro entorno de Stripe (pruebas o real).",
+    "cuenta_no_activa": "El cobro ha llegado para una cuenta suspendida o dada de baja.",
+    "pago_cerrado": "El cobro ha llegado para un pago anulado, caducado o que no se pudo iniciar.",
+    "concesion_fallida": "El cobro está registrado, pero la anualidad no se ha podido conceder.",
+    "duplicado": "Ha llegado un segundo cobro para un pago ya cobrado.",
+}
+
+
+def _entero(valor: str | None) -> int | None:
+    """Identificador numérico de los metadatos o de la referencia; `None` si no lo es."""
+    if valor is None or not valor.isdigit() or len(valor) > 18:
+        return None
+    return int(valor)
+
+
+def _pago_de_sesion(db: Session, sesion: SesionPago) -> Pago | None:
+    """El pago de una sesión, bloqueado: por los metadatos, la referencia o la sesión (R7)."""
+    pago_id = _entero(sesion.metadatos.get("pago_id")) or _entero(sesion.referencia)
+    if pago_id is not None:
+        pago = db.scalar(select(Pago).where(Pago.id == pago_id).with_for_update())
+        if pago is not None:
+            return pago
+    return db.scalar(select(Pago).where(Pago.stripe_checkout_id == sesion.id).with_for_update())
+
+
+def _cobrada(sesion: SesionPago) -> bool:
+    return sesion.estado == SESION_COMPLETADA and sesion.estado_cobro == COBRO_PAGADO
+
+
+def _incidencia(
+    db: Session,
+    tipo: str,
+    pago: Pago | None,
+    evento_id: int | None,
+    esperado: Any = None,
+    recibido: Any = None,
+    **referencias: Any,
+) -> None:
+    datos = {"esperado": esperado, "recibido": recibido, **referencias}
+    abrir_incidencia(
+        db,
+        tipo=tipo,
+        detalle=DETALLES_INCIDENCIA[tipo],
+        pago_id=pago.id if pago else None,
+        cuenta_id=pago.cuenta_id if pago else None,
+        evento_id=evento_id,
+        datos={k: v for k, v in datos.items() if v is not None},
+    )
+
+
+def _discrepancias(db: Session, pago: Pago, sesion: SesionPago) -> list[tuple[str, Any, Any]]:
+    """Las comprobaciones de FR-016 con lo esperado y lo recibido (R7), en ese orden."""
+    cuenta = db.get(Cuenta, pago.cuenta_id)
+    plan = db.get(PlanSocio, pago.plan_id) if pago.plan_id else None
+    fallos: list[tuple[str, Any, Any]] = []
+    if pago.stripe_checkout_id is not None and pago.stripe_checkout_id != sesion.id:
+        fallos.append(("sesion", pago.stripe_checkout_id, sesion.id))
+    cliente = cuenta.stripe_customer_id if cuenta else None
+    cuenta_meta = sesion.metadatos.get("cuenta_id")
+    if cuenta_meta != str(pago.cuenta_id) or sesion.cliente != cliente:
+        fallos.append(
+            (
+                "titular",
+                {"cuenta_id": pago.cuenta_id, "cliente": cliente},
+                {"cuenta_id": cuenta_meta, "cliente": sesion.cliente},
+            )
+        )
+    if sesion.importe_centimos != pago.importe_centimos:
+        fallos.append(("importe", pago.importe_centimos, sesion.importe_centimos))
+    if (sesion.moneda or "").lower() != MONEDA:
+        fallos.append(("moneda", MONEDA, sesion.moneda))
+    codigo = plan.codigo if plan else None
+    if sesion.metadatos.get("plan") != codigo:
+        fallos.append(("plan", codigo, sesion.metadatos.get("plan")))
+    if sesion.metadatos.get("finalidad") != pago.finalidad:
+        fallos.append(("finalidad", pago.finalidad, sesion.metadatos.get("finalidad")))
+    return fallos
+
+
+def _encolar_confirmacion(
+    db: Session, ajustes: Settings, pago: Pago, anualidad: Anualidad, alta: bool
+) -> None:
+    """Un solo correo de alta o de renovación por pago (FR-025, R19)."""
+    from app.services.cuentas import enlace  # `cuentas` importa `membresia`
+
+    cuenta = db.get(Cuenta, pago.cuenta_id)
+    socio = membresia.socio_de_cuenta(db, pago.cuenta_id)
+    plan = db.get(PlanSocio, anualidad.plan_id)
+    if cuenta is None or socio is None or plan is None or not cuenta.correo:
+        return
+    correo.encolar(
+        db,
+        cuenta.correo,
+        "cuota_alta" if alta else "cuota_renovacion",
+        {
+            "nombre": cuenta.nombre,
+            "numero": f"{socio.numero:04d}",
+            "modalidad": plan.nombre,
+            "hasta": a_iso(anualidad.fin),
+            "importe_centimos": anualidad.importe_centimos,
+            "carnet": enlace(ajustes, ""),
+            "pagos": enlace(ajustes, "pagos"),
+            "area": enlace(ajustes, ""),
+        },
+        cuenta_id=cuenta.id,
+        clave_unica=f"pago-{pago.id}-confirmacion",
+    )
+
+
+def _conceder(
+    db: Session, pago: Pago, ajustes: Settings, ahora: datetime, evento_id: int | None
+) -> Anualidad | None:
+    """Concede la anualidad con el único punto de alta de la 014, dentro de un `SAVEPOINT`.
+
+    Una regla de la 014 que lo impide (un solape, por ejemplo) no se arregla repitiendo el aviso:
+    se deshace solo el `SAVEPOINT` y queda la incidencia `concesion_fallida` (FR-018).
+    """
+    plan = db.get(PlanSocio, pago.plan_id) if pago.plan_id else None
+    if plan is None:
+        _incidencia(db, "concesion_fallida", pago, evento_id, motivo="El pago no tiene modalidad.")
+        return None
+    try:
+        with db.begin_nested():
+            # Las fechas se calculan ahora, al confirmarse, sin comprobar el inicio que se
+            # mostró antes de pagar (R8, US4.4).
+            return membresia.conceder_anualidad(
+                db,
+                pago.cuenta_id,
+                plan=plan.codigo,
+                origen="stripe",
+                importe_centimos=pago.cobrado_centimos or 0,
+                secreto=ajustes.secreto_carnet,
+                pago_id=pago.id,
+                ahora=ahora,
+            )
+    except (Conflicto, DatoInvalido) as exc:
+        motivo = exc.mensaje if isinstance(exc, Conflicto) else str(exc)
+        _incidencia(db, "concesion_fallida", pago, evento_id, motivo=motivo)
+        return None
+
+
+def aplicar_cobro(
+    db: Session,
+    sesion: SesionPago,
+    ajustes: Settings,
+    ahora: datetime | None = None,
+    evento_id: int | None = None,
+) -> int | None:
+    """Aplica un cobro confirmado por Stripe, una sola vez (research R7, FR-016–FR-026).
+
+    La llaman el aviso, la consulta del resultado, la anulación y la revisión de pendientes: el
+    bloqueo del pago los ordena y el segundo ve el cobro ya aplicado. Registra siempre el dinero;
+    concede la anualidad solo si todo coincide y la cuenta está activa, y si no, abre incidencias.
+    No hace `commit`. Devuelve el id del pago, o `None` si la sesión no corresponde a ninguno.
+    """
+    ahora = ahora or membresia.ahora_utc()
+    pago = _pago_de_sesion(db, sesion)
+    if pago is None:
+        if _cobrada(sesion):
+            _incidencia(
+                db,
+                "pago_desconocido",
+                None,
+                evento_id,
+                recibido=sesion.importe_centimos,
+                sesion=sesion.id,
+                payment_intent=sesion.payment_intent,
+            )
+        return None
+    if pago.estado in ESTADOS_COBRADOS:
+        otra_operacion = sesion.id != pago.stripe_checkout_id or (
+            sesion.payment_intent is not None
+            and sesion.payment_intent != pago.stripe_payment_intent_id
+        )
+        if _cobrada(sesion) and otra_operacion:
+            _incidencia(
+                db,
+                "duplicado",
+                pago,
+                evento_id,
+                esperado=pago.stripe_payment_intent_id,
+                recibido=sesion.payment_intent,
+                sesion=sesion.id,
+            )
+        return pago.id
+    if not _cobrada(sesion):
+        # Completada sin cobro: espera (improbable con solo tarjeta, P25).
+        misma = pago.stripe_checkout_id in (None, sesion.id)
+        completada_sin_cobro = (
+            sesion.estado == SESION_COMPLETADA and sesion.estado_cobro == COBRO_SIN_PAGAR
+        )
+        if misma and completada_sin_cobro and pago.estado == "pendiente":
+            pago.estado = "procesando"
+            db.flush()
+        return pago.id
+
+    fallos = _discrepancias(db, pago, sesion)
+    estado_previo = pago.estado
+    # El dinero se registra siempre, coincida o no (FR-023, FR-040).
+    if pago.stripe_checkout_id is None and not any(t == "sesion" for t, _, _ in fallos):
+        pago.stripe_checkout_id = sesion.id  # Stripe creó la sesión pero no llegó a responder
+    pago.estado = "pagado"
+    pago.cobrado_centimos = sesion.importe_centimos or 0
+    pago.pagado_en = ahora
+    pago.stripe_payment_intent_id = sesion.payment_intent
+    if sesion.url_recibo:
+        pago.url_recibo = sesion.url_recibo
+    db.flush()
+    for tipo, esperado, recibido in fallos:
+        _incidencia(db, tipo, pago, evento_id, esperado, recibido, sesion=sesion.id)
+    if estado_previo in ESTADOS_CERRADOS_SIN_COBRO:
+        _incidencia(db, "pago_cerrado", pago, evento_id, esperado=estado_previo, sesion=sesion.id)
+
+    anualidad = None
+    if not fallos:
+        cuenta = db.get(Cuenta, pago.cuenta_id)
+        if cuenta is None or cuenta.estado != "activa":
+            _incidencia(
+                db,
+                "cuenta_no_activa",
+                pago,
+                evento_id,
+                esperado="activa",
+                recibido=cuenta.estado if cuenta else None,
+            )
+        else:
+            alta = membresia.socio_de_cuenta(db, pago.cuenta_id) is None
+            anualidad = _conceder(db, pago, ajustes, ahora, evento_id)
+            if anualidad is not None:
+                pago.socio_id = anualidad.socio_id
+                _encolar_confirmacion(db, ajustes, pago, anualidad, alta)
+    if anualidad is not None:
+        confirmado = {"anualidad_id": anualidad.id, "en_revision": False}
+    else:
+        abiertas = db.scalars(
+            select(IncidenciaPago.tipo).where(
+                IncidenciaPago.pago_id == pago.id, IncidenciaPago.estado == "abierta"
+            )
+        ).all()
+        confirmado = {"incidencias": sorted(abiertas), "en_revision": True}
+    auditoria.registrar(db, "sistema", None, "pago.confirmado", "pago", pago.id, datos=confirmado)
+    db.flush()
+    return pago.id
+
+
+def marcar_caducado(db: Session, sesion: SesionPago, origen: str) -> int | None:
+    """La sesión de Stripe caducó: el pago pasa a `expirado` solo si seguía abierto (R10).
+
+    Nunca toca un pago cobrado (FR-020, US2.6). `origen`: `aviso`, `consulta` o `revision`.
+    """
+    pago = _pago_de_sesion(db, sesion)
+    if pago is None:
+        return None
+    if pago.estado in ESTADOS_ABIERTOS and pago.stripe_checkout_id in (None, sesion.id):
+        pago.estado = "expirado"
+        auditoria.registrar(
+            db, "sistema", None, "pago.caducado", "pago", pago.id, datos={"origen": origen}
+        )
+        db.flush()
+    return pago.id
+
+
+def _evento_bloqueado(db: Session, aviso: AvisoPasarela) -> EventoStripe:
+    """Registra el aviso una sola vez y lo bloquea: los repetidos esperan al primero (SC-003)."""
+    db.execute(
+        insert(EventoStripe)
+        .values(
+            stripe_event_id=aviso.id,
+            tipo=aviso.tipo[:100],
+            objeto_id=aviso.objeto_id,
+            modo_real=aviso.modo_real,
+        )
+        .on_conflict_do_nothing(index_elements=[EventoStripe.stripe_event_id])
+    )
+    return db.scalars(
+        select(EventoStripe)
+        .where(EventoStripe.stripe_event_id == aviso.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).one()
+
+
+def procesar_aviso(
+    db: Session, aviso: AvisoPasarela, ajustes: Settings, ahora: datetime | None = None
+) -> None:
+    """Procesa un aviso con la firma ya verificada, en una transacción (research R6).
+
+    Un aviso ya `procesado` o `ignorado` no hace nada (FR-019). No hace `commit`: la ruta lo
+    hace y solo entonces responde 2xx (FR-022).
+    """
+    ahora = ahora or membresia.ahora_utc()
+    evento = _evento_bloqueado(db, aviso)
+    if evento.estado in ("procesado", "ignorado"):
+        return
+    evento.intentos += 1
+    estado = "procesado"
+    pago_id = None
+    if aviso.modo_real != ajustes.stripe_modo_real:
+        # Sin enlazar a ningún pago: el `pago_id` de los metadatos es de otra base (US8.3).
+        estado = "ignorado"
+        _incidencia(
+            db,
+            "entorno",
+            None,
+            evento.id,
+            esperado="real" if ajustes.stripe_modo_real else "pruebas",
+            recibido="real" if aviso.modo_real else "pruebas",
+            evento=aviso.id,
+            objeto=aviso.objeto_id,
+        )
+    elif aviso.tipo == AVISO_SESION_COMPLETADA and aviso.sesion is not None:
+        pago_id = aplicar_cobro(db, aviso.sesion, ajustes, ahora, evento_id=evento.id)
+    elif aviso.tipo == AVISO_SESION_CADUCADA and aviso.sesion is not None:
+        pago_id = marcar_caducado(db, aviso.sesion, "aviso")
+    else:
+        estado = "ignorado"  # cualquier otro tipo (FR-021)
+    evento.estado, evento.procesado_en, evento.pago_id = estado, ahora, pago_id
+    evento.ultimo_error = None
+    db.flush()
+
+
+def registrar_error_aviso(db: Session, aviso: AvisoPasarela, exc: BaseException) -> None:
+    """Tras un fallo y su `rollback`, deja el aviso en `error` en otra transacción (R6, FR-018).
+
+    Cuenta el intento y guarda el error resumido, nunca el cuerpo. Un aviso que otro proceso ya
+    completó no se toca. Hace `commit`.
+    """
+    error = resumir_error(exc)
+    db.execute(
+        insert(EventoStripe)
+        .values(
+            stripe_event_id=aviso.id,
+            tipo=aviso.tipo[:100],
+            objeto_id=aviso.objeto_id,
+            modo_real=aviso.modo_real,
+            estado="error",
+            intentos=1,
+            ultimo_error=error,
+        )
+        .on_conflict_do_update(
+            index_elements=[EventoStripe.stripe_event_id],
+            set_={
+                "estado": "error",
+                "intentos": EventoStripe.intentos + 1,
+                "ultimo_error": error,
+            },
+            where=EventoStripe.estado.not_in(("procesado", "ignorado")),
+        )
+    )
+    db.commit()

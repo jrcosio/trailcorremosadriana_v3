@@ -261,7 +261,7 @@ devuelve la `checkout_url`; cualquier campo de más da 400 y no crea nada.
 
 ### Tests for User Story 2
 
-- [ ] T038 [P] [US2] Escribir `backend/tests/test_pagos_webhook.py`:
+- [X] T038 [P] [US2] Escribir `backend/tests/test_pagos_webhook.py`:
   - alta: el pago pasa a `pagado` con `pagado_en` y `cobrado_centimos`; número de socio siguiente; anualidad de doce meses desde la confirmación con origen `stripe` y `pago_id`; carnet; correo `cuota_alta` encolado; auditoría `pago.confirmado` (US2.1);
   - diez avisos iguales en serie y diez a la vez (diez hilos, cada uno con su `TestClient`) → un pago cobrado, una anualidad, un correo y un evento `procesado` con sus intentos (SC-003);
   - avisos distintos del mismo pago, en cualquier orden, y la caducidad después del cobro → el pago sigue cobrado (US2.3, US2.6, FR-020);
@@ -272,12 +272,14 @@ devuelve la `checkout_url`; cualquier campo de más da 400 y no crea nada.
   - el evento guarda solo los campos de data-model (sin cuerpo ni firma, FR-015);
   - sin secreto de avisos → 503; con `PAGOS_ACTIVOS=no` y credenciales → se procesa (FR-048); con el área apagada → 404;
   - la ruta no exige sesión, Origin ni CSRF.
-- [ ] T039 [P] [US2] Añadir las plantillas `cuota_alta` («Ya eres socio de la Asociación Peñasagra») y `cuota_renovacion` («Hemos renovado tu cuota») a `backend/app/correo/plantillas.py` (R19), en texto y HTML, con el número, la modalidad, la vigencia en Europe/Madrid, el importe y los enlaces a Mi perfil y a Mis pagos, sin referencias de Stripe ni datos de tarjeta; probarlas en `backend/tests/test_correo.py`
+
+  Evidencia (2026-12-21): `test_pagos_webhook.py` con 24 casos (17 pruebas; la firma en seis variantes, también el cuerpo vacío, y la configuración en tres), más un cobro de un pago anulado que se aplica con `pago_cerrado` (FR-023), un aviso del otro entorno con la incidencia `entorno` y el error sin secretos en `ultimo_error`; todos correctos
+- [X] T039 [P] [US2] Añadir las plantillas `cuota_alta` («Ya eres socio de la Asociación Peñasagra») y `cuota_renovacion` («Hemos renovado tu cuota») a `backend/app/correo/plantillas.py` (R19), en texto y HTML, con el número, la modalidad, la vigencia en Europe/Madrid, el importe y los enlaces a Mi perfil y a Mis pagos, sin referencias de Stripe ni datos de tarjeta; probarlas en `backend/tests/test_correo.py`. Hecho: «Ver mi carnet» lleva al inicio del área, donde está el carnet (014); solo hechos, sin frases de cortesía. Evidencia: 8 casos nuevos (las dos plantillas, con la fecha en hora peninsular, y `importe_en_euros` en seis importes) y las dos entran en la prueba común de texto, HTML y escape
 
 ### Implementation for User Story 2
 
-- [ ] T040 [US2] Implementar en `backend/app/services/pagos.py` `procesar_aviso(db, aviso, pasarela, ajustes, ahora)` (R6): `INSERT … ON CONFLICT` y `FOR UPDATE` del evento con `data-model.md` `EventoStripe.stripe_event_id`, `EventoStripe.tipo`, `EventoStripe.objeto_id`, `EventoStripe.modo_real`, `EventoStripe.estado`, `EventoStripe.intentos`, `EventoStripe.procesado_en` y `EventoStripe.pago_id`; salida inmediata si ya está `procesado` o `ignorado`; comprobación del entorno (incidencia `entorno`); reparto por tipo
-- [ ] T041 [US2] Implementar `aplicar_cobro(db, sesion, pasarela, ajustes, ahora, evento_id=None)` (R7, R8):
+- [X] T040 [US2] Implementar en `backend/app/services/pagos.py` `procesar_aviso(db, aviso, pasarela, ajustes, ahora)` (R6): `INSERT … ON CONFLICT` y `FOR UPDATE` del evento con `data-model.md` `EventoStripe.stripe_event_id`, `EventoStripe.tipo`, `EventoStripe.objeto_id`, `EventoStripe.modo_real`, `EventoStripe.estado`, `EventoStripe.intentos`, `EventoStripe.procesado_en` y `EventoStripe.pago_id`; salida inmediata si ya está `procesado` o `ignorado`; comprobación del entorno (incidencia `entorno`); reparto por tipo. Hecho: sin el argumento `pasarela`, porque aplicar el aviso no llama a Stripe (el recibo llega con la consulta, US3); `registrar_error_aviso` deja el aviso en `error` en otra transacción con `ON CONFLICT … DO UPDATE` que no toca uno ya `procesado`
+- [X] T041 [US2] Implementar `aplicar_cobro(db, sesion, pasarela, ajustes, ahora, evento_id=None)` (R7, R8):
   - localizar y bloquear el pago por los metadatos (o `pago_desconocido`); salir si el cobro ya está aplicado (`duplicado` si las referencias difieren); `procesando` con `unpaid`;
   - las seis comprobaciones con su incidencia;
   - registrar siempre el dinero: `data-model.md` `Pago.estado`, `Pago.cobrado_centimos`, `Pago.pagado_en`, `Pago.stripe_payment_intent_id` y `Pago.stripe_checkout_id`, con `pago_cerrado` si estaba cerrado;
@@ -285,9 +287,11 @@ devuelve la `checkout_url`; cualquier campo de más da 400 y no crea nada.
   - encolar el correo con `clave_unica="pago-<id>-confirmacion"` y auditar `pago.confirmado`.
 
   Implementar también `marcar_caducado(db, sesion, origen)` (R10): solo un pago `pendiente` o `procesando` pasa a `expirado`
-- [ ] T042 [US2] Implementar `POST /api/stripe/webhook` en `backend/app/api/stripe_webhook.py` (R6): manejador `async def` que lee el cuerpo en bruto (413 por encima de 256 KiB), 503 sin secreto, 400 `{"error": "Firma no válida."}` con `FirmaInvalida`, y el procesamiento con `run_in_threadpool` en una sesión propia; ante una excepción, `rollback`, el evento en `error` en otra transacción y 500; 200 `{"recibido": true}` solo tras el commit (FR-022)
-- [ ] T043 [US2] Ampliar `frontend/scripts/verificar-area-pagos.mjs` con los avisos firmados por el script (HMAC-SHA256 con el secreto ficticio, `node:crypto`) enviados a `/api/stripe/webhook` a través de Caddy: un pago sembrado con su `cs_…` pasa a `pagado` con anualidad, socio y correo (comprobados por SQL y en Mailpit); el mismo aviso repetido no cambia nada; uno con la firma alterada da 400 sin efecto
-- [ ] T044 [US2] Seguimiento de US2 en los tres documentos; commit `feat(015): avisos de Stripe y concesión de la anualidad una sola vez (US2)`
+
+  Hecho: `aplicar_cobro(db, sesion, ajustes, ahora, evento_id)`, también sin `pasarela`. Además de los metadatos y la referencia, localiza el pago por su `cs_…`. `pago_cerrado` no impide conceder (FR-023: «se aplica si todo lo demás coincide»). La auditoría `pago.confirmado` lleva la anualidad o las incidencias abiertas y `en_revision`
+- [X] T042 [US2] Implementar `POST /api/stripe/webhook` en `backend/app/api/stripe_webhook.py` (R6): manejador `async def` que lee el cuerpo en bruto (413 por encima de 256 KiB), 503 sin secreto, 400 `{"error": "Firma no válida."}` con `FirmaInvalida`, y el procesamiento con `run_in_threadpool` en una sesión propia; ante una excepción, `rollback`, el evento en `error` en otra transacción y 500; 200 `{"recibido": true}` solo tras el commit (FR-022). Hecho: el cuerpo se lee por trozos y se corta al pasar de 256 KiB (también si `Content-Length` ya lo anuncia), antes de comprobar la configuración y la firma
+- [X] T043 [US2] Ampliar `frontend/scripts/verificar-area-pagos.mjs` con los avisos firmados por el script (HMAC-SHA256 con el secreto ficticio, `node:crypto`) enviados a `/api/stripe/webhook` a través de Caddy: un pago sembrado con su `cs_…` pasa a `pagado` con anualidad, socio y correo (comprobados por SQL y en Mailpit); el mismo aviso repetido no cambia nada; uno con la firma alterada da 400 sin efecto. Evidencia (2026-12-21): 15/15 OK con US1; el correo «Ya eres socio de la Asociación Peñasagra» llega a Mailpit una sola vez; la firma alterada y la de otro secreto dan 400 «Firma no válida.» sin registrar el aviso; la limpieza retira también las incidencias, su auditoría y los avisos de la pasada
+- [X] T044 [US2] Seguimiento de US2 en los tres documentos; commit `feat(015): avisos de Stripe y concesión de la anualidad una sola vez (US2)`
 
 ---
 
