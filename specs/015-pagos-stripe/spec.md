@@ -314,7 +314,7 @@ concedida, y que una exportación genera un CSV seguro y queda auditada.
    pagos, del más reciente al más antiguo y paginados, con:
    - la persona y su número de socio;
    - la modalidad, el concepto (alta o renovación) y la renovación (manual);
-   - el importe y la moneda;
+   - el importe esperado y, si difiere, el cobrado, con la moneda;
    - las fechas de creación y de confirmación;
    - el estado en palabras;
    - el importe reembolsado;
@@ -433,7 +433,11 @@ panel sigue funcionando.
 - **Recibo no disponible todavía**: el pago se muestra sin «Ver recibo» hasta que exista.
 - **Pago cobrado y en revisión**: no cuenta como alta ni renovación, sí como dinero recibido.
 - **Área apagada**: Mi membresía, Mis pagos, el resultado, las rutas nuevas del panel y la
-  recepción de avisos de Stripe responden 404, igual que el resto del área.
+  recepción de avisos de Stripe responden 404, igual que el resto del área. Stripe repite los
+  avisos rechazados durante unos días; al encender el área, los cobros que falten se recuperan con
+  la consulta del resultado o con la revisión de pendientes (FR-036).
+- **Segundo cobro para un pago ya cobrado** (otra operación de Stripe con el mismo pago local):
+  no concede otra anualidad; se abre una incidencia con lo recibido.
 - **Cuenta sin verificar con un enlace a Mi membresía**: ve el aviso de verificar el correo, no el
   pago.
 - **Persona que vuelve de Stripe en otro navegador o dispositivo**: tras entrar con su cuenta, ve
@@ -459,10 +463,11 @@ panel sigue funcionando.
   (P27).
 - **FR-003**: Para iniciar un pago, el navegador MUST enviar solo la modalidad y la renovación
   (`manual`). El servidor MUST rechazar con 400, nombrando el campo, cualquier importe, cuenta,
-  finalidad o estado recibidos, y MUST tomar el importe y el precio del plan.
+  finalidad, estado u otro campo no previsto, y MUST tomar el importe y el precio del plan.
 - **FR-004**: Iniciar un pago MUST exigir sesión de corredor, correo verificado, cuenta activa,
   membresía no suspendida y los pagos en línea disponibles (FR-047). Si falta algo, MUST rechazarse
-  con el motivo y sin crear nada.
+  con el motivo y sin crear nada. Cada cuenta MUST poder iniciar como mucho 10 pagos por hora; por
+  encima, 429 con el tiempo de espera.
 - **FR-005**: El plan elegido MUST estar visible, admitir la renovación manual y tener importe y
   precio de pago único. Si no, MUST rechazarse con el motivo (409).
 - **FR-006**: MUST rechazarse un pago nuevo si la cuenta ya tiene otro abierto (FR-030) o si ya
@@ -472,13 +477,19 @@ panel sigue funcionando.
 - **FR-008**: El sistema MUST registrar el pago local como pendiente, con el importe, la moneda, el
   plan y la finalidad, **antes** de crear la operación en Stripe.
 - **FR-009**: La operación de Stripe MUST crearse con una clave de idempotencia estable para ese
-  pago, en modo de pago único, solo con tarjeta (P25), y con metadatos mínimos: el identificador
-  del pago local, su finalidad y la cuenta. Nunca el correo, el nombre ni otro dato personal.
+  pago, en modo de pago único, solo con tarjeta (P25), y con metadatos mínimos, repetidos en el
+  cobro: el identificador del pago local, su finalidad, la cuenta y el código de la modalidad
+  (para comprobar el plan, FR-016). El cliente de Stripe solo lleva el identificador de la cuenta.
+  Nunca el correo, el nombre ni otro dato personal.
 - **FR-010**: La finalidad MUST ser «alta» si la cuenta nunca fue socia y «renovación» en otro
-  caso.
+  caso. Se fija al iniciar el pago y no cambia. El correo de confirmación MUST corresponder a lo
+  que ocurra al confirmarse: de alta si la cuenta pasa entonces a ser socia, de renovación si ya lo
+  era.
 - **FR-011**: Si Stripe falla al crear la operación, el pago local MUST quedar en un estado del
   que se pueda salir: reintentarlo reutiliza la misma clave de idempotencia y nunca produce dos
-  operaciones cobrables.
+  operaciones cobrables. Si Stripe rechaza la petición (por ejemplo, por un precio archivado), el
+  pago MUST quedar «No se pudo iniciar» y la persona ve el mismo mensaje. Como Stripe solo recuerda la clave un día, un pago sin operación con 23
+  horas o más MUST darse por fallido en lugar de reintentarse.
 - **FR-012**: La respuesta al iniciar el pago MUST devolver solo el identificador del pago local
   y la dirección de la página de Stripe.
 
@@ -488,26 +499,36 @@ panel sigue funcionando.
   firma válida o por una consulta del servidor a Stripe. Ni la dirección de retorno, ni un
   parámetro, ni un botón, ni un recibo la conceden.
 - **FR-014**: La recepción de avisos MUST verificar la firma sobre el cuerpo original, antes de
-  interpretarlo, con el secreto del entorno. Un aviso sin firma válida MUST rechazarse (400) sin
-  ningún otro efecto. No MUST exigir sesión, Origin ni CSRF; el resto de rutas los conservan.
+  interpretarlo, con el secreto del entorno. Un aviso sin firma válida, o con una marca de tiempo
+  firmada de más de cinco minutos, MUST rechazarse (400) sin ningún otro efecto: ni registro del
+  aviso, ni incidencia, ni cambio en el pago. Un cuerpo de más de 256 KiB MUST rechazarse (413)
+  antes de verificarlo. Sin el secreto de avisos configurado, MUST no procesarse nada y
+  responderse con un error que Stripe repita (503). No MUST exigir sesión, Origin ni CSRF; el
+  resto de rutas los conservan.
 - **FR-015**: Cada aviso MUST registrarse una sola vez por su identificador, con su tipo, el
   objeto al que se refiere, el entorno, las fechas, el resultado y el número de intentos, sin
   guardar el aviso completo ni datos del medio de pago.
 - **FR-016**: Antes de conceder, el sistema MUST comprobar:
   - que el entorno (pruebas o real) coincide con el configurado;
-  - que existe el pago local, es de esa cuenta y de ese cliente de Stripe;
+  - que existe el pago local, es de esa cuenta y de ese cliente de Stripe, y que la operación de
+    Stripe es la registrada para él;
   - que el importe y la moneda coinciden con el pago;
   - que el plan y la finalidad coinciden;
   - que el cobro está realmente pagado.
 - **FR-017**: Si alguna comprobación falla, el sistema MUST no conceder nada y MUST abrir una
-  incidencia con el tipo, lo esperado y lo recibido (US8).
+  incidencia con el tipo, lo esperado y lo recibido (US8). Como mucho una incidencia abierta por
+  pago y tipo: un aviso repetido no la duplica.
 - **FR-018**: La aplicación de un cobro MUST hacerse en una sola transacción: bloquear el pago,
   comprobar si ya se aplicó, marcarlo pagado con la fecha, conceder la anualidad mediante el único
-  punto de alta de la 014, encolar el correo y marcar el aviso como procesado. Si algo falla, no
-  MUST quedar nada aplicado y el aviso MUST responderse con error para que Stripe lo repita.
+  punto de alta de la 014, encolar el correo y marcar el aviso como procesado. Si algo falla por
+  una causa pasajera, no MUST quedar nada aplicado y el aviso MUST responderse con error para que
+  Stripe lo repita. Si la anualidad no se puede conceder por una regla de la 014 (por ejemplo, un
+  solape), el cobro MUST registrarse sin anualidad y con una incidencia, como en FR-017, para que
+  el aviso no se repita sin fin.
 - **FR-019**: La aplicación MUST ser idempotente por el identificador del aviso y por
   restricciones únicas de negocio: la operación de Stripe, el cobro y la relación anualidad–pago.
-  Avisos distintos del mismo pago MUST aplicarlo una sola vez.
+  Avisos distintos del mismo pago MUST aplicarlo una sola vez, y también el aviso, la consulta
+  del resultado, la anulación y la revisión de pendientes cuando coinciden.
 - **FR-020**: Un aviso antiguo de fallo o de caducidad MUST no convertir en impagado un pago
   cobrado. Ante la duda, el sistema MUST consultar el estado actual en Stripe.
 - **FR-021**: El sistema MUST tratar estos avisos:
@@ -533,8 +554,8 @@ panel sigue funcionando.
   pago de forma espaciada durante aproximadamente un minuto. Después MUST indicar que sigue
   pendiente de confirmar y enlazar a Mis pagos y al inicio.
 - **FR-028**: La consulta del estado de un pago MUST devolver el estado confirmado y, si se
-  concedió, el número de socio y el fin de la vigencia. Si el pago es de otra cuenta, MUST
-  responder 404.
+  concedió, el número de socio y el fin de la vigencia. Si el pago es de otra cuenta, la
+  consulta, la página de resultado y la anulación MUST responder 404, como si no existiera.
 - **FR-029**: Si un pago sigue pendiente cuando se consulta, el servidor MAY preguntar a Stripe
   por esa operación, como mucho una vez cada pocos segundos por pago, y aplicarla con FR-016 a
   FR-020.
@@ -542,9 +563,11 @@ panel sigue funcionando.
   esté, el inicio del área MUST ofrecer «Consultar el estado» y Mi membresía, «Continuar el pago»
   y «Anularlo» (P26).
 - **FR-031**: Al volver sin sesión, la página MUST pedir el acceso y volver después a la consulta
-  del mismo pago. La cookie de sesión con `SameSite=Strict` MUST no impedirlo.
-- **FR-032**: El retorno de cancelación MUST mostrar «Pago no completado», sin activar nada, con
-  las acciones de FR-030.
+  del mismo pago. La cookie de sesión con `SameSite=Strict` MUST no impedirlo, sin relajarse. El
+  destino tras el acceso MUST limitarse a la página de resultado con un identificador numérico;
+  cualquier otro destino lleva al inicio del área.
+- **FR-032**: El retorno de cancelación MUST mostrar «Pago no completado», sin activar ni anular
+  nada (solo cambia lo que se muestra), con las acciones de FR-030.
 
 **Pago abierto (P26)**
 
@@ -556,7 +579,8 @@ panel sigue funcionando.
 - **FR-035**: Un pago anulado o caducado MUST no conceder nada y MUST permitir iniciar otro.
 - **FR-036**: Una orden de operador MUST revisar los pagos pendientes con más de un día de
   antigüedad, consultar su estado real en Stripe y confirmarlos o darlos por caducados con las
-  mismas reglas. Lanzarla varias veces MUST no producir efectos adicionales.
+  mismas reglas. Lanzarla varias veces MUST no producir efectos adicionales. En la 015 la lanza
+  el operador a mano; la 017 la incluirá en la tarea programada.
 - **FR-037**: La baja de una cuenta (013) MUST intentar anular su pago abierto. Si no lo
   consigue, MUST completarse igualmente, y un cobro posterior seguirá FR-024.
 
@@ -579,14 +603,15 @@ panel sigue funcionando.
   la anualidad concedida, los avisos recibidos (tipo, fecha y resultado) y sus incidencias, sin
   secretos ni datos del medio de pago.
 - **FR-043**: La exportación MUST descargar en CSV el filtro actual, con las celdas protegidas
-  contra fórmulas, y MUST auditarse con los filtros y el número de filas, sin el texto buscado.
+  contra fórmulas y los datos mínimos (sin correo, cliente de Stripe ni referencia del cobro), y MUST auditarse con los filtros y el número de filas, sin el texto buscado.
 - **FR-044**: «Incidencias» MUST listar las incidencias, primero las abiertas, y permitir
   resolver una con una nota de 3 a 500 caracteres, que queda auditada con el administrador.
   Resolverla MUST no cambiar el pago ni conceder nada.
 - **FR-045**: El panel MUST no ofrecer ninguna forma de marcar un pago como cobrado, crear un
   pago, fabricar una confirmación o cambiar un importe histórico.
 - **FR-046**: El resumen del área MUST mostrar, para el periodo elegido:
-  - las cuotas cobradas en línea (número e importe bruto), el importe reembolsado y el neto;
+  - las cuotas cobradas en línea (número e importe bruto), situadas en el periodo por la fecha de
+    confirmación del cobro, el importe reembolsado y el neto;
   - en su propia línea, las anualidades registradas por administración (014);
   - los pagos pendientes y las incidencias abiertas.
 
@@ -610,15 +635,19 @@ panel sigue funcionando.
 - **FR-050**: El panel MUST mostrar si los pagos en línea están desactivados, sin configurar o
   activos, y en qué entorno, sin mostrar ningún secreto.
 - **FR-051**: En producción con los pagos activados, la aplicación MUST no arrancar sin la clave
-  de Stripe y el secreto de los avisos.
+  de Stripe y el secreto de los avisos, ni con alguno que no tenga el formato que le corresponde
+  (clave secreta o restringida; secreto de avisos). El mensaje MUST nombrar solo las variables.
 - **FR-052**: El doble de la pasarela MUST existir solo dentro de las pruebas automáticas. Ninguna
   variable ni opción MUST permitir activarlo en un entorno desplegado.
 
 **Seguridad, privacidad y transversales**
 
 - **FR-053**: Las claves de Stripe MUST vivir solo en variables de entorno y nunca aparecer en
-  registros, respuestas, capturas ni documentos.
-- **FR-054**: La web MUST no recibir ni mostrar datos de tarjeta. Las respuestas al corredor y al
+  registros, respuestas, capturas, documentos, el repositorio ni las imágenes de contenedor. Los
+  errores de Stripe MUST resumirse (tipo y mensaje corto, sin cabeceras ni la respuesta completa)
+  antes de guardarse o registrarse.
+- **FR-054**: La web MUST no recibir ni mostrar datos de tarjeta: ni el número, ni sus últimas
+  cifras, ni la marca, ni la caducidad. Las respuestas al corredor y al
   panel MUST usar esquemas propios, sin la entidad completa.
 - **FR-055**: Una cookie de corredor MUST no abrir las rutas del panel, y una de administrador no
   MUST abrir las del corredor.
@@ -634,13 +663,15 @@ panel sigue funcionando.
 - **FR-060**: El estado efectivo de la membresía MUST ser «Pendiente de pago» para una cuenta que
   nunca fue socia y tiene su primer pago abierto (estado `pendiente` de la 014).
 - **FR-061**: Cada pago, su confirmación, su anulación, su caducidad, cada incidencia y su
-  resolución MUST quedar en la auditoría, con el actor (cuenta, sistema o administrador).
+  resolución MUST quedar en la auditoría, con el actor (cuenta, sistema o administrador), sin
+  secretos, datos de tarjeta ni correos.
 
 ### Key Entities
 
 - **Pago**: una operación de cobro de una cuenta. Guarda la finalidad (alta o renovación de la
-  cuota; los pedidos de artículos llegarán en la 022), la modalidad, la renovación, el importe y
-  la moneda, lo reembolsado, el estado, las referencias de Stripe, la dirección para continuarlo,
+  cuota; los pedidos de artículos llegarán en la 022), la modalidad, la renovación, el importe
+  esperado (copiado del plan al iniciar) y el cobrado (el que confirma Stripe), la moneda, lo
+  reembolsado, el estado, las referencias de Stripe, la dirección para continuarlo,
   la fecha de cobro, un motivo de fallo resumido y el recibo. Nunca se borra.
 - **Aviso de Stripe**: el registro mínimo de cada aviso recibido, con su identificador único, el
   tipo, el objeto, el entorno, el resultado y los intentos. Sin el contenido completo.
@@ -661,8 +692,10 @@ panel sigue funcionando.
   número de socio en menos de 10 segundos desde que vuelve a la web.
 - **SC-003**: Diez avisos repetidos del mismo cobro, en serie o a la vez, dejan exactamente un
   pago cobrado, una anualidad y un correo, en el 100 % de las ejecuciones de la prueba.
-- **SC-004**: Ninguna variante de retorno manipulado, parámetro, aviso sin firma o aviso
-  alterado activa una membresía (0 activaciones en todas las variantes probadas).
+- **SC-004**: Ninguna variante de manipulación activa una membresía (0 activaciones en todas las
+  variantes probadas): retorno con el identificador de otra cuenta o de un pago no cobrado,
+  retorno de cancelación, parámetros añadidos, aviso sin firma, con el cuerpo alterado, firmado
+  con otro secreto o con una marca de tiempo de más de cinco minutos.
 - **SC-005**: Una renovación con anualidad vigente empieza exactamente en el fin de la vigente
   (0 segundos de diferencia), y tras caducar, en el instante de la confirmación.
 - **SC-006**: El 100 % de los casos de discrepancia probados (importe, moneda, plan, finalidad,
@@ -695,10 +728,19 @@ panel sigue funcionando.
   esperar.
 - **Espera en «Verificando el pago»**: consultas espaciadas durante un minuto aproximadamente.
 - **Solo tarjeta** (P25): sin métodos diferidos, así que un cobro completado está pagado en el
-  acto. Los estados `procesando` y `fallido` quedan para el fallo al crear la operación y para la
-  022 y la 016.
+  acto. `fallido` es el pago cuya operación Stripe rechazó crear, o que se quedó sin ella 23 horas
+  o más; `procesando`, una operación completada sin cobro, improbable con solo tarjeta.
 - **Cliente de Stripe**: se crea uno por cuenta la primera vez que paga, sin correo, nombre ni
   datos personales en sus metadatos. La persona escribe su correo en la página de Stripe.
+- **Clave restringida**: se recomienda una clave restringida de Stripe con solo lo que la feature
+  usa: escritura de clientes y de sesiones de Checkout, y lectura de precios, pagos y cobros (para
+  el recibo). Se documenta en la guía de operación.
+- **Tiempo de espera**: cada llamada a Stripe espera como mucho 10 segundos; después se trata
+  como «Stripe no responde».
+- **Pago en revisión**: la asociación lo resuelve fuera del sistema y lo explica en la nota al
+  resolver la incidencia. Si procede conceder la anualidad, la registra como cortesía (importe 0
+  y, en el motivo, el número del pago), para no contar dos veces el dinero; si procede devolverlo,
+  lo hace en Stripe (la 016 lo reflejará).
 - **Una anualidad por delante**: no se puede pagar otra mientras haya una anualidad futura ya
   pagada a continuación de la vigente. Evita cobros dobles por error.
 - **Membresía suspendida**: no puede iniciar pagos; si se confirma uno iniciado antes, la

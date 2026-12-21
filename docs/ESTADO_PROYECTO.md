@@ -58,6 +58,20 @@
       la validación, `.env.stripe-pruebas` (ignorado por Git y Docker).
 
     BASE_COMUN §5–§7 y §9 actualizados en el mismo commit.
+  - `checklist` ✅: revisión de autor antes de `tasks`, con dos checklists (ROADMAP del área
+    §3.6):
+    - `seguridad-privacidad.md`, 41/41: veinte huecos corregidos en la spec (tolerancia de cinco
+      minutos y 256 KiB en los avisos, 503 sin el secreto, límite de 10 inicios por hora, 404 de
+      lo ajeno también al anular, destino cerrado tras el acceso, metadatos cerrados con el
+      código de la modalidad, CSV y auditoría sin datos de más, clave restringida…);
+    - `pagos.md`, 38/38: diez huecos corregidos, entre ellos un conflicto en FR-018 (un fallo de
+      negocio al conceder se registra con incidencia en vez de repetirse sin fin), el rechazo de
+      Stripe al iniciar («No se pudo iniciar»), una incidencia abierta por pago y tipo y los
+      cobros situados en el periodo por la fecha de confirmación.
+
+    Una deducción que conviene que el propietario conozca: un pago cobrado y en revisión se
+    resuelve fuera del sistema; si procede dar la anualidad, se registra como cortesía (importe 0
+    y el número del pago en el motivo) para no contar dos veces el dinero.
 - **014-membresia-carnet ✅** (rama `014-membresia-carnet`, fusionada en `main` con `--no-ff` el
   2026-12-21, y subida a `origin` el mismo día): planes, anualidades, carnet y verificador. Ciclo
   SDD completo:

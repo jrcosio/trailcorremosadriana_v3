@@ -44,3 +44,8 @@
   librerías ni estructuras de código.
 - Los criterios de éxito se miden sin conocer la implementación: pulsaciones, segundos, recuentos
   independientes, variantes manipuladas y la prueba en modo de pruebas de Stripe.
+- Tras `/speckit-checklist` (2026-12-21), la revisión de `seguridad-privacidad.md` y `pagos.md`
+  precisó treinta requisitos sin cambiar el alcance (detalle en las notas de cada checklist). Los
+  códigos 413, 429 y 503 y los límites (cinco minutos, 256 KiB, 10 por hora, 10 segundos, 23
+  horas) se añaden por la misma razón que los demás códigos: son parte del contrato visible. Los
+  16 elementos de esta checklist siguen cumpliéndose.

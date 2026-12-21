@@ -109,9 +109,9 @@ Desviaciones documentadas, sin conflicto con la constitución:
 - **El doble fuera de `app/`** (R2): la ficha §9 lo proponía en `app/pagos/simulada.py`. En
   `backend/tests/pasarela_simulada.py` no entra en la imagen `runtime` (que solo copia `app/`),
   así que FR-052 se cumple por construcción.
-- **Metadatos de Stripe**: además de pago, cuenta y finalidad (FR-009), el código del plan
-  (`base` o `colaborador`), para comprobar el plan sin otra llamada (FR-016). No es un dato
-  personal (R5).
+- **Metadatos de Stripe**: además de pago, cuenta y finalidad, el código del plan (`base` o
+  `colaborador`), para comprobar el plan sin otra llamada (FR-016). No es un dato personal (R5).
+  FR-009 lo recoge desde la revisión de seguridad.
 - **Dinero registrado aunque no se conceda** (R7): un cobro con discrepancias queda `pagado` sin
   anualidad («en revisión»), para que la contabilidad cuadre con Stripe. Es la precisión de la
   sesión de aclaraciones.
