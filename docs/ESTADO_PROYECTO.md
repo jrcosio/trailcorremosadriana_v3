@@ -4,14 +4,14 @@
 
 ## Punto de continuidad
 
-- **Estado**: features 001–011 y 013 terminadas y fusionadas en `main` (la 013, el 2026-12-21,
-  sin push). Repositorio publicado en `origin` (GitHub) el 2026-11-20 a petición del propietario:
-  `main` y las ramas de feature de entonces.
+- **Estado**: features 001–011 y 013 terminadas y fusionadas en `main` (la 013, el 2026-12-21).
+  Repositorio publicado en `origin` (GitHub) a petición del propietario: `main` y las ramas de
+  feature el 2026-11-20; `main` y `013-area-cuentas`, el 2026-12-21.
 - **Siguiente feature**: **014-membresia-carnet** (planes, anualidades, carnet y verificador), sin
   empezar. Se lanza como indica el §3 de `docs/socios/ROADMAP.md`. `.specify/feature.json` sigue
   apuntando a `specs/013-area-cuentas` hasta que `/speckit-specify` cree la 014.
-- **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` el
-  2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
+- **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` y subida a
+  `origin` el 2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
     Referencias previas, antes de tocar nada:
     - `capturas/antes-013`: 44 capturas, sin desbordamiento;
@@ -169,7 +169,8 @@
     sesiones; la migración sobre una base poblada, y `/api/content` sin datos privados. Los
     criterios de BASE_COMUN §10 y de la ficha §11 tienen todos evidencia.
   - **Cierre ✅** (T106): cuenta temporal `verificacion013` retirada de la base local (con sus
-    sesiones), 013 ✅ en los dos roadmaps y merge `--no-ff` a `main`, sin push. Dos
+    sesiones), 013 ✅ en los dos roadmaps y merge `--no-ff` a `main`. Después, push de `main` y
+    de la rama a petición del propietario. Dos
     observaciones que no se han cambiado están en «Avisos técnicos menores» (el `HEAD` de una
     ruta inexistente y el error 535 del SMTP).
 - **012-ajustes-revision** (rama `012-ajustes-revision`), en pausa desde que empezó la 013. Recoge
@@ -425,8 +426,7 @@
   3. Los ajustes de la web y del panel aprobados siguen entrando como historias de la 012; para
      volver a ella se restaura `.specify/feature.json`.
 - **Pendiente del propietario**: despliegue y datos de lanzamiento (ver «Bloqueos»). Los push
-  siguientes (`main` y `013-area-cuentas` aún no están en `origin`), solo cuando el propietario
-  los pida.
+  siguientes, solo cuando el propietario los pida.
 
 ## Features
 
