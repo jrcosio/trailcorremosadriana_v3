@@ -654,8 +654,8 @@ otra, y la anualidad sigue en el historial como revocada y auditada.
   - la web pública, idéntica.
 
   Al terminar, volver a encender el área.
-- [ ] T097 Ejecutar `/speckit-converge` y completar las tareas que añada hasta cumplir BASE_COMUN §10 y la ficha §11
-- [ ] T098 Cierre:
+- [X] T097 Ejecutar `/speckit-converge` y completar las tareas que añada hasta cumplir BASE_COMUN §10 y la ficha §11. Resultado: convergido, sin tareas nuevas. Se revisaron FR-001–FR-055, SC-001–SC-012, los 14 casos límite, las decisiones del plan y la constitución. Comprobación en vivo: el registro de la API escribe `/api/area/verificar/…` y no el token.
+- [X] T098 Cierre:
   - retirar la cuenta temporal `verificacion014` de la base local;
   - marcar 014 ✅ en `docs/socios/ROADMAP.md` y `docs/ROADMAP.md`;
   - mover el punto de continuidad de `docs/ESTADO_PROYECTO.md` a la 015, con las pruebas y sus resultados;

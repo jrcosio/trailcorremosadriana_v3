@@ -4,11 +4,18 @@
 
 ## Punto de continuidad
 
-- **Estado**: features 001–011 y 013 terminadas y fusionadas en `main` (la 013, el 2026-12-21).
-  Repositorio publicado en `origin` (GitHub) a petición del propietario: `main` y las ramas de
-  feature el 2026-11-20; `main` y `013-area-cuentas`, el 2026-12-21.
-- **Feature activa**: **014-membresia-carnet** (rama `014-membresia-carnet`, `.specify/feature.json`
-  → `specs/014-membresia-carnet`): planes, anualidades, carnet y verificador. Ciclo SDD en curso:
+- **Estado**: features 001–011, 013 y 014 terminadas y fusionadas en `main` (la 013 y la 014, el
+  2026-12-21; la 014, sin push). Repositorio publicado en `origin` (GitHub) a petición del
+  propietario: `main` y las ramas de feature el 2026-11-20; `main` y `013-area-cuentas`, el
+  2026-12-21.
+- **Siguiente feature**: **015-pagos-stripe** (cuota con pago único en Stripe: Checkout, webhook y
+  «Mis pagos»), sin empezar. Se lanza como indica el §3 de `docs/socios/ROADMAP.md`, sobre el
+  mismo `conceder_anualidad` de la 014. Necesita de la asociación las cuotas, las credenciales y
+  los identificadores de precio de Stripe (`docs/socios/ROADMAP.md` §5); mientras falten, los
+  planes siguen sin poder contratarse. `.specify/feature.json` sigue apuntando a
+  `specs/014-membresia-carnet` hasta que `/speckit-specify` cree la 015.
+- **014-membresia-carnet ✅** (rama `014-membresia-carnet`, fusionada en `main` con `--no-ff` el
+  2026-12-21, sin push): planes, anualidades, carnet y verificador. Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio (`ba04b49`). Línea base: pytest 614, vitest 366,
     ruff, typecheck y build (fragmento principal 302,27 kB). Referencias previas, antes de tocar
     nada:
@@ -19,8 +26,8 @@
     - `capturas/antes-014-area`: inicio del área con sesión y Resumen del panel a 360, 768, 1024
       y 1440 px (las dos pantallas existentes que cambian).
 
-    Las verificaciones del panel usan una cuenta temporal `verificacion014`, que se retira al
-    cerrar la feature.
+    Las verificaciones del panel usaron una cuenta temporal `verificacion014`, retirada en el
+    cierre (T098).
   - `specify` ✅: `spec.md` con US1–US10 (US10, «Crear cuenta e invitar», por P22), FR-001–FR-055
     y SC-001–SC-012. MVP: US1–US4 (alta manual, carnet, verificador y vencimiento exacto).
   - `clarify` ✅: tres decisiones del propietario, registradas como P22–P24 en `DISCREPANCIAS.md`:
@@ -70,7 +77,7 @@
       el listado (FR-031), `no-referrer` en la invitación y casos límite del alta.
 
     Cobertura: 65 de 67 requisitos con tareas antes de corregir; ahora, todos.
-  - `implement` 🔄 · **base (T005–T027) ✅**:
+  - `implement` ✅ · **base (T005–T027) ✅**:
     - backend:
       - `segno` 1.6.6 fijado;
       - `CARNET_SECRETO` en `Settings`: obligatorio con 32 caracteres o más en producción con el
@@ -493,6 +500,23 @@
       barra lateral igual que en `panel-antes-013.json` (7 ventanas con desplazamiento y 1 sin
       él); `capturas/despues-014-apagada`: 44/44 idénticas a `antes-013`. Área encendida de
       nuevo al terminar.
+  - **`converge` ✅** (T097): sin tareas nuevas. Se revisaron:
+    - US1–US10, FR-001–FR-055, SC-001–SC-012 y los 14 casos límite de la spec;
+    - las decisiones del plan (R1–R24) y los contratos (`area-membresia`, `admin-socios` y
+      `rutas-web`);
+    - la constitución;
+    - los criterios de BASE_COMUN §10 y de la ficha §11, todos con evidencia: migración sobre una
+      base poblada, concurrencia, estado calculado, verificador indistinguible y `/api/content`
+      sin datos privados.
+
+    Comprobado otra vez en vivo: el registro de la API escribe `/api/area/verificar/…` y no el
+    código, y la clave de límite que abrió la prueba se borró.
+  - **Cierre ✅** (T098):
+    - cuenta temporal `verificacion014` retirada de la base local, con sus 173 sesiones en
+      cascada (un archivo de prueba queda con `subido_por` vacío), y su contraseña borrada del
+      *scratchpad*;
+    - la base queda sin cuentas ni socios del área, como antes de la feature;
+    - 014 ✅ en los dos roadmaps y merge `--no-ff` a `main`, sin push.
 - **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
@@ -914,10 +938,10 @@
 
 | Estado | Features |
 |---|---|
-| Terminadas | 0, 001–011 y 013 |
-| Activa | 014-membresia-carnet (Área Peñasagra: planes, anualidades, carnet y verificador) |
+| Terminadas | 0, 001–011, 013 y 014 |
+| Siguiente | 015-pagos-stripe (Área Peñasagra: cuota con pago único en Stripe) |
 | En pausa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
-| Pendientes | 015–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
+| Pendientes | 016–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
 
 ## Decisiones tomadas
 
@@ -1188,6 +1212,9 @@
 | 2026-12-21 | 013 | Pulido (T103) · cabeceras con `curl` en 10 rutas, antes y después del fragmento `(cabeceras_seguridad)` | Antes: los 404 de `/area-penasagra/*` sin CSP, HSTS, `nosniff`, `X-Frame-Options` ni `Referrer-Policy`, y `/area-penasagra/index.html` en 200. Después: todas las respuestas (200 y 404, web y API) con las cinco cabeceras y sin `Server`; el área con `no-referrer` también en sus 404; `index.html` en 404 |
 | 2026-12-21 | 013 | `converge` (T105): spec, plan, research, contratos y tareas frente al código; BASE_COMUN §10 y ficha §11 | *Converged*: 0 hallazgos, sin tareas nuevas. Rutas del corredor 13/13 y del panel 7/7 como en `contracts/`; validador de producción probado (`test_area_aislamiento.py`, tres variables) |
 | 2026-12-21 | 013 | Cierre (T106): retirar `verificacion013` y comprobar | `administradores` solo con `admin`; sus 43 sesiones borradas en cascada; 3 archivos de prueba con `subido_por` vacío; `git merge --no-ff` a `main` sin conflictos |
+| 2026-12-21 | 014 | Regresión final (T095 y T096; detalle en el punto de continuidad) | pytest **913 passed**; ruff correcto; vitest **606 passed**; typecheck y build (fragmento principal 303,72 kB); navegador 51/51 y 57/57; rutas 70/72 (los 2 fallos conocidos de `proxima-edicion`); axe 0 en 25 rutas y en 90 vistas del panel; cabecera y pie con 0 px; capturas 44/44 idénticas; con el área apagada, todo lo nuevo en 404 y la web y el panel como antes de la 013 |
+| 2026-12-21 | 014 | `converge` (T097): spec, plan, research, contratos y tareas frente al código; BASE_COMUN §10 y ficha §11; `curl` al verificador y `docker compose logs api` | *Converged*: 0 hallazgos, sin tareas nuevas. FR-001–FR-055, SC-001–SC-012 y los 14 casos límite con su prueba; el registro de la API escribe `/api/area/verificar/…` y no el código; la clave de límite de la prueba se borró |
+| 2026-12-21 | 014 | Cierre (T098): retirar `verificacion014` y comprobar | `administradores` solo con `admin`; sus 173 sesiones borradas en cascada; 1 archivo de prueba más con `subido_por` vacío; base sin cuentas ni socios del área; `git merge --no-ff` a `main` |
 
 ## Bloqueos
 
