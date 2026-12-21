@@ -5,8 +5,8 @@
 ## Punto de continuidad
 
 - **Estado**: features 001–011, 013 y 014 terminadas y fusionadas en `main` (la 013 y la 014, el
-  2026-12-21; la 014, sin push). Repositorio publicado en `origin` (GitHub) a petición del
-  propietario: `main` y las ramas de feature el 2026-11-20; `main` y `013-area-cuentas`, el
+  2026-12-21). Repositorio publicado en `origin` (GitHub) a petición del propietario: `main` y
+  las ramas de feature el 2026-11-20; `main`, `013-area-cuentas` y `014-membresia-carnet`, el
   2026-12-21.
 - **Siguiente feature**: **015-pagos-stripe** (cuota con pago único en Stripe: Checkout, webhook y
   «Mis pagos»), sin empezar. Se lanza como indica el §3 de `docs/socios/ROADMAP.md`, sobre el
@@ -15,7 +15,8 @@
   planes siguen sin poder contratarse. `.specify/feature.json` sigue apuntando a
   `specs/014-membresia-carnet` hasta que `/speckit-specify` cree la 015.
 - **014-membresia-carnet ✅** (rama `014-membresia-carnet`, fusionada en `main` con `--no-ff` el
-  2026-12-21, sin push): planes, anualidades, carnet y verificador. Ciclo SDD completo:
+  2026-12-21, y subida a `origin` el mismo día): planes, anualidades, carnet y verificador. Ciclo
+  SDD completo:
   - Preparación: rama creada desde `main` limpio (`ba04b49`). Línea base: pytest 614, vitest 366,
     ruff, typecheck y build (fragmento principal 302,27 kB). Referencias previas, antes de tocar
     nada:
@@ -516,7 +517,8 @@
       cascada (un archivo de prueba queda con `subido_por` vacío), y su contraseña borrada del
       *scratchpad*;
     - la base queda sin cuentas ni socios del área, como antes de la feature;
-    - 014 ✅ en los dos roadmaps y merge `--no-ff` a `main`, sin push.
+    - 014 ✅ en los dos roadmaps y merge `--no-ff` a `main`. Después, push de `main` y de la
+      rama a petición del propietario.
 - **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
