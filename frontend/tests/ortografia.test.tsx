@@ -14,7 +14,7 @@ import { textoCondiciones, textoInicio } from '@/area/pantallas/Membresia';
 import { errorFiltros, SIN_FILTROS, textoExportar } from '@/components/admin/area/Socios';
 import { CONFLICTO_FICHA, EFECTO_REVOCAR_VIGENTE, TEXTOS_ACCION_SOCIO } from '@/components/admin/area/FichaSocio';
 import { NOTA_PLANES, textoContratacion, textoImporte } from '@/components/admin/area/Planes';
-import { CONFLICTO_PLAN, NOTA_PAGO_EN_LINEA, validarPlan } from '@/components/admin/area/EditorPlan';
+import { AYUDA_PRECIO_UNICO, CONFLICTO_PLAN, NOTA_PAGO_EN_LINEA, validarPlan } from '@/components/admin/area/EditorPlan';
 import { INVITACION_PENDIENTE, TEXTO_INVITAR, validarInvitar } from '@/components/admin/area/Cuentas';
 import { condicionesTexto, TEXTO_PENDIENTE, TEXTOS_ACCION } from '@/components/admin/area/FichaCuenta';
 import { validarPeriodo } from '@/components/admin/area/Resumen';
@@ -115,8 +115,10 @@ describe('Área Peñasagra: textos visibles (FR-049)', () => {
     textoContratacion({ contratable: false, importe_centimos: null, motivo_no_contratable: null }),
     NOTA_PAGO_EN_LINEA,
     CONFLICTO_PLAN,
-    ...Object.values(validarPlan({ nombre: '', descripcion: 'x'.repeat(1001), importe: '0', visible: true, renovacion_manual: true })),
-    ...Object.values(validarPlan({ nombre: 'Base', descripcion: '', importe: 'doce', visible: true, renovacion_manual: true })),
+    ...Object.values(validarPlan({ nombre: '', descripcion: 'x'.repeat(1001), importe: '0', precio: '', visible: true, renovacion_manual: true })),
+    ...Object.values(validarPlan({ nombre: 'Base', descripcion: '', importe: 'doce', precio: 'prod_1', visible: true, renovacion_manual: true })),
+    // Feature 015 · US9: el precio único del plan.
+    AYUDA_PRECIO_UNICO,
     // Feature 014 · US10: crear cuenta e invitar (los textos del área ya van en `TEXTOS`).
     TEXTO_INVITAR,
     INVITACION_PENDIENTE,

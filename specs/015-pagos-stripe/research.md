@@ -409,6 +409,21 @@ dejaron la 013 (`specs/013-area-cuentas/research.md`) y la 014
     - después, la transacción de la 014 (bloqueo, `version`, 409 y auditoría `plan.actualizado`,
       con el precio en los datos);
     - quitar el precio (nulo) no consulta a Stripe y deja el plan no contratable.
+- **Ajustes al implementar (US9)**:
+  - **Orden**: primero el formato de todos los campos (400), después la versión (409, para no
+    consultar a Stripe en balde), «Fija antes el importe del plan.» y la falta de clave, y solo
+    entonces la consulta. La transacción de lectura se cierra (`commit`) antes de llamar a
+    Stripe, como al iniciar un pago (R5).
+  - **Precio sin importe fijo**: un precio escalonado o de importe libre no tiene `unit_amount`.
+    Se rechaza con 409 «El precio no tiene un importe fijo.», antes de comparar importes.
+  - **Stripe caído**: 503 con «No se ha podido comprobar el precio en Stripe. Inténtalo de
+    nuevo.», sin guardar nada.
+  - **Formato**: el identificador exacto, sin espacios alrededor; el editor recorta los espacios
+    antes de enviarlo y avisa junto al campo de un formato no válido sin llamar a la API.
+  - **Editor**: el 409 de versión sigue ofreciendo «Recargar el plan»; cualquier otro 409 del
+    plan es el motivo del precio y se muestra tal cual. El editor lee
+    `GET /pagos/configuracion` para decir «Pagos en línea: …»; si no la puede leer, no dice
+    nada y funciona igual.
 - **Pagos abiertos**: guardan el importe y el precio con que se iniciaron. Se cobran y se
   comprueban con ellos aunque el plan cambie (Edge Cases).
 - **Razón**: FR-049, US9.6 y BASE_COMUN §9 («los Price viven en `planes_socio`»).

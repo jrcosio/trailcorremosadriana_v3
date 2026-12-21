@@ -2,27 +2,29 @@
 
 Lecturas con `requiere_admin` y la única escritura (resolver una incidencia) con
 `requiere_escritura` y `version`. No hay ninguna ruta que cree, cambie o borre un pago (FR-045).
-Con el área apagada, 404 (FR-057).
+Con el área apagada, 404 (FR-057). `GET /pagos/configuracion` dice cómo están los pagos en línea
+y los precios de los planes, sin ningún secreto (US9, FR-050).
 """
 
 from datetime import date
 from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Path, Query, Response
+from fastapi import APIRouter, Depends, HTTPException, Path, Query, Request, Response
 from sqlalchemy.orm import Session
 
-from app.api.deps import requiere_admin, requiere_escritura
+from app.api.deps import ajustes, requiere_admin, requiere_escritura
 from app.api.deps_area import area_activa
 from app.core.db import get_db
 from app.schemas.area_pagos import (
     ResolverIncidencia,
     aviso_panel,
+    configuracion_pagos,
     incidencia_panel,
     pago_ficha_panel,
     pago_fila_panel,
     persona,
 )
-from app.services import membresia, pagos
+from app.services import membresia, pagos, planes
 from app.services.fechas import MADRID, a_iso
 from app.services.membresia import DatoInvalido
 from app.services.sesiones import SesionValida
@@ -131,6 +133,22 @@ def exportar_pagos(
         content=contenido.encode("utf-8"),
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{nombre}"'},
+    )
+
+
+# Ruta literal antes de `/pagos/{pago_id}`, como `/pagos/exportar`.
+@router.get("/pagos/configuracion")
+def ver_configuracion(
+    request: Request, _: SesionValida = Depends(requiere_admin), db: Session = Depends(get_db)
+) -> dict:
+    """Estado de los pagos en línea y, por plan, su precio y si se puede contratar (FR-050).
+
+    Solo el estado («desactivados», «sin_configurar», «activos_pruebas» o «activos_reales»):
+    ni la clave, ni el secreto de los avisos, ni partes de ellos.
+    """
+    s = ajustes(request)
+    return configuracion_pagos(
+        s.estado_pagos, [(p, *planes.contratable(p, s)) for p in planes.listar(db)]
     )
 
 

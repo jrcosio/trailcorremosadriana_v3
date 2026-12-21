@@ -19,7 +19,8 @@ import AreaAdmin from '@/components/admin/area/AreaAdmin';
 import Admin from '@/components/admin/Admin';
 import { CON_FICHA, SECCIONES_AREA, seccionArea } from '@/components/admin/area/secciones';
 import { euros } from '@/area/lib/formato';
-import { pedirPanel, type AnualidadPanel, type CuentaPanelFicha, type IncidenciaPago, type PagoFicha, type PagoFila, type ResumenArea, type ResumenCuotas } from '@/components/admin/area/lib/api';
+import { pedirPanel, type AnualidadPanel, type CuentaPanelFicha, type EstadoPagos, type IncidenciaPago, type PagoFicha, type PagoFila, type PlanPanel, type ResumenArea, type ResumenCuotas } from '@/components/admin/area/lib/api';
+import { avisoConflicto, AYUDA_PRECIO_UNICO, CONFLICTO_PLAN, CONFLICTO_VERSION_API, cuerpoPlan, ERROR_PRECIO, formularioDePlan, NOTA_PAGO_EN_LINEA, validarPlan, VistaEditorPlan } from '@/components/admin/area/EditorPlan';
 import { clasePago, esperadoRecibido, ESTADOS_PAGOS, nombreAccion } from '@/components/admin/area/lib/formato';
 import { cobradoDistinto, DialogoExportarPagos, errorFiltrosPagos, FiltroCuenta, FiltrosListaPagos, filtrosPagosDeUrl, hayFiltrosPagos, nombreArchivoPagos, parametrosDePagos, SIN_FILTROS_PAGOS, TablaPagos, textoExportarPagos, urlDePagos, type FiltrosPagos } from '@/components/admin/area/Pagos';
 import { VistaFichaPago } from '@/components/admin/area/FichaPago';
@@ -1109,5 +1110,86 @@ describe('US8: lo esperado y lo recibido de cada incidencia (FR-017)', () => {
   it('la tabla de incidencias lo muestra bajo el detalle', () => {
     const html = renderToStaticMarkup(<TablaIncidencias datos={{ total: 1, incidencias: [{ ...INCIDENCIA, datos: { esperado: 2000, recibido: 2500 } }] }} desplazamiento={0} filtrando={false} onPagina={() => undefined} />);
     expect(html).toContain('<td>Stripe cobró 25,00 € y se esperaban 20,00 €.<small>Esperado: 20,00\u00a0€ · Recibido: 25,00\u00a0€</small></td>');
+  });
+});
+
+// ── US9 · Funcionar sin configuración de pagos y precio único comprobado (T087) ─────────────
+
+const PLAN_PANEL: PlanPanel = {
+  id: 1,
+  codigo: 'base',
+  nombre: 'Base',
+  descripcion: '',
+  importe_centimos: 2000,
+  moneda: 'EUR',
+  visible: true,
+  renovacion_manual: true,
+  renovacion_automatica: false,
+  stripe_price_unico: null,
+  stripe_price_recurrente: null,
+  contratable: false,
+  motivo_no_contratable: 'El alta en línea está temporalmente indisponible.',
+  version: 1,
+  actualizado_en: '2026-12-21T10:00:00.000Z',
+};
+
+describe('US9: el editor del plan con la referencia de precio único (FR-049, R14)', () => {
+  const vista = (p: PlanPanel, extra: Partial<Parameters<typeof VistaEditorPlan>[0]> = {}) =>
+    renderToStaticMarkup(<VistaEditorPlan plan={p} f={formularioDePlan(p)} errores={{}} enviando={false} aviso={null} onCambio={nada} onGuardar={nada} onRecargar={nada} {...extra} />);
+
+  it('«Referencia de precio único» se edita, con su ayuda; el recurrente y la renovación automática siguen desactivados', () => {
+    const html = vista({ ...PLAN_PANEL, stripe_price_unico: 'price_1AbC' });
+    expect(html).toContain('<label for="plan-precio-unico">Referencia de precio único</label>');
+    expect(html).toContain('<input id="plan-precio-unico" autoComplete="off" spellCheck="false" placeholder="price_…" aria-describedby="plan-precio-unico-ayuda" value="price_1AbC"/>');
+    expect(html).toContain(`<span id="plan-precio-unico-ayuda" class="form-help">${AYUDA_PRECIO_UNICO}</span>`);
+    expect(AYUDA_PRECIO_UNICO).toContain('se comprueba en Stripe');
+    expect(html).toMatch(/<input id="plan-precio-recurrente" disabled=""/);
+    expect(html).toMatch(/<input type="checkbox" role="switch" disabled=""/);
+    expect(texto(html)).toContain(NOTA_PAGO_EN_LINEA);
+    // Nunca muestra un precio inventado: sin precio, el campo queda vacío.
+    expect(vista(PLAN_PANEL)).toMatch(/<input id="plan-precio-unico"[^>]* value=""/);
+  });
+
+  it('el estado de los pagos en línea, en palabras y sin secretos (FR-050)', () => {
+    for (const [estado, palabras] of Object.entries(ESTADOS_PAGOS)) {
+      const html = vista(PLAN_PANEL, { estadoPagos: estado as EstadoPagos });
+      expect(html).toContain(`Pagos en línea: <strong>${palabras}</strong>`);
+      expect(html).not.toMatch(/sk_|rk_|whsec_/);
+    }
+    // Mientras no se ha leído (o si falla), no se dice nada.
+    expect(vista(PLAN_PANEL)).not.toContain('Pagos en línea:');
+  });
+
+  it('el resumen dice los cuatro estados', () => {
+    for (const [estado, palabras] of Object.entries(ESTADOS_PAGOS)) {
+      const html = renderToStaticMarkup(<CuotasDelPeriodo c={{ ...CUOTAS, estado_pagos: estado as EstadoPagos }} periodo={{ desde: '2026-11-22', hasta: '2026-12-21' }} />);
+      expect(html).toContain(`Pagos en línea: <strong>${palabras}</strong>`);
+    }
+  });
+
+  it('valida el formato como la API y lo envía (o nulo para quitarlo)', () => {
+    const f = formularioDePlan({ ...PLAN_PANEL, stripe_price_unico: 'price_1AbC' });
+    expect(f.precio).toBe('price_1AbC');
+    expect(validarPlan(f)).toEqual({});
+    for (const malo of ['prod_1AbC', 'price_', 'price_1-2', 'price_1 2', `price_${'a'.repeat(91)}`]) expect(validarPlan({ ...f, precio: malo })).toEqual({ precio: ERROR_PRECIO });
+    expect(validarPlan({ ...f, precio: `  price_${'a'.repeat(90)} ` })).toEqual({});
+    expect(cuerpoPlan({ ...f, precio: ' price_9Z ' }, 4).stripe_price_unico).toBe('price_9Z');
+    expect(cuerpoPlan({ ...f, precio: '   ' }, 4).stripe_price_unico).toBeNull();
+  });
+
+  it('el error del formato queda junto al campo', () => {
+    const html = vista(PLAN_PANEL, { errores: { precio: ERROR_PRECIO } });
+    expect(html).toMatch(/id="plan-precio-unico"[^>]*aria-invalid="true"[^>]*aria-describedby="plan-precio-unico-ayuda plan-precio-unico-error"/);
+    expect(html).toContain(`<span id="plan-precio-unico-error" class="area-error-campo">${ERROR_PRECIO}</span>`);
+  });
+
+  it('un 409 del precio muestra su motivo; el de versión, el conflicto con «Recargar el plan»', () => {
+    const motivo = 'Sin la clave de Stripe no se puede comprobar el precio.';
+    expect(avisoConflicto(motivo)).toEqual({ tipo: 'error', texto: motivo });
+    expect(avisoConflicto('El precio cobra 25,00 € y el plan, 20,00 €.')).toEqual({ tipo: 'error', texto: 'El precio cobra 25,00 € y el plan, 20,00 €.' });
+    expect(avisoConflicto(CONFLICTO_VERSION_API)).toEqual({ tipo: 'conflicto', texto: CONFLICTO_PLAN });
+    const t = texto(vista(PLAN_PANEL, { aviso: avisoConflicto(motivo) }));
+    expect(t).toContain(motivo);
+    expect(t).not.toContain('Recargar el plan');
   });
 });

@@ -231,6 +231,18 @@
       pago, y puede empezar otro. El campo `en_revision` sigue ahora la definición de data-model
       (falso una vez revisado) y va también en la lista del panel; «Incidencias» y la ficha del
       pago muestran lo esperado y lo recibido, sin el cliente de Stripe.
+    - US9 ✅ (T085–T091), pagos sin configurar y precio único comprobado: el panel lee
+      `GET /api/admin/area/pagos/configuracion` y dice «Pagos en línea: Desactivados», «Sin
+      configurar», «Activos · modo de pruebas» o «Activos · modo real», en el resumen y en el
+      editor del plan, sin la clave ni el secreto. La referencia de precio único se edita: al
+      guardar, el servidor la comprueba en Stripe antes de la transacción (existe, activa, de pago
+      único, en euros, del mismo modo, con importe fijo e igual al del plan) y responde 409 con el
+      motivo, o 503 si Stripe no responde; sin la clave, «Sin la clave de Stripe no se puede
+      comprobar el precio.». Quitar el precio o editar otros campos no consulta a Stripe; cambiar
+      el importe de un plan con precio lo vuelve a comprobar. Un pago abierto se cobra con el
+      importe y el precio con que se inició. Con los pagos desactivados el alta se ve
+      indisponible sin crear nada, el alta manual funciona y el aviso de un pago ya abierto se
+      aplica. El precio recurrente y la renovación automática siguen desactivados hasta la 016.
 - **014-membresia-carnet ✅** (rama `014-membresia-carnet`, fusionada en `main` con `--no-ff` el
   2026-12-21, y subida a `origin` el mismo día): planes, anualidades, carnet y verificador. Ciclo
   SDD completo:
@@ -1143,8 +1155,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **015-pagos-stripe**: `implement` de US9 (T085, funcionar sin
-     configuración de pagos), con US8 terminada. La
+  1. Seguir el ciclo de la **015-pagos-stripe**: `implement` del pulido (T092–T100, empezando
+     por T092, privacidad de los pagos), con US1–US9 terminadas. La
      validación con Stripe en modo de pruebas (T101–T103) espera a que el propietario prepare
      `.env.stripe-pruebas` y `stripe listen`.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
@@ -1446,6 +1458,7 @@
 | 2026-12-21 | 015 | US6 (T064–T071): `test_pagos_anular`, `test_pagos_revision`, `test_cli`, pytest completo, ruff, vitest, typecheck, build, `verificar-area-pagos.mjs` (US1–US6), `verificar-area-membresia.mjs`, `verificar-area-cuentas.mjs` y `verificar-rutas.mjs` | 33 pruebas nuevas (anular 26, revisión 5, CLI 2); pytest **1158 passed** (1 aviso de pydantic de las pruebas con varios hilos); ruff correcto (177 archivos); vitest **781 passed**; `index` 304,97 kB, `Area` 79,85 kB; pagos 38/38 (Mi membresía con el pago abierto y el diálogo a los cuatro anchos, foco atrapado y Esc, «Continuar el pago» a la página sembrada sin salir del equipo, el rechazo de la clave ficticia con el pago abierto, anular en 2 pulsaciones y empezar otro en el acto; axe 0 y sin desbordamiento); membresía 51/51; cuentas 57/57; rutas 84/86 con `POST /api/area/yo/pagos/1/anular` → 403 (los 2 fallos conocidos de `/noticias`) |
 | 2026-12-21 | 015 | US7 (T073–T078): `test_admin_pagos`, `test_admin_socios`, pytest completo, ruff, vitest, typecheck, build, `verificar-area-pagos.mjs` (US1–US7), `verificar-panel.mjs --comparar capturas/panel-antes-015.json`, `verificar-panel-aa.mjs`, `verificar-area-membresia.mjs`, `verificar-area-cuentas.mjs` y `verificar-rutas.mjs` | 64 pruebas nuevas del panel de pagos; `test_admin_socios` 113 con los campos aditivos; pytest **1222 passed**; ruff correcto (178 archivos); vitest **812 passed** (31 nuevas); `index` 304,99 kB, `AreaAdmin` 103,71 kB; pagos 45/45 (filtros con el total de la base, ficha con «Copiar», CSV leído con la fórmula neutralizada y una sola auditoría, «Resolver» con foco atrapado y Esc, las cuatro tarjetas de «Cuotas» con el total de su listado, «Ver pago» y «Ver pagos»; axe 0 y sin desbordamiento a los cuatro anchos); panel 3/3 y 96 vistas AA sin incumplimientos; membresía 51/51; cuentas 57/57; rutas 89/91 con las 5 rutas nuevas del panel (los 2 fallos conocidos de `/noticias`) |
 | 2026-12-21 | 015 | US8 (T080–T083): `test_pagos_discrepancias` y pagos afectados, pytest completo, ruff, vitest, typecheck, build, `verificar-area-pagos.mjs`, `verificar-panel.mjs --comparar`, `verificar-panel-aa.mjs` y `verificar-rutas.mjs` | **21 passed** en discrepancias (13 funciones) y 192 en los archivos de pagos afectados; pytest completo **1243 passed** sin avisos; ruff correcto (179 archivos); vitest **823**; typecheck correcto; `index` 304,99 kB, `Area` 80,61 kB, `AreaAdmin` 105,40 kB; navegador **50/50** (US8: aviso con otro importe, «en revisión» y «revisado» para la persona y el panel, lo esperado y lo recibido, axe 0 a 360–1440 px) con los datos restaurados; panel 3/3; 96 vistas sin incumplimientos; rutas 89/91 (los 2 fallos conocidos de `/noticias`) |
+| 2026-12-21 | 015 | US9 (T085–T090): `test_pagos_configuracion`, `test_admin_planes`, pytest completo, ruff, vitest, typecheck, build, `verificar-area-pagos.mjs`, `verificar-area-membresia.mjs`, `verificar-panel.mjs --comparar capturas/panel-antes-015.json`, `verificar-panel-aa.mjs` y `verificar-rutas.mjs` | 23 pruebas nuevas de configuración y precio, 3 más en planes (87 en los dos archivos); pytest completo **1269 passed** sin avisos; ruff correcto (179 archivos); vitest **831** (6 nuevas de US9 y las de 014 y ortografía adaptadas); typecheck correcto; `index` 304,99 kB (sin cambios), `AreaAdmin` 106,65 kB; navegador **53/53** (US9: «Activos · modo de pruebas» y el rechazo de Stripe con la clave ficticia; «Sin configurar» en el editor y el resumen, el formato avisado junto al campo sin PATCH, «Sin la clave de Stripe no se puede comprobar el precio.» con el foco en el aviso y el plan sin cambios; axe 0 y sin desbordamiento a 360–1440 px) con los datos y la API restaurados; membresía 51/51 (el precio único ya editable); panel 3/3; 96 vistas sin incumplimientos; rutas 89/91 (los 2 fallos conocidos de `/noticias`) |
 
 ## Bloqueos
 

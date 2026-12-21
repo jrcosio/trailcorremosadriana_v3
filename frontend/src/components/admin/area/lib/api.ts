@@ -195,7 +195,7 @@ export type PlanPanel = {
   renovacion_manual: boolean;
   /** Solo lectura hasta la feature 016. */
   renovacion_automatica: boolean;
-  /** Solo lectura hasta la feature 015. */
+  /** Editable desde la feature 015 (US9): el servidor lo comprueba en Stripe al guardar. */
   stripe_price_unico: string | null;
   /** Solo lectura hasta la feature 016. */
   stripe_price_recurrente: string | null;
@@ -211,6 +211,8 @@ export type PlanCambio = {
   importe_centimos?: number | null;
   visible?: boolean;
   renovacion_manual?: boolean;
+  /** Feature 015 · US9 (R14): `price_…` o nulo para quitarlo. */
+  stripe_price_unico?: string | null;
   version: number;
 };
 

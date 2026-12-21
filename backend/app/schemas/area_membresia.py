@@ -119,9 +119,9 @@ class PlanCambioEntrada(BaseModel):
     """Editar un plan (US7, R14): los campos recibidos y la versión leída del editor.
 
     Estricto: el importe es un entero de céntimos (ni texto ni decimales) y las casillas,
-    booleanos. `codigo`, `moneda`, `renovacion_automatica` y `stripe_price_*` no se aceptan
-    (400 nombrando el campo): llegan con la 015 y la 016 (FR-038). Los límites de cada valor
-    los aplica `planes.actualizar`.
+    booleanos. `codigo`, `moneda`, `renovacion_automatica` y `stripe_price_recurrente` no se
+    aceptan (400 nombrando el campo): llegan con la 016 (FR-038). El precio de pago único sí,
+    desde la 015 (US9, research R14). Los límites de cada valor los aplica `planes`.
     """
 
     model_config = ConfigDict(extra="forbid", strict=True)
@@ -131,6 +131,7 @@ class PlanCambioEntrada(BaseModel):
     importe_centimos: int | None = None
     visible: bool | None = None
     renovacion_manual: bool | None = None
+    stripe_price_unico: str | None = Field(default=None, max_length=200)
     version: int = Field(ge=1)
 
     def cambios(self) -> dict[str, Any]:

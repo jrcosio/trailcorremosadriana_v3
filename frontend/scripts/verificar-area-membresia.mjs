@@ -862,13 +862,14 @@ async function us7() {
   if (tarjetas !== nombres || lista.includes('Nuevo plan') || vistas.length) fallo(`US7 lista: «${tarjetas}» (base: ${nombres}) ${vistas.join(' ')}`);
   else ok(`US7 «Planes»: exactamente ${nombres.replace(',', ' y ')}, sin «Nuevo plan»; lista y editor con axe 0 y sin desbordamiento a ${ANCHOS.join('/')} px`);
 
-  // Escenario 3: renovación automática y referencias de precio, visibles pero desactivadas.
+  // Escenario 3: renovación automática y precio recurrente, visibles pero desactivados. Desde la
+  // feature 015 (US9, R14) el precio único se edita: lo prueba `verificar-area-pagos.mjs`.
   await pg.click(`a[href="/admin/area-penasagra/planes/${baseId}"]`);
   await pg.waitForSelector('#plan-nombre', { timeout: 15000 });
   const desactivados = await pg.$$eval('#plan-precio-unico, #plan-precio-recurrente, .area-admin-pago-en-linea input[type="checkbox"]', (els) => els.map((e) => e.disabled));
   const nota = await textoDe(pg, '#nota-pago-en-linea');
-  if (desactivados.length !== 3 || desactivados.some((d) => !d) || !nota.startsWith('Llegan con el pago en línea')) fallo(`US7 campos del pago en línea: ${JSON.stringify(desactivados)} «${nota}»`);
-  else ok('US7 renovación automática y las dos referencias de precio se ven desactivadas, con «Llegan con el pago en línea…»');
+  if (JSON.stringify(desactivados) !== '[false,true,true]' || !nota.startsWith('El precio recurrente y la renovación automática llegan')) fallo(`US7 campos del pago en línea: ${JSON.stringify(desactivados)} «${nota}»`);
+  else ok('US7 renovación automática y precio recurrente desactivados con su nota; el precio único, editable (015)');
 
   // Un importe no válido se avisa junto al campo, con el foco en él, y no se guarda nada.
   const antes = planDe(baseId);

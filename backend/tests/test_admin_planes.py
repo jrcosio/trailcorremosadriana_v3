@@ -2,9 +2,11 @@
 
 Exactamente dos planes, Base y Colaborador, sin alta ni borrado. El PATCH edita nombre,
 descripción, importe, visibilidad y renovación manual con control de versión (409); la
-renovación automática, la moneda, el código y las referencias de precio no se aceptan (400
-nombrando el campo). Cambiar el importe no toca las anualidades ya registradas. Sin pagos
-configurados ningún plan es contratable en línea; las reglas de la 015 (R14) dan el motivo.
+renovación automática, la moneda, el código y el precio recurrente no se aceptan (400 nombrando
+el campo). El precio de pago único se edita desde la 015 con su formato y su comprobación en
+Stripe (US9, research R14; las pruebas de la comprobación están en `test_pagos_configuracion`).
+Cambiar el importe no toca las anualidades ya registradas. Sin pagos configurados ningún plan es
+contratable en línea; las reglas de la 015 (R14) dan el motivo.
 """
 
 from collections.abc import Iterator
@@ -179,12 +181,16 @@ def test_una_version_vieja_da_409_sin_sobrescribir(base, admin):
 @pytest.mark.parametrize(
     ("cambios", "campo"),
     [
-        # Campos que no se editan en la 014 (FR-038): llegan con la 015 y la 016.
+        # Campos que no se editan (FR-038): el precio recurrente llega con la 016.
         ({"codigo": "otro"}, "código"),
         ({"moneda": "USD"}, "moneda"),
         ({"renovacion_automatica": True}, "renovación automática"),
-        ({"stripe_price_unico": "price_x"}, "referencia de precio único"),
         ({"stripe_price_recurrente": "price_y"}, "referencia de precio recurrente"),
+        # El precio único sí se edita desde la 015 (US9, R14), pero con su formato.
+        ({"stripe_price_unico": "prod_x"}, "referencia de precio único"),
+        ({"stripe_price_unico": "price_x "}, "referencia de precio único"),
+        ({"stripe_price_unico": "price_"}, "referencia de precio único"),
+        ({"stripe_price_unico": 7}, "referencia de precio único"),
         # Importe: nulo o entero de 1 a 100 000 000 céntimos.
         ({"importe_centimos": -100}, "importe"),
         ({"importe_centimos": 0}, "importe"),

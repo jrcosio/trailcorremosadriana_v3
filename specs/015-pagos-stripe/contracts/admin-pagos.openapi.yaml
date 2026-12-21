@@ -347,7 +347,8 @@ paths:
         "409":
           description: >
             Versión distinta, o el precio no cuadra (no existe, archivado, recurrente, no en euros,
-            otro entorno, otro importe, plan sin importe) o no hay credenciales para comprobarlo.
+            otro entorno, sin importe fijo, otro importe, plan sin importe), Stripe rechaza la
+            consulta o no hay credenciales para comprobarlo. El mensaje dice el motivo (R14).
           content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } }
         "503": { description: Stripe no responde, content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
   /api/admin/area/socios:

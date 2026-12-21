@@ -26,7 +26,11 @@
 //     «Ver pago» desde la ficha del socio y «Ver pagos» desde la ficha de la cuenta;
 //   - cobro que no coincide (US8): un aviso firmado de 15,00 € para un pago de 20,00 € deja el
 //     pago cobrado sin anualidad; la persona ve «en revisión» (y puede elegir modalidad otra vez),
-//     el panel la incidencia con lo esperado y lo recibido, y tras resolverla, «revisado».
+//     el panel la incidencia con lo esperado y lo recibido, y tras resolverla, «revisado»;
+//   - precio único del plan (US9): con las credenciales ficticias el editor dice «Activos · modo
+//     de pruebas» y Stripe no da por bueno otro precio; sin credenciales, «Sin configurar» en el
+//     editor y en el resumen, «Sin la clave de Stripe no se puede comprobar el precio.» al
+//     guardar, un formato no válido avisado junto al campo, y el plan sin cambios.
 // Deja los datos como estaban: retira los pagos, avisos, incidencias, anualidades, socios,
 // carnets, correos, auditoría y cuentas de esta pasada (`*-<sufijo>@example.test`), las claves
 // nuevas de `limites_login`, devuelve el contador de socios y los planes a su valor anterior y
@@ -1133,6 +1137,88 @@ async function us8Revision(yago) {
   else ok(`US8 resultado en revisión y revisado, y ficha del pago en revisión, a ${ANCHOS.join(', ')} px: axe 0 incumplimientos A/AA y sin desbordamiento`);
 }
 
+// ── US9 · Pagos sin configurar y precio único comprobado (FR-049, FR-050, research R14) ────────
+
+const planBase = () => psql("SELECT importe_centimos || ':' || coalesce(stripe_price_unico, '-') || ':' || version FROM planes_socio WHERE codigo = 'base'");
+const SIN_CLAVE = 'Sin la clave de Stripe no se puede comprobar el precio.';
+const RECHAZADA = 'Stripe ha rechazado la comprobación del precio. Revisa la clave.';
+const SIN_RESPUESTA = 'No se ha podido comprobar el precio en Stripe. Inténtalo de nuevo.';
+const ESTADO_EDITOR = '.area-admin-pago-en-linea .area-admin-estado-pagos strong';
+
+/** Abre el editor del plan Base y espera al estado de los pagos (lo lee aparte). */
+async function abrirEditorBase(ctx) {
+  const pg = await ctx.newPage();
+  const id = psql("SELECT id FROM planes_socio WHERE codigo = 'base'");
+  await pg.goto(`${base}/admin/area-penasagra/planes/${id}`, { waitUntil: 'networkidle' });
+  await pg.waitForSelector('#plan-precio-unico', { timeout: 15000 });
+  await pg.waitForSelector(ESTADO_EDITOR, { timeout: 10000 });
+  return pg;
+}
+
+/** Escribe un precio, guarda y devuelve el texto del aviso (o del error del campo). */
+async function guardarPrecio(pg, precio, selector = '.area-admin-aviso-accion [role="alert"]') {
+  await pg.fill('#plan-precio-unico', precio);
+  await pg.click('.area-admin-editor-plan button[type="submit"]');
+  await pg.waitForSelector(selector, { timeout: 15000 });
+  return textoDe(pg, selector);
+}
+
+async function us9Configuracion() {
+  if (!ADMIN || !process.env.ADMIN_PASSWORD) {
+    fallo('US9 panel: faltan ADMIN_USUARIO y ADMIN_PASSWORD (el administrador de la verificación)');
+    return;
+  }
+  const antes = planBase();
+
+  // Con las credenciales ficticias (las de US7 y US8): «Activos · modo de pruebas», el campo
+  // editable con el precio actual, y Stripe no da por bueno otro (la clave no existe).
+  let ctx = await contextoPanel({ viewport: { width: 1440, height: 900 } });
+  let pg = await abrirEditorBase(ctx);
+  const estadoFicticias = await textoDe(pg, ESTADO_EDITOR);
+  const editable = await pg.$eval('#plan-precio-unico', (e) => !e.disabled && e.value);
+  const ayuda = await textoDe(pg, '#plan-precio-unico-ayuda');
+  const rechazo = await guardarPrecio(pg, `price_otro${sufijo}`);
+  await ctx.close();
+  if (estadoFicticias !== 'Activos · modo de pruebas' || editable !== PRECIO || !ayuda.includes('se comprueba en Stripe') || ![RECHAZADA, SIN_RESPUESTA].includes(rechazo) || planBase() !== antes)
+    fallo(`US9 con credenciales ficticias: estado «${estadoFicticias}», campo «${editable}», aviso «${rechazo}», plan ${planBase()} (antes ${antes})`);
+  else ok(`US9 con credenciales ficticias: el editor dice «Pagos en línea: ${estadoFicticias}», el precio único se edita (con su ayuda) y al guardar otro Stripe no lo da por bueno: «${rechazo}»; el plan no cambia`);
+
+  // Sin credenciales: «Sin configurar» en el editor y en el resumen, y el motivo al guardar.
+  await recrearApi(SIN_CREDENCIALES);
+  const incidencias = [];
+  const avisos = [];
+  for (const ancho of ANCHOS) {
+    ctx = await contextoPanel({ viewport: { width: ancho, height: 900 } });
+    pg = await abrirEditorBase(ctx);
+    const estado = await textoDe(pg, ESTADO_EDITOR);
+    // Un formato no válido se avisa junto al campo, con el foco en él, sin llamar a la API.
+    let peticiones = 0;
+    pg.on('request', (r) => {
+      if (r.method() === 'PATCH') peticiones += 1;
+    });
+    const errorCampo = await guardarPrecio(pg, 'prod_123', '#plan-precio-unico-error');
+    const foco = await pg.evaluate(() => document.activeElement?.id);
+    if (!errorCampo.startsWith('Escribe la referencia tal como la da Stripe') || foco !== 'plan-precio-unico' || peticiones) avisos.push(`${ancho}px formato: «${errorCampo}», foco ${foco}, ${peticiones} PATCH`);
+    await revisar(pg, ancho, 'editor con el error del precio', incidencias);
+    const aviso = await guardarPrecio(pg, `price_nuevo${sufijo}`);
+    const focoAviso = await pg.evaluate(() => Boolean(document.activeElement?.closest('.area-admin-aviso-accion')));
+    const recargar = await pg.locator('.area-admin-aviso-accion button').count();
+    if (estado !== 'Sin configurar' || aviso !== SIN_CLAVE || !focoAviso || recargar) avisos.push(`${ancho}px «${estado}» «${aviso}» foco ${focoAviso} recargar ${recargar}`);
+    await revisar(pg, ancho, 'editor con el motivo del 409', incidencias);
+    await ctx.close();
+  }
+  ctx = await contextoPanel({ viewport: { width: 1440, height: 900 } });
+  pg = await ctx.newPage();
+  await pg.goto(`${base}/admin/area-penasagra`, { waitUntil: 'networkidle' });
+  await pg.waitForSelector('.area-admin-cuotas .area-admin-estado-pagos strong', { timeout: 15000 });
+  const resumen = await textoDe(pg, '.area-admin-cuotas .area-admin-estado-pagos strong');
+  await ctx.close();
+  if (avisos.length || resumen !== 'Sin configurar' || planBase() !== antes) fallo(`US9 sin credenciales: ${avisos.join(' | ')} resumen «${resumen}» plan ${planBase()} (antes ${antes})`);
+  else ok(`US9 sin credenciales: «Sin configurar» en el editor y en el resumen; «prod_123» se avisa junto al campo sin enviar nada y un precio con formato da «${SIN_CLAVE}» con el foco en el aviso; el plan no cambia`);
+  if (incidencias.length) fallo(`US9 editor del plan a 360–1440 px: ${incidencias.join(' | ')}`);
+  else ok(`US9 editor del plan con el error del campo y con el motivo del 409 a ${ANCHOS.join(', ')} px: axe 0 incumplimientos A/AA y sin desbordamiento`);
+}
+
 // ── Recorrido ────────────────────────────────────────────────────────────────────────────────
 
 let limitesBorrados = 0;
@@ -1165,6 +1251,7 @@ try {
   await us6PagoAbierto(cuentas);
   await us7Panel(cuentas);
   await us8Revision(cuentas.yago);
+  await us9Configuracion();
   if (erroresJs.length) fallo(`errores de JavaScript: ${[...new Set(erroresJs)].join(' | ')}`);
   else ok('sin errores de JavaScript en las páginas');
   if (externas.size) fallo(`peticiones a otros orígenes: ${[...externas].join(', ')}`);
