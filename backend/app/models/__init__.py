@@ -13,6 +13,7 @@ from app.models.evento import Carrera, CarreraEdicion, Edicion
 from app.models.galeria import Album, Fotografia
 from app.models.membresia import Anualidad, Carnet, Contador, PlanSocio, Socio
 from app.models.noticias import Noticia
+from app.models.pagos import EventoStripe, IncidenciaPago, Pago
 
 __all__ = [
     "Administrador",
@@ -31,10 +32,13 @@ __all__ = [
     "Cuenta",
     "Edicion",
     "Entidad",
+    "EventoStripe",
     "Fotografia",
     "ImportacionCsv",
+    "IncidenciaPago",
     "LimiteLogin",
     "Noticia",
+    "Pago",
     "PlanSocio",
     "Proceso",
     "Resultado",

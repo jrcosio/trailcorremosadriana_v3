@@ -91,6 +91,29 @@ if [ "$AREA" = si ]; then
   unset secreto_carnet
   [ -z "$faltan" ] || error "Con AREA_ACTIVA=si hace falta en el .env:${faltan%,}."
 fi
+# Feature 015 (research R3): pagos de la cuota con Stripe. Las credenciales se comprueban por su
+# prefijo y nunca se muestran; la API tampoco arranca sin ellas con los pagos activos.
+PAGOS="$(leer_env PAGOS_ACTIVOS)"; PAGOS="${PAGOS:-no}"
+case "$PAGOS" in si | no) ;; *) error "PAGOS_ACTIVOS debe ser «si» o «no» (ahora: «${PAGOS}»)." ;; esac
+if [ "$PAGOS" = si ] && [ "$AREA" = si ]; then
+  faltan=""
+  clave_stripe="$(leer_env STRIPE_SECRET_KEY)"
+  case "$clave_stripe" in
+    sk_live_* | rk_live_*) MODO_PAGOS="real" ;;
+    sk_* | rk_*) MODO_PAGOS="pruebas" ;;
+    *) faltan="$faltan STRIPE_SECRET_KEY (clave secreta sk_… o, mejor, restringida rk_…)," ;;
+  esac
+  case "$(leer_env STRIPE_WEBHOOK_SECRET)" in
+    whsec_?*) ;;
+    *) faltan="$faltan STRIPE_WEBHOOK_SECRET (whsec_…, del alta del webhook en Stripe)," ;;
+  esac
+  unset clave_stripe
+  [ -z "$faltan" ] || error "Con PAGOS_ACTIVOS=si hace falta en el .env:${faltan%,}."
+  info "Pagos con Stripe en modo ${MODO_PAGOS}. El webhook debe estar dado de alta en"
+  info "https://${DOMINIO}/api/stripe/webhook (docs/operacion.md §17)."
+elif [ "$PAGOS" = si ]; then
+  aviso "PAGOS_ACTIVOS=si no tiene efecto con el área apagada (AREA_ACTIVA=no)."
+fi
 mkdir -p "$COPIAS_DIR" "$ESTADO_DIR"
 if [ -z "${DEPLOY_LOG:-}" ]; then
   DEPLOY_LOG="$COPIAS_DIR/despliegue-$(date +%Y%m%d-%H%M%S).log"
@@ -98,7 +121,7 @@ if [ -z "${DEPLOY_LOG:-}" ]; then
 fi
 # En la relanzada tras descargar, la salida ya pasa por el registro.
 [ "${DEPLOY_RELANZADO:-}" = 1 ] || exec > >(tee -a "$DEPLOY_LOG") 2>&1
-info "Docker Compose $version · proyecto $PROYECTO · dominio $DOMINIO · área $AREA"
+info "Docker Compose $version · proyecto $PROYECTO · dominio $DOMINIO · área $AREA · pagos $PAGOS"
 info "Registro: $DEPLOY_LOG"
 dc config >/dev/null || error "La configuración de Compose no es válida (revisa el .env)."
 ok "configuración válida"

@@ -3,12 +3,18 @@
  * Solo se acepta una ruta interna del área: `^/area-penasagra(/[a-z0-9-]+)*$`. Así se descartan
  * `//otra-web.com`, `/\otra`, esquemas (`https:`, `javascript:`), `..`, consultas y fragmentos.
  * Las pantallas públicas del área (acceso, registro…) no son destino: llevarían a un bucle.
+ *
+ * Feature 015 (FR-031): la única consulta admitida es la del resultado de un pago, con un patrón
+ * cerrado (`?pago=<1 a 18 cifras>` y, en la cancelación, `&cancelado=1`), para volver a él tras
+ * entrar si la sesión caducó mientras se pagaba en Stripe.
  */
 export const INICIO_AREA = '/area-penasagra';
 const PATRON_DESTINO = /^\/area-penasagra(\/[a-z0-9-]+)*$/;
+const PATRON_RESULTADO = /^\/area-penasagra\/pagos\/resultado\?pago=[0-9]{1,18}(&cancelado=1)?$/;
 const NO_DESTINO = new Set(['acceso', 'registro', 'recuperar', 'verificacion']);
 
 export function destinoSeguro(valor: string | null | undefined): string {
+  if (valor && PATRON_RESULTADO.test(valor)) return valor;
   if (!valor || valor.length > 200 || !PATRON_DESTINO.test(valor)) return INICIO_AREA;
   const segundo = valor.split('/')[2];
   return segundo && NO_DESTINO.has(segundo) ? INICIO_AREA : valor;

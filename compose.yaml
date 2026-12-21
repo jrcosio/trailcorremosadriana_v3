@@ -77,6 +77,12 @@ services:
       S3_ACCESS_KEY_ID: ${S3_ACCESS_KEY_ID:-}
       S3_SECRET_ACCESS_KEY: ${S3_SECRET_ACCESS_KEY:-}
       S3_CREAR_BUCKET: ${S3_CREAR_BUCKET:-false}
+      # Pagos de la cuota con Stripe (feature 015, research R3). SOLO en `api`: el worker no las
+      # recibe. Apagados y sin credenciales por defecto. Clave restringida (rk_…) recomendada; el
+      # secreto de avisos (whsec_…) sale del alta del webhook (docs/operacion.md).
+      PAGOS_ACTIVOS: ${PAGOS_ACTIVOS:-no}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
     volumes:
       - media:/data/media
     depends_on:

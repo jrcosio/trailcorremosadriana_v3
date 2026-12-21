@@ -131,10 +131,12 @@ import /etc/caddy/sitios/*.caddy
 		error @pantallas_retiradas 404
 
 		# Área Peñasagra (feature 013, research R21; specs/013-area-cuentas/contracts/rutas-web.md).
+		# Feature 015: Mi membresía, Mis pagos y el resultado del pago (sus parámetros `pago` y
+		# `cancelado` no cambian la ruta; specs/015-pagos-stripe/contracts/rutas-web.md).
 		# Solo las rutas admitidas sirven el HTML del área (noindex, sin datos), y sin enviar el
 		# token de la URL a terceros. Con AREA_ACTIVA distinta de «si», todo el área da 404 real.
 		@area {
-			path /area-penasagra /area-penasagra/ /area-penasagra/acceso /area-penasagra/registro /area-penasagra/verificacion /area-penasagra/recuperar /area-penasagra/perfil /area-penasagra/invitacion
+			path /area-penasagra /area-penasagra/ /area-penasagra/acceso /area-penasagra/registro /area-penasagra/verificacion /area-penasagra/recuperar /area-penasagra/perfil /area-penasagra/invitacion /area-penasagra/membresia /area-penasagra/pagos /area-penasagra/pagos/resultado
 			expression `{env.AREA_ACTIVA} == "si"`
 		}
 		header @area Referrer-Policy "no-referrer"

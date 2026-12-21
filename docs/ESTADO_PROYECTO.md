@@ -98,6 +98,19 @@
       los cinco estados en el resultado y el panel, `/pagos/{id:int}`, la consulta a Stripe
       justificada en el Check VII, `OperacionRechazada` al anular y al comprobar el precio, y el
       cobro expandido sin datos de tarjeta.
+  - `implement` 🔄, por fases:
+    - base ✅ (T005–T027): SDK `stripe` 17.2.0 (API `2026-12-16.endive`); `PAGOS_ACTIVOS` y las
+      dos credenciales como `SecretStr`, solo en `api`, con el validador de producción;
+      migración `0013_pagos` con sus restricciones; `app/pagos/` (interfaz, implementación de
+      Stripe con los errores traducidos y resumidos sin secretos, y `obtener_pasarela`, que sin
+      configuración devuelve `None`); el doble en `backend/tests/`; esqueleto del servicio,
+      esquemas por audiencia, routers vacíos y etiquetas; `deploy.sh` comprueba las credenciales
+      por su prefijo sin mostrarlas; Caddy y el área con las rutas de dos segmentos y el destino
+      cerrado del resultado; «Cuotas y pagos» e «Incidencias» en la barra lateral del panel.
+      Una prueba de la 014 (`test_anualidades_validas_y_pago_unico`) inserta ahora un pago real,
+      porque `anualidades.pago_id` ya es clave ajena. Comprobado: pytest 998, ruff, vitest 650,
+      typecheck, build (`index` +1,26 kB solo por las dos opciones del panel) y rutas 78/80 con
+      el área encendida y apagada (los 2 fallos conocidos de `proxima-edicion`).
 - **014-membresia-carnet ✅** (rama `014-membresia-carnet`, fusionada en `main` con `--no-ff` el
   2026-12-21, y subida a `origin` el mismo día): planes, anualidades, carnet y verificador. Ciclo
   SDD completo:
@@ -1010,8 +1023,9 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **015-pagos-stripe**: `implement` desde la base (T005). La validación con Stripe en modo de pruebas (T101–T103)
-     espera a que el propietario prepare `.env.stripe-pruebas` y `stripe listen`.
+  1. Seguir el ciclo de la **015-pagos-stripe**: `implement` del MVP desde US1 (T028). La
+     validación con Stripe en modo de pruebas (T101–T103) espera a que el propietario prepare
+     `.env.stripe-pruebas` y `stripe listen`.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
      apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.
@@ -1301,6 +1315,7 @@
 | 2026-12-21 | 014 | Regresión final (T095 y T096; detalle en el punto de continuidad) | pytest **913 passed**; ruff correcto; vitest **606 passed**; typecheck y build (fragmento principal 303,72 kB); navegador 51/51 y 57/57; rutas 70/72 (los 2 fallos conocidos de `proxima-edicion`); axe 0 en 25 rutas y en 90 vistas del panel; cabecera y pie con 0 px; capturas 44/44 idénticas; con el área apagada, todo lo nuevo en 404 y la web y el panel como antes de la 013 |
 | 2026-12-21 | 014 | `converge` (T097): spec, plan, research, contratos y tareas frente al código; BASE_COMUN §10 y ficha §11; `curl` al verificador y `docker compose logs api` | *Converged*: 0 hallazgos, sin tareas nuevas. FR-001–FR-055, SC-001–SC-012 y los 14 casos límite con su prueba; el registro de la API escribe `/api/area/verificar/…` y no el código; la clave de límite de la prueba se borró |
 | 2026-12-21 | 014 | Cierre (T098): retirar `verificacion014` y comprobar | `administradores` solo con `admin`; sus 173 sesiones borradas en cascada; 1 archivo de prueba más con `subido_por` vacío; base sin cuentas ni socios del área; `git merge --no-ff` a `main` |
+| 2026-12-21 | 015 | Base (T005–T026): pytest completo y de los archivos nuevos (`test_pagos_configuracion`, `test_pagos_migracion`, `test_pagos_pasarela`), ruff, vitest, typecheck, build, migración local, `verificar-rutas` con el área encendida y apagada, `deploy.sh` con shellcheck y bash 3.2 | pytest **998 passed** (20 de configuración, 56 de migración con la de la 014 adaptada, 35 de la pasarela); ruff correcto (172 archivos); vitest **650 passed**; typecheck correcto; `index` 304,98 kB (+1,26 kB: las dos opciones nuevas del panel), `Area` 54,24 kB y `AreaAdmin` 74,94 kB; `0012 → 0013_pagos` y `/api/ready` «disponible»; rutas 78/80 encendida y 78/80 apagada (todo el área y `POST /api/stripe/webhook` en 404), los 2 fallos conocidos de `proxima-edicion`; shellcheck sin avisos y seis casos del bloque de pagos correctos |
 
 ## Bloqueos
 

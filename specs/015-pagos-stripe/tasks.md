@@ -75,24 +75,24 @@ rutas vacías, infraestructura y armazones del frontend.
 
 ### Backend
 
-- [ ] T005 Añadir el SDK con `cd backend && uv add "stripe>=17.2,<17.3"` (versión fijada en `pyproject.toml` y `uv.lock`) y comprobar que la imagen de `api` se construye (`dc build api`) y que `python -c "import stripe; print(stripe.VERSION)"` dentro de ella da 17.2.x (R1)
-- [ ] T006 Ampliar `Settings` en `backend/app/core/config.py` (R3):
+- [X] T005 Añadir el SDK con `cd backend && uv add "stripe>=17.2,<17.3"` (versión fijada en `pyproject.toml` y `uv.lock`) y comprobar que la imagen de `api` se construye (`dc build api`) y que `python -c "import stripe; print(stripe.VERSION)"` dentro de ella da 17.2.x (R1)
+- [X] T006 Ampliar `Settings` en `backend/app/core/config.py` (R3):
   - campos `pagos_activos: Literal["si", "no"] = "no"`, `stripe_secret_key: SecretStr` y `stripe_webhook_secret: SecretStr`, vacíos por defecto;
   - propiedades `pagos_configurados`, `pagos_disponibles`, `stripe_modo_real` y `estado_pagos` (`desactivados`, `sin_configurar`, `activos_pruebas` o `activos_reales`);
   - el validador `_area_en_produccion` exige, con el área y los pagos encendidos en producción, `STRIPE_SECRET_KEY` con `sk_` o `rk_` y `STRIPE_WEBHOOK_SECRET` con `whsec_`; el mensaje nombra solo las variables (FR-051).
 
   Crear `backend/tests/test_pagos_configuracion.py` con los casos del validador (faltan, prefijo incorrecto, correctos, pagos apagados, área apagada, fuera de producción), el valor de cada propiedad y que ni `repr(settings)` ni el mensaje de error contienen los valores
-- [ ] T007 [P] Crear `backend/app/models/pagos.py` con los modelos y registrarlos en `backend/app/models/__init__.py`:
+- [X] T007 [P] Crear `backend/app/models/pagos.py` con los modelos y registrarlos en `backend/app/models/__init__.py`:
   - `Pago`: `data-model.md` `Pago.id`, `Pago.cuenta_id`, `Pago.socio_id`, `Pago.plan_id`, `Pago.finalidad`, `Pago.renovacion`, `Pago.importe_centimos`, `Pago.moneda`, `Pago.cobrado_centimos`, `Pago.reembolsado_centimos`, `Pago.estado`, `Pago.proveedor`, `Pago.modo_real`, `Pago.stripe_price_id`, `Pago.stripe_checkout_id`, `Pago.checkout_url`, `Pago.checkout_expira_en`, `Pago.stripe_payment_intent_id`, `Pago.stripe_invoice_id`, `Pago.clave_idempotencia`, `Pago.pagado_en`, `Pago.motivo_fallo`, `Pago.url_recibo`, `Pago.consultado_en`, `Pago.creado_en` y `Pago.actualizado_en`, con `ck_pagos_cuota_completa`, `ck_pagos_cobro_registrado`, `ck_pagos_reembolso_acotado`, el índice único parcial `uq_pagos_cuota_abierta` y los índices `ix_pagos_cuenta_id_creado_en`, `ix_pagos_estado_creado_en` e `ix_pagos_pagado_en`;
   - `EventoStripe`: `data-model.md` `EventoStripe.id`, `EventoStripe.stripe_event_id`, `EventoStripe.tipo`, `EventoStripe.objeto_id`, `EventoStripe.pago_id`, `EventoStripe.modo_real`, `EventoStripe.estado`, `EventoStripe.intentos`, `EventoStripe.ultimo_error`, `EventoStripe.recibido_en` y `EventoStripe.procesado_en`, con `ck_eventos_stripe_procesado_con_fecha` e `ix_eventos_stripe_estado_recibido_en`;
   - `IncidenciaPago`: `data-model.md` `IncidenciaPago.id`, `IncidenciaPago.pago_id`, `IncidenciaPago.cuenta_id`, `IncidenciaPago.evento_id`, `IncidenciaPago.tipo`, `IncidenciaPago.detalle`, `IncidenciaPago.datos`, `IncidenciaPago.estado`, `IncidenciaPago.nota_resolucion`, `IncidenciaPago.resuelta_por`, `IncidenciaPago.resuelta_en`, `IncidenciaPago.version` y `IncidenciaPago.creado_en`, con `ck_incidencias_pago_resolucion_completa`, `uq_incidencias_pago_abierta` e `ix_incidencias_pago_estado_creado_en`.
 
   Las constantes de los valores permitidos (`ESTADOS_PAGO`, `FINALIDADES`, `FINALIDADES_CUOTA`, `ESTADOS_COBRADOS`, `TIPOS_INCIDENCIA`, `ESTADOS_EVENTO`) viven en el mismo módulo y alimentan los CHECK
-- [ ] T008 [P] Añadir `data-model.md` `Cuenta.stripe_customer_id` a `backend/app/models/cuentas.py` (única y anulable; la baja de la 013 no la borra) y la clave ajena `fk_anualidades_pago_id_pagos` de `data-model.md` `Anualidad.pago_id` en `backend/app/models/membresia.py`
-- [ ] T009 Escribir la migración `backend/alembic/versions/0013_pagos.py` sobre `0012_membresia` (R4):
+- [X] T008 [P] Añadir `data-model.md` `Cuenta.stripe_customer_id` a `backend/app/models/cuentas.py` (única y anulable; la baja de la 013 no la borra) y la clave ajena `fk_anualidades_pago_id_pagos` de `data-model.md` `Anualidad.pago_id` en `backend/app/models/membresia.py`
+- [X] T009 Escribir la migración `backend/alembic/versions/0013_pagos.py` sobre `0012_membresia` (R4):
   - `upgrade`: las tres tablas con sus CHECK, unicidades e índices; `cuentas.stripe_customer_id` con `uq_cuentas_stripe_customer_id`; `fk_anualidades_pago_id_pagos` (`RESTRICT`);
   - `downgrade` completo: quitar la clave ajena, la columna y las tres tablas, sin tocar los datos de la 013 ni de la 014.
-- [ ] T010 [P] Escribir `backend/tests/test_pagos_migracion.py`:
+- [X] T010 [P] Escribir `backend/tests/test_pagos_migracion.py`:
   - subir y bajar la 0013 sobre una base poblada (`importar_datos`, cuentas de la 013 y socios con anualidades de la 014) sin modificar los datos existentes;
   - la base rechaza:
     - un segundo pago de cuota abierto (`pendiente` o `procesando`) de la misma cuenta, y acepta otro si el primero está `cancelado`, `expirado`, `fallido` o `pagado`, o si es de `pedido_articulo`;
@@ -106,8 +106,8 @@ rutas vacías, infraestructura y armazones del frontend.
     - dos incidencias abiertas del mismo pago y tipo (y acepta una segunda si la primera está resuelta), y una resuelta sin nota;
     - dos cuentas con el mismo `stripe_customer_id`;
     - una anualidad `stripe` con un `pago_id` que no existe en `pagos`.
-- [ ] T011 Crear `backend/app/pagos/pasarela.py` (R2): el `Protocol` `Pasarela` con `crear_cliente`, `crear_sesion`, `obtener_sesion`, `caducar_sesion`, `obtener_precio` y `verificar_aviso`; los tipos propios `SesionPago`, `PrecioPasarela` y `AvisoPasarela` (dataclasses inmutables, sin objetos de Stripe); y los errores `PasarelaNoDisponible`, `PasarelaCaida`, `OperacionRechazada`, `SesionNoCaducable`, `PrecioInexistente` y `FirmaInvalida`
-- [ ] T012 Crear `backend/app/pagos/stripe.py`, el único módulo que importa `stripe` (R1, R2, R21):
+- [X] T011 Crear `backend/app/pagos/pasarela.py` (R2): el `Protocol` `Pasarela` con `crear_cliente`, `crear_sesion`, `obtener_sesion`, `caducar_sesion`, `obtener_precio` y `verificar_aviso`; los tipos propios `SesionPago`, `PrecioPasarela` y `AvisoPasarela` (dataclasses inmutables, sin objetos de Stripe); y los errores `PasarelaNoDisponible`, `PasarelaCaida`, `OperacionRechazada`, `SesionNoCaducable`, `PrecioInexistente` y `FirmaInvalida`
+- [X] T012 Crear `backend/app/pagos/stripe.py`, el único módulo que importa `stripe` (R1, R2, R21):
   - `PasarelaStripe(ajustes)` construye `StripeClient` con la clave, `stripe_version="2026-12-16.endive"`, `http_client=stripe.RequestsClient(timeout=10)` y `max_network_retries=2`;
   - `crear_sesion` con `mode="payment"`, `payment_method_types=["card"]`, `locale="es"`, `line_items`, `customer`, `client_reference_id`, `metadata` repetidos en `payment_intent_data.metadata`, `success_url`, `cancel_url` y la clave de idempotencia (R5);
   - `obtener_sesion(id, con_recibo)` con `expand=["payment_intent.latest_charge"]` para `url_recibo`; del cobro solo se toma `receipt_url`, nunca `payment_method_details` (marca, últimas cifras ni caducidad, FR-054);
@@ -116,32 +116,34 @@ rutas vacías, infraestructura y armazones del frontend.
   - los mensajes se resumen (tipo y texto corto, a 300 caracteres) sin cabeceras, cuerpo ni clave (FR-053).
 
   Crear `backend/app/pagos/__init__.py` con `obtener_pasarela(request)` (dependencia de FastAPI) y `pasarela_de(ajustes)`, que devuelven `PasarelaStripe` o lanzan `PasarelaNoDisponible` sin configuración. Ninguna variable ni opción elige otra implementación (FR-052)
-- [ ] T013 [P] Crear el doble `backend/tests/pasarela_simulada.py` (R2), fuera de `app/`:
+
+  Hecho: `pasarela_de` lanza `PasarelaNoDisponible`; la dependencia `obtener_pasarela` devuelve `None` sin configuración, para que cada ruta responda lo suyo (409 «indisponible» al iniciar, 503 en el aviso, el estado guardado en la consulta). `resumir_error` vive en `pasarela.py` y oculta también claves enmascaradas (`sk_live_****…`). Evidencia: `test_pagos_pasarela.py` 35 passed
+- [X] T013 [P] Crear el doble `backend/tests/pasarela_simulada.py` (R2), fuera de `app/`:
   - guarda en memoria clientes, sesiones y precios, y registra cada llamada con sus argumentos (para inspeccionar metadatos y claves de idempotencia);
   - la misma clave de idempotencia devuelve la misma sesión;
   - permite programar fallos por método (`PasarelaCaida`, `OperacionRechazada`, `SesionNoCaducable`);
   - ayudantes `completar(id, importe, moneda, …)`, `caducar(id)` y `precio(id, …)` para preparar los casos;
   - `verificar_aviso` delega en el SDK real con el secreto de pruebas, para que la firma se pruebe de verdad.
-- [ ] T014 Añadir a `backend/tests/conftest.py`:
+- [X] T014 Añadir a `backend/tests/conftest.py`:
   - `SECRETO_AVISOS_PRUEBAS` y `CLAVE_PRUEBAS` ficticias con el prefijo correcto;
   - `firmar_aviso(cuerpo, secreto=…, t=None) → cabecera` (`t=…,v1=HMAC-SHA256(secreto, "t.cuerpo")`) y `aviso_sesion(tipo, sesion, *, id=None, livemode=False) → bytes`, que construye un evento de Checkout como lo envía Stripe;
   - `cliente_pagos(database_url, pasarela, **ajustes)`, que llama a `crear_cliente` con `pagos_activos="si"`, la clave y el secreto de pruebas, y sustituye `obtener_pasarela` con `app.dependency_overrides`;
   - `plan_con_precio(database_url, codigo="base", importe=…, price="price_pruebas…")`, que fija importe y precio por SQL en una base de pruebas;
   - `pago_pendiente(database_url, cuenta_id, *, plan="base", con_sesion=True, estado="pendiente", **kw)`, que inserta un pago por SQL y devuelve su id y su `cs_…`.
-- [ ] T015 [P] Escribir `backend/tests/test_pagos_pasarela.py` sobre `backend/app/pagos/stripe.py`, sin red:
+- [X] T015 [P] Escribir `backend/tests/test_pagos_pasarela.py` sobre `backend/app/pagos/stripe.py`, sin red:
   - `verificar_aviso` acepta un aviso bien firmado y rechaza, con `FirmaInvalida`, la falta de firma, otra firma, el cuerpo alterado, otro secreto y una marca de tiempo de más de 300 s;
   - cada excepción del SDK (construida a mano y lanzada desde un método sustituido del cliente) se traduce al error propio, y su mensaje no contiene la clave ni cabeceras;
   - el cliente se construye con la versión de API, el tiempo de espera y los reintentos fijados;
   - `pasarela_de` sin configuración lanza `PasarelaNoDisponible`;
   - FR-052: `app.pagos.simulada` no existe, ningún módulo de `backend/app` importa `tests`, y el `Dockerfile` copia a `runtime` solo `alembic.ini`, `alembic`, `app` y `seed`.
-- [ ] T016 Crear el esqueleto de `backend/app/services/pagos.py`:
+- [X] T016 Crear el esqueleto de `backend/app/services/pagos.py`:
   - `ESTADOS_PAGO_TEXTO` y `TEXTOS_INCIDENCIA` (data-model «Estado en palabras» y «Tipos»);
   - `concepto(nombre_plan, finalidad)` («Cuota anual de socio · Base · Alta»);
   - `estado_en_palabras(pago, con_anualidad, incidencias_abiertas, incidencias_total)` con los derivados de data-model «Valores derivados» («No iniciado», «Pagado · en revisión», «Pagado · revisado por la asociación»);
   - `abrir_incidencia(db, *, tipo, pago_id, cuenta_id, evento_id, detalle, datos)`, con `INSERT … ON CONFLICT DO NOTHING` sobre `uq_incidencias_pago_abierta`, que escribe `data-model.md` `IncidenciaPago.tipo`, `IncidenciaPago.detalle` e `IncidenciaPago.datos` sin datos personales ni secretos y audita `incidencia.abierta` (actor sistema) solo si la crea;
   - `resumir_error(exc)` (tipo y mensaje recortado a 300 caracteres) para `data-model.md` `Pago.motivo_fallo` y `EventoStripe.ultimo_error`.
-- [ ] T017 [P] Crear `backend/app/schemas/area_pagos.py` con la entrada `InicioPago` (`extra="forbid"`, `plan: Literal["base","colaborador"]`, `renovacion: Literal["manual"]`) y las funciones de serialización por audiencia de los contratos: `membresia_pagos`, `pago_corredor`, `pago_resultado`, `pago_fila_panel`, `pago_ficha_panel`, `incidencia_panel` y `configuracion_pagos`. Nunca la entidad, `stripe_customer_id`, `clave_idempotencia`, `motivo_fallo` interno ni datos de tarjeta (FR-054)
-- [ ] T018 Crear los routers vacíos y registrarlos en `backend/app/main.py`:
+- [X] T017 [P] Crear `backend/app/schemas/area_pagos.py` con la entrada `InicioPago` (`extra="forbid"`, `plan: Literal["base","colaborador"]`, `renovacion: Literal["manual"]`) y las funciones de serialización por audiencia de los contratos: `membresia_pagos`, `pago_corredor`, `pago_resultado`, `pago_fila_panel`, `pago_ficha_panel`, `incidencia_panel` y `configuracion_pagos`. Nunca la entidad, `stripe_customer_id`, `clave_idempotencia`, `motivo_fallo` interno ni datos de tarjeta (FR-054)
+- [X] T018 Crear los routers vacíos y registrarlos en `backend/app/main.py`:
   - `backend/app/api/area_pagos.py` (prefijo `/api/area`, `dependencies=[Depends(area_activa)]`);
   - `backend/app/api/stripe_webhook.py` (prefijo `/api/stripe`, solo `area_activa`; sin sesión, Origin ni CSRF, FR-014);
   - `backend/app/api/admin_area_pagos.py` (prefijo `/api/admin/area`, `area_activa`).
@@ -150,20 +152,22 @@ rutas vacías, infraestructura y armazones del frontend.
 
 ### Infraestructura
 
-- [ ] T019 [P] Añadir `PAGOS_ACTIVOS: ${PAGOS_ACTIVOS:-no}`, `STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}` y `STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}` **solo** al servicio `api` de `compose.yaml` (el `worker` no las recibe); documentarlas en `compose.produccion.yaml` y en `.env.example` sin valor, con la nota de usar una clave restringida y de dar de alta el webhook (R3). Comprobar con `dc config` que `worker` no las tiene y con `git check-ignore .env.stripe-pruebas` que el archivo de la validación queda fuera de Git
-- [ ] T020 [P] Ampliar el paso 1 de `deploy.sh`: con `AREA_ACTIVA=si`, preguntar si se activan los pagos; si es que sí, exigir `STRIPE_SECRET_KEY` (`sk_` o `rk_`) y `STRIPE_WEBHOOK_SECRET` (`whsec_`) sin mostrarlas y recordar el alta del webhook (`docs/operacion.md`). bash 3.2: `${VAR}` entre llaves antes de no ASCII. Comprobar con `uv run --with shellcheck-py shellcheck deploy.sh`
-- [ ] T021 [P] Añadir `/area-penasagra/membresia`, `/area-penasagra/pagos` y `/area-penasagra/pagos/resultado` a la lista `@area` de `infra/caddy/Caddyfile`, antes de `@plantilla` (`contracts/rutas-web.md`). Ampliar `frontend/scripts/verificar-rutas.mjs`: las tres dan 200 con `noindex` y `no-referrer` (también con `?pago=1&cancelado=1`), `/area-penasagra/pagos/otra-cosa` y `/area-penasagra/membresia/algo` dan 404 real, y con el área apagada todas dan 404, también `POST /api/stripe/webhook`
+- [X] T019 [P] Añadir `PAGOS_ACTIVOS: ${PAGOS_ACTIVOS:-no}`, `STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}` y `STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}` **solo** al servicio `api` de `compose.yaml` (el `worker` no las recibe); documentarlas en `compose.produccion.yaml` y en `.env.example` sin valor, con la nota de usar una clave restringida y de dar de alta el webhook (R3). Comprobar con `dc config` que `worker` no las tiene y con `git check-ignore .env.stripe-pruebas` que el archivo de la validación queda fuera de Git
+- [X] T020 [P] Ampliar el paso 1 de `deploy.sh`: con `AREA_ACTIVA=si`, preguntar si se activan los pagos; si es que sí, exigir `STRIPE_SECRET_KEY` (`sk_` o `rk_`) y `STRIPE_WEBHOOK_SECRET` (`whsec_`) sin mostrarlas y recordar el alta del webhook (`docs/operacion.md`). bash 3.2: `${VAR}` entre llaves antes de no ASCII. Comprobar con `uv run --with shellcheck-py shellcheck deploy.sh`. Hecho: el script no es interactivo, así que lee `PAGOS_ACTIVOS` del `.env` (`si`/`no`, otro valor es error) y avisa si vale `si` con el área apagada. Evidencia: shellcheck sin avisos y el bloque probado con bash 3.2 en seis casos (pruebas, real, faltan, área apagada, valor no válido y sin pagos)
+- [X] T021 [P] Añadir `/area-penasagra/membresia`, `/area-penasagra/pagos` y `/area-penasagra/pagos/resultado` a la lista `@area` de `infra/caddy/Caddyfile`, antes de `@plantilla` (`contracts/rutas-web.md`). Ampliar `frontend/scripts/verificar-rutas.mjs`: las tres dan 200 con `noindex` y `no-referrer` (también con `?pago=1&cancelado=1`), `/area-penasagra/pagos/otra-cosa` y `/area-penasagra/membresia/algo` dan 404 real, y con el área apagada todas dan 404, también `POST /api/stripe/webhook`. Las rutas de la API (`/api/area/yo/membresia`, `/yo/pagos`, `/api/admin/area/pagos`, `/incidencias` y `POST /api/stripe/webhook`) entran en `API_AREA` en el punto de control del MVP (T056), cuando existen
 
 ### Frontend
 
-- [ ] T022 [P] Ampliar `frontend/src/area/lib/`:
+- [X] T022 [P] Ampliar `frontend/src/area/lib/`:
   - `api.ts`: los tipos de `contracts/area-pagos.openapi.yaml` (`MembresiaPagos`, `PagoCorredor`, `PagoResultado`, `PaginaPagos`) y las llamadas `membresia()`, `iniciarPago()`, `pagos()`, `pago(id)` y `anularPago(id)`;
   - `textos.ts`: `ESTADOS_PAGO` (data-model «Estado en palabras») y `concepto(plan, finalidad)`;
   - `consulta.ts` (nuevo): `esperasConsulta()` → `[1, 2, 3, 5, 5, 8, 8, 10, 10, 10]` segundos y `esFinal(estado)` (R10);
   - `destino.ts`: `destinoSeguro` admite además `^/area-penasagra/pagos/resultado\?pago=[0-9]{1,18}(&cancelado=1)?$` y nada más con consulta (FR-031).
-- [ ] T023 [P] En `frontend/src/area/Area.tsx`, buscar la pantalla con `segmentos.slice(2).join('/')` (rutas de dos segmentos) y registrar `membresia`, `pagos` y `pagos/resultado` como privadas, con pantallas provisionales en `frontend/src/area/pantallas/Membresia.tsx`, `ResultadoPago.tsx` y `MisPagos.tsx` que solo muestran el título con `Pagina`. Cualquier otra ruta de dos segmentos sigue en «no encontrada»
-- [ ] T024 [P] Añadir «Cuotas y pagos» (`pagos`) e «Incidencias» (`incidencias`) a `frontend/src/components/admin/area/secciones.ts`, en el orden Resumen, Socios, Cuentas, Cuotas y pagos, Incidencias, Planes y Auditoría, con `pagos` en `CON_FICHA`. En `frontend/src/components/admin/area/AreaAdmin.tsx`, vistas provisionales, el aviso de demostración (`previewOnly`, sin API) y el de área apagada. Añadir a `frontend/src/components/admin/area/lib/api.ts` los tipos de `contracts/admin-pagos.openapi.yaml`. En `frontend/scripts/verificar-panel.mjs`, `NUEVAS_015 = ['Cuotas y pagos', 'Incidencias']` con la misma comprobación que `NUEVAS_014`
-- [ ] T025 Crear `frontend/tests/area-pagos.test.tsx` con la base:
+
+  Hecho: los tipos y las llamadas van en `frontend/src/area/lib/pagos.ts` (nuevo), junto a `rutaResultado(id, cancelado)`; `api.ts` sigue siendo el cliente genérico
+- [X] T023 [P] En `frontend/src/area/Area.tsx`, buscar la pantalla con `segmentos.slice(2).join('/')` (rutas de dos segmentos) y registrar `membresia`, `pagos` y `pagos/resultado` como privadas, con pantallas provisionales en `frontend/src/area/pantallas/Membresia.tsx`, `ResultadoPago.tsx` y `MisPagos.tsx` que solo muestran el título con `Pagina`. Cualquier otra ruta de dos segmentos sigue en «no encontrada»
+- [X] T024 [P] Añadir «Cuotas y pagos» (`pagos`) e «Incidencias» (`incidencias`) a `frontend/src/components/admin/area/secciones.ts`, en el orden Resumen, Socios, Cuentas, Cuotas y pagos, Incidencias, Planes y Auditoría, con `pagos` en `CON_FICHA`. En `frontend/src/components/admin/area/AreaAdmin.tsx`, vistas provisionales, el aviso de demostración (`previewOnly`, sin API) y el de área apagada. Añadir a `frontend/src/components/admin/area/lib/api.ts` los tipos de `contracts/admin-pagos.openapi.yaml`. En `frontend/scripts/verificar-panel.mjs`, `NUEVAS_015 = ['Cuotas y pagos', 'Incidencias']` con la misma comprobación que `NUEVAS_014`
+- [X] T025 Crear `frontend/tests/area-pagos.test.tsx` con la base:
   - `esperasConsulta` (diez esperas, unos 62 s en total) y `esFinal`;
   - `destinoSeguro`: acepta el resultado con `pago=123` y con `&cancelado=1`; rechaza `pago=abc`, 19 cifras, otros parámetros, `//otro.example`, `javascript:` y `/area-penasagra/pagos?x=1`;
   - el orden de `SECCIONES_AREA`;
@@ -174,13 +178,15 @@ rutas vacías, infraestructura y armazones del frontend.
 
 ### Punto de control de la base
 
-- [ ] T026 Reconstruir y migrar (`dc build`, `dc run --rm api alembic upgrade head`, `dc up -d`) y comprobar:
+- [X] T026 Reconstruir y migrar (`dc build`, `dc run --rm api alembic upgrade head`, `dc up -d`) y comprobar:
   - pytest completo y ruff;
   - vitest, typecheck y build (el fragmento `index` no crece);
   - `node scripts/verificar-rutas.mjs` con las rutas nuevas;
   - `/api/ready` sin `migraciones_pendientes`;
   - con `AREA_ACTIVA=no`, las rutas nuevas en 404.
-- [ ] T027 Seguimiento de la base en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(015): base de pagos (configuración, tablas, pasarela y rutas)`
+
+  Evidencia (2026-12-21): pytest **998 passed** (antes 913) y ruff limpio (172 archivos); vitest **650 passed** en 13 archivos (antes 606) y typecheck correcto; build con `index` en 304,98 kB (+1,26 kB, solo por las dos opciones nuevas de la barra lateral del panel, su texto y sus iconos `Receipt` y `TriangleAlert`; la web pública no cambia), `Area` 54,24 kB y `AreaAdmin` 74,94 kB; migración `0012_membresia → 0013_pagos` en la base local y `/api/ready` «disponible»; `verificar-rutas` 78/80 con el área encendida (las rutas nuevas en 200 con `noindex` y `no-referrer`, también con `?pago=1&cancelado=1`; `pagos/otra-cosa`, `membresia/algo` y `pagos/resultado/otra` en 404; las vistas de diseño del panel, «Vista de diseño») y 78/80 con el área apagada (todo el área en 404, también `POST /api/stripe/webhook`); los 2 fallos son los conocidos de la noticia `proxima-edicion` despublicada (dato local, no código)
+- [X] T027 Seguimiento de la base en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(015): base de pagos (configuración, tablas, pasarela y rutas)`
 
 **Checkpoint**: base lista; las historias pueden empezar.
 

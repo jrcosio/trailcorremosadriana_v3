@@ -171,3 +171,30 @@ export const DESTINOS: readonly Destino[] = [
   { titulo: 'Quedadas', descripcion: 'Entrenamientos y actividades de la asociación.' },
   { titulo: 'Asociación', descripcion: 'Impacto, boletín y documentación de la asociación.' },
 ];
+
+// ── Pagos de la cuota (feature 015; data-model «Estado en palabras» y «Valores derivados») ──
+
+/** Estado de un pago en palabras, igual en el área y en el panel (BASE_COMUN §3). */
+export const ESTADOS_PAGO = {
+  no_iniciado: 'No iniciado',
+  pendiente: 'Pendiente de pago',
+  procesando: 'Procesando',
+  pagado: 'Pagado',
+  en_revision: 'Pagado · en revisión',
+  revisado: 'Pagado · revisado por la asociación',
+  fallido: 'No se pudo iniciar',
+  expirado: 'Caducado',
+  cancelado: 'Anulado',
+  reembolsado_parcial: 'Reembolsado en parte',
+  reembolsado: 'Reembolsado',
+  disputado: 'En disputa',
+} as const;
+
+const FINALIDAD_TEXTO: Record<string, string> = { cuota_alta: 'Alta', cuota_renovacion: 'Renovación' };
+
+/** «Cuota anual de socio · Base · Alta» (data-model «Valores derivados»). */
+export function concepto(nombrePlan: string | null, finalidad: string): string {
+  const tipo = FINALIDAD_TEXTO[finalidad];
+  if (!tipo) return 'Pago';
+  return ['Cuota anual de socio', nombrePlan, tipo].filter(Boolean).join(' · ');
+}

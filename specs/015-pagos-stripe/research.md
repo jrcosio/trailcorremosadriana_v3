@@ -45,8 +45,10 @@ dejaron la 013 (`specs/013-area-cuentas/research.md`) y la 014
     `FirmaInvalida`.
   - `app/pagos/stripe.py` es la única implementación real y el único módulo que importa `stripe`.
     Traduce los errores del SDK a los propios y resume los mensajes sin secretos.
-  - `app/pagos/__init__.py` expone `obtener_pasarela(settings)`, que devuelve la implementación
-    real o lanza `PasarelaNoDisponible`. Es también la dependencia de FastAPI de las rutas.
+  - `app/pagos/__init__.py` expone `pasarela_de(ajustes)`, que devuelve la implementación real o
+    lanza `PasarelaNoDisponible`, y la dependencia de FastAPI `obtener_pasarela(request)`, que sin
+    configuración devuelve `None` para que cada ruta responda lo suyo (409 «indisponible» al
+    iniciar, 503 en el aviso, el estado guardado en la consulta).
   - **El doble vive en `backend/tests/pasarela_simulada.py`**, fuera del paquete `app`: no se
     copia a la imagen de producción ni lo puede activar ninguna variable. Las pruebas lo inyectan
     con `app.dependency_overrides[obtener_pasarela]` y, en los servicios, como argumento.

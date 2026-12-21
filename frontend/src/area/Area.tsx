@@ -10,9 +10,12 @@ import { CuerpoArea } from './componentes/Pagina';
 import Acceso from './pantallas/Acceso';
 import Inicio from './pantallas/Inicio';
 import Invitacion from './pantallas/Invitacion';
+import Membresia from './pantallas/Membresia';
+import MisPagos from './pantallas/MisPagos';
 import Perfil from './pantallas/Perfil';
 import Recuperar from './pantallas/Recuperar';
 import Registro from './pantallas/Registro';
+import ResultadoPago from './pantallas/ResultadoPago';
 import Verificacion from './pantallas/Verificacion';
 import { destinoSeguro, INICIO_AREA, rutaAcceso } from './lib/destino';
 import { consultarSesion, pistaInicial, type EstadoSesion } from './lib/sesion';
@@ -101,11 +104,30 @@ const PANTALLAS: Record<string, Pantalla> = {
   invitacion: { mostrar: (sesion) => <Invitacion condicionesPendientes={sesion.condicionesPendientes} /> },
   // El perfil atiende él mismo a la cuenta sin verificar: puede cambiar el correo o darse de baja.
   perfil: { privada: true, mostrar: () => <Perfil /> },
+  // Feature 015 (research R17): Mi membresía, Mis pagos y el resultado del pago. Las tres se
+  // abren también sin verificar: cada una explica lo que esa cuenta puede hacer.
+  membresia: { privada: true, mostrar: () => <Membresia /> },
+  pagos: { privada: true, mostrar: () => <MisPagos /> },
+  'pagos/resultado': { privada: true, mostrar: () => <ResultadoPago /> },
 };
 
-export default function Area({ path }: { path: string }) {
+/** Clave de `PANTALLAS`: el resto de la ruta tras `/area-penasagra`, de uno o dos segmentos. */
+export function clavePantalla(path: string): string | undefined {
   const segmentos = path.replace(/\/+$/, '').split('/');
-  const pantalla = segmentos.length <= 3 ? PANTALLAS[segmentos[2] ?? ''] : undefined;
+  return segmentos.length <= 4 ? segmentos.slice(2).join('/') : undefined;
+}
+
+/** Destino de vuelta tras entrar: la ruta y, solo en el resultado de un pago, su consulta. */
+function rutaDeVuelta(path: string): string {
+  const ruta = path.replace(/\/+$/, '') || INICIO_AREA;
+  const consulta = typeof window === 'undefined' ? '' : window.location.search;
+  return consulta && destinoSeguro(ruta + consulta) === ruta + consulta ? ruta + consulta : ruta;
+}
+
+export default function Area({ path }: { path: string }) {
+  const clave = clavePantalla(path);
+  // `Object.hasOwn`: «constructor» o «__proto__» no son pantallas.
+  const pantalla = clave !== undefined && Object.hasOwn(PANTALLAS, clave) ? PANTALLAS[clave] : undefined;
   const { estado, teniaSesion, recargar } = useSesionArea();
   if (!pantalla) return <NoEncontrada />;
   if (estado === 'cargando')
@@ -121,7 +143,7 @@ export default function Area({ path }: { path: string }) {
       </CuerpoArea>
     );
   if (!estado.activa) return <NoEncontrada />;
-  const ruta = segmentos.join('/') || INICIO_AREA;
+  const ruta = rutaDeVuelta(path);
   if (pantalla.privada && !estado.autenticada)
     return teniaSesion ? (
       <CuerpoArea>

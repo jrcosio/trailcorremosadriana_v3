@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import Site from '@/components/Site';
 import { mapClassification, parseCsv } from '@/lib/classifications';
 import { etiquetaSubida, informacionDe, invitacionVacia, nombreLista } from '@/lib/textosPanel';
-import { DESTINOS, TEXTOS } from '@/area/lib/textos';
+import { concepto, DESTINOS, ESTADOS_PAGO, TEXTOS } from '@/area/lib/textos';
 import { SECCIONES_AREA } from '@/components/admin/area/secciones';
 import { TEXTOS_VERIFICADOR, textoLimite } from '@/area/pantallas/Verificador';
 import { errorFiltros, SIN_FILTROS, textoExportar } from '@/components/admin/area/Socios';
@@ -147,8 +147,12 @@ describe('Área Peñasagra: textos visibles (FR-049)', () => {
     'Esta anualidad ya no existe. La ficha se ha recargado con los datos actuales.',
     'La anualidad ya está revocada. La ficha se ha recargado con los datos actuales.',
     'Sin anualidad en vigor: la siguiente empieza el 21/12/2027, 11:32.',
+    // Feature 015 · base: estado de los pagos en palabras y concepto (data-model).
+    ...Object.values(ESTADOS_PAGO),
+    concepto('Base', 'cuota_alta'),
+    concepto('Colaborador', 'cuota_renovacion'),
   ];
-  const SIN_TILDE = /\b(Area|area|Penasagra|PENASAGRA|contrasena|sesion|todavia|aqui|podras|proximamente|Proximamente|articulos|Articulos|asociacion|contratacion|publicacion|Auditoria|auditoria|accion|tambien|despues|membresia|Membresia|cortesia|Cortesia|numero|Numero|invitacion|Invitacion|renovacion|Renovacion|codigo|Codigo|caduco|Caduco)\b/;
+  const SIN_TILDE = /\b(Area|area|Penasagra|PENASAGRA|contrasena|sesion|todavia|aqui|podras|proximamente|Proximamente|articulos|Articulos|asociacion|contratacion|publicacion|Auditoria|auditoria|accion|tambien|despues|membresia|Membresia|cortesia|Cortesia|numero|Numero|invitacion|Invitacion|renovacion|Renovacion|codigo|Codigo|caduco|Caduco|revision|Revision)\b/;
 
   it.each(textos)('«%s»', (texto) => {
     expect(texto).not.toMatch(SIN_TILDE);

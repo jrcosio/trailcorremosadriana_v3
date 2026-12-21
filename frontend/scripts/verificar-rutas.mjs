@@ -7,6 +7,8 @@
 // noindex, no-referrer y no-store; cualquier otra `/verificar*`, 404) y las rutas nuevas de la API.
 // El verificador cuenta cada «no activo» en `limites_login`: al terminar se borran las claves que
 // haya abierto la pasada.
+// Feature 015 (T021): Mi membresía, Mis pagos y el resultado del pago, también con `?pago=…` y
+// `&cancelado=1` (privadas: sin sesión piden acceso); cualquier otra ruta bajo ellas, 404 real.
 // Uso: node scripts/verificar-rutas.mjs [url-base]
 import { fallo, limpiezaDeLimites, navegador, ok } from './comun.mjs';
 
@@ -15,7 +17,7 @@ const base = process.argv[2] ?? 'http://localhost:8080';
 const pantallasActivas = (await fetch(base + '/pantallas')).status === 200;
 const areaActiva = (await fetch(base + '/api/area/sesion')).status === 200;
 const NO_ENCONTRADA = 'Este sendero no está en el mapa.';
-const ADMIN = ['/area-penasagra', '/area-penasagra/socios', '/area-penasagra/cuentas', '/area-penasagra/planes', '/area-penasagra/auditoria', '', '/noticias', '/noticias/nuevo', '/noticias/proxima-edicion', '/clasificaciones', '/clasificaciones/nuevo', '/galeria', '/galeria/nuevo', '/galeria/edicion-2026', '/recorridos', '/recorridos/nuevo', '/recorridos/trail-27k', '/patrocinadores', '/patrocinadores/nuevo', '/colaboradores', '/colaboradores/nuevo', '/inscripciones', '/evento', '/reglamento', '/ajustes'];
+const ADMIN = ['/area-penasagra', '/area-penasagra/socios', '/area-penasagra/cuentas', '/area-penasagra/pagos', '/area-penasagra/incidencias', '/area-penasagra/planes', '/area-penasagra/auditoria', '', '/noticias', '/noticias/nuevo', '/noticias/proxima-edicion', '/clasificaciones', '/clasificaciones/nuevo', '/galeria', '/galeria/nuevo', '/galeria/edicion-2026', '/recorridos', '/recorridos/nuevo', '/recorridos/trail-27k', '/patrocinadores', '/patrocinadores/nuevo', '/colaboradores', '/colaboradores/nuevo', '/inscripciones', '/evento', '/reglamento', '/ajustes'];
 // [ruta, texto que debe aparecer]
 const RUTAS = [
   ['/', 'PEÑASAGRA'],
@@ -73,8 +75,12 @@ const AREA = [
   ['/area-penasagra/recuperar', 'Recuperar la contraseña'],
   ['/area-penasagra/perfil', 'Acceder'],
   ['/area-penasagra/invitacion', 'Activa tu cuenta'],
+  ['/area-penasagra/membresia', 'Acceder'],
+  ['/area-penasagra/pagos', 'Acceder'],
+  ['/area-penasagra/pagos/resultado', 'Acceder'],
+  ['/area-penasagra/pagos/resultado?pago=1&cancelado=1', 'Acceder'],
 ];
-const AREA_404 = ['/area-penasagra/xyz', '/area-penasagra/index.html', '/area-penasagra/acceso/otra'];
+const AREA_404 = ['/area-penasagra/xyz', '/area-penasagra/index.html', '/area-penasagra/acceso/otra', '/area-penasagra/pagos/otra-cosa', '/area-penasagra/membresia/algo', '/area-penasagra/pagos/resultado/otra'];
 const SEGURIDAD = ['content-security-policy', 'strict-transport-security', 'x-content-type-options', 'x-frame-options'];
 const titulo = () => page.evaluate(() => document.querySelector('main h1')?.textContent?.trim() ?? '');
 for (const [ruta, previsto] of [...AREA, ...AREA_404.map((r) => [r, null])]) {

@@ -252,3 +252,91 @@ export type ResumenSocios = {
   periodo: { desde: string; hasta: string };
   altas: Record<OrigenAnualidad, Indicador>;
 };
+
+// ── Cuotas, pagos e incidencias (feature 015; contracts/admin-pagos.openapi.yaml) ──────────
+
+export type EstadoPago = 'pendiente' | 'procesando' | 'pagado' | 'fallido' | 'expirado' | 'cancelado' | 'reembolsado_parcial' | 'reembolsado' | 'disputado';
+export type FinalidadPago = 'cuota_alta' | 'cuota_renovacion' | 'pedido_articulo';
+export type EstadoPagos = 'desactivados' | 'sin_configurar' | 'activos_pruebas' | 'activos_reales';
+
+/** Quién pagó: «Nombre Apellidos» o «Cuenta dada de baja» si está anonimizada. */
+export type PersonaPago = { cuenta_id: number; nombre: string; numero_socio: number | null; estado_cuenta: EstadoCuenta };
+
+export type PagoFila = {
+  id: number;
+  persona: PersonaPago;
+  plan: PlanResumen | null;
+  finalidad: FinalidadPago;
+  concepto: string;
+  renovacion: Renovacion | null;
+  importe_centimos: number;
+  cobrado_centimos: number | null;
+  moneda: 'EUR';
+  reembolsado_centimos: number;
+  estado: EstadoPago;
+  estado_texto: string;
+  creado_en: string;
+  pagado_en: string | null;
+  incidencia_abierta: boolean;
+  modo_real: boolean;
+};
+
+export type AvisoStripe = {
+  id: number;
+  stripe_event_id: string;
+  tipo: string;
+  estado: 'recibido' | 'procesado' | 'ignorado' | 'error';
+  intentos: number;
+  recibido_en: string;
+  procesado_en: string | null;
+  ultimo_error: string | null;
+};
+
+export type TipoIncidencia = 'importe' | 'moneda' | 'plan' | 'finalidad' | 'titular' | 'sesion' | 'pago_desconocido' | 'entorno' | 'cuenta_no_activa' | 'pago_cerrado' | 'concesion_fallida' | 'duplicado';
+
+export type IncidenciaPago = {
+  id: number;
+  pago_id: number | null;
+  persona: PersonaPago | null;
+  tipo: TipoIncidencia;
+  tipo_texto: string;
+  detalle: string;
+  datos: Record<string, unknown>;
+  estado: 'abierta' | 'resuelta';
+  nota_resolucion: string | null;
+  resuelta_por: string | null;
+  resuelta_en: string | null;
+  creado_en: string;
+  version: number;
+};
+
+export type PagoFicha = PagoFila & {
+  stripe: { checkout: string | null; payment_intent: string | null; precio: string | null; checkout_expira_en: string | null };
+  anualidad: { id: number; socio_id: number; numero_socio: number; inicio: string; fin: string; revocada_en: string | null } | null;
+  avisos: AvisoStripe[];
+  incidencias: IncidenciaPago[];
+  url_recibo: string | null;
+  motivo_fallo: string | null;
+  en_revision: boolean;
+};
+
+export type PaginaPagosPanel = { total: number; pagos: PagoFila[] };
+export type PaginaIncidencias = { total: number; incidencias: IncidenciaPago[] };
+
+/** Indicador de dinero del resumen: total de pagos, su importe y el listado que lo reproduce. */
+export type IndicadorPagos = { total: number; importe_centimos?: number; filtro: Record<string, string | number | boolean>; listado?: 'pagos' | 'socios' | 'incidencias' };
+
+export type ResumenCuotas = {
+  cobradas: IndicadorPagos;
+  reembolsado_centimos: number;
+  neto_centimos: number;
+  por_administracion: IndicadorPagos;
+  pendientes: IndicadorPagos;
+  incidencias_abiertas: IndicadorPagos;
+  estado_pagos: EstadoPagos;
+};
+
+export type ConfiguracionPagos = {
+  estado_pagos: EstadoPagos;
+  planes: { codigo: CodigoPlan; nombre: string; importe_centimos: number | null; stripe_price_unico: string | null; contratable: boolean; motivo_no_contratable: string | null }[];
+};
