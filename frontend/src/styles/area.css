@@ -249,3 +249,22 @@ p.area-enlaces{font-size:.875rem}
 .area-admin-estado .status-pill+.status-pill{margin-left:6px}
 /* El enlace a la ficha existente dentro del aviso de error: subrayado, no solo por el color. */
 .area-admin-error a{text-decoration:underline;font-weight:700}
+
+/* Feature 014 · US8 (FR-041): bloque de socios del Resumen. Cinco indicadores en una fila; por
+ * debajo de 1200 px, «Socios vigentes» ocupa la fila y los demás van de dos en dos. Las altas
+ * del periodo, en una tarjeta con su formulario y un indicador por origen. */
+.area-admin-indicadores{grid-template-columns:repeat(5,minmax(0,1fr))}
+.area-admin-altas{margin-bottom:24px}
+.area-admin-periodo{display:flex;flex-wrap:wrap;gap:12px 15px;align-items:flex-start}
+.area-admin-periodo>div{flex:0 1 210px;min-width:min(100%,170px)}
+.area-admin-periodo label{font-size:.75rem;margin:0}
+.area-admin-periodo input{margin-bottom:0}
+.area-admin-periodo .area-error-campo{margin:6px 0 0}
+/* El botón se alinea con los campos y no con sus avisos: una línea vacía del tamaño de la
+ * etiqueta encima y la misma altura que el campo de fecha. */
+.area-admin-periodo-accion:before{content:'\a0';display:block;font-size:.75rem;line-height:1.5}
+.area-admin-periodo-accion .button{width:100%;margin-top:8px;min-height:0;height:calc(.875rem*1.6 + 28px);padding:0 16px;font-size:.8125rem}
+.admin-stat-grid.area-admin-altas-grid{grid-template-columns:repeat(3,minmax(0,1fr));margin:22px 0 0}
+.area-admin-altas-grid>a{background:#fafcfb}
+@media(max-width:1200px){.admin-stat-grid.area-admin-indicadores{grid-template-columns:repeat(2,minmax(0,1fr))}.area-admin-indicadores>a:first-child{grid-column:1/-1}}
+@media(max-width:1000px){.admin-stat-grid.area-admin-altas-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}}

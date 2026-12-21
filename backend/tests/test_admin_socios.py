@@ -949,3 +949,109 @@ def test_las_acciones_sin_csrf_dan_403(base, admin):
     r = admin.post(f"{SOCIOS}/{s['socio_id']}/suspender", json={"motivo": "Impago", "version": 1})
     assert r.status_code == 403
     assert fila_socio(base, s["socio_id"])["suspendido_en"] is None
+
+
+# ── Resumen del área (US8, research R15, SC-006) ───────────────────────────────────────────
+
+RESUMEN = f"{BASE}/resumen"
+INDICADORES = ("vigentes", "caducan_7", "caducan_30", "caducados", "suspendidos")
+FECHAS_AL_REVES = {"error": "La fecha «desde» no puede ser posterior a «hasta»."}
+
+
+def indicadores(socios: dict) -> dict[str, dict]:
+    """Todos los indicadores del bloque, con las altas por origen como `altas.<origen>`."""
+    return {
+        **{k: socios[k] for k in INDICADORES},
+        **{f"altas.{o}": socios["altas"][o] for o in ("stripe", "manual", "cortesia")},
+    }
+
+
+def test_el_resumen_conserva_lo_de_la_013_y_anade_los_socios(base, admin):
+    r = admin.get(RESUMEN)
+    assert r.status_code == 200, r.text
+    cuerpo = r.json()
+    assert set(cuerpo) == {"cuentas", "correos", "worker", "socios"}
+    assert cuerpo["cuentas"]["total"] == 1
+    assert set(cuerpo["socios"]) == {*INDICADORES, "periodo", "altas"}
+    assert set(cuerpo["socios"]["altas"]) == {"stripe", "manual", "cortesia"}
+    for clave, indicador in indicadores(cuerpo["socios"]).items():
+        assert set(indicador) == {"total", "filtro"}, clave
+        assert indicador["total"] == 0, clave
+
+
+def test_cada_indicador_coincide_con_un_recuento_directo_y_con_su_listado(base, admin):
+    datos = poblar(base)
+    directo = recuento_directo(base)
+    socios = admin.get(RESUMEN).json()["socios"]
+    hoy = datetime.now(MADRID).date()
+    periodo = {"alta_desde": (hoy - timedelta(days=29)).isoformat(), "alta_hasta": hoy.isoformat()}
+    vigentes = {"estado": "activa", "estado_cuenta": "activa"}
+    assert {k: v["filtro"] for k, v in indicadores(socios).items()} == {
+        "vigentes": vigentes,
+        "caducan_7": {**vigentes, "caducan_en_dias": 7},
+        "caducan_30": {**vigentes, "caducan_en_dias": 30},
+        "caducados": {"estado": "caducada"},
+        "suspendidos": {"estado": "suspendida"},
+        "altas.stripe": {"origen_alta": "stripe", **periodo},
+        "altas.manual": {"origen_alta": "manual", **periodo},
+        "altas.cortesia": {"origen_alta": "cortesia", **periodo},
+    }
+    for clave, indicador in indicadores(socios).items():
+        esperados = [s for s in directo.values() if cumple(s, indicador["filtro"])]
+        total, _ = ids_del_listado(admin, indicador["filtro"])
+        assert indicador["total"] == len(esperados) == total, clave
+    # Algunos totales a mano: Fran (cuenta suspendida) y Gema (de baja) no son vigentes; Carla
+    # se dio de alta hace casi un año y queda fuera del periodo.
+    assert socios["vigentes"]["total"] == 7
+    assert ids_del_listado(admin, socios["caducan_7"]["filtro"])[1] == [datos["hugo"]["socio_id"]]
+    assert ids_del_listado(admin, socios["caducados"]["filtro"])[1] == [datos["carla"]["socio_id"]]
+    assert ids_del_listado(admin, socios["suspendidos"]["filtro"])[1] == [datos["dora"]["socio_id"]]
+    assert ids_del_listado(admin, socios["altas"]["manual"]["filtro"])[1] == [
+        datos["hugo"]["socio_id"]
+    ]
+    assert socios["altas"]["stripe"]["total"] == 0
+
+
+def test_el_periodo_por_defecto_son_los_ultimos_30_dias_y_se_puede_elegir_otro(base, admin):
+    datos = poblar(base)
+    hoy = datetime.now(MADRID).date()
+    hace_29 = (hoy - timedelta(days=29)).isoformat()
+    assert admin.get(RESUMEN).json()["socios"]["periodo"] == {
+        "desde": hace_29,
+        "hasta": hoy.isoformat(),
+    }
+    enero = admin.get(RESUMEN, params={"desde": "2026-01-01", "hasta": "2026-01-31"}).json()
+    socios = enero["socios"]
+    assert socios["periodo"] == {"desde": "2026-01-01", "hasta": "2026-01-31"}
+    # Solo cambian las altas: Carla, manual, entró en enero; los demás, hoy.
+    assert socios["altas"]["manual"] == {
+        "total": 1,
+        "filtro": {"origen_alta": "manual", "alta_desde": "2026-01-01", "alta_hasta": "2026-01-31"},
+    }
+    assert ids_del_listado(admin, socios["altas"]["manual"]["filtro"])[1] == [
+        datos["carla"]["socio_id"]
+    ]
+    assert socios["altas"]["cortesia"]["total"] == 0
+    assert socios["vigentes"]["total"] == 7
+    # Con una sola fecha, la otra es la del periodo por defecto.
+    solo_desde = admin.get(RESUMEN, params={"desde": "2026-01-01"}).json()["socios"]
+    assert solo_desde["periodo"] == {"desde": "2026-01-01", "hasta": hoy.isoformat()}
+    assert solo_desde["altas"]["manual"]["total"] == 2
+    assert admin.get(RESUMEN, params={"hasta": hoy.isoformat()}).json()["socios"]["periodo"] == {
+        "desde": hace_29,
+        "hasta": hoy.isoformat(),
+    }
+
+
+@pytest.mark.parametrize(
+    ("params", "error"),
+    [
+        ({"desde": "2026-12-02", "hasta": "2026-12-01"}, FECHAS_AL_REVES),
+        ({"desde": "2999-01-01"}, FECHAS_AL_REVES),
+        ({"desde": "ayer"}, {"error": "Revisa el campo «desde»."}),
+        ({"hasta": "31/12/2026"}, {"error": "Revisa el campo «hasta»."}),
+    ],
+)
+def test_un_periodo_no_valido_da_400(base, admin, params, error):
+    r = admin.get(RESUMEN, params=params)
+    assert (r.status_code, r.json()) == (400, error)

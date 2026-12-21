@@ -587,19 +587,19 @@ enlace abre un listado con el mismo total.
 
 ### Tests for User Story 8
 
-- [ ] T082 [P] [US8] Ampliar `backend/tests/test_admin_socios.py` con el resumen:
+- [X] T082 [P] [US8] Ampliar `backend/tests/test_admin_socios.py` con el resumen:
   - `GET /api/admin/area/resumen` mantiene `cuentas`, `correos` y `worker` de la 013;
   - `socios` con `vigentes`, `caducan_7`, `caducan_30`, `caducados`, `suspendidos` y `altas` por origen;
   - cada `total` es igual a un recuento directo y al `total` de `GET /socios` con su `filtro` (SC-006);
   - el periodo por defecto son los últimos 30 días, se puede elegir otro y `desde` posterior a `hasta` da 400.
-- [ ] T083 [P] [US8] Añadir a `frontend/tests/area-membresia.test.tsx` el marcado del bloque «Socios» del resumen: indicadores con sus enlaces construidos con `filtro`, el periodo y las altas separadas en «Pago en línea», «Registradas por administración» y «Cortesía»
+- [X] T083 [P] [US8] Añadir a `frontend/tests/area-membresia.test.tsx` el marcado del bloque «Socios» del resumen: indicadores con sus enlaces construidos con `filtro`, el periodo y las altas separadas en «Pago en línea», «Registradas por administración» y «Cortesía»
 
 ### Implementation for User Story 8
 
-- [ ] T084 [US8] Implementar `resumen(db, desde, hasta, ahora)` en `backend/app/services/membresia.py` (R15) y mover `GET /api/admin/area/resumen` de `backend/app/api/admin_area_cuentas.py` a `backend/app/api/admin_area_socios.py`, con `desde` y `hasta` y el cuerpo ampliado de forma aditiva
-- [ ] T085 [US8] Ampliar `frontend/src/components/admin/area/Resumen.tsx` con el bloque «Socios»: indicadores enlazados a `/admin/area-penasagra/socios?<filtro>` y periodo con dos campos de fecha
-- [ ] T086 [US8] Ampliar `frontend/scripts/verificar-area-membresia.mjs`: cada enlace del resumen abre un listado con el mismo total; el Resumen a 360, 768, 1024 y 1440 px con axe 0 y sin desbordamiento, y sus capturas en `frontend/capturas/despues-014-area` comparadas con `antes-014-area` (solo cambia el bloque nuevo; constitución I)
-- [ ] T087 [US8] Ejecutar las pruebas y el script; seguimiento y commit `feat(014): resumen de socios (US8)`
+- [X] T084 [US8] Implementar `resumen(db, desde, hasta, ahora)` en `backend/app/services/membresia.py` (R15) y mover `GET /api/admin/area/resumen` de `backend/app/api/admin_area_cuentas.py` a `backend/app/api/admin_area_socios.py`, con `desde` y `hasta` y el cuerpo ampliado de forma aditiva
+- [X] T085 [US8] Ampliar `frontend/src/components/admin/area/Resumen.tsx` con el bloque «Socios»: indicadores enlazados a `/admin/area-penasagra/socios?<filtro>` y periodo con dos campos de fecha
+- [X] T086 [US8] Ampliar `frontend/scripts/verificar-area-membresia.mjs`: cada enlace del resumen abre un listado con el mismo total; el Resumen a 360, 768, 1024 y 1440 px con axe 0 y sin desbordamiento, y sus capturas en `frontend/capturas/despues-014-area` comparadas con `antes-014-area` (solo cambia el bloque nuevo; constitución I)
+- [X] T087 [US8] Ejecutar las pruebas y el script; seguimiento y commit `feat(014): resumen de socios (US8)`
 
 ---
 

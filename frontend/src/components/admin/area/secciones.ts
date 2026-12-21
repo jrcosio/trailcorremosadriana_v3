@@ -8,7 +8,7 @@ export type SeccionArea = { titulo: string; menu: string; ruta: '' | 'socios' | 
 
 /** Orden de la barra lateral: Resumen, Socios, Cuentas, Planes y Auditoría (feature 014). */
 export const SECCIONES_AREA: readonly SeccionArea[] = [
-  { titulo: 'Resumen del área', menu: 'Resumen', ruta: '', descripcion: 'Cuentas, correo y servicio de envío del Área Peñasagra.' },
+  { titulo: 'Resumen del área', menu: 'Resumen', ruta: '', descripcion: 'Socios, cuentas, correo y servicio de envío del Área Peñasagra.' },
   { titulo: 'Socios', menu: 'Socios', ruta: 'socios', descripcion: 'Busca y filtra socios, consulta su ficha y gestiona sus anualidades y su carnet.' },
   { titulo: 'Cuentas', menu: 'Cuentas', ruta: 'cuentas', descripcion: 'Busca cuentas de corredor, consulta su ficha y suspéndelas o reactívalas.' },
   { titulo: 'Planes', menu: 'Planes', ruta: 'planes', descripcion: 'Modalidades de socio: nombre, descripción, importe y visibilidad.' },

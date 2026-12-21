@@ -760,8 +760,12 @@ describe('US8 · Panel del área (FR-033–FR-039, R20)', () => {
     expect(sesionesTexto(3)).toBe('3 sesiones abiertas');
   });
 
+  // Feature 014 · US8 (contracts/admin-socios.openapi.yaml): el resumen lleva además el bloque `socios`.
+  const cero = { total: 0, filtro: {} };
+  const SOCIOS_A_CERO: ResumenArea['socios'] = { vigentes: cero, caducan_7: cero, caducan_30: cero, caducados: cero, suspendidos: cero, periodo: { desde: '2026-11-22', hasta: '2026-12-21' }, altas: { stripe: cero, manual: cero, cortesia: cero } };
+
   it('el resumen cuenta cuentas y correos y dice cuándo fue el último envío', () => {
-    const r: ResumenArea = { cuentas: { total: 12, verificadas: 9, activas: 10, suspendidas: 1, bajas: 1 }, correos: { pendientes: 2, fallidos: 1 }, worker: { ultimo_intento_en: null, ultimo_exito_en: null, ultimo_envio_en: null, ultimo_error: null } };
+    const r: ResumenArea = { cuentas: { total: 12, verificadas: 9, activas: 10, suspendidas: 1, bajas: 1 }, correos: { pendientes: 2, fallidos: 1 }, worker: { ultimo_intento_en: null, ultimo_exito_en: null, ultimo_envio_en: null, ultimo_error: null }, socios: SOCIOS_A_CERO };
     const html = renderToStaticMarkup(<VistaResumen r={r} />);
     expect(html).toContain('<strong>12</strong><span>Cuentas registradas</span>');
     expect(html).toContain('<strong>9</strong><span>Con el correo verificado</span>');

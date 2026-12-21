@@ -20,7 +20,8 @@ import AreaAdminPlanes from '@/components/admin/area/AreaAdmin';
 import { AccionesSocio, CONFLICTO_FICHA, DialogoAccionSocio, mensajeConflicto, rutaAccion, situacionAnualidad, TEXTOS_ACCION_SOCIO, VistaFichaSocio, type AccionSocio } from '@/components/admin/area/FichaSocio';
 import { DialogoExportar, errorFiltros, filtrosDeUrl, FiltrosListaSocios, nombreArchivo, SIN_FILTROS, TablaSocios, textoExportar, urlDeFiltros, type FiltrosSocios } from '@/components/admin/area/Socios';
 import { ESTADOS_MEMBRESIA, origenTexto } from '@/components/admin/area/lib/formato';
-import type { AnualidadPanel, CuentaPanelFicha, Pagina, PlanPanel, SocioFicha, SocioFila } from '@/components/admin/area/lib/api';
+import type { AnualidadPanel, CuentaPanelFicha, Pagina, PlanPanel, ResumenArea, SocioFicha, SocioFila } from '@/components/admin/area/lib/api';
+import { enlaceIndicador, fechaDia, validarPeriodo, VistaResumen } from '@/components/admin/area/Resumen';
 import { VistaCarnet } from '@/area/componentes/Carnet';
 import { AvisoSuspension, BloqueMembresia, CarnetDelSocio, HazteSocio, Renovar } from '@/area/pantallas/Inicio';
 import type { Carnet, Membresia, PlanArea } from '@/area/lib/cuenta';
@@ -1104,3 +1105,67 @@ describe('US10: ficha de una cuenta invitada', () => {
   });
 });
 
+
+const indicador = (total: number, filtro: Record<string, string | number>) => ({ total, filtro });
+const PERIODO = { alta_desde: '2026-11-22', alta_hasta: '2026-12-21' };
+const RESUMEN: ResumenArea = {
+  cuentas: { total: 40, verificadas: 31, activas: 37, suspendidas: 2, bajas: 1 },
+  correos: { pendientes: 0, fallidos: 0 },
+  worker: { ultimo_intento_en: null, ultimo_exito_en: null, ultimo_envio_en: null, ultimo_error: null },
+  socios: {
+    vigentes: indicador(24, { estado: 'activa', estado_cuenta: 'activa' }),
+    caducan_7: indicador(2, { estado: 'activa', estado_cuenta: 'activa', caducan_en_dias: 7 }),
+    caducan_30: indicador(5, { estado: 'activa', estado_cuenta: 'activa', caducan_en_dias: 30 }),
+    caducados: indicador(3, { estado: 'caducada' }),
+    suspendidos: indicador(1, { estado: 'suspendida' }),
+    periodo: { desde: '2026-11-22', hasta: '2026-12-21' },
+    altas: {
+      stripe: indicador(0, { origen_alta: 'stripe', ...PERIODO }),
+      manual: indicador(6, { origen_alta: 'manual', ...PERIODO }),
+      cortesia: indicador(2, { origen_alta: 'cortesia', ...PERIODO }),
+    },
+  },
+};
+
+describe('US8: bloque «Socios» del resumen (FR-041, research R15)', () => {
+  it('cada indicador enlaza al listado con su filtro exacto, que el listado lee igual', () => {
+    const html = renderToStaticMarkup(<VistaResumen r={RESUMEN} />);
+    expect(html).toContain('<a href="/admin/area-penasagra/socios?estado=activa&amp;estado_cuenta=activa"><svg');
+    expect(html).toMatch(/<strong>24<\/strong><span>Socios vigentes<\/span>/);
+    expect(html).toContain('href="/admin/area-penasagra/socios?estado=activa&amp;estado_cuenta=activa&amp;caducan_en_dias=7"');
+    expect(html).toMatch(/<strong>5<\/strong><span>Caducan en 30 días<\/span>/);
+    expect(html).toMatch(/<strong>3<\/strong><span>Socios caducados<\/span>/);
+    expect(html).toMatch(/<strong>1<\/strong><span>Socios suspendidos<\/span>/);
+    // El listado reconstruye exactamente el mismo filtro a partir de la dirección (SC-006).
+    for (const i of [RESUMEN.socios.caducan_7, RESUMEN.socios.altas.manual]) {
+      const url = new URL(enlaceIndicador(i), 'http://localhost');
+      expect(url.pathname).toBe('/admin/area-penasagra/socios');
+      expect(urlDeFiltros(filtrosDeUrl(url.search))).toBe(`${url.pathname}${url.search}`);
+    }
+    // Los bloques de la 013 siguen detrás.
+    expect(html.indexOf('Socios vigentes')).toBeLessThan(html.indexOf('Cuentas registradas'));
+    expect(html).toContain('<strong>40</strong><span>Cuentas registradas</span>');
+  });
+
+  it('las altas del periodo van separadas por origen, con el periodo en palabras y sus fechas', () => {
+    const html = renderToStaticMarkup(<VistaResumen r={RESUMEN} />);
+    expect(html).toContain('<h3 id="altas-titulo">Altas de socios del periodo</h3>');
+    expect(texto(html)).toContain('Socios nuevos del 22/11/2026 al 21/12/2026, según cómo se registró su primera anualidad.');
+    expect(html).toMatch(/<strong>0<\/strong><span>Pago en línea<\/span>/);
+    expect(html).toMatch(/<strong>6<\/strong><span>Registradas por administración<\/span>/);
+    expect(html).toMatch(/<strong>2<\/strong><span>Cortesía<\/span>/);
+    expect(html).toContain('href="/admin/area-penasagra/socios?origen_alta=manual&amp;alta_desde=2026-11-22&amp;alta_hasta=2026-12-21"');
+    expect(html).toContain('<label>Desde<input id="periodo-desde" type="date" required="" value="2026-11-22"/></label>');
+    expect(html).toContain('<label>Hasta<input id="periodo-hasta" type="date" required="" value="2026-12-21"/></label>');
+    expect(html).toContain('<button class="button" type="submit">Ver el periodo</button>');
+    expect(html).toContain('<p aria-live="polite">');
+  });
+
+  it('el periodo se valida como en la API y las fechas se muestran en día/mes/año', () => {
+    expect(validarPeriodo({ desde: '2026-12-01', hasta: '2026-12-21' })).toEqual({});
+    expect(validarPeriodo({ desde: '2026-12-21', hasta: '2026-12-21' })).toEqual({});
+    expect(validarPeriodo({ desde: '2026-12-22', hasta: '2026-12-21' })).toEqual({ hasta: 'La fecha final no puede ser anterior a la inicial.' });
+    expect(validarPeriodo({ desde: '', hasta: '' })).toEqual({ desde: 'Indica la fecha de inicio del periodo.', hasta: 'Indica la fecha final del periodo.' });
+    expect(fechaDia('2026-01-05')).toBe('05/01/2026');
+  });
+});

@@ -1021,7 +1021,9 @@ async function us8({ correo, password }) {
   const tarjetas = await p.$$eval('.admin-stat-grid a', (as) => as.map((a) => [a.querySelector('span').textContent, a.querySelector('strong').textContent]));
   const [total, verificadas] = psql("SELECT count(*), count(*) FILTER (WHERE correo_verificado_en IS NOT NULL AND estado <> 'baja') FROM cuentas").split('|');
   const ultimoEnvio = await textoDe(p, '.area-admin-correo dl div:first-child dd');
-  if (tarjetas[0]?.[1] !== total || tarjetas[1]?.[1] !== verificadas) fallo(`US8 resumen: ${JSON.stringify(tarjetas)} frente a ${total}/${verificadas}`);
+  // Feature 014 · US8: el bloque de socios va delante; las tarjetas de cuentas se buscan por su título.
+  const deCuentas = (titulo) => tarjetas.find(([t]) => t === titulo)?.[1];
+  if (deCuentas('Cuentas registradas') !== total || deCuentas('Con el correo verificado') !== verificadas) fallo(`US8 resumen: ${JSON.stringify(tarjetas)} frente a ${total}/${verificadas}`);
   else if (!/\d{4}, \d{2}:\d{2}$/.test(ultimoEnvio)) fallo(`US8 resumen: último envío «${ultimoEnvio}»`);
   else ok(`US8 resumen: ${total} cuentas, ${verificadas} verificadas y último envío correcto ${ultimoEnvio}`);
 

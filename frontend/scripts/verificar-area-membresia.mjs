@@ -1078,6 +1078,145 @@ async function us10() {
   await panel.close();
 }
 
+// ── US8 · Resumen del área con el bloque de socios ──────────────────────────────────────────
+
+const INDICADORES_RESUMEN = [
+  ['Socios vigentes', (s) => s.vigentes],
+  ['Caducan en 7 días', (s) => s.caducan_7],
+  ['Caducan en 30 días', (s) => s.caducan_30],
+  ['Socios caducados', (s) => s.caducados],
+  ['Socios suspendidos', (s) => s.suspendidos],
+  ['Pago en línea', (s) => s.altas.stripe],
+  ['Registradas por administración', (s) => s.altas.manual],
+  ['Cortesía', (s) => s.altas.cortesia],
+];
+
+const DIA_MADRID = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Madrid' });
+const diaMadrid = (fecha) => DIA_MADRID.format(fecha);
+const fechaDia = (dia) => dia.split('-').reverse().join('/');
+
+/** Altas de un periodo por el origen de la primera anualidad, contadas directamente en la base. */
+function altasPorSql(desde, hasta) {
+  const fila = psql(`SELECT string_agg(o || '=' || n, ' ' ORDER BY o) FROM (SELECT o, count(s.id) AS n FROM unnest(ARRAY['cortesia','manual','stripe']) AS o LEFT JOIN socios s ON (SELECT a.origen FROM anualidades a WHERE a.socio_id = s.id ORDER BY a.id LIMIT 1) = o AND (s.creado_en AT TIME ZONE 'Europe/Madrid')::date BETWEEN ${literal(desde)} AND ${literal(hasta)} GROUP BY o) t`);
+  return Object.fromEntries(fila.split(' ').map((par) => par.split('=')).map(([o, n]) => [o, Number(n)]));
+}
+
+async function abrirResumen(pg) {
+  await pg.goto(`${base}/admin/area-penasagra`, { waitUntil: 'networkidle' });
+  await pg.waitForSelector('.area-admin-indicadores', { timeout: 15000 });
+}
+
+/** Número, título y destino de cada tarjeta del resumen. */
+async function tarjetasResumen(pg) {
+  return pg.$$eval('.admin-stat-grid > a', (as) => as.map((a) => ({ titulo: a.querySelector('span')?.textContent ?? '', numero: Number(a.querySelector('strong')?.textContent), href: a.getAttribute('href') })));
+}
+
+/** Total que enseña el listado de socios: «Del 1 al 3 de 3» o «Sin resultados». */
+async function totalListado(pg) {
+  await pg.waitForSelector('.area-admin-paginacion .table-total', { timeout: 15000 });
+  const texto = await textoDe(pg, '.area-admin-paginacion .table-total');
+  return texto === 'Sin resultados' ? 0 : Number(texto.match(/de (\d+)$/)?.[1] ?? Number.NaN);
+}
+
+/** Pulsa la tarjeta del resumen y devuelve el total del listado que abre. */
+async function abrirIndicador(pg, titulo) {
+  const tarjeta = pg.locator('.admin-stat-grid > a').filter({ has: pg.locator('span', { hasText: new RegExp(`^${titulo}$`) }) });
+  await Promise.all([pg.waitForURL(/\/admin\/area-penasagra\/socios\?/, { timeout: 15000 }), tarjeta.click()]);
+  await pg.waitForLoadState('networkidle');
+  return totalListado(pg);
+}
+
+async function us8() {
+  const { ctx: panel } = await contextoPanel({ viewport: { width: 1440, height: 900 } });
+  // Una socia que caduca dentro de 3 días, para que «Caducan en 7 días» no sea cero.
+  const rita = await crearCuenta('Rita', 'Caduca Pronto');
+  await concederPorApi(panel, rita.id, 'Anualidad del resumen 014');
+  psql(`UPDATE anualidades SET fin = now() + interval '3 days' WHERE socio_id = (SELECT id FROM socios WHERE cuenta_id = ${rita.id})`);
+  const pg = await panel.newPage();
+  const incidencias = [];
+  const hoy = diaMadrid(new Date());
+  const ayer = diaMadrid(new Date(Date.now() - 86_400_000));
+  const hace29 = diaMadrid(new Date(Date.now() - 29 * 86_400_000));
+
+  // Escenarios 1 y 3: cada número es el de la API y su tarjeta abre un listado con el mismo total.
+  const api = (await (await panel.request.get(`${base}/api/admin/area/resumen`)).json()).socios;
+  await abrirResumen(pg);
+  const tarjetas = await tarjetasResumen(pg);
+  const totales = [];
+  for (const [titulo, de] of INDICADORES_RESUMEN) {
+    const indicador = de(api);
+    const tarjeta = tarjetas.find((x) => x.titulo === titulo);
+    const destino = `/admin/area-penasagra/socios?${new URLSearchParams(Object.entries(indicador.filtro).map(([k, v]) => [k, String(v)]))}`;
+    if (!tarjeta || tarjeta.numero !== indicador.total || tarjeta.href !== destino) {
+      incidencias.push(`«${titulo}»: ${JSON.stringify(tarjeta)} frente a ${indicador.total} ${destino}`);
+      continue;
+    }
+    await abrirResumen(pg);
+    const enListado = await abrirIndicador(pg, titulo);
+    if (enListado !== indicador.total) incidencias.push(`«${titulo}»: resumen ${indicador.total}, listado ${enListado}`);
+    totales.push(`${titulo} ${indicador.total}`);
+  }
+  const directas = altasPorSql(hace29, hoy);
+  if (api.periodo.desde !== hace29 || api.periodo.hasta !== hoy) incidencias.push(`periodo por defecto ${JSON.stringify(api.periodo)}`);
+  for (const o of ['stripe', 'manual', 'cortesia']) if (api.altas[o].total !== directas[o]) incidencias.push(`altas ${o}: ${api.altas[o].total}, en la base ${directas[o]}`);
+  if (api.caducan_7.total < 1 || api.vigentes.total < 1 || api.altas.cortesia.total < 1) incidencias.push(`sin datos de esta pasada: ${JSON.stringify(api)}`);
+  if (incidencias.length) fallo(`US8 indicadores:\n  ${incidencias.join('\n  ')}`);
+  else ok(`US8 cada indicador coincide con la API, las altas con un recuento en la base y su tarjeta abre un listado con el mismo total (${totales.join(', ')})`);
+
+  // Escenario 2: el periodo. Un intervalo al revés se avisa sin pedir nada; otro se recalcula.
+  const periodo = [];
+  let pedidas = 0;
+  pg.on('request', (r) => {
+    if (r.url().includes('/api/admin/area/resumen?')) pedidas += 1;
+  });
+  await abrirResumen(pg);
+  await pg.fill('#periodo-desde', hoy);
+  await pg.fill('#periodo-hasta', ayer);
+  await pg.click('button:has-text("Ver el periodo")');
+  const foco = await focoEn(pg, 'periodo-hasta');
+  const aviso = await textoDe(pg, '#periodo-hasta-error').catch(() => '');
+  const invalido = await pg.getAttribute('#periodo-hasta', 'aria-invalid');
+  const describe = await pg.getAttribute('#periodo-hasta', 'aria-describedby');
+  if (foco !== 'periodo-hasta' || aviso !== 'La fecha final no puede ser anterior a la inicial.' || invalido !== 'true' || describe !== 'periodo-hasta-error' || pedidas) periodo.push(`al revés: foco ${foco}, «${aviso}», aria-invalid ${invalido}, ${pedidas} peticiones`);
+  await pg.fill('#periodo-desde', '2020-01-01');
+  const respuesta = pg.waitForResponse((r) => r.url().includes(`/api/admin/area/resumen?desde=2020-01-01&hasta=${ayer}`));
+  await pg.click('button:has-text("Ver el periodo")');
+  const otro = (await (await respuesta).json()).socios;
+  const frase = `del 01/01/2020 al ${fechaDia(ayer)}`;
+  await pg.waitForFunction((t) => (document.querySelector('.area-admin-altas > p')?.textContent ?? '').includes(t), frase, { timeout: 10000 }).catch(() => periodo.push(`el texto del periodo no dice «${frase}»`));
+  const tras = await tarjetasResumen(pg);
+  const directasOtro = altasPorSql('2020-01-01', ayer);
+  for (const [titulo, o] of [['Pago en línea', 'stripe'], ['Registradas por administración', 'manual'], ['Cortesía', 'cortesia']]) {
+    const tarjeta = tras.find((x) => x.titulo === titulo);
+    if (tarjeta?.numero !== otro.altas[o].total || otro.altas[o].total !== directasOtro[o] || !tarjeta.href.includes('alta_desde=2020-01-01') || !tarjeta.href.includes(`alta_hasta=${ayer}`)) periodo.push(`${titulo}: ${JSON.stringify(tarjeta)}, API ${otro.altas[o].total}, base ${directasOtro[o]}`);
+  }
+  // Las altas de esta pasada son de hoy: el nuevo periodo las deja fuera; lo demás no cambia.
+  if (otro.altas.cortesia.total >= api.altas.cortesia.total) periodo.push(`cortesía ${api.altas.cortesia.total} → ${otro.altas.cortesia.total}`);
+  if (otro.vigentes.total !== api.vigentes.total || tras.find((x) => x.titulo === 'Socios vigentes')?.numero !== api.vigentes.total) periodo.push('los vigentes cambian con el periodo');
+  if ((await pg.getAttribute('#periodo-hasta', 'aria-invalid')) !== null || (await pg.$('#periodo-hasta-error'))) periodo.push('el aviso sigue tras corregir');
+  const enListado = await abrirIndicador(pg, 'Cortesía');
+  if (enListado !== otro.altas.cortesia.total) periodo.push(`listado de cortesía del periodo: ${enListado}, resumen ${otro.altas.cortesia.total}`);
+  if (periodo.length) fallo(`US8 periodo:\n  ${periodo.join('\n  ')}`);
+  else ok(`US8 periodo: «desde» posterior a «hasta» se avisa junto al campo con el foco y sin pedir nada; del 01/01/2020 a ayer, altas recalculadas (cortesía ${api.altas.cortesia.total} → ${otro.altas.cortesia.total}) iguales a la base y a su listado; los vigentes no cambian`);
+
+  // Vistas: el resumen a 4 anchos con axe 0 y sin desbordamiento, también con el aviso del periodo.
+  const vistas = [];
+  for (const ancho of ANCHOS) {
+    await pg.setViewportSize({ width: ancho, height: 900 });
+    await abrirResumen(pg);
+    await revisar(pg, ancho, 'resumen', vistas);
+    await pg.fill('#periodo-desde', '');
+    await pg.click('button:has-text("Ver el periodo")');
+    await pg.waitForSelector('#periodo-desde-error', { timeout: 5000 });
+    await revisar(pg, ancho, 'resumen con el aviso del periodo', vistas);
+    const fuera = await pg.$$eval('.area-admin-indicadores > a, .area-admin-altas-grid > a, .area-admin-periodo > *', (els) => els.filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.trim().slice(0, 30)));
+    if (fuera.length) vistas.push(`${ancho}px: contenido recortado en ${fuera.join(', ')}`);
+  }
+  await panel.close();
+  if (vistas.length) fallo(`US8 vistas:\n  ${vistas.join('\n  ')}`);
+  else ok(`US8 resumen con el bloque de socios, también con el aviso del periodo: axe 0, sin desbordamiento ni recortes a ${ANCHOS.join('/')} px`);
+}
+
 // ── Ejecución ───────────────────────────────────────────────────────────────────────────────
 
 try {
@@ -1089,6 +1228,7 @@ try {
   await us6();
   await us7();
   await us10();
+  await us8();
   if (externas.size) fallo(`Peticiones a otros orígenes: ${[...externas].join(', ')}`);
   else ok('Ninguna petición a otros orígenes');
 } catch (e) {

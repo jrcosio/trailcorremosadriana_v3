@@ -16,6 +16,7 @@ import { NOTA_PLANES, textoContratacion, textoImporte } from '@/components/admin
 import { CONFLICTO_PLAN, NOTA_PAGO_EN_LINEA, validarPlan } from '@/components/admin/area/EditorPlan';
 import { INVITACION_PENDIENTE, TEXTO_INVITAR, validarInvitar } from '@/components/admin/area/Cuentas';
 import { condicionesTexto, TEXTO_PENDIENTE, TEXTOS_ACCION } from '@/components/admin/area/FichaCuenta';
+import { validarPeriodo } from '@/components/admin/area/Resumen';
 
 describe('Portada: título (FR-032)', () => {
   it('dice «TRAIL» y «PEÑASAGRA», con Ñ, en dos líneas', () => {
@@ -125,6 +126,21 @@ describe('Área Peñasagra: textos visibles (FR-049)', () => {
     'Hemos enviado la invitación a rosa@example.test. El enlace vale durante 7 días.',
     'Puedes registrar su anualidad ya, sin esperar a que active la cuenta.',
     'Abrir la ficha de esa cuenta',
+    // Feature 014 · US8: bloque de socios del resumen.
+    'Socios vigentes',
+    'Caducan en 7 días',
+    'Caducan en 30 días',
+    'Socios caducados',
+    'Socios suspendidos',
+    'Altas de socios del periodo',
+    'Socios nuevos del 22/11/2026 al 21/12/2026, según cómo se registró su primera anualidad.',
+    'Pago en línea',
+    'Registradas por administración',
+    'Cortesía',
+    'Ver el periodo',
+    'Calculando…',
+    ...Object.values(validarPeriodo({ desde: '', hasta: '' })),
+    ...Object.values(validarPeriodo({ desde: '2026-12-22', hasta: '2026-12-21' })),
   ];
   const SIN_TILDE = /\b(Area|area|Penasagra|PENASAGRA|contrasena|sesion|todavia|aqui|podras|proximamente|Proximamente|articulos|Articulos|asociacion|contratacion|publicacion|Auditoria|auditoria|accion|tambien|despues|membresia|Membresia|cortesia|Cortesia|numero|Numero|invitacion|Invitacion|renovacion|Renovacion|codigo|Codigo|caduco|Caduco)\b/;
 

@@ -1,4 +1,4 @@
-"""Panel de socios del Área Peñasagra: `/api/admin/area/socios`, anualidades e invitaciones.
+"""Panel de socios del Área Peñasagra: resumen, socios, anualidades e invitaciones.
 
 Feature 014 (research R15–R17; contracts/admin-socios.openapi.yaml). Lecturas con
 `requiere_admin` y acciones con `requiere_escritura` (Origin → sesión → CSRF). Una cookie de
@@ -18,7 +18,7 @@ from app.api.deps import ajustes, requiere_admin, requiere_escritura
 from app.api.deps_area import area_activa
 from app.core.db import get_db
 from app.models import Administrador, Anualidad, Socio
-from app.schemas.area_cuenta import auditoria_panel
+from app.schemas.area_cuenta import auditoria_panel, resumen_area
 from app.schemas.area_membresia import (
     AltaAnualidadEntrada,
     InvitarEntrada,
@@ -28,7 +28,7 @@ from app.schemas.area_membresia import (
     socio_ficha,
     socio_fila,
 )
-from app.services import auditoria, carnets, cuentas, membresia
+from app.services import auditoria, carnets, correo, cuentas, membresia
 from app.services.cuentas import obtener_cuenta
 from app.services.errores import NoEncontrado
 from app.services.fechas import MADRID
@@ -107,6 +107,31 @@ def filtros_socios(
         vence_hasta=vence_hasta,
         caducan_en_dias=caducan_en_dias,
     )
+
+
+@router.get("/resumen")
+def resumen(
+    desde: date | None = None,
+    hasta: date | None = None,
+    _: SesionValida = Depends(requiere_admin),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Resumen del área: lo de la 013 más el bloque `socios` con su periodo (US8, R15).
+
+    Sin fechas, los últimos 30 días; con una sola, la otra se toma del periodo por defecto.
+    """
+    ahora = membresia.ahora_utc()
+    por_defecto = membresia.periodo_por_defecto(ahora)
+    try:
+        socios = membresia.resumen(db, desde or por_defecto[0], hasta or por_defecto[1], ahora)
+    except membresia.DatoInvalido as error:
+        raise HTTPException(status_code=400, detail=str(error)) from None
+    return {
+        **resumen_area(
+            cuentas.contar_cuentas(db), correo.contar_por_estado(db), correo.estado_proceso(db)
+        ),
+        "socios": socios,
+    }
 
 
 @router.get("/socios")

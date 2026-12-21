@@ -17,7 +17,18 @@ from dataclasses import asdict, dataclass
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, case, exists, func, literal, or_, select, text
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    and_,
+    case,
+    exists,
+    func,
+    literal,
+    or_,
+    select,
+    text,
+)
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, aliased
 
@@ -569,9 +580,18 @@ def _dia_madrid(columna) -> ColumnElement[date]:
     return func.date(func.timezone("Europe/Madrid", columna))
 
 
+def _subconsulta_socios(ahora: datetime):
+    return consulta_socios(ahora).add_columns(_texto_busqueda().label("texto")).subquery()
+
+
 def _socios_filtrados(filtros: FiltrosSocios, ahora: datetime):
     """Subconsulta del listado con los filtros aplicados, todo en la base (FR-031)."""
-    sub = consulta_socios(ahora).add_columns(_texto_busqueda().label("texto")).subquery()
+    sub = _subconsulta_socios(ahora)
+    return sub, _condiciones(sub, filtros, ahora)
+
+
+def _condiciones(sub, filtros: FiltrosSocios, ahora: datetime) -> list[ColumnElement[bool]]:
+    """Las condiciones de un filtro sobre la subconsulta; las comparten el listado y el resumen."""
     condiciones: list[ColumnElement[bool]] = []
     texto = (filtros.q or "").strip().lower()[:BUSQUEDA_MAX]
     if texto:
@@ -603,7 +623,7 @@ def _socios_filtrados(filtros: FiltrosSocios, ahora: datetime):
         limite = ahora + timedelta(days=filtros.caducan_en_dias)
         condiciones.append(sub.c.estado == "activa")
         condiciones.append(sub.c.vencimiento <= limite)
-    return sub, condiciones
+    return condiciones
 
 
 def listar_socios(
@@ -622,6 +642,80 @@ def listar_socios(
         select(sub).where(*condiciones).order_by(sub.c.numero).limit(limite).offset(desplazamiento)
     ).all()
     return [dict(f._mapping) for f in filas], total
+
+
+# ── Resumen del área (US8, research R15) ─────────────────────────────────────────────────
+
+PERIODO_DIAS = 30
+FECHAS_AL_REVES = "La fecha «desde» no puede ser posterior a «hasta»."
+
+
+def periodo_por_defecto(ahora: datetime) -> tuple[date, date]:
+    """Los últimos 30 días en Europe/Madrid, hoy incluido."""
+    hoy = ahora.astimezone(MADRID).date()
+    return hoy - timedelta(days=PERIODO_DIAS - 1), hoy
+
+
+def parametros(filtros: FiltrosSocios) -> dict[str, str | int]:
+    """Los parámetros de `GET /socios` que reproducen un filtro (fechas en ISO)."""
+    return {
+        clave: valor.isoformat() if isinstance(valor, date) else valor
+        for clave, valor in asdict(filtros).items()
+        if valor is not None
+    }
+
+
+def filtros_del_resumen(desde: date, hasta: date) -> dict[str, FiltrosSocios]:
+    """Cada indicador del resumen es un filtro del listado (tabla de R15)."""
+    vigentes = {"estado": "activa", "estado_cuenta": "activa"}
+    periodo = {"alta_desde": desde, "alta_hasta": hasta}
+    return {
+        "vigentes": FiltrosSocios(**vigentes),
+        "caducan_7": FiltrosSocios(**vigentes, caducan_en_dias=7),
+        "caducan_30": FiltrosSocios(**vigentes, caducan_en_dias=30),
+        "caducados": FiltrosSocios(estado="caducada"),
+        "suspendidos": FiltrosSocios(estado="suspendida"),
+        "stripe": FiltrosSocios(origen_alta="stripe", **periodo),
+        "manual": FiltrosSocios(origen_alta="manual", **periodo),
+        "cortesia": FiltrosSocios(origen_alta="cortesia", **periodo),
+    }
+
+
+def resumen(db: Session, desde: date, hasta: date, ahora: datetime | None = None) -> dict[str, Any]:
+    """Bloque `socios` del resumen (FR-041): cada total con el filtro que lo reproduce.
+
+    Los totales salen de una sola consulta con las mismas condiciones que el listado, así que
+    el enlace de cada indicador abre un listado con el mismo total (SC-006).
+    """
+    if desde > hasta:
+        raise DatoInvalido(FECHAS_AL_REVES)
+    ahora = ahora or ahora_utc()
+    filtros = filtros_del_resumen(desde, hasta)
+    sub = _subconsulta_socios(ahora)
+    totales = (
+        db.execute(
+            select(
+                *(
+                    func.count().filter(and_(*_condiciones(sub, f, ahora))).label(clave)
+                    for clave, f in filtros.items()
+                )
+            ).select_from(sub)
+        )
+        .one()
+        ._mapping
+    )
+    indicador = {
+        clave: {"total": totales[clave], "filtro": parametros(f)} for clave, f in filtros.items()
+    }
+    return {
+        "vigentes": indicador["vigentes"],
+        "caducan_7": indicador["caducan_7"],
+        "caducan_30": indicador["caducan_30"],
+        "caducados": indicador["caducados"],
+        "suspendidos": indicador["suspendidos"],
+        "periodo": {"desde": desde.isoformat(), "hasta": hasta.isoformat()},
+        "altas": {o: indicador[o] for o in ("stripe", "manual", "cortesia")},
+    }
 
 
 # Textos del CSV, los mismos que el panel (frontend/src/components/admin/area/lib/formato.ts).

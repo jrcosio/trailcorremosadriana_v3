@@ -106,6 +106,8 @@ export type ResumenArea = {
     ultimo_envio_en: string | null;
     ultimo_error: string | null;
   };
+  /** Feature 014 · US8: bloque de socios con su periodo (research R15). */
+  socios: ResumenSocios;
 };
 
 // ── Socios, anualidades, planes e invitaciones (feature 014; contracts/admin-socios.openapi.yaml) ──

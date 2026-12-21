@@ -375,6 +375,45 @@
         y Mailpit como estaban; `verificar-area-cuentas.mjs` **57/57**.
     - Revisión visual (Cuentas, diálogo, 409, ficha, reenviar, invitación, errores y enlaces que
       no sirven, a 360 y 1440 px): sin recortes; se subrayó el enlace del error del diálogo.
+  - **US8 ✅ · resumen del área con los socios (T082–T087)**:
+    - API: `GET /api/admin/area/resumen` pasa a `admin_area_socios.py` y añade, sin tocar lo de
+      la 013, el bloque `socios`: vigentes (membresía activa y cuenta activa), caducan en 7 y en
+      30 días, caducados, suspendidos y las altas del periodo por el origen de la primera
+      anualidad (pago en línea, registradas por administración y cortesía). Cada indicador lleva
+      su `total` y el `filtro` exacto de `GET /socios` que lo reproduce: los totales salen de una
+      sola consulta con las mismas condiciones que el listado. Periodo por defecto, los últimos
+      30 días en hora peninsular; `desde` posterior a `hasta` o una fecha no válida → 400
+      nombrando el campo.
+    - Panel: cinco tarjetas de socios encima de las de cuentas (en una fila desde 1201 px; por
+      debajo, «Socios vigentes» ocupa la fila y las demás van de dos en dos) y la tarjeta «Altas
+      de socios del periodo» con «Desde», «Hasta» y «Ver el periodo» (aviso junto a su campo con
+      el foco; sin pedir nada si el intervalo está al revés). Cada número abre el listado
+      filtrado. El subtítulo dice ahora «Socios, cuentas, correo y servicio de envío…». Estilos
+      solo en `area.css`.
+    - Pruebas:
+      - pytest completo **899 passed** (+7 en `test_admin_socios.py`: lo de la 013 se
+        conserva, cada indicador igual a un recuento directo en Python y al total del listado con
+        su filtro, periodo por defecto y elegido, y 400 con el periodo al revés o una fecha no
+        válida); ruff sin avisos;
+      - vitest **591 passed** (+18: tarjetas con sus enlaces, el filtro que el listado lee igual,
+        altas por origen, formulario del periodo, su validación y ortografía); typecheck; build
+        con el fragmento principal en 303,72 kB (+0,02 kB por el subtítulo de la barra lateral) y
+        el del panel del área en 72,56 kB;
+      - `verificar-area-membresia.mjs` **47/47**: cada tarjeta coincide con la API, las
+        altas con un recuento en la base y su enlace abre un listado con el mismo total; el
+        periodo al revés se avisa junto a «Hasta» con el foco y sin pedir nada; del 01/01/2020 a
+        ayer las altas se recalculan (las de la pasada quedan fuera) y los vigentes no cambian;
+        el resumen, también con el aviso, con axe 0, sin desbordamiento ni recortes a 360, 768,
+        1024 y 1440 px; `verificar-area-cuentas.mjs` **57/57** (su comprobación del
+        resumen busca ahora las tarjetas de cuentas por su título).
+    - Capturas `capturas/despues-014-area/panel-resumen-*` frente a `antes-014-area`: el
+      contenido anterior queda intacto debajo del bloque nuevo. A 768 px coincide al píxel con
+      un desplazamiento de 1065 px, salvo el subtítulo y las horas del servicio de envío; a 360,
+      1024 y 1440 px el desplazamiento es fraccionario (1307,42, 816,47 y 532,48 px) y solo
+      difiere además el suavizado de las líneas de texto, sin bordes ni fondos (revisado a la
+      vista).
+      En la revisión visual se movió cada aviso del periodo debajo de su campo y se alineó el
+      botón con los campos de fecha (0 px de diferencia a 1024 y 1440 px).
 - **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
@@ -782,9 +821,9 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **014-membresia-carnet**: MVP (US1–US4), US5, US6, US7 y US10
-     terminados; `implement` desde T082 (US8, resumen del área con el bloque de socios),
-     después US9, pulido, `converge` y cierre.
+  1. Seguir el ciclo de la **014-membresia-carnet**: MVP (US1–US4), US5, US6, US7, US10 y US8
+     terminados; `implement` desde T088 (US9, revocar una anualidad), después pulido,
+     `converge` y cierre.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
      apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.

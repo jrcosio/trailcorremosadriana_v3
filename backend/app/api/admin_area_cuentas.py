@@ -20,10 +20,9 @@ from app.schemas.area_cuenta import (
     auditoria_panel,
     cuenta_panel,
     cuenta_panel_ficha,
-    resumen_area,
 )
 from app.schemas.area_membresia import membresia_cuenta
-from app.services import auditoria, correo, cuentas, membresia, sesiones_cuenta
+from app.services import auditoria, cuentas, membresia, sesiones_cuenta
 from app.services.sesiones import SesionValida
 
 router = APIRouter(
@@ -52,11 +51,7 @@ def ficha_de_cuenta(db: Session, cuenta: Cuenta) -> dict[str, Any]:
     )
 
 
-@router.get("/resumen")
-def resumen(_: SesionValida = Depends(requiere_admin), db: Session = Depends(get_db)) -> dict:
-    return resumen_area(
-        cuentas.contar_cuentas(db), correo.contar_por_estado(db), correo.estado_proceso(db)
-    )
+# El resumen del área pasó a `admin_area_socios.py` con el bloque de socios (014 · US8).
 
 
 @router.get("/cuentas")
