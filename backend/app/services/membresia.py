@@ -895,3 +895,43 @@ def regenerar_carnet(db: Session, socio_id: int, motivo: str, admin_id: int, sec
     carnets.regenerar(db, socio, secreto, "administrador", admin_id, causa="panel", motivo=motivo_n)
     db.flush()
     return socio
+
+
+# ── Revocar una anualidad (US9, research R7) ────────────────────────────────────────────────
+
+ANUALIDAD_NO_EXISTE = "La anualidad no existe."
+YA_REVOCADA = "La anualidad ya está revocada."
+
+
+def revocar_anualidad(
+    db: Session, anualidad_id: int, motivo: str, admin_id: int, ahora: datetime | None = None
+) -> Anualidad:
+    """Marca la anualidad como revocada con su motivo; nunca se borra (FR-009, FR-036).
+
+    Con el socio bloqueado, como al conceder: deja de contar para el estado y para el inicio de
+    la siguiente en la misma transacción. El socio conserva su número y su carnet.
+    """
+    socio_id = db.scalar(select(Anualidad.socio_id).where(Anualidad.id == anualidad_id))
+    if socio_id is None:
+        raise NoEncontrado(ANUALIDAD_NO_EXISTE)
+    socio, motivo_n = _socio_para_accion(db, socio_id, motivo, None)
+    anualidad = db.scalar(select(Anualidad).where(Anualidad.id == anualidad_id).with_for_update())
+    if anualidad is None:
+        raise NoEncontrado(ANUALIDAD_NO_EXISTE)
+    if anualidad.revocada_en is not None:
+        raise Conflicto(YA_REVOCADA)
+    anualidad.revocada_en = ahora or ahora_utc()
+    anualidad.motivo_revocacion = motivo_n
+    anualidad.revocada_por = admin_id
+    auditoria.registrar(
+        db,
+        "administrador",
+        admin_id,
+        "anualidad.revocada",
+        "socio",
+        socio.id,
+        motivo=motivo_n,
+        datos={"anualidad_id": anualidad.id},
+    )
+    db.flush()
+    return anualidad

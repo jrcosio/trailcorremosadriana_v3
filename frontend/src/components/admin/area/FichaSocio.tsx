@@ -1,12 +1,12 @@
 /**
- * Ficha del socio en el panel (feature 014, US1, US5 y US6): datos, estado de la membresía,
+ * Ficha del socio en el panel (feature 014, US1, US5, US6 y US9): datos, estado de la membresía,
  * número, modalidad, historial completo de anualidades con su origen en palabras (una anualidad
  * manual nunca figura como pago en línea, P15), últimas acciones auditadas y las acciones
- * suspender, reactivar y regenerar el carnet, cada una con su motivo. Nunca muestra el código
- * del carnet ni su huella.
+ * suspender, reactivar, regenerar el carnet y revocar una anualidad, cada una con su motivo.
+ * Nunca muestra el código del carnet ni su huella.
  */
 import { useEffect, useRef, useState, type Ref } from 'react';
-import { ChevronLeft, History, QrCode, ShieldCheck, UserCheck, UserX } from 'lucide-react';
+import { Ban, ChevronLeft, History, QrCode, ShieldCheck, UserCheck, UserX } from 'lucide-react';
 import Dialogo from '@/area/componentes/Dialogo';
 import { Ayuda, descritoPor } from '@/area/componentes/Campo';
 import { euros, fechaHoraPeninsular, numeroSocio } from '@/area/lib/formato';
@@ -15,7 +15,7 @@ import { claseMembresia, errorMotivo, ESTADOS_CUENTA, ESTADOS_MEMBRESIA, fechaHo
 import { Cargando, ErrorCarga, useDatosPanel } from './comun';
 import { TablaAuditoria } from './FichaCuenta';
 
-export type AccionSocio = 'suspender' | 'reactivar' | 'regenerar';
+export type AccionSocio = 'suspender' | 'reactivar' | 'regenerar' | 'revocar';
 type Aviso = { tipo: 'ok' | 'error'; texto: string };
 
 /** Título, efecto que se avisa antes de confirmar, botón y mensaje tras hacerlo (FR-034, FR-035). */
@@ -38,7 +38,18 @@ export const TEXTOS_ACCION_SOCIO: Record<AccionSocio, { titulo: string; efecto: 
     boton: 'Regenerar carnet',
     hecho: 'Carnet regenerado. El código QR anterior ya no es válido.',
   },
+  // US9 (FR-009, FR-036): la anualidad deja de contar, pero nunca se borra ni cambia de fechas.
+  revocar: {
+    titulo: '¿Revocar esta anualidad?',
+    efecto:
+      'Dejará de contar al instante para el estado y la vigencia de la membresía, y seguirá en el historial marcada como revocada. Las demás anualidades no cambian de fechas. No se puede deshacer.',
+    boton: 'Revocar anualidad',
+    hecho: 'Anualidad revocada. Ya no cuenta para la membresía.',
+  },
 };
+
+/** Aviso añadido al revocar la anualidad en vigor: el carnet deja de valer con ella (US9). */
+export const EFECTO_REVOCAR_VIGENTE = 'Es la anualidad en vigor: el carnet dejará de valer en cuanto la revoques.';
 
 /** Mensaje tras un 409: la ficha ya se ha recargado con los datos actuales (FR-034). */
 export const CONFLICTO_FICHA =
@@ -48,8 +59,9 @@ export function mensajeConflicto(mensaje: string): string {
   return mensaje.startsWith('Otra persona') ? CONFLICTO_FICHA : `${mensaje} La ficha se ha recargado con los datos actuales.`;
 }
 
-/** Dirección de la API de cada acción. */
-export function rutaAccion(id: number, accion: AccionSocio): string {
+/** Dirección de la API de cada acción; revocar va sobre la anualidad, no sobre el socio (US9). */
+export function rutaAccion(id: number, accion: AccionSocio, anualidadId?: number): string {
+  if (accion === 'revocar') return `/api/admin/area/anualidades/${anualidadId}/revocar`;
   return `/api/admin/area/socios/${id}/${accion === 'regenerar' ? 'carnet/regenerar' : accion}`;
 }
 
@@ -65,7 +77,9 @@ export function situacionAnualidad(a: AnualidadPanel, ahora: number = Date.now()
   return new Date(a.inicio).getTime() > ahora ? 'Próxima' : 'Terminada';
 }
 
-export function TablaAnualidades({ anualidades, ahora }: { anualidades: AnualidadPanel[]; ahora?: number }) {
+type PropsTabla = { anualidades: AnualidadPanel[]; ahora?: number; onRevocar?: (a: AnualidadPanel) => void };
+
+export function TablaAnualidades({ anualidades, ahora, onRevocar }: PropsTabla) {
   // La tabla se desplaza en horizontal en pantallas estrechas: la zona es enfocable (WCAG 2.1.1).
   return (
     <div className="admin-table-wrap" role="region" aria-label="Anualidades del socio" tabIndex={0}>
@@ -102,6 +116,12 @@ export function TablaAnualidades({ anualidades, ahora }: { anualidades: Anualida
                 {situacionAnualidad(a, ahora)}
                 {a.revocada_en && <small>Por {a.revocada_por ?? 'un usuario borrado'}</small>}
                 {a.motivo_revocacion && <small>Motivo: «{a.motivo_revocacion}»</small>}
+                {/* US9: cada anualidad no revocada se puede revocar; el nombre accesible dice cuál. */}
+                {onRevocar && !a.revocada_en && (
+                  <button type="button" className="area-admin-revocar" aria-label={`Revocar la anualidad del ${fechaHoraPeninsular(a.inicio)}`} onClick={() => onRevocar(a)}>
+                    <Ban size={15} aria-hidden="true" /> Revocar
+                  </button>
+                )}
               </td>
             </tr>
           ))}
@@ -142,13 +162,24 @@ export function DatosSocio({ s }: { s: SocioFicha }) {
   );
 }
 
-export function EstadoSocio({ s, onAccion }: { s: SocioFicha; onAccion?: (a: AccionSocio) => void }) {
+/**
+ * Primera anualidad no revocada que aún no ha empezado. Sin una vigente solo existe si se revocó la
+ * que estaba en vigor (US9): el socio no está activo hasta que empiece (spec, casos límite).
+ */
+export function anualidadSiguiente(s: SocioFicha, ahora: number = Date.now()): AnualidadPanel | null {
+  const futuras = s.anualidades.filter((a) => !a.revocada_en && new Date(a.inicio).getTime() > ahora);
+  return futuras.sort((a, b) => a.inicio.localeCompare(b.inicio))[0] ?? null;
+}
+
+export function EstadoSocio({ s, ahora, onAccion }: { s: SocioFicha; ahora?: number; onAccion?: (a: AccionSocio) => void }) {
+  const siguiente = s.estado === 'caducada' ? anualidadSiguiente(s, ahora) : null;
   return (
     <aside className="admin-card publish-card area-admin-estado">
       <h3>Estado de la membresía</h3>
       <span className={`status-pill ${claseMembresia(s.estado)}`}>{ESTADOS_MEMBRESIA[s.estado]}</span>
       {s.estado === 'activa' && s.vigente_hasta && <p>Vigente hasta el {fechaHoraPeninsular(s.vigente_hasta)}.</p>}
       {s.estado === 'caducada' && s.vencimiento && <p>Caducó el {fechaHoraPeninsular(s.vencimiento)}.</p>}
+      {siguiente && <p>Sin anualidad en vigor: la siguiente empieza el {fechaHoraPeninsular(siguiente.inicio)}.</p>}
       {s.estado === 'suspendida' && (
         <p>
           Suspendida el {fechaHoraPeninsular(s.suspendido_en)}.{s.motivo_suspension && <> Motivo: «{s.motivo_suspension}».</>}
@@ -189,6 +220,8 @@ export function AccionesSocio({ s, onAccion }: { s: SocioFicha; onAccion: (a: Ac
 type PropsDialogo = {
   accion: AccionSocio | null;
   s: SocioFicha;
+  /** La anualidad que se revoca (US9); las demás acciones no la usan. */
+  anualidad?: AnualidadPanel | null;
   motivo: string;
   error: string | null;
   enviando: boolean;
@@ -197,8 +230,9 @@ type PropsDialogo = {
   onCerrar: () => void;
 };
 
-export function DialogoAccionSocio({ accion, s, motivo, error, enviando, onMotivo, onConfirmar, onCerrar }: PropsDialogo) {
+export function DialogoAccionSocio({ accion, s, anualidad = null, motivo, error, enviando, onMotivo, onConfirmar, onCerrar }: PropsDialogo) {
   const textos = accion ? TEXTOS_ACCION_SOCIO[accion] : null;
+  const revocada = accion === 'revocar' ? anualidad : null;
   return (
     <Dialogo abierto={accion !== null} titulo={textos?.titulo ?? ''} onCerrar={onCerrar}>
       <form
@@ -209,7 +243,15 @@ export function DialogoAccionSocio({ accion, s, motivo, error, enviando, onMotiv
         }}
       >
         <p>
-          Socio n.º {numeroSocio(s.numero)} · {nombreSocio(s)}. {textos?.efecto}
+          Socio n.º {numeroSocio(s.numero)} · {nombreSocio(s)}.
+          {revocada && (
+            <>
+              {' '}
+              Anualidad {revocada.plan.nombre} del {fechaHoraPeninsular(revocada.inicio)} al {fechaHoraPeninsular(revocada.fin)}.
+            </>
+          )}{' '}
+          {textos?.efecto}
+          {revocada?.vigente && <> {EFECTO_REVOCAR_VIGENTE}</>}
         </p>
         <div className="area-campo">
           <label htmlFor="motivo-socio">Motivo</label>
@@ -256,9 +298,18 @@ export function AvisoAccion({ aviso, refAviso }: { aviso: Aviso | null; refAviso
   );
 }
 
-type PropsVista = { s: SocioFicha; ahora?: number; aviso?: Aviso | null; onAccion?: (a: AccionSocio) => void; refAviso?: Ref<HTMLDivElement> };
+type PropsVista = {
+  s: SocioFicha;
+  ahora?: number;
+  aviso?: Aviso | null;
+  onAccion?: (a: AccionSocio) => void;
+  onRevocar?: (a: AnualidadPanel) => void;
+  refAviso?: Ref<HTMLDivElement>;
+};
 
-export function VistaFichaSocio({ s, ahora, aviso = null, onAccion, refAviso }: PropsVista) {
+export function VistaFichaSocio({ s, ahora, aviso = null, onAccion, onRevocar, refAviso }: PropsVista) {
+  // Una cuenta dada de baja no admite acciones (feature 013), tampoco revocar (US9).
+  const revocar = s.estado_cuenta === 'baja' ? undefined : onRevocar;
   return (
     <>
       <a href="/admin/area-penasagra/socios" className="back-link">
@@ -273,7 +324,7 @@ export function VistaFichaSocio({ s, ahora, aviso = null, onAccion, refAviso }: 
           <DatosSocio s={s} />
           <section className="admin-card">
             <h3>Anualidades</h3>
-            {s.anualidades.length ? <TablaAnualidades anualidades={s.anualidades} ahora={ahora} /> : <p>Sin anualidades registradas.</p>}
+            {s.anualidades.length ? <TablaAnualidades anualidades={s.anualidades} ahora={ahora} onRevocar={revocar} /> : <p>Sin anualidades registradas.</p>}
           </section>
           <section className="admin-card">
             <div className="admin-card-head">
@@ -285,7 +336,7 @@ export function VistaFichaSocio({ s, ahora, aviso = null, onAccion, refAviso }: 
             {s.ultimas_acciones.length ? <TablaAuditoria filas={s.ultimas_acciones} etiqueta="Últimas acciones del socio" /> : <p>Sin acciones registradas.</p>}
           </section>
         </div>
-        <EstadoSocio s={s} onAccion={onAccion} />
+        <EstadoSocio s={s} ahora={ahora} onAccion={onAccion} />
       </div>
     </>
   );
@@ -295,6 +346,7 @@ export default function FichaSocio({ id, onSinSesion }: { id: string; onSinSesio
   const valido = /^[1-9][0-9]{0,9}$/.test(id);
   const { estado, setEstado, cargar } = useDatosPanel<SocioFicha>(`/api/admin/area/socios/${valido ? id : 0}`, onSinSesion);
   const [accion, setAccion] = useState<AccionSocio | null>(null);
+  const [anualidad, setAnualidad] = useState<AnualidadPanel | null>(null);
   const [motivo, setMotivo] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
@@ -318,8 +370,9 @@ export default function FichaSocio({ id, onSinSesion }: { id: string; onSinSesio
     );
   const s = estado.datos;
 
-  const abrir = (a: AccionSocio) => {
+  const abrir = (a: AccionSocio, revocada: AnualidadPanel | null = null) => {
     setAccion(a);
+    setAnualidad(revocada);
     setMotivo('');
     setError(null);
     setAviso(null);
@@ -334,9 +387,11 @@ export default function FichaSocio({ id, onSinSesion }: { id: string; onSinSesio
       return;
     }
     setEnviando(true);
-    // Regenerar no cambia la membresía: solo suspender y reactivar comprueban la versión.
-    const cuerpo = accion === 'regenerar' ? { motivo: motivo.trim() } : { motivo: motivo.trim(), version: s.version };
-    const r = await enviarPanel<SocioFicha>(rutaAccion(s.id, accion), cuerpo);
+    // Solo suspender y reactivar comprueban la versión del socio; regenerar no cambia la membresía
+    // y revocar dos veces la misma anualidad ya es un conflicto en el servidor (US9).
+    const conVersion = accion === 'suspender' || accion === 'reactivar';
+    const cuerpo = conVersion ? { motivo: motivo.trim(), version: s.version } : { motivo: motivo.trim() };
+    const r = await enviarPanel<SocioFicha>(rutaAccion(s.id, accion, anualidad?.id), cuerpo);
     setEnviando(false);
     if (r.tipo === 'ok') {
       setAccion(null);
@@ -347,7 +402,8 @@ export default function FichaSocio({ id, onSinSesion }: { id: string; onSinSesio
     } else if (r.tipo === 'conflicto' || r.tipo === 'no_disponible') {
       // Otra persona cambió la ficha (o el socio ya no existe): no se pisa nada y se recarga.
       setAccion(null);
-      setAviso({ tipo: 'error', texto: r.tipo === 'conflicto' ? mensajeConflicto(r.mensaje) : 'Este socio no existe.' });
+      const noExiste = accion === 'revocar' ? 'Esta anualidad ya no existe. La ficha se ha recargado con los datos actuales.' : 'Este socio no existe.';
+      setAviso({ tipo: 'error', texto: r.tipo === 'conflicto' ? mensajeConflicto(r.mensaje) : noExiste });
       void cargar();
     } else {
       setError(r.mensaje);
@@ -356,10 +412,11 @@ export default function FichaSocio({ id, onSinSesion }: { id: string; onSinSesio
 
   return (
     <>
-      <VistaFichaSocio s={s} aviso={aviso} onAccion={abrir} refAviso={refAviso} />
+      <VistaFichaSocio s={s} aviso={aviso} onAccion={abrir} onRevocar={(a) => abrir('revocar', a)} refAviso={refAviso} />
       <DialogoAccionSocio
         accion={accion}
         s={s}
+        anualidad={anualidad}
         motivo={motivo}
         error={error}
         enviando={enviando}

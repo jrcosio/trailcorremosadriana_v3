@@ -17,7 +17,7 @@ import { DEBES_ACEPTAR } from '@/area/lib/validacion';
 import { NOTA_PLANES, textoImporte, VistaPlanes } from '@/components/admin/area/Planes';
 import { CONFLICTO_PLAN, cuerpoPlan, formularioDePlan, importeEnEuros, NOTA_PAGO_EN_LINEA, validarPlan, VistaEditorPlan, type FormularioPlan } from '@/components/admin/area/EditorPlan';
 import AreaAdminPlanes from '@/components/admin/area/AreaAdmin';
-import { AccionesSocio, CONFLICTO_FICHA, DialogoAccionSocio, mensajeConflicto, rutaAccion, situacionAnualidad, TEXTOS_ACCION_SOCIO, VistaFichaSocio, type AccionSocio } from '@/components/admin/area/FichaSocio';
+import { AccionesSocio, anualidadSiguiente, CONFLICTO_FICHA, DialogoAccionSocio, EFECTO_REVOCAR_VIGENTE, mensajeConflicto, rutaAccion, situacionAnualidad, TEXTOS_ACCION_SOCIO, VistaFichaSocio, type AccionSocio } from '@/components/admin/area/FichaSocio';
 import { DialogoExportar, errorFiltros, filtrosDeUrl, FiltrosListaSocios, nombreArchivo, SIN_FILTROS, TablaSocios, textoExportar, urlDeFiltros, type FiltrosSocios } from '@/components/admin/area/Socios';
 import { ESTADOS_MEMBRESIA, origenTexto } from '@/components/admin/area/lib/formato';
 import type { AnualidadPanel, CuentaPanelFicha, Pagina, PlanPanel, ResumenArea, SocioFicha, SocioFila } from '@/components/admin/area/lib/api';
@@ -836,6 +836,71 @@ describe('US6: acciones de la ficha del socio', () => {
     expect(rutaAccion(7, 'suspender')).toBe('/api/admin/area/socios/7/suspender');
     expect(rutaAccion(7, 'reactivar')).toBe('/api/admin/area/socios/7/reactivar');
     expect(rutaAccion(7, 'regenerar')).toBe('/api/admin/area/socios/7/carnet/regenerar');
+  });
+});
+
+// ── US9 · Revocar una anualidad (FR-009, FR-036) ─────────────────────────────────────────────
+
+describe('US9: revocar una anualidad', () => {
+  const vigente = anualidad();
+  const terminada = anualidad({ id: 2, vigente: false, inicio: '2025-12-21T10:32:00.000Z', fin: '2026-12-21T10:32:00.000Z' });
+  const revocada = anualidad({ id: 3, vigente: false, revocada_en: '2026-12-22T09:00:00.000Z', revocada_por: 'admin', motivo_revocacion: 'Registrada por error' });
+  const dialogo = (a: AnualidadPanel) =>
+    renderToStaticMarkup(<DialogoAccionSocio accion="revocar" s={socio()} anualidad={a} motivo="" error={null} enviando={false} onMotivo={nada} onConfirmar={nada} onCerrar={nada} />);
+
+  it('cada anualidad no revocada ofrece «Revocar» con un nombre que dice cuál', () => {
+    const html = renderToStaticMarkup(<VistaFichaSocio s={socio({ anualidades: [revocada, vigente, terminada] })} onAccion={nada} onRevocar={nada} />);
+    expect(html.match(/<button type="button" class="area-admin-revocar"/g)).toHaveLength(2);
+    expect(html).toContain('aria-label="Revocar la anualidad del 21/12/2026, 11:32"');
+    expect(html).toContain('aria-label="Revocar la anualidad del 21/12/2025, 11:32"');
+    // La revocada se queda en el historial con su marca, sin botón.
+    expect(texto(html)).toContain('Revocada el 22/12/2026, 10:00Por adminMotivo: «Registrada por error»');
+  });
+
+  it('sin manejador o con la cuenta dada de baja no se puede revocar', () => {
+    expect(renderToStaticMarkup(<VistaFichaSocio s={socio()} onAccion={nada} />)).not.toContain('area-admin-revocar');
+    const baja = socio({ nombre: '', apellidos: '', estado_cuenta: 'baja', estado: 'caducada' });
+    expect(renderToStaticMarkup(<VistaFichaSocio s={baja} onAccion={nada} onRevocar={nada} />)).not.toContain('<button');
+  });
+
+  it('el diálogo dice qué anualidad se revoca, pide el motivo y avisa del efecto', () => {
+    const html = dialogo(terminada);
+    expect(html).toContain('role="dialog" aria-modal="true"');
+    expect(html).toContain('¿Revocar esta anualidad?');
+    expect(html).toMatch(/<textarea id="motivo-socio"[^>]* maxLength="500" required=""/);
+    const t = texto(html);
+    expect(t).toContain('Socio n.º 0001 · Ana Vega. Anualidad Base del 21/12/2025, 11:32 al 21/12/2026, 11:32. Dejará de contar al instante');
+    expect(t).toContain('seguirá en el historial marcada como revocada. Las demás anualidades no cambian de fechas. No se puede deshacer.');
+    expect(t).toContain('Revocar anualidad');
+    expect(t).not.toContain(EFECTO_REVOCAR_VIGENTE);
+    // La vigente avisa además de que el carnet deja de valer.
+    expect(texto(dialogo(vigente))).toContain(`No se puede deshacer. ${EFECTO_REVOCAR_VIGENTE}`);
+  });
+
+  it('va a la dirección de la anualidad, no a la del socio', () => {
+    expect(rutaAccion(7, 'revocar', 12)).toBe('/api/admin/area/anualidades/12/revocar');
+  });
+
+  it('revocada la vigente con otra registrada a continuación, la ficha explica el hueco', () => {
+    const ahora = Date.parse('2027-03-01T10:00:00.000Z');
+    const sinVigente = anualidad({ vigente: false, revocada_en: '2027-02-01T09:00:00.000Z', revocada_por: 'admin', motivo_revocacion: 'Duplicada' });
+    const siguiente = anualidad({ id: 4, vigente: false, inicio: '2027-12-21T10:32:00.000Z', fin: '2028-12-21T10:32:00.000Z' });
+    const s = socio({ estado: 'caducada', vencimiento: null, vigente_hasta: null, anualidades: [sinVigente, siguiente] });
+    expect(anualidadSiguiente(s, ahora)?.id).toBe(4);
+    const t = texto(renderToStaticMarkup(<VistaFichaSocio s={s} ahora={ahora} onAccion={nada} onRevocar={nada} />));
+    expect(t).toContain('Sin anualidad en vigor: la siguiente empieza el 21/12/2027, 11:32.');
+    expect(t).not.toContain('Caducó el');
+    // En el área, sin fecha de caducidad no queda un «Caducó el .» vacío.
+    const area = texto(renderToStaticMarkup(<Renovar membresia={{ ...MEMBRESIA, estado: 'caducada', numero: 1, caducada_en: null }} />));
+    expect(area).not.toContain('Caducó el');
+    expect(area).toContain('Tu carnet ya no es válido.');
+    // Una caducada sin anualidades futuras no tiene siguiente.
+    expect(anualidadSiguiente(socio({ estado: 'caducada', anualidades: [anualidad({ vigente: false, inicio: '2025-12-21T10:32:00.000Z', fin: '2026-12-21T10:32:00.000Z' })] }), ahora)).toBeNull();
+  });
+
+  it('el aviso tras revocar y el conflicto si ya estaba revocada', () => {
+    expect(TEXTOS_ACCION_SOCIO.revocar.hecho).toBe('Anualidad revocada. Ya no cuenta para la membresía.');
+    expect(mensajeConflicto('La anualidad ya está revocada.')).toBe('La anualidad ya está revocada. La ficha se ha recargado con los datos actuales.');
   });
 });
 

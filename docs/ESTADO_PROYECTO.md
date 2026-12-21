@@ -414,6 +414,45 @@
       vista).
       En la revisión visual se movió cada aviso del periodo debajo de su campo y se alineó el
       botón con los campos de fecha (0 px de diferencia a 1024 y 1440 px).
+  - **US9 ✅ · revocar una anualidad (T088–T091)**:
+    - API: `POST /api/admin/area/anualidades/{id}/revocar` con `{motivo}` (3 a 500 caracteres;
+      campos de más → 400). Bloquea el socio, marca `revocada_en`, `motivo_revocacion` y
+      `revocada_por`, audita `anualidad.revocada` con el id de la anualidad y devuelve la ficha.
+      Revocarla otra vez → 409 «La anualidad ya está revocada.»; una que no existe → 404; con la
+      cuenta dada de baja → 409. La fila nunca se borra ni cambia de fechas: la vigencia, el
+      estado y el inicio de la siguiente concesión se recalculan sin ella.
+    - Panel: «Revocar» en la columna «Situación» de cada anualidad no revocada, con un nombre
+      accesible que dice cuál («Revocar la anualidad del …»), salvo con la cuenta de baja. El
+      diálogo dice qué anualidad se revoca, pide el motivo y avisa del efecto; con la vigente,
+      también de que el carnet deja de valer. La revocada se queda en el historial con
+      «Revocada el … · Por … · Motivo: «…»». Ante el 409, la ficha se recarga y lo explica.
+    - Hallazgo corregido: al revocar la vigente con otra registrada a continuación, el socio
+      queda «Caducada» sin fecha de caducidad (spec, casos límite). La ficha dice ahora «Sin
+      anualidad en vigor: la siguiente empieza el …», y el «Renovar» del área ya no muestra
+      «Caducó el .» con la fecha vacía.
+    - Pruebas:
+      - pytest completo **913 passed** (+14, en `test_admin_socios.py`: revocar la vigente
+        conservando la fila, auditada y con el verificador en «no activo»; con una anterior
+        terminada queda caducado; revocar una intermedia corta `vigente_hasta` y la concesión
+        siguiente empieza tras el mayor fin no revocado; todas revocadas → sin membresía con el
+        número conservado; 409 sin cambios; motivo de 2 o 501 caracteres, campos de más y sin
+        CSRF → nada cambia; 404; cuenta de baja; y la ruta nueva en el aislamiento y con el
+        área apagada); ruff sin avisos;
+      - vitest **606 passed** (+15: botones por anualidad, sin manejador o con la cuenta de baja,
+        diálogo con el efecto y el aviso de la vigente, dirección de la API, el hueco tras
+        revocar la vigente y ortografía); typecheck; build con el fragmento principal sin cambios
+        (303,72 kB), el panel del área en 74,20 kB y el área en 53,42 kB;
+      - `verificar-area-membresia.mjs` **51/51**: revocar la vigente (motivo obligatorio, aviso
+        con el foco, fila marcada sin botón, «Caducada» con la siguiente indicada, verificador
+        «Membresía no activa» sin datos, «Renovar» sin fecha vacía y «anualidad.revocada»
+        auditada), conflicto con dos pestañas sin una segunda auditoría, todas revocadas con «Sin
+        membresía» y el número conservado; ficha con «Revocar» y su diálogo con axe 0 y sin
+        desbordamiento a 360, 768, 1024 y 1440 px. El script libera ahora solo la clave del
+        límite de registros que abre su propia pasada, porque crea más de diez cuentas;
+        `verificar-area-cuentas.mjs` **57/57**.
+    - Revisión visual (ficha con dos anualidades y tras revocar la vigente a 360 y 1440 px; el
+      diálogo a los cuatro anchos): sin recortes; a 360 px la tabla se desplaza en horizontal,
+      como antes.
 - **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
@@ -821,9 +860,9 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **014-membresia-carnet**: MVP (US1–US4), US5, US6, US7, US10 y US8
-     terminados; `implement` desde T088 (US9, revocar una anualidad), después pulido,
-     `converge` y cierre.
+  1. Seguir el ciclo de la **014-membresia-carnet**: MVP (US1–US4), US5, US6, US7, US10, US8 y
+     US9 terminados; `implement` desde T092 (pulido: documentación, regresión, capturas
+     «después» y área apagada), después `converge` y cierre.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
      apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.

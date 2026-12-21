@@ -124,10 +124,25 @@ async function nuevoContexto(opciones = {}) {
 }
 
 /** Crea una cuenta de corredor por la API (como el registro) y la deja verificada por SQL. */
+/**
+ * Clave del límite de registros por IP (feature 013: 10 por hora). Las historias crean más cuentas
+ * que ese máximo: al agotarse se borra esa clave, y solo esa, si la abrió esta pasada (al terminar
+ * se borraría igualmente con las demás claves nuevas).
+ */
+let claveRegistro = null;
+const intentosLimite = () => new Map(psql('SELECT clave, intentos FROM limites_login').split('\n').filter(Boolean).map((l) => l.split('|')));
+
 async function crearCuenta(nombre, apellidos = 'Prueba Peñasagra') {
   const correo = correoDe(nombre.toLowerCase().normalize('NFD').replace(/[^a-z]/g, ''));
   const ctx = await nuevoContexto();
-  const r = await ctx.request.post(`${base}/api/area/cuentas`, { headers: { Origin: origen }, data: { nombre, apellidos, correo, password: PASSWORD, acepta_condiciones: true } });
+  const registrar = () => ctx.request.post(`${base}/api/area/cuentas`, { headers: { Origin: origen }, data: { nombre, apellidos, correo, password: PASSWORD, acepta_condiciones: true } });
+  const previos = claveRegistro ? null : intentosLimite();
+  let r = await registrar();
+  if (previos) claveRegistro = [...intentosLimite()].find(([clave, n]) => Number(n) > Number(previos.get(clave) ?? 0))?.[0] ?? null;
+  if (r.status() === 429 && claveRegistro && !clavesPrevias.has(claveRegistro)) {
+    psql(`DELETE FROM limites_login WHERE clave = ${literal(claveRegistro)}`);
+    r = await registrar();
+  }
   await ctx.close();
   if (r.status() !== 201) throw Error(`no se pudo crear ${correo}: ${r.status()}`);
   psql(`UPDATE cuentas SET correo_verificado_en = now() WHERE correo = ${literal(correo)}`);
@@ -282,12 +297,15 @@ async function us1() {
 
 // ── US2 · El carnet en el inicio del área ───────────────────────────────────────────────────
 
-/** Concede una anualidad de cortesía por la API del panel (como el diálogo de alta). */
-async function concederPorApi(panel, cuentaId, motivo = 'Anualidad de la verificación 014') {
+/**
+ * Concede una anualidad de cortesía por la API del panel (como el diálogo de alta). Una renovación
+ * confirma el inicio que mostraría el diálogo (`inicioPrevisto`, el fin de la registrada).
+ */
+async function concederPorApi(panel, cuentaId, motivo = 'Anualidad de la verificación 014', inicioPrevisto = null) {
   const csrf = (await panel.cookies()).find((c) => c.name === 'penasagra_csrf')?.value ?? '';
   const r = await panel.request.post(`${base}/api/admin/area/cuentas/${cuentaId}/anualidades`, {
     headers: { Origin: origen, 'X-CSRF-Token': csrf },
-    data: { plan: 'base', origen: 'cortesia', importe_centimos: 0, motivo, inicio_previsto: null },
+    data: { plan: 'base', origen: 'cortesia', importe_centimos: 0, motivo, inicio_previsto: inicioPrevisto },
   });
   if (r.status() !== 201) throw Error(`no se pudo conceder la anualidad a ${cuentaId}: ${r.status()}`);
   return (await r.json()).id;
@@ -1219,6 +1237,104 @@ async function us8() {
 
 // ── Ejecución ───────────────────────────────────────────────────────────────────────────────
 
+// ── US9 · Revocar una anualidad ─────────────────────────────────────────────────────────────
+
+async function us9() {
+  const { ctx: panel, usuario } = await contextoPanel({ viewport: { width: 1440, height: 900 } });
+  const sara = await crearCuenta('Sara');
+  const socioId = await concederPorApi(panel, sara.id, 'Anualidad de la revocación 014');
+  const finPrimera = psql(`SELECT to_char(max(fin) AT TIME ZONE 'UTC', ${ISO}) FROM anualidades WHERE socio_id = ${socioId}`);
+  await concederPorApi(panel, sara.id, 'Renovación de la revocación 014', finPrimera);
+  const [vigente, siguiente] = psql(`SELECT id || ' ' || to_char(inicio AT TIME ZONE 'UTC', ${ISO}) FROM anualidades WHERE socio_id = ${socioId} ORDER BY inicio`)
+    .split('\n')
+    .map((l) => ({ id: Number(l.split(' ')[0]), inicio: l.split(' ')[1] }));
+  const numero = numeroSocio(psql(`SELECT numero FROM socios WHERE id = ${socioId}`));
+  const token = tokenDe(socioId);
+  const comercio = await nuevoContexto({ viewport: { width: 360, height: 800 } });
+  const verificador = await comercio.newPage();
+  const socia = await contextoConSesion(sara.correo, { viewport: { width: 360, height: 900 } });
+  const inicio = await socia.newPage();
+  const estadoArea = async () => (await (await socia.request.get(`${base}/api/area/yo`)).json()).membresia.estado;
+  const pg = await panel.newPage();
+  const otra = await panel.newPage();
+  await abrirFichaSocio(pg, socioId);
+  await abrirFichaSocio(otra, socioId);
+  const botonDe = (a) => `.area-admin-revocar[aria-label="Revocar la anualidad del ${fechaHoraPeninsular(a.inicio)}"]`;
+  const etiquetas = (pagina) => pagina.$$eval('.area-admin-revocar', (bs) => bs.map((b) => b.getAttribute('aria-label')));
+  const auditadas = () => psql(`SELECT count(*) FROM auditoria WHERE accion = 'anualidad.revocada' AND entidad = 'socio' AND entidad_id = '${socioId}' AND actor_tipo = 'administrador'`);
+  const revocacion = (a) => psql(`SELECT a.motivo_revocacion || ' | ' || ad.usuario FROM anualidades a JOIN administradores ad ON ad.id = a.revocada_por WHERE a.id = ${a.id} AND a.revocada_en IS NOT NULL`);
+  const total = () => psql(`SELECT count(*) FROM anualidades WHERE socio_id = ${socioId}`);
+  const antes = await etiquetas(pg);
+  const activo = await verificadorDice(verificador, token);
+  const revisiones = [];
+  for (const ancho of ANCHOS) {
+    await pg.setViewportSize({ width: ancho, height: 900 });
+    await revisar(pg, ancho, 'ficha con «Revocar»', revisiones);
+  }
+
+  // Escenario 1: revocar la vigente con motivo; deja de contar, sigue en el historial y se audita.
+  await pg.setViewportSize({ width: 1440, height: 900 });
+  await pg.click(botonDe(vigente));
+  await pg.waitForSelector('.area-dialogo');
+  for (const ancho of ANCHOS) {
+    await pg.setViewportSize({ width: ancho, height: 900 });
+    await revisar(pg, ancho, 'diálogo «Revocar anualidad»', revisiones);
+  }
+  await pg.setViewportSize({ width: 1440, height: 900 });
+  const efecto = await textoDe(pg, '.area-dialogo');
+  await pg.click('.area-dialogo button[type="submit"]');
+  const sinMotivo = await pg.waitForSelector('#motivo-socio-error', { timeout: 5000 }).then(() => textoDe(pg, '#motivo-socio-error'), () => '');
+  const motivo = 'Registrada dos veces por error (verificación 014)';
+  const revocada = await confirmarDialogo(pg, motivo);
+  const filaRevocada = '.area-admin-anualidades tbody tr:has-text("Revocada el")';
+  const fila = await textoDe(pg, filaRevocada);
+  const botonEnFila = await pg.$(`${filaRevocada} .area-admin-revocar`);
+  const despues = await etiquetas(pg);
+  const lateral = await textoDe(pg, '.area-admin-estado');
+  const tarjeta = await verificadorDice(verificador, token);
+  await abrirInicio(inicio, '#renovar');
+  const renovar = await textoDe(inicio, 'section[aria-labelledby="renovar"]');
+  const problemas = [];
+  if (antes.length !== 2 || !antes.includes(`Revocar la anualidad del ${fechaHoraPeninsular(vigente.inicio)}`) || !activo.includes('Socio activo')) problemas.push(`antes: botones ${JSON.stringify(antes)}, verificador «${activo}»`);
+  if (!efecto.includes('¿Revocar esta anualidad?') || !efecto.includes(`Socio n.º ${numero}`) || !efecto.includes('seguirá en el historial marcada como revocada') || !efecto.includes('Es la anualidad en vigor')) problemas.push(`diálogo «${efecto}»`);
+  if (!sinMotivo.startsWith('Escribe el motivo')) problemas.push(`sin motivo: «${sinMotivo}»`);
+  if (!revocada.aviso.includes('Anualidad revocada. Ya no cuenta para la membresía.') || !revocada.foco) problemas.push(`aviso «${revocada.aviso}», foco ${revocada.foco}`);
+  if (!fila.includes(`Por ${usuario}`) || !fila.includes(`Motivo: «${motivo}»`) || botonEnFila) problemas.push(`historial «${fila}», botón en la fila ${Boolean(botonEnFila)}`);
+  if (despues.length !== 1 || despues[0] !== `Revocar la anualidad del ${fechaHoraPeninsular(siguiente.inicio)}`) problemas.push(`botones después ${JSON.stringify(despues)}`);
+  if (!lateral.includes('Caducada') || !lateral.includes(`Sin anualidad en vigor: la siguiente empieza el ${fechaHoraPeninsular(siguiente.inicio)}.`) || lateral.includes('Caducó el')) problemas.push(`lateral «${lateral}»`);
+  if (!tarjeta.includes('Membresía no activa') || tarjeta.includes(sara.nombre)) problemas.push(`verificador «${tarjeta}»`);
+  if ((await estadoArea()) !== 'caducada' || renovar.includes('Caducó el') || !renovar.includes('Tu carnet ya no es válido.') || (await inicio.$('.area-carnet'))) problemas.push(`área «${renovar}»`);
+  if (revocacion(vigente) !== `${motivo} | ${usuario}` || auditadas() !== '1' || total() !== '2') problemas.push(`guardado «${revocacion(vigente)}», auditoría ${auditadas()}, anualidades ${total()}`);
+  if (problemas.length) fallo(`US9 revocar la vigente:\n  ${problemas.join('\n  ')}`);
+  else ok(`US9 revocar la vigente: motivo obligatorio; aviso con el foco; la fila queda «Revocada el … Por ${usuario} Motivo: «…»» sin botón; el socio pasa a «Caducada» y la ficha dice cuándo empieza la siguiente; el verificador dice «Membresía no activa» sin datos y el área muestra «Renovar» sin fecha vacía; las 2 anualidades se conservan y «anualidad.revocada» queda auditada`);
+
+  // Escenario 2: la segunda pestaña, con la ficha anterior, recibe el conflicto y no cambia nada.
+  await otra.click(botonDe(vigente));
+  await otra.waitForSelector('.area-dialogo');
+  const conflicto = await confirmarDialogo(otra, 'Segundo intento desde otra pestaña');
+  await otra.waitForFunction(() => document.querySelectorAll('.area-admin-revocar').length === 1, null, { timeout: 10000 });
+  if (!conflicto.aviso.includes('La anualidad ya está revocada. La ficha se ha recargado con los datos actuales.') || revocacion(vigente) !== `${motivo} | ${usuario}` || auditadas() !== '1') fallo(`US9 conflicto: «${conflicto.aviso}»; guardado «${revocacion(vigente)}», auditoría ${auditadas()}`);
+  else ok('US9 revocar otra vez desde otra pestaña: «La anualidad ya está revocada.», la ficha se recarga y no cambia el motivo ni audita otra revocación');
+
+  // Escenario 3: revocadas todas, el socio queda sin membresía y conserva su número.
+  await pg.click(botonDe(siguiente));
+  await pg.waitForSelector('.area-dialogo');
+  const efectoSiguiente = await textoDe(pg, '.area-dialogo');
+  const todas = await confirmarDialogo(pg, 'Renovación registrada por error (verificación 014)');
+  const lateralFinal = await textoDe(pg, '.area-admin-estado');
+  const titulo = await textoDe(pg, '.area-admin-titulo-ficha');
+  const quedan = (await etiquetas(pg)).length;
+  const final = await verificadorDice(verificador, token);
+  if (efectoSiguiente.includes('Es la anualidad en vigor') || !todas.aviso.includes('Anualidad revocada.') || !lateralFinal.includes('Sin membresía') || !lateralFinal.includes('conserva su número') || !titulo.includes(`Socio n.º ${numero}`) || quedan !== 0 || numeroSocio(psql(`SELECT numero FROM socios WHERE id = ${socioId}`)) !== numero || (await estadoArea()) !== 'sin_membresia' || !final.includes('Membresía no activa') || auditadas() !== '2' || total() !== '2') fallo(`US9 todas revocadas: lateral «${lateralFinal}», título «${titulo}», botones ${quedan}, verificador «${final}», auditoría ${auditadas()}`);
+  else ok(`US9 todas revocadas: «Sin membresía», conserva el n.º ${numero}, ya no queda nada que revocar, el verificador sigue «no activo» y el historial conserva las 2 anualidades`);
+
+  if (revisiones.length) fallo(`US9 ficha y diálogo:\n  ${revisiones.join('\n  ')}`);
+  else ok(`US9 ficha con «Revocar» y su diálogo: axe 0 y sin desbordamiento a ${ANCHOS.join('/')} px`);
+  await comercio.close();
+  await socia.close();
+  await panel.close();
+}
+
 try {
   const datos = await us1();
   await us2(datos);
@@ -1229,6 +1345,7 @@ try {
   await us7();
   await us10();
   await us8();
+  await us9();
   if (externas.size) fallo(`Peticiones a otros orígenes: ${[...externas].join(', ')}`);
   else ok('Ninguna petición a otros orígenes');
 } catch (e) {

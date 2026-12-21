@@ -363,6 +363,8 @@ RUTAS = [
     ("POST", f"{BASE}/socios/1/suspender"),
     ("POST", f"{BASE}/socios/1/reactivar"),
     ("POST", f"{BASE}/socios/1/carnet/regenerar"),
+    # US9: revocar una anualidad.
+    ("POST", f"{BASE}/anualidades/1/revocar"),
 ]
 
 
@@ -1055,3 +1057,162 @@ def test_el_periodo_por_defecto_son_los_ultimos_30_dias_y_se_puede_elegir_otro(b
 def test_un_periodo_no_valido_da_400(base, admin, params, error):
     r = admin.get(RESUMEN, params=params)
     assert (r.status_code, r.json()) == (400, error)
+
+
+# ── US9 · Revocar una anualidad (FR-036, research R7) ──────────────────────────────────────
+
+YA_REVOCADA = {"error": "La anualidad ya está revocada."}
+
+
+def revocar(
+    admin: TestClient, anualidad_id: int, motivo: str = "Alta duplicada por error", **extra
+):
+    return escribir(
+        admin,
+        "POST",
+        f"{BASE}/anualidades/{anualidad_id}/revocar",
+        json={"motivo": motivo, **extra},
+    )
+
+
+def fila_anualidad(base: str, anualidad_id: int) -> dict:
+    return dict(
+        consultar(base, "SELECT * FROM anualidades WHERE id = :a", a=anualidad_id)[0]._mapping
+    )
+
+
+def test_revocar_la_vigente_la_conserva_marcada_y_auditada(base, admin):
+    s = conceder(base, id_de(base))
+    token = token_carnet(base, s["socio_id"])
+    assert resultado(base, token) == "activo"
+    r = revocar(admin, s["anualidad_id"])
+    assert r.status_code == 200, r.text
+    ficha = r.json()
+    # La respuesta es la ficha del socio: sin membresía, con su número y el historial completo.
+    assert (ficha["id"], ficha["numero"], ficha["estado"]) == (s["socio_id"], 1, "sin_membresia")
+    assert ficha["vigente_hasta"] is None
+    [anualidad] = ficha["anualidades"]
+    assert anualidad["id"] == s["anualidad_id"]
+    assert anualidad["vigente"] is False
+    assert anualidad["motivo_revocacion"] == "Alta duplicada por error"
+    assert anualidad["revocada_por"] == "admin"
+    fila = fila_anualidad(base, s["anualidad_id"])
+    assert fila["revocada_en"] is not None
+    assert anualidad["revocada_en"] == a_iso(fila["revocada_en"])
+    assert fila["motivo_revocacion"] == "Alta duplicada por error"
+    admin_id = consultar(base, "SELECT id FROM administradores WHERE usuario = 'admin'")[0][0]
+    assert fila["revocada_por"] == admin_id
+    # Nunca se borra: las fechas, el origen y el importe siguen como estaban.
+    assert (fila["inicio"], fila["fin"], fila["origen"]) == (s["inicio"], s["fin"], "cortesia")
+    assert consultar(base, "SELECT count(*) FROM anualidades")[0][0] == 1
+    [registro] = auditorias(base, "anualidad.revocada")
+    assert registro == {
+        "actor_tipo": "administrador",
+        "actor_id": admin_id,
+        "entidad": "socio",
+        "entidad_id": str(s["socio_id"]),
+        "motivo": "Alta duplicada por error",
+        "datos": {"anualidad_id": s["anualidad_id"]},
+    }
+    assert ficha["ultimas_acciones"][0]["accion"] == "anualidad.revocada"
+    # Deja de contar al instante: el verificador y el área ya no la reconocen.
+    assert resultado(base, token, ip="198.51.100.61") == "no_activo"
+    assert estado_en_yo(base) == "sin_membresia"
+    # El socio conserva su número y su carnet (la membresía, no el carnet, es lo que no vale).
+    assert fila_socio(base, s["socio_id"])["numero"] == 1
+    assert consultar(base, "SELECT count(*) FROM carnets WHERE revocado_en IS NULL")[0][0] == 1
+
+
+def test_con_una_anterior_ya_terminada_el_socio_queda_caducado(base, admin):
+    cuenta_id = id_de(base)
+    vieja = conceder(base, cuenta_id, ahora=datetime.now(UTC) - timedelta(days=400))
+    nueva = conceder(base, cuenta_id)
+    assert nueva["socio_id"] == vieja["socio_id"]
+    ficha = revocar(admin, nueva["anualidad_id"]).json()
+    assert (ficha["estado"], ficha["numero"]) == ("caducada", vieja["numero"])
+    assert [a["revocada_en"] is not None for a in ficha["anualidades"]] == [True, False]
+
+
+def test_revocar_una_intermedia_corta_la_cadena_y_la_siguiente_empieza_tras_la_vigente(base, admin):
+    cuenta_id = id_de(base)
+    a = conceder(base, cuenta_id)
+    b = conceder(base, cuenta_id)
+    c = conceder(base, cuenta_id)
+    assert (b["inicio"], c["inicio"]) == (a["fin"], b["fin"])
+    antes = admin.get(f"{SOCIOS}/{a['socio_id']}").json()
+    assert antes["vigente_hasta"] == a_iso(c["fin"])
+    ficha = revocar(admin, b["anualidad_id"]).json()
+    # Sin B, la cadena contigua termina con A; C queda suelta y no la alarga.
+    assert ficha["estado"] == "activa"
+    assert ficha["vigente_hasta"] == a_iso(a["fin"])
+    # La siguiente empieza tras el mayor `fin` no revocado (el de C), nunca dentro de B.
+    assert ficha["inicio_siguiente"] == a_iso(c["fin"])
+    revocar(admin, c["anualidad_id"])
+    tras = admin.get(f"{SOCIOS}/{a['socio_id']}").json()
+    assert tras["inicio_siguiente"] == a_iso(a["fin"])
+    d = conceder(base, cuenta_id)
+    assert (d["inicio"], d["numero"]) == (a["fin"], a["numero"])
+    assert d["fin"] == sumar_meses(a["fin"], 12)
+
+
+def test_todas_revocadas_el_socio_no_tiene_membresia_y_conserva_el_numero(base, admin):
+    cuenta_id = id_de(base)
+    a = conceder(base, cuenta_id)
+    b = conceder(base, cuenta_id)
+    for anualidad_id in (b["anualidad_id"], a["anualidad_id"]):
+        assert revocar(admin, anualidad_id).status_code == 200
+    ficha = admin.get(f"{SOCIOS}/{a['socio_id']}").json()
+    assert (ficha["estado"], ficha["numero"], len(ficha["anualidades"])) == ("sin_membresia", 1, 2)
+    assert ficha["inicio_siguiente"] is None
+    # Una nueva concesión conserva el número y empieza ahora, no tras las revocadas.
+    antes = datetime.now(UTC)
+    nueva = conceder(base, cuenta_id)
+    assert nueva["numero"] == 1
+    # Las fechas se guardan al milisegundo (R16): «ahora» puede quedar un instante por debajo.
+    assert abs(nueva["inicio"] - antes) < timedelta(seconds=5)
+    assert nueva["inicio"] < b["inicio"]
+
+
+def test_revocar_otra_vez_da_409_sin_cambiar_nada(base, admin):
+    s = conceder(base, id_de(base))
+    assert revocar(admin, s["anualidad_id"], "Primera revocación").status_code == 200
+    antes = fila_anualidad(base, s["anualidad_id"])
+    r = revocar(admin, s["anualidad_id"], "Segunda revocación")
+    assert (r.status_code, r.json()) == (409, YA_REVOCADA)
+    assert fila_anualidad(base, s["anualidad_id"]) == antes
+    assert len(auditorias(base, "anualidad.revocada")) == 1
+
+
+@pytest.mark.parametrize("motivo", ["ab", "   ab   ", "x" * 501, ""])
+def test_revocar_con_un_motivo_no_valido_da_400(base, admin, motivo):
+    s = conceder(base, id_de(base))
+    r = revocar(admin, s["anualidad_id"], motivo)
+    assert (r.status_code, r.json()) == (400, {"error": "Revisa el campo «motivo»."})
+    assert fila_anualidad(base, s["anualidad_id"])["revocada_en"] is None
+    assert auditorias(base, "anualidad.revocada") == []
+
+
+def test_revocar_con_campos_de_mas_o_sin_csrf_no_cambia_nada(base, admin):
+    s = conceder(base, id_de(base))
+    assert revocar(admin, s["anualidad_id"], version=1).status_code == 400
+    ruta = f"{BASE}/anualidades/{s['anualidad_id']}/revocar"
+    assert admin.post(ruta, json={"motivo": "Alta duplicada"}).status_code == 403
+    assert fila_anualidad(base, s["anualidad_id"])["revocada_en"] is None
+
+
+def test_revocar_una_anualidad_que_no_existe_da_404(admin):
+    r = revocar(admin, 999)
+    assert (r.status_code, r.json()) == (404, {"error": "La anualidad no existe."})
+
+
+def test_con_la_cuenta_dada_de_baja_no_se_revoca(base, admin):
+    s = conceder(base, id_de(base))
+    consultar(
+        base,
+        "UPDATE cuentas SET estado = 'baja', baja_en = now(), nombre = '', apellidos = '', "
+        "correo = 'baja-' || id || '@baja.invalid' WHERE id = :c",
+        c=s["cuenta_id"],
+    )
+    r = revocar(admin, s["anualidad_id"])
+    assert (r.status_code, r.json()) == (409, {"error": "La cuenta está dada de baja."})
+    assert fila_anualidad(base, s["anualidad_id"])["revocada_en"] is None

@@ -171,9 +171,14 @@ export function Renovar({ membresia }: { membresia: Membresia }) {
     <section className="area-formulario area-socio" aria-labelledby="renovar">
       <h2 id="renovar">{TEXTOS.renovar}</h2>
       <p>
-        <strong>
-          {TEXTOS.caducoEl} {fechaHoraPeninsular(membresia.caducada_en)}.
-        </strong>{' '}
+        {/* US9: si se revocó la anualidad en vigor y queda otra futura, no hay fecha de caducidad. */}
+        {membresia.caducada_en && (
+          <>
+            <strong>
+              {TEXTOS.caducoEl} {fechaHoraPeninsular(membresia.caducada_en)}.
+            </strong>{' '}
+          </>
+        )}
         {TEXTOS.carnetNoValido}
       </p>
       {membresia.numero !== null && <p>{`${TEXTOS.conservasNumero}, ${numeroSocio(membresia.numero)}.`}</p>}

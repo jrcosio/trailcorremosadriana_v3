@@ -11,7 +11,7 @@ import { DESTINOS, TEXTOS } from '@/area/lib/textos';
 import { SECCIONES_AREA } from '@/components/admin/area/secciones';
 import { TEXTOS_VERIFICADOR, textoLimite } from '@/area/pantallas/Verificador';
 import { errorFiltros, SIN_FILTROS, textoExportar } from '@/components/admin/area/Socios';
-import { CONFLICTO_FICHA, TEXTOS_ACCION_SOCIO } from '@/components/admin/area/FichaSocio';
+import { CONFLICTO_FICHA, EFECTO_REVOCAR_VIGENTE, TEXTOS_ACCION_SOCIO } from '@/components/admin/area/FichaSocio';
 import { NOTA_PLANES, textoContratacion, textoImporte } from '@/components/admin/area/Planes';
 import { CONFLICTO_PLAN, NOTA_PAGO_EN_LINEA, validarPlan } from '@/components/admin/area/EditorPlan';
 import { INVITACION_PENDIENTE, TEXTO_INVITAR, validarInvitar } from '@/components/admin/area/Cuentas';
@@ -141,6 +141,12 @@ describe('Área Peñasagra: textos visibles (FR-049)', () => {
     'Calculando…',
     ...Object.values(validarPeriodo({ desde: '', hasta: '' })),
     ...Object.values(validarPeriodo({ desde: '2026-12-22', hasta: '2026-12-21' })),
+    // Feature 014 · US9: revocar una anualidad (los textos del diálogo van en `TEXTOS_ACCION_SOCIO`).
+    EFECTO_REVOCAR_VIGENTE,
+    'Revocar la anualidad del 21/12/2026, 11:32',
+    'Esta anualidad ya no existe. La ficha se ha recargado con los datos actuales.',
+    'La anualidad ya está revocada. La ficha se ha recargado con los datos actuales.',
+    'Sin anualidad en vigor: la siguiente empieza el 21/12/2027, 11:32.',
   ];
   const SIN_TILDE = /\b(Area|area|Penasagra|PENASAGRA|contrasena|sesion|todavia|aqui|podras|proximamente|Proximamente|articulos|Articulos|asociacion|contratacion|publicacion|Auditoria|auditoria|accion|tambien|despues|membresia|Membresia|cortesia|Cortesia|numero|Numero|invitacion|Invitacion|renovacion|Renovacion|codigo|Codigo|caduco|Caduco)\b/;
 

@@ -281,6 +281,26 @@ def registrar_anualidad(
     return ficha_socio(db, socio_id)
 
 
+@router.post("/anualidades/{anualidad_id}/revocar")
+def revocar_anualidad(
+    anualidad_id: int,
+    datos: MotivoEntrada,
+    sesion: SesionValida = Depends(requiere_escritura),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Revoca una anualidad con motivo y devuelve la ficha del socio (US9, FR-036, R7)."""
+    try:
+        anualidad = membresia.revocar_anualidad(
+            db, anualidad_id, datos.motivo, sesion.administrador_id
+        )
+    except membresia.DatoInvalido as error:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(error)) from None
+    socio_id = anualidad.socio_id
+    db.commit()
+    return ficha_socio(db, socio_id)
+
+
 @router.post("/cuentas/invitar", status_code=201, response_model=None)
 def invitar(
     datos: InvitarEntrada,

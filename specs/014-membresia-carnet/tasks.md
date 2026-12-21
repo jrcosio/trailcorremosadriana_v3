@@ -612,7 +612,7 @@ otra, y la anualidad sigue en el historial como revocada y auditada.
 
 ### Tests for User Story 9
 
-- [ ] T088 [P] [US9] Ampliar `backend/tests/test_admin_socios.py` con la revocación:
+- [X] T088 [P] [US9] Ampliar `backend/tests/test_admin_socios.py` con la revocación:
   - guarda `data-model.md` `Anualidad.revocada_en`, `Anualidad.motivo_revocacion` y `Anualidad.revocada_por` y audita `anualidad.revocada`;
   - el estado pasa a `caducada` o `sin_membresia` y el número se conserva;
   - revocar una intermedia corta `vigente_hasta`;
@@ -623,9 +623,9 @@ otra, y la anualidad sigue en el historial como revocada y auditada.
 
 ### Implementation for User Story 9
 
-- [ ] T089 [US9] Implementar `revocar_anualidad(db, anualidad_id, motivo, admin_id)` en `backend/app/services/membresia.py` (R7), con el socio bloqueado, y `POST /api/admin/area/anualidades/{id}/revocar` en `backend/app/api/admin_area_socios.py`
-- [ ] T090 [US9] Añadir a `frontend/src/components/admin/area/FichaSocio.tsx` «Revocar» en cada anualidad no revocada (diálogo con motivo y aviso del efecto) y la marca «Revocada el … — motivo» en el historial, con su prueba de marcado en `frontend/tests/area-membresia.test.tsx`
-- [ ] T091 [US9] Ampliar `frontend/scripts/verificar-area-membresia.mjs` con la revocación de la anualidad vigente (estado, historial y verificador) y el diálogo a 360, 768, 1024 y 1440 px con axe 0 y sin desbordamiento (constitución I); ejecutar las pruebas; seguimiento y commit `feat(014): revocar una anualidad (US9)`
+- [X] T089 [US9] Implementar `revocar_anualidad(db, anualidad_id, motivo, admin_id)` en `backend/app/services/membresia.py` (R7), con el socio bloqueado, y `POST /api/admin/area/anualidades/{id}/revocar` en `backend/app/api/admin_area_socios.py`
+- [X] T090 [US9] Añadir a `frontend/src/components/admin/area/FichaSocio.tsx` «Revocar» en cada anualidad no revocada (diálogo con motivo y aviso del efecto) y la marca «Revocada el … — motivo» en el historial, con su prueba de marcado en `frontend/tests/area-membresia.test.tsx`
+- [X] T091 [US9] Ampliar `frontend/scripts/verificar-area-membresia.mjs` con la revocación de la anualidad vigente (estado, historial y verificador) y el diálogo a 360, 768, 1024 y 1440 px con axe 0 y sin desbordamiento (constitución I); ejecutar las pruebas; seguimiento y commit `feat(014): revocar una anualidad (US9)`
 
 ---
 
