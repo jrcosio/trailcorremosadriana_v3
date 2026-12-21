@@ -28,6 +28,7 @@ components:
     Finalidad: { name: finalidad, in: query, schema: { type: string, enum: [cuota_alta, cuota_renovacion, cuota] }, description: "cuota = las dos finalidades de cuota" }
     Plan: { name: plan, in: query, schema: { type: string, enum: [base, colaborador] } }
     Estado: { name: estado, in: query, schema: { type: string, enum: [pendiente, procesando, pagado, fallido, expirado, cancelado, reembolsado_parcial, reembolsado, disputado, abierto, en_revision, cobrado] }, description: "abierto, en_revision y cobrado (pagado, reembolsado_parcial, reembolsado o disputado) son valores derivados de data-model" }
+    Cuenta: { name: cuenta, in: query, schema: { type: integer, minimum: 1 }, description: "Solo los pagos de esa cuenta (enlace «Ver pagos» de la ficha de la cuenta; también dada de baja, US7.4)" }
     ConIncidencia: { name: con_incidencia, in: query, schema: { type: boolean }, description: "Solo pagos con alguna incidencia abierta" }
   schemas:
     Error:
@@ -232,6 +233,7 @@ paths:
         - { $ref: "#/components/parameters/PagadoDesde" }
         - { $ref: "#/components/parameters/PagadoHasta" }
         - { $ref: "#/components/parameters/Q" }
+        - { $ref: "#/components/parameters/Cuenta" }
         - { $ref: "#/components/parameters/Finalidad" }
         - { $ref: "#/components/parameters/Plan" }
         - { $ref: "#/components/parameters/Estado" }
@@ -265,6 +267,7 @@ paths:
         - { $ref: "#/components/parameters/PagadoDesde" }
         - { $ref: "#/components/parameters/PagadoHasta" }
         - { $ref: "#/components/parameters/Q" }
+        - { $ref: "#/components/parameters/Cuenta" }
         - { $ref: "#/components/parameters/Finalidad" }
         - { $ref: "#/components/parameters/Plan" }
         - { $ref: "#/components/parameters/Estado" }

@@ -87,6 +87,17 @@
     - el estado `pendiente` solo cambia `membresia.estado()`, no `estados_sql` (R9 y
       data-model);
     - `test_pagos_pasarela.py` entra en el plan y en R23.
+  - `analyze` ✅ (cobertura 100 % de FR-001–FR-061 y SC-001–SC-012; todas las columnas con
+    restricciones citadas), con lo hallado corregido antes de implementar:
+    - crítico (constitución I): faltaba revisar a cuatro anchos el inicio con el pago abierto, los
+      bloqueos de Mi membresía, los diálogos «Anularlo» y «Resolver», el bloque «Cuotas», «Ver
+      pago» y el editor del plan con el precio; añadido a T036, T050, T071, T078, T090 y T095;
+    - alto: el recibo pedido en segundo plano vive en la memoria del proceso; `revisar-pagos`
+      completa ahora el que falte (R10, R12, T065, T069);
+    - medios y bajos: filtro `cuenta` y «Ver pagos» en la ficha de la cuenta (ficha §7, US7.4),
+      los cinco estados en el resultado y el panel, `/pagos/{id:int}`, la consulta a Stripe
+      justificada en el Check VII, `OperacionRechazada` al anular y al comprobar el precio, y el
+      cobro expandido sin datos de tarjeta.
 - **014-membresia-carnet ✅** (rama `014-membresia-carnet`, fusionada en `main` con `--no-ff` el
   2026-12-21, y subida a `origin` el mismo día): planes, anualidades, carnet y verificador. Ciclo
   SDD completo:
@@ -999,8 +1010,7 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **015-pagos-stripe**: `analyze` y, con los críticos corregidos,
-     `implement` desde la base (T005). La validación con Stripe en modo de pruebas (T101–T103)
+  1. Seguir el ciclo de la **015-pagos-stripe**: `implement` desde la base (T005). La validación con Stripe en modo de pruebas (T101–T103)
      espera a que el propietario prepare `.env.stripe-pruebas` y `stripe listen`.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue

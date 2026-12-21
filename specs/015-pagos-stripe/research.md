@@ -305,7 +305,9 @@ dejaron la 013 (`specs/013-area-cuentas/research.md`) y la 014
 - **Recibo**: tras aplicar el cobro, `obtener_sesion` con `expand=["payment_intent.latest_charge"]`
   da `latest_charge.receipt_url`. Se pide después del `commit` y sin bloquear la respuesta. Si
   falla, la consulta del estado lo vuelve a intentar, con el mismo límite de cinco segundos, hasta
-  tenerlo (Edge Cases).
+  tenerlo (Edge Cases). Como esa petición vive en la memoria del proceso, la recuperación no
+  depende de ella: `url_recibo` nulo en un pago cobrado es el estado persistente que
+  `revisar-pagos` completa (R12; constitución VII).
 - **Página de resultado**: consulta con esperas crecientes de 1, 2, 3, 5, 5, 8, 8, 10, 10 y 10 s
   (unos 62 s, FR-027), en una función pura (`esperasConsulta()`) probada con vitest. Se detiene al
   llegar a un estado final o al ocultarse la pestaña, y se reanuda al volver.
@@ -322,8 +324,8 @@ dejaron la 013 (`specs/013-area-cuentas/research.md`) y la 014
        si sigue `pendiente`, y se registra `pago.anulado` (actor cuenta);
      - con `SesionNoCaducable`, `obtener_sesion`: si está cobrada, `aplicar_cobro` y la respuesta
        muestra el pago confirmado (US6.3); si está caducada, `marcar_caducado`;
-     - con `PasarelaCaida`, 503 «No se ha podido anular el pago. Inténtalo de nuevo.» y el pago
-       sigue abierto (US6.4).
+     - con `PasarelaCaida` u `OperacionRechazada` (por ejemplo, una clave revocada), 503 «No se ha
+       podido anular el pago. Inténtalo de nuevo.» y el pago sigue abierto (US6.4).
 - **Continuar el pago**: el navegador usa la `checkout_url` guardada; no hay ruta nueva (FR-033).
 - **Baja de la cuenta** (FR-037): la ruta de baja, **después** del `commit` de la baja, llama a
   `anular_por_baja(db, cuenta_id, pasarela)`, que repite los pasos sin la comprobación de
@@ -339,6 +341,8 @@ dejaron la 013 (`specs/013-area-cuentas/research.md`) y la 014
   - con sesión: `obtener_sesion`, y según el estado `aplicar_cobro`, `marcar_caducado` o, si
     Stripe la mantiene abierta tras su `expires_at`, `caducar_sesion` y `marcar_caducado`;
   - sin sesión y con más de 23 horas: `fallido`;
+  - además, los pagos cobrados en los últimos 30 días sin `url_recibo`: `obtener_sesion` con el
+    cobro expandido y, si Stripe ya lo ofrece, se guarda (R10);
   - cada pago en su propia transacción. Un fallo de Stripe deja ese pago como estaba y sigue con
     el siguiente;
   - imprime un resumen sin datos personales (revisados, confirmados, caducados, sin cambios,
@@ -387,7 +391,9 @@ dejaron la 013 (`specs/013-area-cuentas/research.md`) y la 014
       | Plan con importe | «Fija antes el importe del plan.» |
 
     - sin credenciales: 409 «Sin la clave de Stripe no se puede comprobar el precio.»; con
-      Stripe caído, 503;
+      Stripe caído, 503; si Stripe rechaza la consulta (`OperacionRechazada`, por ejemplo una
+      clave sin permiso de lectura de precios), 409 «Stripe ha rechazado la comprobación del
+      precio. Revisa la clave.»;
     - después, la transacción de la 014 (bloqueo, `version`, 409 y auditoría `plan.actualizado`,
       con el precio en los datos);
     - quitar el precio (nulo) no consulta a Stripe y deja el plan no contratable.
@@ -442,7 +448,7 @@ dejaron la 013 (`specs/013-area-cuentas/research.md`) y la 014
 
   | Ruta | Uso |
   |---|---|
-  | `GET /pagos` | Filtros `desde`, `hasta` (día de creación en Madrid), `pagado_desde`, `pagado_hasta` (día de cobro), `q` (nombre, apellidos, correo, número de socio o identificador del pago), `finalidad` (o `cuota`), `plan`, `estado` (o un derivado), `con_incidencia`; `limite` y `desplazamiento`; `total` real (FR-041) |
+  | `GET /pagos` | Filtros `desde`, `hasta` (día de creación en Madrid), `pagado_desde`, `pagado_hasta` (día de cobro), `q` (nombre, apellidos, correo, número de socio o identificador del pago), `cuenta` (identificador; lo usa «Ver pagos» de la ficha de la cuenta, también dada de baja, ficha §7 y US7.4), `finalidad` (o `cuota`), `plan`, `estado` (o un derivado), `con_incidencia`; `limite` y `desplazamiento`; `total` real (FR-041) |
   | `GET /pagos/exportar` | CSV del mismo filtro (R22) |
   | `GET /pagos/configuracion` | `estado_pagos` (R3) y los planes con precio, sin secretos (FR-050) |
   | `GET /pagos/{id}` | Detalle: referencias de Stripe, anualidad, avisos e incidencias (FR-042) |
