@@ -8,12 +8,36 @@
   2026-12-21). Repositorio publicado en `origin` (GitHub) a petición del propietario: `main` y
   las ramas de feature el 2026-11-20; `main`, `013-area-cuentas` y `014-membresia-carnet`, el
   2026-12-21.
-- **Siguiente feature**: **015-pagos-stripe** (cuota con pago único en Stripe: Checkout, webhook y
-  «Mis pagos»), sin empezar. Se lanza como indica el §3 de `docs/socios/ROADMAP.md`, sobre el
-  mismo `conceder_anualidad` de la 014. Necesita de la asociación las cuotas, las credenciales y
-  los identificadores de precio de Stripe (`docs/socios/ROADMAP.md` §5); mientras falten, los
-  planes siguen sin poder contratarse. `.specify/feature.json` sigue apuntando a
-  `specs/014-membresia-carnet` hasta que `/speckit-specify` cree la 015.
+- **Feature activa**: **015-pagos-stripe** (rama `015-pagos-stripe`, `.specify/feature.json` →
+  `specs/015-pagos-stripe`): cuota anual con pago único en Stripe (Checkout, webhook, Mis pagos,
+  Cuotas y pagos e incidencias en el panel). Ciclo SDD en curso:
+  - Preparación: rama creada desde `main` limpio (`2954815`). Línea base: pytest 913, vitest 606,
+    ruff (158 archivos), typecheck y build (fragmento principal 303,72 kB). La primera pasada de
+    pytest dio 2 errores porque un `docker compose run` sin `compose.dev.yaml` recreó la base a
+    mitad de la ejecución; repetida con la base restaurada, 913 correctas. Referencias previas,
+    antes de tocar nada:
+    - `capturas/antes-015`: 44 capturas, sin desbordamiento;
+    - `capturas/logo-antes-015.json`: 90 vistas de la cabecera y el pie;
+    - `capturas/panel-antes-015.json`: acceso a 7 anchos y barra lateral en 8 ventanas;
+    - axe del panel: 0 incumplimientos en 90 vistas (29 rutas);
+    - `capturas/antes-015-area`: inicio del área con sesión, Resumen, Planes y editor del plan a
+      360, 768, 1024 y 1440 px (las pantallas existentes que cambian).
+
+    Las verificaciones del panel usan una cuenta temporal `verificacion015`, que se retira al
+    cerrar la feature.
+  - `specify` ✅: `spec.md` con US1–US9, FR-001–FR-061 y SC-001–SC-012. MVP: US1–US4 (pagar,
+    conceder una sola vez, «Verificando el pago» y renovar sin perder días).
+  - `clarify` ✅: tres decisiones del propietario, preguntadas antes de especificar y registradas
+    como P25–P27 en `DISCREPANCIAS.md`:
+    - P25: solo tarjeta, sin métodos de pago diferidos;
+    - P26: un pago sin terminar se puede continuar o anular (se cierra antes en Stripe);
+    - P27: antes de pagar, los hechos que el sistema garantiza y la referencia a las condiciones
+      del área, sin textos de reembolso inventados.
+
+    Cerradas con la recomendación de la ficha: avisos de Stripe procesados en línea y respondidos
+    tras el commit, caducidad de Stripe con revisión de pendientes antiguos y un minuto de espera
+    en «Verificando el pago». El propietario configurará una cuenta de Stripe en modo de pruebas
+    para la validación obligatoria (la clave y los precios, en un archivo local fuera de Git).
 - **014-membresia-carnet ✅** (rama `014-membresia-carnet`, fusionada en `main` con `--no-ff` el
   2026-12-21, y subida a `origin` el mismo día): planes, anualidades, carnet y verificador. Ciclo
   SDD completo:
@@ -941,7 +965,7 @@
 | Estado | Features |
 |---|---|
 | Terminadas | 0, 001–011, 013 y 014 |
-| Siguiente | 015-pagos-stripe (Área Peñasagra: cuota con pago único en Stripe) |
+| Activa | 015-pagos-stripe (Área Peñasagra: cuota con pago único en Stripe) |
 | En pausa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
 | Pendientes | 016–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
 
