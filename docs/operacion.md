@@ -41,7 +41,7 @@ y, si `deploy.sh` ha cambiado, se relanza con la versión nueva.
 
 1. Comprueba Docker y Compose 2.24 o posterior, el `.env` (lo deja con permisos 600) y la
    configuración de producción. Con `AREA_ACTIVA=si`, se detiene si faltan las variables de
-   correo o de condiciones (sección 15).
+   correo o de condiciones, o la clave del carnet (secciones 15 y 16).
 2. Descarga el código (`git pull --ff-only`). Se detiene si hay cambios locales en archivos del
    repositorio. `--sin-descargar` se salta este paso.
 3. Si ya hay una base en marcha, hace una copia (`infra/scripts/backup.sh`) en `COPIAS_DIR`.
@@ -399,6 +399,7 @@ deja los correos en la cola si no hay transporte.
 | `SMTP_USUARIO`, `SMTP_PASSWORD` | Credenciales del buzón remitente. **Nunca** se versionan |
 | `CORREO_REMITENTE` | Por ejemplo `Trail Peñasagra <no-responder@dominio>` |
 | `CONDICIONES_VERSION` | Versión de las condiciones que apruebe la asociación |
+| `CARNET_SECRETO` | Clave del carnet, de 32 caracteres o más (feature 014, sección 16) |
 
 Los demás ajustes (`AREA_SESION_DIAS` y los límites `AREA_*`) tienen valores por defecto
 documentados en `.env.example`. Tras cambiar el `.env`: `dc up -d api worker web`.
@@ -433,3 +434,44 @@ correcto y el último error.
 **Cuentas**: el panel permite buscar cuentas, suspenderlas o reactivarlas con motivo, reenviar
 la verificación y consultar la auditoría. Una cuenta que se da de baja queda anonimizada (decisión
 P21). No hay órdenes de operador para las cuentas de corredor: todo se hace desde el panel.
+
+## 16. Área Peñasagra: socios, carnet y verificador (feature 014)
+
+**Clave del carnet** (`CARNET_SECRETO`): con ella se derivan los códigos de los QR de los
+carnets. Con el área encendida es obligatoria en producción y debe tener 32 caracteres o más;
+sin ella, la API no arranca y `deploy.sh` se detiene en el paso 1. Se genera una vez:
+
+```bash
+openssl rand -hex 32     # pegar el resultado en el .env de la MV como CARNET_SECRETO=…
+```
+
+- **No se cambia** salvo que se sospeche que se ha filtrado. Cambiarla invalida al instante
+  todos los QR: el verificador dirá «Membresía no activa» con cualquier carnet anterior, y cada
+  socio recibe uno nuevo la próxima vez que abra su carnet en el área (queda en la auditoría
+  como acción del sistema). Para un solo carnet, basta con «Regenerar carnet» en la ficha del
+  socio.
+- Como las demás credenciales, nunca se versiona y solo vive en el `.env` de la MV.
+- Tras cambiarla: `dc up -d api worker web`.
+
+**Verificador** (`/verificar/<código>`, la página que abre un comercio al escanear el QR):
+
+- Responde con `noindex`, `no-referrer` y `no-store`, y solo con el área encendida; apagada, da
+  404.
+- El código no queda en ningún registro: Caddy no guarda registro de acceso y la API lo
+  sustituye por `…` en el suyo (`dc logs api` muestra `/api/area/verificar/…`).
+- Admite 30 resultados «Membresía no activa» cada 15 minutos por dirección IP; después responde
+  «Demasiadas comprobaciones» hasta que pase la ventana. Como los demás límites, está en
+  `limites_login`.
+
+**Socios desde el panel** (`/admin/area-penasagra`): no hay órdenes de operador para los socios.
+
+- Registrar una anualidad cobrada en efectivo, Bizum o transferencia, o de cortesía, desde la
+  ficha de la cuenta (nunca figura como pago en línea, decisión P15).
+- Revocar una anualidad registrada por error: la anualidad se conserva marcada.
+- Suspender o reactivar una membresía y regenerar el carnet, siempre con motivo.
+- Exportar el listado filtrado en CSV: la exportación queda en la auditoría.
+- Configurar los planes Base y Colaborador. El importe que se escriba no se cobra en ningún sitio
+  hasta la feature 015.
+- Crear la cuenta de una persona e invitarla por correo (decisión P22).
+
+Con el área apagada, nada de esto se ve: la web y el panel quedan como antes de la 014.

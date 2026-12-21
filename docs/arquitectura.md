@@ -1,6 +1,6 @@
 # Arquitectura
 
-Estado a 2026-12-21 (features 001–011, ajustes de la 012 y feature 013 del Área Peñasagra). Las decisiones detalladas y sus alternativas están en el
+Estado a 2026-12-21 (features 001–011, ajustes de la 012 y features 013 y 014 del Área Peñasagra). Las decisiones detalladas y sus alternativas están en el
 `research.md` de cada feature (`specs/NNN-*/`). Operación y despliegue: `docs/operacion.md`.
 
 ## Procesos
@@ -197,6 +197,70 @@ Primera feature del sistema de socios (decisión P14; `docs/socios/`). Decisione
   - `/area-penasagra` es `noindex` y `robots.txt` la excluye.
 - **Verificación**: `frontend/scripts/verificar-area-cuentas.mjs` (US1–US9, en el navegador) y
   `verificar-area-worker.mjs` (US10, el `worker` en Compose).
+
+## Área Peñasagra: membresía, carnet y verificador (feature 014)
+
+Segunda feature del área. Decisiones detalladas en `specs/014-membresia-carnet/research.md`
+(R1–R24); decisiones del propietario P15, P16 y P22–P24.
+
+- **Datos** (migración `0012_membresia`, solo aditiva y con `downgrade`):
+  - tablas `planes_socio` (Base y Colaborador, sembrados sin importe), `socios`, `anualidades`,
+    `carnets` y `contadores`;
+  - el número de socio sale del contador bloqueado: correlativo desde 0001 y sin huecos (P16);
+  - las anualidades no revocadas de un socio no se solapan: lo garantiza la base con una
+    exclusión `btree_gist` sobre `tstzrange(inicio, fin)`;
+  - un carnet vigente por socio como máximo (índice único parcial);
+  - en las tablas de la 013, el propósito `invitacion` de `tokens_cuenta` y
+    `cuentas.invitada_en` e `invitada_por`.
+- **Estado calculado** (`services/membresia.py`): la membresía (sin membresía, activa, caducada
+  o suspendida) no se guarda; se calcula en cada petición, así que deja de estar activa en el
+  instante exacto del fin, sin ningún proceso programado. Una anualidad revocada no cuenta. El
+  carnet y el verificador exigen además que la cuenta esté activa.
+- **Un solo punto de alta**: `conceder_anualidad` crea todas las anualidades (manual o de
+  cortesía ahora; Stripe en la 015, P15). Bloquea la cuenta, crea el socio, su número y el
+  primer carnet si hace falta, y encadena la renovación tras el mayor fin no revocado.
+  `revocar_anualidad` la marca con fecha, motivo y quién, y nunca la borra.
+- **Carnet** (`services/carnets.py`):
+  - token `base64url(HMAC-SHA256(CARNET_SECRETO, "carnet:<id>"))`, de 43 caracteres; la base
+    solo guarda su huella;
+  - el QR lo genera `segno` en el servidor y la API lo devuelve como un trazado SVG que React
+    pinta, sin `innerHTML` ni estilos en línea;
+  - regenerarlo desde el panel o dar de baja la cuenta lo revocan al instante;
+  - si la clave cambia, ningún QR anterior vale y cada carnet se regenera la siguiente vez que
+    su socio lo abre (auditado como acción del sistema).
+- **Verificador público** (`/verificar/<token>`):
+  - Caddy sirve su HTML solo con 43 caracteres base64url y el área encendida, con
+    `X-Robots-Tag: noindex`, `Referrer-Policy: no-referrer` y `Cache-Control: no-store`; el resto
+    de `/verificar*`, también `/verificar/index.html`, da 404;
+  - `GET /api/area/verificar/{token}` responde 200 con «activo», el titular abreviado («Ana V.»,
+    P24) y la vigencia, o con «no activo»: caducado, suspendido, revocado, regenerado, cuenta
+    suspendida o de baja y código desconocido son idénticos en cuerpo, cabeceras y tiempo. Un
+    código mal formado da 404;
+  - límite de 30 resultados «no activo» cada 15 minutos por IP (`area:verificar-carnet`),
+    comprobado antes de consultar;
+  - el filtro `OcultarTokens` (`core/registros.py`) quita el token del registro de acceso de
+    uvicorn; Caddy no lleva registro de acceso.
+- **Invitación** (P22): el panel crea la cuenta y envía un enlace de 7 días; la persona elige su
+  contraseña y acepta las condiciones en `/area-penasagra/invitacion` y entra con la sesión
+  abierta. Hasta entonces no puede entrar, y registrarse, pedir la verificación o recuperar la
+  contraseña le reenvían la invitación con la respuesta uniforme de la 013. Su anualidad se puede
+  registrar antes.
+- **API**: 4 rutas nuevas para el corredor y el comercio (`GET /api/area/planes`,
+  `GET /api/area/yo/carnet`, `GET /api/area/verificar/{token}` y
+  `POST /api/area/invitacion/aceptar`) y 13 en el panel (socios: lista, exportación CSV, ficha,
+  suspender, reactivar y regenerar el carnet; conceder y revocar anualidades; invitar y reenviar
+  la invitación; planes: lista, detalle y edición con `version`), además del resumen con el
+  bloque de socios. `GET /api/area/yo` rellena `membresia`. Contratos en
+  `specs/014-membresia-carnet/contracts/`.
+- **Frontend**:
+  - área: bloque de membresía del inicio (`area/componentes/Carnet.tsx` con «Ampliar QR»,
+    «Hazte socio», «Renovar» o el aviso de suspensión) y `area/pantallas/Invitacion.tsx`;
+  - verificador: `area/pantallas/Verificador.tsx`, en su propio fragmento, sin cabecera ni pie
+    y sin pedir `/api/content`;
+  - panel (`components/admin/area/`): Socios, ficha del socio, Planes y su editor, alta y
+    revocación de anualidades, «Crear cuenta e invitar» y el bloque de socios del Resumen;
+  - estilos solo en `styles/area.css`.
+- **Verificación**: `frontend/scripts/verificar-area-membresia.mjs` (US1–US10, en el navegador).
 
 ## Cierre para el lanzamiento (feature 011)
 

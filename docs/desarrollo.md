@@ -90,6 +90,26 @@ dc up -d api worker web                    # volver a encenderla
 - `compose.yaml` sin `compose.dev.yaml` deja el área apagada y el `worker` sin transporte
   (`CORREO_TRANSPORTE=ninguno`): los correos esperan en la cola.
 
+### Membresía, carnet y verificador en local (feature 014)
+
+- **Clave del carnet**: en local `CARNET_SECRETO` va vacía y los códigos de los carnets se
+  derivan de una constante solo de desarrollo (`SECRETO_CARNET_DESARROLLO`, en
+  `backend/app/core/config.py`). En producción nunca se usa: allí la clave es obligatoria con el
+  área encendida.
+- **Hacer socio a una cuenta**: en el panel, ficha de la cuenta → «Registrar anualidad» (manual o
+  de cortesía; no hay pago en línea hasta la 015). «Crear cuenta e invitar», en Cuentas, deja el
+  enlace de la invitación en Mailpit.
+- **Carnet y verificador**: el carnet sale en el inicio del área del socio, y el verificador
+  está en `/verificar/<código>`. El código no se guarda en la base; para obtenerlo en local, a
+  partir del carnet vigente del socio:
+
+  ```bash
+  dc exec db psql -U trail -c "SELECT id FROM carnets WHERE socio_id = <socio> AND revocado_en IS NULL"
+  dc exec -T api python -c "from app.core.config import get_settings; from app.services.carnets import derivar_token; print(derivar_token(get_settings().secreto_carnet, <carnet>))"
+  ```
+
+  Es lo que hace `verificar-area-membresia.mjs` para abrir el verificador.
+
 ## Pruebas
 
 ```bash
@@ -116,6 +136,10 @@ node scripts/verificar-accesibilidad.mjs   # axe WCAG 2.1 A/AA a 360/1440 y desb
 # el worker en Compose (US10: lo para, pausa Mailpit y lo deja todo como estaba; unos 2 min)
 ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-cuentas.mjs
 node scripts/verificar-area-worker.mjs
+# Membresía, carnet y verificador (014), con compose.dev.yaml: US1–US10 en el navegador. Calcula
+# los códigos con `docker compose exec api` y deja los datos, el contador de socios y Mailpit
+# como estaban
+ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-membresia.mjs
 ```
 
 Copia y restauración (solo en un entorno de pruebas): `infra/scripts/verificar-copia.sh`.

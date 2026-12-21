@@ -453,6 +453,46 @@
     - Revisión visual (ficha con dos anualidades y tras revocar la vigente a 360 y 1440 px; el
       diálogo a los cuatro anchos): sin recortes; a 360 px la tabla se desplaza en horizontal,
       como antes.
+  - **Pulido ✅ (T092–T096)**:
+    - Documentación:
+      - `docs/arquitectura.md`: sección de la 014 (datos, estado calculado, un solo punto de
+        alta, carnet, verificador, invitación, API y frontend);
+      - `docs/desarrollo.md`: la clave del carnet en local, cómo hacer socio a una cuenta y cómo
+        obtener el código de un carnet para abrir el verificador;
+      - `docs/operacion.md` §16: `CARNET_SECRETO` (obligatoria, cómo generarla y qué pasa si se
+        cambia), el verificador sin el código en ningún registro, su límite y los socios desde el
+        panel; el paso 1 de `deploy.sh` y la tabla de §15 la citan;
+      - `docs/referencia/03_MAPA_PANTALLAS.md`: bloque de membresía, invitación, verificador,
+        Socios, ficha, Planes y su editor.
+    - Scripts:
+      - `verificar-rutas.mjs`: la invitación, el verificador con un código desconocido (200,
+        «Membresía no activa», `noindex`, `no-referrer` y `no-store`, sin cabecera ni pie), seis
+        variantes de `/verificar*` con 404 y cuatro rutas nuevas de la API;
+      - `verificar-accesibilidad.mjs`: la invitación y el verificador;
+      - los dos borran al terminar las claves de límite que abren (`limpiezaDeLimites` en
+        `comun.mjs`);
+      - `verificar-panel.mjs` admite Socios y Planes dentro del grupo del área: las opciones
+        anteriores a «Socios» no se mueven y las demás conservan su orden.
+    - Regresión con el área encendida (T095):
+      - pytest 913, ruff, vitest 606, typecheck y build tras el último cambio de código;
+        fragmento principal en 303,72 kB (+1,45 kB sobre la línea base de 302,27 kB; 0,92 de
+        ellos, por Socios y Planes en la barra lateral);
+      - `verificar-rutas.mjs` 70/72 (los 2 fallos conocidos de `proxima-edicion`);
+        `verificar-accesibilidad.mjs`: axe 0 en 25 rutas y sin desbordamiento a 6 anchos;
+        `verificar-panel-aa.mjs`: axe 0 en 90 vistas (29 rutas);
+      - `verificar-panel.mjs --comparar capturas/panel-antes-014.json`: 8 ventanas con todo
+        alcanzable y nada movido; `verificar-logo.mjs --comparar capturas/logo-antes-014.json`:
+        0 px en 90 vistas (sin `--area`, porque la referencia ya tiene el botón del área);
+      - `verificar-area-membresia.mjs` 51/51, `verificar-area-cuentas.mjs` 57/57,
+        `verificar-area-worker.mjs` 5/5 y `verificar-cierre.mjs` 7/7, todos con los datos como
+        estaban;
+      - `capturas/despues-014`: 44/44 idénticas a `antes-014`; shellcheck de `deploy.sh` y de
+        `infra/scripts` sin avisos.
+    - Con `AREA_ACTIVA=no` (T096): las rutas nuevas de la web (invitación y todo `/verificar*`) y
+      de la API dan 404; cabecera y pie con 0 px en 90 vistas frente a `logo-antes-013.json`;
+      barra lateral igual que en `panel-antes-013.json` (7 ventanas con desplazamiento y 1 sin
+      él); `capturas/despues-014-apagada`: 44/44 idénticas a `antes-013`. Área encendida de
+      nuevo al terminar.
 - **013-area-cuentas ✅** (rama `013-area-cuentas`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-21), la primera del Área Peñasagra. Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio. Línea base: pytest 399 y vitest 121 en verde.
@@ -860,9 +900,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **014-membresia-carnet**: MVP (US1–US4), US5, US6, US7, US10, US8 y
-     US9 terminados; `implement` desde T092 (pulido: documentación, regresión, capturas
-     «después» y área apagada), después `converge` y cierre.
+  1. Seguir el ciclo de la **014-membresia-carnet**: todas las historias y el pulido (T092–T096)
+     terminados; quedan `converge` (T097) y el cierre (T098).
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
      apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.

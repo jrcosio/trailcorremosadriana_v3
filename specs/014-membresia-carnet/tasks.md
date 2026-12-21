@@ -633,21 +633,21 @@ otra, y la anualidad sigue en el historial como revocada y auditada.
 
 **Purpose**: documentación, verificación completa, regresión, convergencia y cierre.
 
-- [ ] T092 [P] Actualizar la documentación:
+- [X] T092 [P] Actualizar la documentación:
   - `docs/arquitectura.md`: membresía calculada, `conceder_anualidad`, carnet y verificador, `segno`;
   - `docs/desarrollo.md`: `CARNET_SECRETO` en local, `verificar-area-membresia.mjs` y el cálculo del token en el script;
   - `docs/operacion.md`: `CARNET_SECRETO` en producción y su rotación, el verificador sin registro de acceso en Caddy, el filtro de uvicorn y el área apagada.
-- [ ] T093 [P] Actualizar `docs/referencia/03_MAPA_PANTALLAS.md` con el bloque de membresía del inicio, el verificador, la invitación y las vistas del panel (Socios, ficha, Planes y editor)
-- [ ] T094 [P] Ampliar `frontend/scripts/verificar-rutas.mjs` (área encendida: `/verificar/<43>` con 200 y sus cabeceras, `/verificar`, `/verificar/abc` y `/verificar/index.html` con 404, `/area-penasagra/invitacion` con 200 y `no-referrer`; área apagada: todas con 404) y `frontend/scripts/verificar-accesibilidad.mjs` (verificador con un token desconocido e invitación sin token), limpiando las claves nuevas de límites
-- [ ] T095 Regresión completa:
+- [X] T093 [P] Actualizar `docs/referencia/03_MAPA_PANTALLAS.md` con el bloque de membresía del inicio, el verificador, la invitación y las vistas del panel (Socios, ficha, Planes y editor)
+- [X] T094 [P] Ampliar `frontend/scripts/verificar-rutas.mjs` (área encendida: `/verificar/<43>` con 200 y sus cabeceras, `/verificar`, `/verificar/abc` y `/verificar/index.html` con 404, `/area-penasagra/invitacion` con 200 y `no-referrer`; área apagada: todas con 404) y `frontend/scripts/verificar-accesibilidad.mjs` (verificador con un token desconocido e invitación sin token), limpiando las claves nuevas de límites
+- [X] T095 Regresión completa:
   - pytest (`dc --profile test run --rm --build api-test`), ruff `check` y `format --check`, vitest, typecheck y build, comparando el tamaño de `index-*.js` con T002;
   - `verificar-rutas.mjs`, `verificar-accesibilidad.mjs` y `verificar-panel-aa.mjs`;
   - `verificar-panel.mjs --comparar capturas/panel-antes-014.json`;
-  - `verificar-logo.mjs --comparar capturas/logo-antes-014.json --area` (0 px);
+  - `verificar-logo.mjs --comparar capturas/logo-antes-014.json --area` (0 px). Hecho sin `--area`: la referencia ya se tomó con el área encendida y ese modo, de la 013, espera que la navegación se desplace lo que ocupa el botón;
   - `verificar-area-cuentas.mjs`, `verificar-area-worker.mjs`, `verificar-cierre.mjs` y `verificar-area-membresia.mjs` completo, con la limpieza comprobada;
   - `capturas.mjs` en `frontend/capturas/despues-014`, comparado con `antes-014` (44/44 idénticas);
   - `shellcheck deploy.sh`.
-- [ ] T096 Con `AREA_ACTIVA=no`:
+- [X] T096 Con `AREA_ACTIVA=no`:
   - todas las rutas nuevas (web y API) dan 404;
   - la cabecera y el pie, 0 px de diferencia (`verificar-logo --comparar`);
   - la barra lateral del panel, igual;
