@@ -109,7 +109,8 @@ function Confirmado({ pago, membresia }: { pago: PagoResultado; membresia: NonNu
     <>
       <CircleCheck className="area-icono area-resultado-icono-ok" aria-hidden="true" />
       <h2 id="resultado-pago" tabIndex={-1}>{TEXTOS.pagoConfirmado}</h2>
-      <p>{pago.finalidad === 'cuota_alta' ? TEXTOS.yaEresSocio : TEXTOS.cuotaRenovada}</p>
+      {/* Lo ocurrido al confirmarse, no la finalidad del inicio (FR-010; convergencia T109). */}
+      <p>{membresia.alta ? TEXTOS.yaEresSocio : TEXTOS.cuotaRenovada}</p>
       <dl className="area-resultado-datos">
         <dt>{TEXTOS.numeroDeSocio}</dt>
         <dd>{numeroSocio(membresia.numero)}</dd>

@@ -278,6 +278,13 @@ dejaron la 013 (`specs/013-area-cuentas/research.md`) y la 014
 - **Concurrencia**: el aviso, la consulta del navegador y la anulación pueden llegar a la vez. El
   bloqueo del pago los ordena; el segundo ve `pagado` y no hace nada. Las unicidades de
   `stripe_payment_intent_id` y `anualidades.pago_id` son la última garantía (FR-019).
+  - **ajuste de convergencia (T105)**: el bloqueo relee la fila (`populate_existing`, función
+    `_bloquear` de `services/pagos.py`). Las sesiones no caducan los objetos al confirmar, así que
+    un pago ya cargado en la petición (la consulta, la anulación o la transacción C de R5)
+    volvía del `FOR UPDATE` con su estado de antes: la consulta o la anulación reaplicaban un cobro
+    que el aviso ya había aplicado (500 por `uq_anualidades_pago_id`), y una segunda pestaña podía
+    guardar su sesión en un pago ya sustituido. `tests/test_pagos_concurrencia.py` provoca los
+    tres cruces sin depender de los tiempos.
 - **Razón**: ficha §5, FR-016–FR-026 y US8. Registrar el dinero aunque no se conceda nada hace
   que la contabilidad cuadre con Stripe y que la persona pueda volver a pagar (FR-040).
 
@@ -467,6 +474,14 @@ dejaron la 013 (`specs/013-area-cuentas/research.md`) y la 014
   - 409 por estado: pagos indisponibles, suspendida, plan no contratable, anualidad futura, pago
     abierto o pago ya no abierto;
   - 429 por límite; 503 si Stripe falla.
+- **Ajustes de convergencia**:
+  - T108 (US9.1): `pagos_disponibles` es falso también cuando, con los pagos activos, ninguna
+    modalidad visible se puede contratar (sin importe o sin precio); el motivo es el mismo.
+  - T109 (FR-010): el bloque `membresia` del resultado lleva `alta`, si la anualidad del pago fue
+    la primera del socio. La página elige «Ya eres socio…» o «Hemos renovado tu cuota.» con él, y
+    no con la finalidad del inicio, igual que el correo.
+  - T106: las incidencias del panel salen sin el cliente de Stripe (`cus_…`) en `datos`; la
+    incidencia `titular` lo conserva en la base para el operador.
 
 ## R16. API del panel
 
@@ -531,7 +546,10 @@ dejaron la 013 (`specs/013-area-cuentas/research.md`) y la 014
   vacía con «Aún no has hecho ningún pago» y el enlace a Mi membresía.
 - **Inicio**: el bloque de membresía de la 014 enlaza «Hazte socio» y «Renovar» a Mi membresía.
   Con un pago abierto muestra «Tienes un pago sin terminar» con «Consultar el estado»
-  (FR-030).
+  (FR-030), también con la membresía suspendida (convergencia T107).
+- **Pago abierto primero** (convergencia T107): en Mi membresía, el pago sin terminar se muestra
+  antes que la indisponibilidad o el bloqueo, para poder continuarlo o anularlo con los pagos
+  nuevos desactivados (US9.7) o la membresía suspendida.
 - **Textos**: en `area/lib/textos.ts`, con los estados en palabras (`ESTADOS_PAGO`) y los
   conceptos («Cuota anual de socio · Base · Alta»).
 - **Estilos**: en `styles/area.css`, sin estilos en línea. Los cinco estados con el componente
@@ -599,7 +617,15 @@ Sin secretos, correos ni datos de tarjeta (FR-061).
   - los errores del SDK se resumen sin cabeceras;
   - `ultimo_error` y `motivo_fallo` nunca guardan la respuesta completa;
   - una prueba busca la clave y el secreto de prueba en los registros capturados de toda la
-    suite.
+    suite;
+  - **ajuste al implementar (T092)**: a nivel INFO y DEBUG el SDK registra las peticiones y las
+    respuestas enteras (el correo y el nombre del titular del cobro, la tarjeta enmascarada y
+    los mensajes de error de Stripe). Con el registro raíz en WARNING, el valor por defecto, no
+    sale nada; para que subirlo tampoco lo saque, `app/pagos/stripe.py` fija el registrador
+    `stripe` en WARNING. `STRIPE_LOG`, que hace que el SDK escriba en la salida de error sin
+    pasar por el registro, no se define en ningún archivo de Compose ni en `.env.example`. La
+    prueba recorre el pago con el SDK real y un cliente HTTP falso, con el registro raíz en
+    DEBUG.
 - **Metadatos mínimos**: `pago_id`, `cuenta_id`, `finalidad` y `plan`. El cliente, solo
   `cuenta_id`. Una prueba inspecciona las llamadas al doble (SC-011).
 - **Aislamiento** (FR-055): una cookie de corredor da 401 en `/api/admin/area/pagos*` e
@@ -704,6 +730,13 @@ Sin secretos, correos ni datos de tarjeta (FR-061).
   `verificar-panel --comparar capturas/panel-antes-015.json`, `verificar-panel-aa`,
   `verificar-logo --comparar capturas/logo-antes-015.json` (0 px) y las capturas
   `despues-015` frente a `antes-015` (44/44 idénticas).
+- **Ajuste en las pruebas concurrentes (T098)**: antes de lanzar las peticiones a la vez, cada
+  aplicación de prueba hace una petición sin efectos por la misma ruta
+  (`conftest.preparar_rutas`). FastAPI prepara cada router incluido en la primera petición, y
+  los routers del módulo los comparten todas las aplicaciones de las pruebas: varias preparándolos
+  a la vez hacían que Pydantic avisara a veces sin motivo (`UnsupportedFieldAttributeWarning`,
+  una de cada seis vueltas). Con la preparación, 15 de 15 vueltas limpias con el aviso tratado
+  como error. En producción hay una sola aplicación.
 
 ## R24. Validación obligatoria con Stripe en modo de pruebas
 

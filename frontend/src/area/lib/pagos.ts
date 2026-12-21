@@ -38,7 +38,8 @@ export type PagoCorredor = {
 };
 
 /** Esquema ResultadoPago: con número y vigencia solo si el pago concedió una anualidad. */
-export type PagoResultado = PagoCorredor & { membresia: { numero: number; vigente_hasta: string } | null };
+// `alta`: si la anualidad del pago fue la primera del socio, como el correo (FR-010; convergencia T109).
+export type PagoResultado = PagoCorredor & { membresia: { numero: number; vigente_hasta: string; alta: boolean } | null };
 
 /** Modalidad de Mi membresía: importe nulo = «Importe pendiente de aprobación». */
 export type PlanMembresia = {

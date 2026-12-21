@@ -8,6 +8,7 @@ nunca la marca, las últimas cifras ni la caducidad de la tarjeta (FR-054).
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from typing import Any
 
@@ -36,6 +37,13 @@ TIEMPO_ESPERA = 10
 REINTENTOS = 2
 # Antigüedad máxima de un aviso firmado (FR-014).
 TOLERANCIA_AVISOS = 300
+
+# El SDK escribe en INFO y DEBUG cada petición y cada respuesta enteras: cuerpos con el correo y
+# el nombre del titular del cobro, la marca y las últimas cifras de la tarjeta, y los mensajes de
+# error de Stripe. Su registrador queda fijo en WARNING para que subir el nivel del registro
+# raíz no los recoja (FR-053, FR-054; T092). Lo que hace falta ver de una llamada está en el
+# panel de Stripe, por su `request-id`.
+logging.getLogger("stripe").setLevel(logging.WARNING)
 
 
 def _https(valor: Any) -> str | None:

@@ -66,10 +66,11 @@ components:
             membresia:
               type: [object, "null"]
               description: Solo si el pago concedió una anualidad (FR-028)
-              required: [numero, vigente_hasta]
+              required: [numero, vigente_hasta, alta]
               properties:
                 numero: { type: integer, description: Número de socio (el cliente lo muestra con cuatro cifras) }
                 vigente_hasta: { type: string, format: date-time }
+                alta: { type: boolean, description: "Si la anualidad del pago fue la primera del socio (alta) o una renovación, como el correo (FR-010; convergencia T109)" }
     PlanMembresia:
       type: object
       required: [codigo, nombre, descripcion, importe_centimos, moneda, contratable, motivo_no_contratable]

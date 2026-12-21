@@ -98,7 +98,8 @@
       los cinco estados en el resultado y el panel, `/pagos/{id:int}`, la consulta a Stripe
       justificada en el Check VII, `OperacionRechazada` al anular y al comprobar el precio, y el
       cobro expandido sin datos de tarjeta.
-  - `implement` 🔄, por fases:
+  - `implement` ✅ salvo la validación con Stripe en modo de pruebas (T101–T103, del propietario),
+    por fases:
     - base ✅ (T005–T027): SDK `stripe` 17.2.0 (API `2026-12-16.endive`); `PAGOS_ACTIVOS` y las
       dos credenciales como `SecretStr`, solo en `api`, con el validador de producción;
       migración `0013_pagos` con sus restricciones; `app/pagos/` (interfaz, implementación de
@@ -243,6 +244,38 @@
       importe y el precio con que se inició. Con los pagos desactivados el alta se ve
       indisponible sin crear nada, el alta manual funciona y el aviso de un pago ya abierto se
       aplica. El precio recurrente y la renovación automática siguen desactivados hasta la 016.
+    - Pulido ✅ (T092–T100):
+      - privacidad (T092): `test_pagos_privacidad.py` recorre el pago con la pasarela real y un
+        HTTP falso que responde como Stripe. **Hallazgo corregido**: a nivel INFO/DEBUG el SDK
+        registraba las respuestas enteras (titular, tarjeta enmascarada y el mensaje con la
+        clave); su registrador queda fijo en WARNING (R21);
+      - documentación (T093): `docs/desarrollo.md` (Stripe en local y en modo de pruebas),
+        `docs/operacion.md` §17 (variables, clave restringida, webhook, precios y
+        `revisar-pagos`), `docs/arquitectura.md` y el mapa de pantallas;
+      - navegador (T094–T096): pagos 53/53, membresía 51/51, cuentas 57/57; regresión con axe 0
+        en 25 rutas y 96 vistas del panel, barra lateral y logotipo sin cambios (0 px),
+        `despues-015` 44/44 idéntica a `antes-015` y, en el área, solo los bloques previstos.
+        Con `AREA_ACTIVA=no`, todo lo de pagos en 404 (también el webhook) y la web y el panel
+        como antes de la 013 (44/44);
+      - secretos (T097): ninguna clave en el registro de los 5 contenedores `api` de la pasada
+        (los errores de Stripe salen con `[oculto]`), ni en Git ni en la imagen, que no lleva
+        `tests/`;
+      - pruebas finales (T098): pytest 1277 sin avisos, ruff, vitest 831, typecheck y build
+        (`index` 304,99 kB). Las pruebas concurrentes preparan antes sus rutas, para evitar un
+        aviso de Pydantic que salía una de cada seis vueltas (R23).
+    - `converge` ✅ (T099): seis hallazgos reales, añadidos como T105–T110 y resueltos con
+      pruebas:
+      - T105: los bloqueos del pago no releían la fila (`expire_on_commit=False`). La consulta o
+        la anulación podían reaplicar un cobro que el aviso ya había aplicado (500), y una
+        segunda pestaña, guardar su sesión en un pago sustituido. Las tres pruebas nuevas fallan
+        sin el ajuste;
+      - T106: las incidencias del panel salen sin el cliente de Stripe;
+      - T107: el pago sin terminar se ve, y se puede continuar o anular, con los pagos
+        desactivados o con la membresía suspendida;
+      - T108: sin ninguna modalidad con precio, Mi membresía dice que el alta está indisponible;
+      - T109: la página de resultado dice alta o renovación según lo que pasó al confirmarse, como
+        el correo;
+      - T110: la ayuda de la nota de una incidencia dice lo que se guarda.
 - **014-membresia-carnet ✅** (rama `014-membresia-carnet`, fusionada en `main` con `--no-ff` el
   2026-12-21, y subida a `origin` el mismo día): planes, anualidades, carnet y verificador. Ciclo
   SDD completo:
@@ -1155,10 +1188,11 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **015-pagos-stripe**: `implement` del pulido (T092–T100, empezando
-     por T092, privacidad de los pagos), con US1–US9 terminadas. La
-     validación con Stripe en modo de pruebas (T101–T103) espera a que el propietario prepare
-     `.env.stripe-pruebas` y `stripe listen`.
+  1. Terminar la **015-pagos-stripe**: US1–US9, el pulido y `converge` están hechos. Falta la
+     validación con Stripe en modo de pruebas (T101–T103), que espera a que el propietario
+     prepare en su cuenta de Stripe (modo de pruebas) dos precios de pago único en euros y una
+     clave, cree `.env.stripe-pruebas` (permisos 600) y deje `stripe listen` en marcha. Después,
+     el cierre (T104): retirar `verificacion015` y fusionar en `main` con `--no-ff`, sin push.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
      apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.
@@ -1459,6 +1493,8 @@
 | 2026-12-21 | 015 | US7 (T073–T078): `test_admin_pagos`, `test_admin_socios`, pytest completo, ruff, vitest, typecheck, build, `verificar-area-pagos.mjs` (US1–US7), `verificar-panel.mjs --comparar capturas/panel-antes-015.json`, `verificar-panel-aa.mjs`, `verificar-area-membresia.mjs`, `verificar-area-cuentas.mjs` y `verificar-rutas.mjs` | 64 pruebas nuevas del panel de pagos; `test_admin_socios` 113 con los campos aditivos; pytest **1222 passed**; ruff correcto (178 archivos); vitest **812 passed** (31 nuevas); `index` 304,99 kB, `AreaAdmin` 103,71 kB; pagos 45/45 (filtros con el total de la base, ficha con «Copiar», CSV leído con la fórmula neutralizada y una sola auditoría, «Resolver» con foco atrapado y Esc, las cuatro tarjetas de «Cuotas» con el total de su listado, «Ver pago» y «Ver pagos»; axe 0 y sin desbordamiento a los cuatro anchos); panel 3/3 y 96 vistas AA sin incumplimientos; membresía 51/51; cuentas 57/57; rutas 89/91 con las 5 rutas nuevas del panel (los 2 fallos conocidos de `/noticias`) |
 | 2026-12-21 | 015 | US8 (T080–T083): `test_pagos_discrepancias` y pagos afectados, pytest completo, ruff, vitest, typecheck, build, `verificar-area-pagos.mjs`, `verificar-panel.mjs --comparar`, `verificar-panel-aa.mjs` y `verificar-rutas.mjs` | **21 passed** en discrepancias (13 funciones) y 192 en los archivos de pagos afectados; pytest completo **1243 passed** sin avisos; ruff correcto (179 archivos); vitest **823**; typecheck correcto; `index` 304,99 kB, `Area` 80,61 kB, `AreaAdmin` 105,40 kB; navegador **50/50** (US8: aviso con otro importe, «en revisión» y «revisado» para la persona y el panel, lo esperado y lo recibido, axe 0 a 360–1440 px) con los datos restaurados; panel 3/3; 96 vistas sin incumplimientos; rutas 89/91 (los 2 fallos conocidos de `/noticias`) |
 | 2026-12-21 | 015 | US9 (T085–T090): `test_pagos_configuracion`, `test_admin_planes`, pytest completo, ruff, vitest, typecheck, build, `verificar-area-pagos.mjs`, `verificar-area-membresia.mjs`, `verificar-panel.mjs --comparar capturas/panel-antes-015.json`, `verificar-panel-aa.mjs` y `verificar-rutas.mjs` | 23 pruebas nuevas de configuración y precio, 3 más en planes (87 en los dos archivos); pytest completo **1269 passed** sin avisos; ruff correcto (179 archivos); vitest **831** (6 nuevas de US9 y las de 014 y ortografía adaptadas); typecheck correcto; `index` 304,99 kB (sin cambios), `AreaAdmin` 106,65 kB; navegador **53/53** (US9: «Activos · modo de pruebas» y el rechazo de Stripe con la clave ficticia; «Sin configurar» en el editor y el resumen, el formato avisado junto al campo sin PATCH, «Sin la clave de Stripe no se puede comprobar el precio.» con el foco en el aviso y el plan sin cambios; axe 0 y sin desbordamiento a 360–1440 px) con los datos y la API restaurados; membresía 51/51 (el precio único ya editable); panel 3/3; 96 vistas sin incumplimientos; rutas 89/91 (los 2 fallos conocidos de `/noticias`) |
+| 2026-12-22 | 015 | Pulido (T092–T098): `test_pagos_privacidad`, pytest completo, ruff, vitest, typecheck, build, `verificar-area-pagos.mjs`, `verificar-area-membresia.mjs`, `verificar-area-cuentas.mjs`, `verificar-rutas.mjs`, `verificar-accesibilidad.mjs`, `verificar-panel.mjs --comparar capturas/panel-antes-015.json`, `verificar-panel-aa.mjs`, `verificar-logo.mjs --comparar capturas/logo-antes-015.json`, `verificar-area-worker.mjs`, `verificar-cierre.mjs`, capturas `despues-015`, `despues-015-area` y, con `AREA_ACTIVA=no`, `verificar-rutas`, `verificar-panel --comparar capturas/panel-antes-013.json`, `verificar-logo --comparar capturas/logo-antes-013.json` y `despues-015-apagada`; registro de `api` durante la pasada de pagos, `git grep` e imagen `runtime` | Privacidad: el SDK de Stripe registraba respuestas enteras a nivel INFO/DEBUG → registrador fijo en WARNING; ningún secreto ni dato personal en registros, metadatos, filas ni auditoría. Navegador: pagos **53/53**, membresía 51/51, cuentas 57/57, rutas 89/91 (los 2 fallos conocidos de `/noticias`), axe 0 en 25 rutas y en 96 vistas del panel, sin desbordamiento, panel 3 OK, logotipo 0 px en 90 vistas, worker 5/5, cierre 7/7. Capturas: `despues-015` **44/44 idénticas**; en el área cambian solo el bloque de membresía del inicio, el de cuotas del Resumen, la tarjeta «Pago en línea» del editor y la barra lateral. Área apagada: todo lo de pagos en 404, panel como antes de la 013, logotipo 0 px, 44/44 idénticas a `antes-013`. Registro de 5 contenedores `api` (516 líneas): 0 claves, errores de Stripe con `[oculto]`; Git solo con valores de ejemplo; la imagen sin `tests/`. pytest **1277**, 0 avisos; vitest **831**; `index` 304,99 kB. Una clave de límite que dejó una pasada interrumpida se retiró (`limites_login` vacía) |
+| 2026-12-22 | 015 | `converge` (T099) y sus ajustes (T105–T110): `test_pagos_concurrencia` (también sin el ajuste), `test_admin_pagos`, `test_pagos_configuracion`, `test_pagos_consulta`, `test_pagos_anular`, `test_pagos_checkout`, `test_pagos_webhook`, `test_pagos_discrepancias` y `test_pagos_privacidad`; vitest de pagos; las cuatro pruebas concurrentes 15 veces con el aviso de Pydantic como error | Sin el ajuste T105 las tres pruebas de concurrencia fallan (`UniqueViolation` en `uq_anualidades_pago_id` en la consulta y en la anulación; 201 con la página de un pago sustituido); con él, 3/3. Pagos: **278 passed**; vitest de pagos 114. Concurrentes: 15 de 15 vueltas limpias (antes, una de cada seis con el aviso) |
 
 ## Bloqueos
 

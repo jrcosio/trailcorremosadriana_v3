@@ -366,11 +366,12 @@ function BloqueSegunEstado({ membresia }: { membresia: Membresia }) {
 }
 
 /**
- * Con una renovación sin terminar (activa o caducada), el aviso del pago va antes del bloque de
- * siempre, para «Consultar el estado» también al renovar (feature 015 · US3, FR-030).
+ * Con una renovación sin terminar (activa, caducada o suspendida), el aviso del pago va antes del
+ * bloque de siempre, para «Consultar el estado» también al renovar (feature 015 · US3, FR-030; la
+ * suspendida, convergencia T107).
  */
 export function BloqueMembresia({ membresia }: { membresia: Membresia }) {
-  const renovando = membresia.pago_abierto_id !== null && (membresia.estado === 'activa' || membresia.estado === 'caducada');
+  const renovando = membresia.pago_abierto_id !== null && (membresia.estado === 'activa' || membresia.estado === 'caducada' || membresia.estado === 'suspendida');
   if (!renovando) return <BloqueSegunEstado membresia={membresia} />;
   return (
     <div className="area-membresia">

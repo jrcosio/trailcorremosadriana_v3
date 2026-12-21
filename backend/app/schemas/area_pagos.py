@@ -181,6 +181,23 @@ def aviso_panel(evento: EventoStripe) -> dict[str, Any]:
     }
 
 
+def _datos_incidencia(datos: Mapping[str, Any] | None) -> dict[str, Any] | None:
+    """Lo esperado y lo recibido sin el cliente de Stripe (`cus_…`), que no sale de la API.
+
+    La incidencia `titular` lo guarda para la investigación del operador; el panel recibe la
+    cuenta y el resto de referencias (research R15, FR-054; convergencia T106).
+    """
+    if datos is None:
+        return None
+    return {
+        clave: {k: v for k, v in valor.items() if k != "cliente"}
+        if isinstance(valor, Mapping)
+        else valor
+        for clave, valor in datos.items()
+        if clave != "cliente"
+    }
+
+
 def incidencia_panel(
     inc: IncidenciaPago, quien: Mapping[str, Any] | None, resuelta_por: str | None
 ) -> dict[str, Any]:
@@ -192,7 +209,7 @@ def incidencia_panel(
         "tipo": inc.tipo,
         "tipo_texto": servicio.TEXTOS_INCIDENCIA.get(inc.tipo, inc.tipo),
         "detalle": inc.detalle,
-        "datos": inc.datos,
+        "datos": _datos_incidencia(inc.datos),
         "estado": inc.estado,
         "nota_resolucion": inc.nota_resolucion,
         "resuelta_por": resuelta_por,

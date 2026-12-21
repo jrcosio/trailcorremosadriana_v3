@@ -97,7 +97,7 @@ dc up -d api worker web                    # volver a encenderla
   `backend/app/core/config.py`). En producción nunca se usa: allí la clave es obligatoria con el
   área encendida.
 - **Hacer socio a una cuenta**: en el panel, ficha de la cuenta → «Registrar anualidad» (manual o
-  de cortesía; no hay pago en línea hasta la 015). «Crear cuenta e invitar», en Cuentas, deja el
+  de cortesía; el pago en línea, con la 015, solo funciona con Stripe configurado). «Crear cuenta e invitar», en Cuentas, deja el
   enlace de la invitación en Mailpit.
 - **Carnet y verificador**: el carnet sale en el inicio del área del socio, y el verificador
   está en `/verificar/<código>`. El código no se guarda en la base; para obtenerlo en local, a
@@ -109,6 +109,57 @@ dc up -d api worker web                    # volver a encenderla
   ```
 
   Es lo que hace `verificar-area-membresia.mjs` para abrir el verificador.
+
+### Pagos con Stripe en local (feature 015)
+
+- **Por defecto, sin Stripe**: `compose.dev.yaml` no da valor a `PAGOS_ACTIVOS`,
+  `STRIPE_SECRET_KEY` ni `STRIPE_WEBHOOK_SECRET`. Mi membresía dice «El alta está
+  temporalmente indisponible», no se crea ningún pago y el alta manual del panel funciona.
+- **Pruebas automáticas**: pytest usa el doble `backend/tests/pasarela_simulada.py`, que solo
+  entra por `app.dependency_overrides` (no hay variable ni opción que lo active en la
+  aplicación, y la imagen de producción no lleva `tests/`). Los avisos se firman de verdad con
+  `firmar_aviso` (`tests/conftest.py`). `test_pagos_privacidad.py` recorre el pago con el SDK
+  real y un cliente HTTP falso, sin red.
+- **En el navegador**: `ADMIN_USUARIO=… ADMIN_PASSWORD=… node scripts/verificar-area-pagos.mjs`
+  recrea solo `api` sin credenciales y con unas ficticias (`sk_test_verificacion`, que Stripe
+  rechaza), siembra pagos por SQL, firma los avisos con el secreto ficticio y deja los datos y
+  la API como estaban.
+- **Con Stripe en modo de pruebas** (la validación obligatoria; nunca un cargo real):
+  1. En el modo de pruebas de la cuenta de Stripe: dos precios de pago único en euros (Base y
+     Colaborador) y una clave secreta o, mejor, restringida de pruebas (`sk_test_…` o
+     `rk_test_…`; permisos en `docs/operacion.md` §17).
+  2. Stripe CLI instalado y con `stripe login`. En otra terminal, y mientras dure la prueba:
+
+     ```bash
+     stripe listen --forward-to localhost:8080/api/stripe/webhook
+     ```
+
+     Muestra el secreto de los avisos de esa sesión (`whsec_…`).
+  3. En la raíz, `.env.stripe-pruebas` con permisos 600 (`chmod 600`), ignorado por Git
+     (`.env.*`) y fuera de los contextos de Docker:
+
+     ```dotenv
+     PAGOS_ACTIVOS=si
+     STRIPE_SECRET_KEY=sk_test_…
+     STRIPE_WEBHOOK_SECRET=whsec_…
+     ```
+
+     **Nunca** se muestra en el chat, en capturas ni en registros.
+  4. Recrear solo `api` con esas variables (si hay un `.env` local, se pasan los dos:
+     `--env-file .env --env-file .env.stripe-pruebas`):
+
+     ```bash
+     dc --env-file .env.stripe-pruebas up -d api
+     dc exec api python -c "from app.core.config import get_settings as g; print(g().estado_pagos)"
+     # activos_pruebas
+     ```
+
+  5. En el panel, fijar el importe de cada plan y guardar la referencia de su precio de
+     pruebas (se comprueba en Stripe). Pagar con la tarjeta de pruebas `4242 4242 4242 4242`,
+     cualquier fecha futura y cualquier CVC. El recorrido completo está en
+     `specs/015-pagos-stripe/quickstart.md` (nivel 2).
+  6. Al terminar: devolver los planes a como estaban, retirar los datos de prueba y recrear
+     `api` sin `--env-file` (`dc up -d api`).
 
 ## Pruebas
 

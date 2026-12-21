@@ -92,7 +92,7 @@ components:
         tipo: { type: string, enum: [importe, moneda, plan, finalidad, titular, sesion, pago_desconocido, entorno, cuenta_no_activa, pago_cerrado, concesion_fallida, duplicado] }
         tipo_texto: { type: string, example: "Importe distinto" }
         detalle: { type: string }
-        datos: { type: object, description: "esperado y recibido, e identificadores de Stripe; sin datos personales" }
+        datos: { type: object, description: "esperado y recibido, e identificadores de Stripe; sin datos personales ni el cliente de Stripe (convergencia T106)" }
         estado: { type: string, enum: [abierta, resuelta] }
         nota_resolucion: { type: [string, "null"] }
         resuelta_por: { type: [string, "null"] }

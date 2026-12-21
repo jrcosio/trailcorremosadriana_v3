@@ -24,6 +24,7 @@ from tests.conftest import (
     firmar_aviso,
     pago_pendiente,
     plan_con_precio,
+    preparar_rutas,
 )
 from tests.pasarela_simulada import CLAVE_PRUEBAS, SECRETO_AVISOS_PRUEBAS, PasarelaSimulada
 
@@ -229,6 +230,8 @@ def test_diez_avisos_iguales_a_la_vez_aplican_el_cobro_una_vez(base, cuenta, pas
     clientes = [cliente_pagos(base, pasarela, ip=f"203.0.113.{80 + n}") for n in range(10)]
     for c in clientes:
         c.__enter__()
+        # Sin firma: 400 y nada registrado (conftest.preparar_rutas).
+        preparar_rutas(c, "POST", WEBHOOK, 400, content=b"{}")
     barrera = threading.Barrier(10)
     respuestas: list[int] = []
 

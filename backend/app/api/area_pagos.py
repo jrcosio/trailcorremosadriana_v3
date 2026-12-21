@@ -52,6 +52,9 @@ def resultado(db: Session, pago: Pago) -> dict:
     bloque = None
     if vista.con_anualidad:
         bloque = membresia_resultado(membresia.estado(db, pago.cuenta_id))
+        if bloque is not None:
+            # Convergencia T109 (FR-010): alta o renovación según lo ocurrido al confirmarse.
+            bloque["alta"] = pagos.concedio_alta(db, pago)
     return pago_resultado(pago, vista, bloque)
 
 

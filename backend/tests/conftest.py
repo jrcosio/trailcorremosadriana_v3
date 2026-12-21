@@ -403,6 +403,18 @@ def cliente_pagos(database_url: str, pasarela: PasarelaSimulada, **ajustes) -> T
     return cliente
 
 
+def preparar_rutas(cliente: TestClient, metodo: str, ruta: str, esperado: int, **kw) -> None:
+    """Una petición sin efectos por la misma ruta, antes de lanzar peticiones a la vez.
+
+    FastAPI prepara cada router incluido en la primera petición que lo recorre. Los routers son
+    del módulo y los comparten todas las aplicaciones de las pruebas, así que varias aplicaciones
+    nuevas con su primera petición a la vez preparan en paralelo los mismos adaptadores de
+    Pydantic, que entonces avisan a veces sin motivo (`UnsupportedFieldAttributeWarning`). En
+    producción hay una sola aplicación y cada router lo prepara una vez, con su cerrojo.
+    """
+    assert cliente.request(metodo, ruta, **kw).status_code == esperado
+
+
 def plan_con_precio(
     database_url: str,
     codigo: str = "base",

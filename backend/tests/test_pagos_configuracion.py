@@ -524,6 +524,26 @@ def test_con_los_pagos_desactivados_nada_se_rompe(base, pasarela):
     assert contar(base, "anualidades") == 2
 
 
+def test_sin_ninguna_modalidad_con_precio_el_alta_en_linea_esta_indisponible(base, pasarela):
+    # US9.1 (convergencia T108): pagos activos y configurados, pero ningún plan con precio.
+    consultar(base, "UPDATE planes_socio SET importe_centimos = 2000, stripe_price_unico = NULL")
+    crear_cuenta(base)
+    with cliente_pagos(base, pasarela, ip="203.0.113.162") as c:
+        assert entrar_cuenta(c).status_code == 200
+        d = c.get("/api/area/yo/membresia").json()
+        assert (d["pagos_disponibles"], d["motivo_no_disponible"].startswith(INDISPONIBLE)) == (
+            False,
+            True,
+        )
+        assert {p["contratable"] for p in d["planes"]} == {False}
+        # Con una modalidad con precio vuelve a estar disponible, y la otra dice por qué no.
+        plan_con_precio(base, "base", 2000)
+        d = c.get("/api/area/yo/membresia").json()
+        assert (d["pagos_disponibles"], d["motivo_no_disponible"]) == (True, None)
+        motivos = {p["codigo"]: p["motivo_no_contratable"] for p in d["planes"]}
+        assert motivos == {"base": None, "colaborador": INDISPONIBLE}
+
+
 def auditorias_plan(base: str) -> list[tuple]:
     return [
         (f[0], f[1])

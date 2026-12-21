@@ -216,6 +216,16 @@ describe('Mi membresía: avisos y bloqueos (FR-004–FR-006, FR-047)', () => {
     expect(texto(html)).toContain('Cuota anual de socio · Base · Alta · 20,00\u00a0€ · Pendiente de pago.');
     expect(html).toContain('href="/area-penasagra/pagos/resultado?pago=9"');
     expect(html).not.toContain('type="radio"');
+    // Convergencia T107 (FR-030, US9.7): con los pagos nuevos desactivados o la membresía
+    // suspendida, el pago abierto se sigue pudiendo continuar o anular.
+    const desactivados = vista({ pago_abierto: pago, pagos_disponibles: false, motivo_no_disponible: 'El alta en línea está temporalmente indisponible.', membresia: { ...SIN_MEMBRESIA, estado: 'pendiente' } });
+    const suspendida = vista({ pago_abierto: pago, membresia: { ...SIN_MEMBRESIA, estado: 'suspendida', numero: 3 }, bloqueo: { motivo: 'suspendida', texto: 'Tu membresía está suspendida. Contacta con la asociación.', hasta: null } });
+    for (const h of [desactivados, suspendida]) {
+      expect(texto(h)).toContain('Tienes un pago sin terminar');
+      expect(h).toContain('Continuar el pago');
+      expect(h).toContain('Anularlo');
+      expect(h).not.toContain('type="radio"');
+    }
   });
 });
 
@@ -321,9 +331,13 @@ describe('inicio: «Hazte socio» y «Renovar» llevan a Mi membresía (SC-001)'
     const activa = renderToStaticMarkup(<BloqueMembresia membresia={{ ...SIN_MEMBRESIA, estado: 'activa', numero: 4, pago_abierto_id: 14 }} />);
     expect(activa).toContain('href="/area-penasagra/pagos/resultado?pago=14">Consultar el estado</a>');
     expect(activa).toContain('Cargando tu carnet');
-    // Sin pago abierto, nada cambia; suspendida no lo muestra (no puede pagar).
+    // Sin pago abierto, nada cambia.
     expect(renderToStaticMarkup(<BloqueMembresia membresia={{ ...SIN_MEMBRESIA, estado: 'activa', numero: 4 }} />)).not.toContain('pago sin terminar');
-    expect(renderToStaticMarkup(<BloqueMembresia membresia={{ ...SIN_MEMBRESIA, estado: 'suspendida', pago_abierto_id: 15 }} />)).not.toContain('pago sin terminar');
+    // Suspendida: no puede empezar otro, pero el que tenía abierto se consulta (convergencia T107).
+    const suspendida = renderToStaticMarkup(<BloqueMembresia membresia={{ ...SIN_MEMBRESIA, estado: 'suspendida', numero: 4, pago_abierto_id: 15 }} />);
+    expect(suspendida).toContain('href="/area-penasagra/pagos/resultado?pago=15">Consultar el estado</a>');
+    expect(suspendida.indexOf('Tienes un pago sin terminar')).toBeLessThan(suspendida.indexOf('suspendida'));
+    expect(renderToStaticMarkup(<BloqueMembresia membresia={{ ...SIN_MEMBRESIA, estado: 'suspendida', numero: 4 }} />)).not.toContain('pago sin terminar');
   });
 });
 
@@ -354,7 +368,7 @@ const PAGADO: PagoResultado = {
   pagado_en: '2027-01-10T09:01:00.000Z',
   checkout_url: null,
   url_recibo: 'https://pay.stripe.com/receipts/prueba',
-  membresia: { numero: 7, vigente_hasta: '2028-01-10T09:01:00.000Z' },
+  membresia: { numero: 7, vigente_hasta: '2028-01-10T09:01:00.000Z', alta: true },
 };
 
 function resultado(vista: VistaResultado, cancelado = false, id: number | null = 42) {
@@ -428,9 +442,14 @@ describe('resultado del pago: sus estados (FR-027, FR-028, FR-032, FR-040)', () 
     expect(html).toContain('href="/area-penasagra/pagos">Ver mis pagos</a>');
     expect(html).toMatch(/href="https:\/\/pay\.stripe\.com\/receipts\/prueba" target="_blank" rel="noopener noreferrer" aria-label="Ver recibo \(se abre en otra pestaña\)">.*Ver recibo<\/a>/);
     expect(texto(html)).not.toMatch(/factura/i);
-    const renovacion = resultado(conPago({ ...PAGADO, finalidad: 'cuota_renovacion', url_recibo: null }));
+    const renovacion = resultado(conPago({ ...PAGADO, finalidad: 'cuota_renovacion', url_recibo: null, membresia: { numero: 7, vigente_hasta: '2028-01-10T09:01:00.000Z', alta: false } }));
     expect(texto(renovacion)).toContain('Hemos renovado tu cuota.');
     expect(renovacion).not.toContain('Ver recibo');
+    // Convergencia T109 (FR-010): iniciado como alta, pero un alta manual llegó antes del cobro:
+    // la página dice lo mismo que el correo, renovación.
+    const trasManual = texto(resultado(conPago({ ...PAGADO, finalidad: 'cuota_alta', membresia: { numero: 7, vigente_hasta: '2028-01-10T09:01:00.000Z', alta: false } })));
+    expect(trasManual).toContain('Hemos renovado tu cuota.');
+    expect(trasManual).not.toContain('Ya eres socio');
   });
 
   it('cobrado y en revisión: nunca como alta (FR-040)', () => {
@@ -1050,7 +1069,7 @@ describe('US8: un cobro en revisión o revisado nunca presenta a la persona como
   });
 
   it('aunque llegara un bloque de membresía, en revisión no se presenta como confirmado', () => {
-    const html = resultado(conPago({ ...EN_REVISION, membresia: { numero: 42, vigente_hasta: '2027-12-21T10:05:00Z' } }));
+    const html = resultado(conPago({ ...EN_REVISION, membresia: { numero: 42, vigente_hasta: '2027-12-21T10:05:00Z', alta: true } }));
     expect(texto(html)).not.toContain('Pago confirmado');
   });
 

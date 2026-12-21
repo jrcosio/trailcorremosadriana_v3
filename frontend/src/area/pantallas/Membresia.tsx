@@ -221,9 +221,11 @@ function ElegirYPagar({ datos, form }: { datos: MembresiaPagos; form: Formulario
 /** Marcado de Mi membresía con los datos ya cargados, sin efectos (se prueba sin navegador). */
 export function VistaMembresia({ datos, form, aviso = '', onAnulado = () => undefined }: { datos: MembresiaPagos; form: Formulario; aviso?: string; onAnulado?: AlAnular }) {
   let bloque;
-  if (!datos.pagos_disponibles) bloque = <AltaIndisponible motivo={datos.motivo_no_disponible} />;
+  // Un pago sin terminar se puede continuar o anular aunque los pagos nuevos no estén disponibles
+  // o la membresía esté suspendida (FR-030, P26, US9.7; convergencia T107).
+  if (datos.pago_abierto) bloque = <PagoSinTerminar pago={datos.pago_abierto} onAnulado={onAnulado} />;
+  else if (!datos.pagos_disponibles) bloque = <AltaIndisponible motivo={datos.motivo_no_disponible} />;
   else if (datos.bloqueo) bloque = <Bloqueo bloqueo={datos.bloqueo} />;
-  else if (datos.pago_abierto) bloque = <PagoSinTerminar pago={datos.pago_abierto} onAnulado={onAnulado} />;
   else if (datos.planes.length === 0) bloque = <Estado tipo="vacio" titulo={TEXTOS.sinModalidades} />;
   else bloque = <ElegirYPagar datos={datos} form={form} />;
   return (

@@ -346,6 +346,16 @@ def finalidad_de(e: EstadoMembresia) -> str:
     return "cuota_alta" if e.socio_id is None else "cuota_renovacion"
 
 
+def _bloquear(consulta: Select[tuple[Pago]]) -> Select[tuple[Pago]]:
+    """`SELECT … FOR UPDATE` que relee la fila aunque el pago ya esté en la sesión (T105).
+
+    Las sesiones no caducan los objetos al confirmar (`expire_on_commit=False`): sin
+    `populate_existing`, un pago ya cargado volvería del bloqueo con su estado de antes, y se
+    decidiría como si otra petición (el aviso, otra pestaña) no lo hubiera cambiado mientras tanto.
+    """
+    return consulta.with_for_update().execution_options(populate_existing=True)
+
+
 def _cuota_abierta(db: Session, cuenta_id: int, bloquear: bool = False) -> Pago | None:
     """El pago de cuota pendiente o procesando de la cuenta, con sesión o sin ella.
 
@@ -356,7 +366,7 @@ def _cuota_abierta(db: Session, cuenta_id: int, bloquear: bool = False) -> Pago 
         Pago.estado.in_(ESTADOS_ABIERTOS),
         Pago.finalidad.in_(FINALIDADES_CUOTA),
     )
-    return db.scalar(consulta.with_for_update() if bloquear else consulta)
+    return db.scalar(_bloquear(consulta) if bloquear else consulta)
 
 
 def datos_membresia(
@@ -369,11 +379,18 @@ def datos_membresia(
     abierto_ = _cuota_abierta(db, cuenta.id)
     if abierto_ is not None and not abierto(abierto_):
         abierto_ = None  # sin sesión: aún no hay nada que continuar
+    modalidades = [(p, *planes.contratable(p, ajustes)) for p in visibles]
+    # US9.1 (convergencia T108): con los pagos activos pero ninguna modalidad que se pueda pagar
+    # (sin importe o sin precio), el alta en línea está indisponible, con el mismo aviso. Sin
+    # modalidades visibles, la pantalla ya dice que no hay ninguna.
+    disponibles = ajustes.pagos_disponibles and (
+        not modalidades or any(contratable for _, contratable, _ in modalidades)
+    )
     return DatosMembresia(
         estado=e,
-        planes=[(p, *planes.contratable(p, ajustes)) for p in visibles],
-        pagos_disponibles=ajustes.pagos_disponibles,
-        motivo_no_disponible=None if ajustes.pagos_disponibles else PAGOS_NO_DISPONIBLES,
+        planes=modalidades,
+        pagos_disponibles=disponibles,
+        motivo_no_disponible=None if disponibles else PAGOS_NO_DISPONIBLES,
         bloqueo=bloqueo(cuenta, e, pagado_por_delante(db, e.socio_id, ahora)),
         pago_abierto=abierto_,
         vista_abierto=vistas(db, [abierto_])[abierto_.id] if abierto_ else None,
@@ -501,7 +518,7 @@ def _cliente(db: Session, pasarela: Pasarela, cuenta_id: int) -> str:
 
 def _marcar_fallido(db: Session, pago_id: int, motivo: str) -> bool:
     """Pasa a `fallido` un pago pendiente que Stripe no llegó a abrir. Hace `commit`."""
-    pago = db.scalar(select(Pago).where(Pago.id == pago_id).with_for_update())
+    pago = db.scalar(_bloquear(select(Pago).where(Pago.id == pago_id)))
     cambiado = pago is not None and pago.estado == "pendiente" and pago.stripe_checkout_id is None
     if cambiado:
         pago.estado, pago.motivo_fallo = "fallido", motivo
@@ -570,7 +587,7 @@ def iniciar(
     if not sesion.url:
         raise PagoNoIniciado
     # Transacción C.
-    pago = db.scalar(select(Pago).where(Pago.id == pago_id).with_for_update())
+    pago = db.scalar(_bloquear(select(Pago).where(Pago.id == pago_id)))
     if pago is not None and pago.estado == "pendiente" and pago.stripe_checkout_id is None:
         pago.stripe_checkout_id = sesion.id
         pago.checkout_url = sesion.url
@@ -630,10 +647,10 @@ def _pago_de_sesion(db: Session, sesion: SesionPago) -> Pago | None:
     """El pago de una sesión, bloqueado: por los metadatos, la referencia o la sesión (R7)."""
     pago_id = _entero(sesion.metadatos.get("pago_id")) or _entero(sesion.referencia)
     if pago_id is not None:
-        pago = db.scalar(select(Pago).where(Pago.id == pago_id).with_for_update())
+        pago = db.scalar(_bloquear(select(Pago).where(Pago.id == pago_id)))
         if pago is not None:
             return pago
-    return db.scalar(select(Pago).where(Pago.stripe_checkout_id == sesion.id).with_for_update())
+    return db.scalar(_bloquear(select(Pago).where(Pago.stripe_checkout_id == sesion.id)))
 
 
 def _cobrada(sesion: SesionPago) -> bool:
@@ -1004,6 +1021,20 @@ def _aplicar_sesion(
         marcar_caducado(db, sesion, origen)
 
 
+def concedio_alta(db: Session, pago: Pago) -> bool:
+    """Si la anualidad de este pago fue la primera del socio: alta, y si no, renovación.
+
+    Es lo mismo que decidió el correo al confirmarse (FR-010): la finalidad se fija al iniciar el
+    pago, pero un alta manual entre medias lo convierte en renovación (convergencia T109). El
+    socio nace con su primera anualidad, así que basta con mirar si hay otra anterior.
+    """
+    anualidad = db.scalar(select(Anualidad).where(Anualidad.pago_id == pago.id))
+    if anualidad is None:
+        return False
+    anterior = exists().where(Anualidad.socio_id == anualidad.socio_id, Anualidad.id < anualidad.id)
+    return not db.scalar(select(anterior))
+
+
 def _sin_recibo(pago: Pago) -> bool:
     return pago.estado in ESTADOS_COBRADOS and not pago.url_recibo and bool(pago.stripe_checkout_id)
 
@@ -1154,7 +1185,7 @@ def _cerrar_en_stripe(
         _aplicar_sesion(db, sesion, ajustes, ahora, "anulacion")
         db.commit()
         return
-    pago = db.scalar(select(Pago).where(Pago.id == pago_id).with_for_update())
+    pago = db.scalar(_bloquear(select(Pago).where(Pago.id == pago_id)))
     if pago is not None and pago.estado == "pendiente" and pago.stripe_checkout_id == sesion_id:
         _anulado(db, pago, actor, causa)
     db.commit()
@@ -1177,7 +1208,7 @@ def anular(
     """
     ahora = ahora or membresia.ahora_utc()
     consulta = select(Pago).where(Pago.id == pago_id, Pago.cuenta_id == cuenta_id)
-    pago = db.scalar(consulta.with_for_update())
+    pago = db.scalar(_bloquear(consulta))
     if pago is None:
         raise NoEncontrado(PAGO_NO_ENCONTRADO)
     if pago.estado != "pendiente":

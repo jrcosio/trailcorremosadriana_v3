@@ -498,6 +498,31 @@ def test_la_ficha_de_un_pago_en_revision_muestra_sus_incidencias(base, admin):
     assert (fallido["motivo_fallo"], fallido["stripe"]["checkout"]) == ("Stripe no respondió", None)
 
 
+def test_una_incidencia_de_titular_no_saca_el_cliente_de_stripe(base, admin):
+    # Convergencia T106 (research R15, FR-054): la incidencia lo guarda, la API no lo devuelve.
+    d = poblar(base)
+    datos = {
+        "esperado": {"cuenta_id": 7, "cliente": "cus_test_esperado"},
+        "recibido": {"cuenta_id": "999999", "cliente": "cus_test_recibido"},
+        "sesion": "cs_test_titular",
+    }
+    inc_id = incidencia(base, d["bea_revision"], "titular", datos=datos)
+    lista = admin.get(INCIDENCIAS)
+    ficha = admin.get(f"{PAGOS}/{d['bea_revision']}")
+    resuelta = resolver(admin, inc_id, nota=NOTA, version=1)
+    for r in (lista, ficha, resuelta):
+        assert r.status_code == 200, r.text
+        assert "cus_" not in r.text
+    [inc] = [i for i in ficha.json()["incidencias"] if i["id"] == inc_id]
+    assert inc["datos"] == {
+        "esperado": {"cuenta_id": 7},
+        "recibido": {"cuenta_id": "999999"},
+        "sesion": "cs_test_titular",
+    }
+    guardado = consultar(base, "SELECT datos FROM incidencias_pago WHERE id = :i", i=inc_id)
+    assert guardado[0][0] == datos
+
+
 @pytest.mark.parametrize("valor", ["abc", "0", str(2**63)])
 def test_un_identificador_no_valido_da_400(base, admin, valor):
     r = admin.get(f"{PAGOS}/{valor}")

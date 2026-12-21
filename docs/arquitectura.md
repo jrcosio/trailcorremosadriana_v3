@@ -1,6 +1,6 @@
 # Arquitectura
 
-Estado a 2026-12-21 (features 001–011, ajustes de la 012 y features 013 y 014 del Área Peñasagra). Las decisiones detalladas y sus alternativas están en el
+Estado a 2026-12-21 (features 001–011, ajustes de la 012 y features 013, 014 y 015 del Área Peñasagra). Las decisiones detalladas y sus alternativas están en el
 `research.md` de cada feature (`specs/NNN-*/`). Operación y despliegue: `docs/operacion.md`.
 
 ## Procesos
@@ -12,6 +12,9 @@ Navegador ──► web (Caddy 2.11, :80 → publicado en WEB_PORT)
                 └── resto: frontend/dist (HTML por ruta + SPA)
 
 worker (misma imagen que api, sin puertos) ──► db (cola `correos`) ──► servidor SMTP
+
+api ──► Stripe (HTTPS, solo con los pagos configurados; feature 015)
+Stripe ──► web /api/stripe/webhook ──► api (avisos firmados)
 ```
 
 | Servicio | Imagen | Responsabilidad | Puertos |
@@ -216,8 +219,8 @@ Segunda feature del área. Decisiones detalladas en `specs/014-membresia-carnet/
   o suspendida) no se guarda; se calcula en cada petición, así que deja de estar activa en el
   instante exacto del fin, sin ningún proceso programado. Una anualidad revocada no cuenta. El
   carnet y el verificador exigen además que la cuenta esté activa.
-- **Un solo punto de alta**: `conceder_anualidad` crea todas las anualidades (manual o de
-  cortesía ahora; Stripe en la 015, P15). Bloquea la cuenta, crea el socio, su número y el
+- **Un solo punto de alta**: `conceder_anualidad` crea todas las anualidades (manual, de
+  cortesía y, desde la 015, la del cobro confirmado por Stripe; P15). Bloquea la cuenta, crea el socio, su número y el
   primer carnet si hace falta, y encadena la renovación tras el mayor fin no revocado.
   `revocar_anualidad` la marca con fecha, motivo y quién, y nunca la borra.
 - **Carnet** (`services/carnets.py`):
@@ -261,6 +264,66 @@ Segunda feature del área. Decisiones detalladas en `specs/014-membresia-carnet/
     revocación de anualidades, «Crear cuenta e invitar» y el bloque de socios del Resumen;
   - estilos solo en `styles/area.css`.
 - **Verificación**: `frontend/scripts/verificar-area-membresia.mjs` (US1–US10, en el navegador).
+
+## Área Peñasagra: cuota con pago único en Stripe (feature 015)
+
+Tercera feature del área. Decisiones detalladas en `specs/015-pagos-stripe/research.md`
+(R1–R25); decisiones del propietario P25 (solo tarjeta), P26 (retomar o anular) y P27 (hechos y
+condiciones antes de pagar).
+
+- **Pasarela** (`backend/app/pagos/`):
+  - `pasarela.py` define la interfaz `Pasarela`, sus tipos (`SesionPago`, `PrecioPasarela`,
+    `AvisoPasarela`) y sus errores (`PasarelaCaida`, transitorio; `OperacionRechazada`,
+    `PrecioInexistente`, `SesionNoCaducable` y `FirmaInvalida`);
+  - `stripe.py` es el único módulo que importa el SDK oficial (`stripe` 17.2.0, API
+    `2026-12-16.endive` fijada, 10 s por llamada y 2 reintentos con la misma clave de
+    idempotencia). Traduce cada error a uno propio con el mensaje resumido y sin la clave, y fija
+    el registrador `stripe` en WARNING para que nunca registre los cuerpos de las peticiones y
+    respuestas;
+  - `obtener_pasarela(request)` devuelve `None` sin credenciales. Ninguna variable elige otra
+    implementación: el doble de las pruebas vive en `backend/tests/pasarela_simulada.py` y solo
+    entra por `dependency_overrides` (FR-052).
+- **Datos** (migración `0013_pagos`, solo aditiva y con `downgrade`):
+  - `pagos`: el importe esperado y el cobrado, la finalidad (alta o renovación), el precio y la
+    sesión de Checkout, el estado, lo reembolsado y la página del recibo. Un único pago de cuota
+    abierto por cuenta (índice único parcial);
+  - `eventos_stripe`: un registro por aviso (identificador único), con su resultado y sin el
+    cuerpo ni la firma;
+  - `incidencias_pago`: lo que la asociación debe revisar, una abierta por pago y tipo;
+  - `cuentas.stripe_customer_id` y la clave ajena `anualidades.pago_id`.
+- **Flujo** (`services/pagos.py`):
+  1. `iniciar` registra el pago pendiente, llama a Stripe fuera de la transacción (cliente y
+     sesión de Checkout) y guarda la sesión. El navegador solo envía la modalidad: el importe y
+     el precio salen del plan.
+  2. La persona paga en la página alojada por Stripe; la web no ve la tarjeta.
+  3. `POST /api/stripe/webhook` verifica la firma sobre el cuerpo en bruto (300 s de
+     tolerancia), registra el aviso una vez y aplica el cobro con el pago bloqueado; responde
+     2xx después del commit. Si todo coincide, concede la anualidad con `conceder_anualidad` y
+     encola el correo; si algo no coincide, registra el dinero y abre una incidencia sin
+     conceder nada.
+  4. La página de retorno solo consulta: «Verificando el pago» espera unos 60 s a que el
+     servidor confirme, y Mis pagos muestra siempre la misma operación.
+- **Pago sin terminar** (P26): se retoma en la misma página de Stripe o se anula, cerrando la
+  sesión en Stripe. `revisar-pagos` (orden de operador) confirma, caduca o da por fallidos los
+  pendientes antiguos y completa los recibos.
+- **Planes**: el precio de pago único se guarda en `planes_socio` y se comprueba en Stripe al
+  guardarlo (existe, activo, de pago único, en euros, del mismo modo y con el importe del plan).
+- **API**: corredor `GET /api/area/yo/membresia`, `POST /api/area/yo/checkout`,
+  `GET /api/area/yo/pagos`, `GET /api/area/yo/pagos/{id}` y
+  `POST /api/area/yo/pagos/{id}/anular`; Stripe `POST /api/stripe/webhook` (sin sesión, Origin
+  ni CSRF: lo protege la firma); panel `GET /pagos`, `/pagos/exportar`, `/pagos/configuracion`,
+  `/pagos/{id}`, `GET /incidencias` y `POST /incidencias/{id}/resolver`, más el bloque
+  `cuotas` del resumen. Ninguna ruta del panel crea, cobra o cambia un pago. Contratos en
+  `specs/015-pagos-stripe/contracts/`.
+- **Frontend**:
+  - área: Mi membresía (`area/pantallas/Membresia.tsx`), el resultado del pago
+    (`ResultadoPago.tsx`) y Mis pagos (`MisPagos.tsx`), con el aviso del pago sin terminar en
+    el inicio;
+  - panel: «Cuotas y pagos», la ficha del pago, «Incidencias», el bloque «Cuotas del periodo»
+    del resumen y el precio único en el editor del plan.
+- **Verificación**: `frontend/scripts/verificar-area-pagos.mjs` (US1–US9, con credenciales
+  ficticias y avisos firmados por el propio script; nunca llama a Stripe con una clave real).
+  La validación con Stripe en modo de pruebas la hace el propietario (research R24).
 
 ## Cierre para el lanzamiento (feature 011)
 

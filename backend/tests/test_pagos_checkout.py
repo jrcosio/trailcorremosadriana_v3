@@ -30,6 +30,7 @@ from tests.conftest import (
     escribir_cuenta,
     pago_pendiente,
     plan_con_precio,
+    preparar_rutas,
 )
 from tests.pasarela_simulada import CLAVE_PRUEBAS, SECRETO_AVISOS_PRUEBAS, PasarelaSimulada
 
@@ -478,20 +479,27 @@ def test_el_cliente_de_stripe_se_crea_una_vez_por_cuenta(base, cuenta, corredor,
 
 
 def test_dos_peticiones_a_la_vez_crean_un_solo_pago(base, cuenta, pasarela):
+    clientes = [cliente_pagos(base, pasarela, ip=f"203.0.113.{n}") for n in (70, 71)]
+    for c in clientes:
+        c.__enter__()
+        assert entrar_cuenta(c).status_code == 200
+        preparar_rutas(c, "GET", "/api/area/yo/membresia", 200)
     barrera = threading.Barrier(2)
     respuestas = []
 
-    def pedir(ip: str) -> None:
-        with cliente_pagos(base, pasarela, ip=ip) as c:
-            assert entrar_cuenta(c).status_code == 200
-            barrera.wait()
-            respuestas.append(iniciar(c))
+    def pedir(c) -> None:
+        barrera.wait()
+        respuestas.append(iniciar(c))
 
-    hilos = [threading.Thread(target=pedir, args=(f"203.0.113.{n}",)) for n in (70, 71)]
-    for h in hilos:
-        h.start()
-    for h in hilos:
-        h.join()
+    hilos = [threading.Thread(target=pedir, args=(c,)) for c in clientes]
+    try:
+        for h in hilos:
+            h.start()
+        for h in hilos:
+            h.join(timeout=60)
+    finally:
+        for c in clientes:
+            c.__exit__(None, None, None)
     codigos = sorted(r.status_code for r in respuestas)
     assert codigos in ([201, 201], [201, 409]), [r.text for r in respuestas]
     [pago] = filas_pagos(base)

@@ -28,6 +28,7 @@ from tests.conftest import (
     entrar_cuenta,
     pago_pendiente,
     plan_con_precio,
+    preparar_rutas,
 )
 from tests.pasarela_simulada import PasarelaSimulada
 from tests.test_pagos_webhook import CLIENTE_STRIPE, COMPLETADA, abrir_pago, enviar
@@ -172,6 +173,7 @@ def test_varias_pestanas_a_la_vez_hacen_una_sola_consulta(base, cuenta, pasarela
     for c in clientes:
         c.__enter__()
         assert entrar_cuenta(c).status_code == 200
+        preparar_rutas(c, "GET", RESULTADO.format(999999), 404)
     barrera = threading.Barrier(5)
     codigos: list[int] = []
 
@@ -314,6 +316,8 @@ def test_la_consulta_y_el_aviso_a_la_vez_conceden_una_sola_anualidad(
 ):
     pago_id, cs = abrir_pago(base, cuenta, pasarela)
     cuerpo = aviso_sesion(COMPLETADA, pasarela.completar(cs), id="evt_test_carrera")
+    preparar_rutas(stripe, "POST", "/api/stripe/webhook", 400, content=b"{}")
+    preparar_rutas(corredor, "GET", RESULTADO.format(999999), 404)
     barrera = threading.Barrier(2)
     codigos: dict[str, int] = {}
 
@@ -471,7 +475,10 @@ def test_un_alta_que_llega_tras_un_alta_manual_es_una_renovacion(base, cuenta, p
     pago_id, cs = abrir_pago(base, cuenta, pasarela, finalidad="cuota_alta")
     manual = conceder(base, cuenta, origen="manual")
     pasarela.completar(cs)
-    assert ver(corredor, pago_id).json()["estado"] == "pagado"
+    cuerpo = ver(corredor, pago_id).json()
+    assert cuerpo["estado"] == "pagado"
+    # La página dice lo mismo que el correo: renovación (convergencia T109).
+    assert (cuerpo["finalidad"], cuerpo["membresia"]["alta"]) == ("cuota_alta", False)
     [(inicio, numero)] = consultar(
         base,
         "SELECT a.inicio, s.numero FROM anualidades a JOIN socios s ON s.id = a.socio_id "
@@ -483,6 +490,18 @@ def test_un_alta_que_llega_tras_un_alta_manual_es_una_renovacion(base, cuenta, p
     assert consultar(base, "SELECT finalidad FROM pagos WHERE id = :i", i=pago_id) == [
         ("cuota_alta",)
     ]
+
+
+def test_el_resultado_de_un_alta_dice_que_es_un_alta(base, cuenta, pasarela, corredor):
+    pago_id, cs = abrir_pago(base, cuenta, pasarela, finalidad="cuota_alta")
+    pasarela.completar(cs)
+    cuerpo = ver(corredor, pago_id).json()
+    assert (cuerpo["estado"], cuerpo["membresia"]["numero"], cuerpo["membresia"]["alta"]) == (
+        "pagado",
+        1,
+        True,
+    )
+    assert plantilla(base, pago_id) == "cuota_alta"
 
 
 def test_quien_ya_fue_socio_paga_una_renovacion_aunque_no_tenga_ninguna_vigente(

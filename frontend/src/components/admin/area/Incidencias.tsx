@@ -2,7 +2,8 @@
  * Incidencias del panel (feature 015 · US7.6, FR-044, research R18): primero las abiertas, con el
  * tipo, el pago, la persona, el detalle y la fecha, y filtros de estado y tipo en la dirección.
  * «Resolver» abre un diálogo con una nota obligatoria (3–500 caracteres) que queda en la
- * incidencia y en la auditoría; resolverla no cambia el pago ni concede nada. Si otra persona la
+ * incidencia con el administrador; la auditoría registra la resolución sin la nota (research R20,
+ * convergencia T110). Resolverla no cambia el pago ni concede nada. Si otra persona la
  * resolvió antes, el servidor responde 409 y la lista se recarga sin pisar nada.
  */
 import { useEffect, useRef, useState } from 'react';
@@ -155,7 +156,7 @@ export function DialogoResolver({ incidencia, nota, error, enviando, onNota, onC
             aria-describedby={descritoPor('nota-incidencia', true, Boolean(error))}
             onChange={(e) => onNota(e.target.value)}
           />
-          <Ayuda id="nota-incidencia" ayuda="Qué se ha comprobado o hecho. Queda en la incidencia y en la auditoría junto a tu usuario." error={error} />
+          <Ayuda id="nota-incidencia" ayuda="Qué se ha comprobado o hecho. Queda en la incidencia junto a tu usuario; la auditoría registra quién la resolvió." error={error} />
         </div>
         <div className="area-dialogo-botones">
           <button type="button" className="button secondary" onClick={onCerrar}>
