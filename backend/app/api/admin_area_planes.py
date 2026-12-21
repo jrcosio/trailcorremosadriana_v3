@@ -5,10 +5,10 @@ alta ni borrado de planes (FR-037): `POST`, `PUT` y `DELETE` dan 405. Con el ár
 (FR-047).
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
-from app.api.deps import requiere_admin, requiere_escritura
+from app.api.deps import ajustes, requiere_admin, requiere_escritura
 from app.api.deps_area import area_activa
 from app.core.db import get_db
 from app.schemas.area_membresia import PlanCambioEntrada, plan_panel
@@ -21,22 +21,29 @@ router = APIRouter(
 
 
 @router.get("/planes")
-def listar_planes(_: SesionValida = Depends(requiere_admin), db: Session = Depends(get_db)) -> dict:
+def listar_planes(
+    request: Request, _: SesionValida = Depends(requiere_admin), db: Session = Depends(get_db)
+) -> dict:
     """Base y Colaborador, en ese orden, visibles u ocultos."""
-    return {"planes": [plan_panel(p) for p in planes.listar(db)]}
+    s = ajustes(request)
+    return {"planes": [plan_panel(p, s) for p in planes.listar(db)]}
 
 
 @router.get("/planes/{plan_id}")
 def ver_plan(
-    plan_id: int, _: SesionValida = Depends(requiere_admin), db: Session = Depends(get_db)
+    plan_id: int,
+    request: Request,
+    _: SesionValida = Depends(requiere_admin),
+    db: Session = Depends(get_db),
 ) -> dict:
-    return plan_panel(planes.obtener(db, plan_id))
+    return plan_panel(planes.obtener(db, plan_id), ajustes(request))
 
 
 @router.patch("/planes/{plan_id}")
 def editar_plan(
     plan_id: int,
     datos: PlanCambioEntrada,
+    request: Request,
     sesion: SesionValida = Depends(requiere_escritura),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -49,4 +56,4 @@ def editar_plan(
         db.rollback()
         raise HTTPException(status_code=400, detail=str(error)) from None
     db.commit()
-    return plan_panel(plan)
+    return plan_panel(plan, ajustes(request))

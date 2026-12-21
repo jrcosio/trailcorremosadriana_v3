@@ -9,6 +9,9 @@
  * carnet y hueco de ventajas (activa), «Hazte socio» con las modalidades (sin membresía),
  * «Renovar» (caducada) o un aviso sin carnet (suspendida). El carnet y las modalidades se piden
  * aparte, cada uno con sus cinco variantes de carga y error (FR-052).
+ *
+ * Feature 015 · US1 (research R17, SC-001): «Hazte socio» y «Renovar» llevan a Mi membresía,
+ * donde se elige la modalidad y se paga; con un pago sin terminar, «Consultar el estado».
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { MailWarning } from 'lucide-react';
@@ -116,7 +119,16 @@ export function VarianteCarga<T>({ resultado, cargando, onReintentar }: { result
   }
 }
 
-/** Mientras no exista el pago en línea: la cuota se registra a mano (FR-022, P15). */
+/** Mi membresía: elegir la modalidad y pagar la cuota (feature 015, US1). */
+function EnlaceMembresia({ texto }: { texto: string }) {
+  return (
+    <a className="button area-ir-membresia" href="/area-penasagra/membresia">
+      {texto}
+    </a>
+  );
+}
+
+/** La cuota también se puede registrar a mano (FR-022, P15). */
 function CuotaAMano() {
   return (
     <>
@@ -160,6 +172,7 @@ export function HazteSocio({ planes, onReintentar }: { planes: Resultado<{ plane
         ) : (
           <p className="form-help">{TEXTOS.sinModalidades}</p>
         ))}
+      <EnlaceMembresia texto={TEXTOS.irAMiMembresia} />
       <CuotaAMano />
     </section>
   );
@@ -182,6 +195,7 @@ export function Renovar({ membresia }: { membresia: Membresia }) {
         {TEXTOS.carnetNoValido}
       </p>
       {membresia.numero !== null && <p>{`${TEXTOS.conservasNumero}, ${numeroSocio(membresia.numero)}.`}</p>}
+      <EnlaceMembresia texto={TEXTOS.renovarMiCuota} />
       <CuotaAMano />
     </section>
   );
@@ -244,7 +258,18 @@ function BloqueSinMembresia() {
   return <HazteSocio planes={planes} onReintentar={recargar} />;
 }
 
-/** El bloque según `yo.membresia.estado` (research R19). «pendiente» llega con el pago (015). */
+/** Pago de la cuota sin terminar (feature 015, FR-030): se consulta en Mi membresía. */
+export function PagoPendiente() {
+  return (
+    <section className="area-formulario area-socio" aria-labelledby="pago-pendiente">
+      <h2 id="pago-pendiente">{TEXTOS.pagoSinTerminar}</h2>
+      <p>{TEXTOS.pagoSinTerminarTexto}</p>
+      <EnlaceMembresia texto={TEXTOS.consultarEstado} />
+    </section>
+  );
+}
+
+/** El bloque según `yo.membresia.estado` (research R19; `pendiente`, feature 015 R9). */
 export function BloqueMembresia({ membresia }: { membresia: Membresia }) {
   switch (membresia.estado) {
     case 'activa':
@@ -253,6 +278,8 @@ export function BloqueMembresia({ membresia }: { membresia: Membresia }) {
       return <Renovar membresia={membresia} />;
     case 'suspendida':
       return <AvisoSuspension />;
+    case 'pendiente':
+      return <PagoPendiente />;
     default:
       return <BloqueSinMembresia />;
   }

@@ -272,3 +272,32 @@ p.area-enlaces{font-size:.875rem}
 /* Feature 014 · US9: «Revocar» en cada anualidad no revocada del historial (FR-036). */
 .area-admin-revocar{display:flex;align-items:center;gap:6px;min-height:44px;margin-top:4px;padding:0;border:0;background:none;color:var(--orange-dark);font-size:.8125rem;font-weight:700;cursor:pointer}
 .area-admin-revocar:hover{text-decoration:underline}
+/*
+ * Feature 015 · US1 · Mi membresía (research R17, FR-001 y FR-002): estado, avisos, modalidades
+ * como grupo de radio y el resumen antes de pagar, en una columna legible desde 320 px.
+ */
+.area-mi-membresia{display:grid;gap:24px;max-width:760px;min-width:0}
+.area-membresia-estado>h2,.area-pago-aviso>h2,.area-pago>h2{margin-bottom:14px}
+.area-membresia-estado p{color:var(--forest)}
+.area-pago-aviso{border-color:var(--orange)}
+.area-pago-aviso>.text-link{margin-top:14px}
+.area-pago-bloqueo{margin-bottom:16px;color:var(--forest);font-weight:700}
+.area-pago-verificacion>.area-verificacion{margin-bottom:0}
+.area-opciones{border:0;padding:0;margin:0;min-width:0;display:grid;gap:12px}
+.area-opciones>legend{padding:0;margin-bottom:12px;font-weight:700;color:var(--forest)}
+.area-opcion{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:start;padding:14px 16px;background:#fff;border:1px solid var(--line);border-radius:4px}
+.area-opcion:has(input:checked){border-color:var(--orange);box-shadow:0 0 0 1px var(--orange)}
+.area-opcion input[type=radio]{margin:5px 0 0;width:20px;height:20px;accent-color:var(--orange-dark)}
+.area-opcion label{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px;min-width:0;cursor:pointer}
+.area-opcion-nombre{font-family:var(--heading);font-size:1.5rem;font-weight:700;line-height:1.2}
+.area-opcion-importe{font-weight:800;color:var(--forest)}
+.area-opcion>.form-help{grid-column:2;margin-top:0;font-size:.8125rem}
+.area-opcion-inactiva label{cursor:default}
+.area-pago-resumen{margin-top:24px;padding:18px 20px;background:#fff;border:1px solid var(--line);border-radius:4px}
+.area-pago-resumen h3{font-size:1.5rem;margin-bottom:14px}
+.area-pago-resumen dl{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:10px 20px;margin:0}
+.area-pago-resumen dt{font-weight:700}
+.area-pago-resumen dd{margin:0;min-width:0;overflow-wrap:anywhere;color:var(--forest)}
+.area-pago-total{font-weight:800}
+.area-socio>.area-ir-membresia+p{margin-top:16px}
+@media (max-width:480px){.area-pago-resumen{padding:16px}.area-pago-resumen dl{grid-template-columns:minmax(0,1fr);gap:2px}.area-pago-resumen dd{margin-bottom:10px}}

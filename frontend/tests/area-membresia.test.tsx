@@ -372,7 +372,7 @@ const CON_IMPORTE: PlanArea = {
   nombre: 'Colaborador',
   descripcion: 'Descripción de prueba.',
   importe_centimos: 3000,
-  motivo_no_contratable: 'El pago en línea aún no está disponible.',
+  motivo_no_contratable: 'El alta en línea está temporalmente indisponible.',
 };
 
 const MEMBRESIA: Membresia = { estado: 'sin_membresia', numero: null, plan: null, renovacion: null, vigente_hasta: null, caducada_en: null };
@@ -458,7 +458,7 @@ describe('Inicio según la membresía (US2, FR-022)', () => {
     const html = renderToStaticMarkup(<HazteSocio planes={{ tipo: 'ok', datos: { planes: [SIN_IMPORTE, CON_IMPORTE] } }} />);
     expect(texto(html)).toContain('30,00\u00a0€');
     expect(texto(html)).toContain('Descripción de prueba.');
-    expect(texto(html)).toContain('El pago en línea aún no está disponible.');
+    expect(texto(html)).toContain('El alta en línea está temporalmente indisponible.');
     expect(html.indexOf('Base')).toBeLessThan(html.indexOf('Colaborador'));
   });
 
@@ -928,7 +928,7 @@ const plan = (cambios: Partial<PlanPanel> = {}): PlanPanel => ({
 
 describe('US7: lista de planes', () => {
   it('dos tarjetas, sin «Nuevo plan» ni importes inventados', () => {
-    const colaborador = plan({ id: 2, codigo: 'colaborador', nombre: 'Colaborador', importe_centimos: 3000, visible: false, motivo_no_contratable: 'El pago en línea aún no está disponible.' });
+    const colaborador = plan({ id: 2, codigo: 'colaborador', nombre: 'Colaborador', importe_centimos: 3000, visible: false, motivo_no_contratable: 'El alta en línea está temporalmente indisponible.' });
     const html = renderToStaticMarkup(<VistaPlanes planes={[plan(), colaborador]} />);
     const t = texto(html);
     expect(t).not.toContain('Nuevo plan');
@@ -939,7 +939,7 @@ describe('US7: lista de planes', () => {
     expect(t).toContain('Visible en el área');
     expect(t).toContain('Oculto en el área');
     expect(t).toContain('Contratación en línea');
-    expect(t).toContain('El pago en línea aún no está disponible.');
+    expect(t).toContain('El alta en línea está temporalmente indisponible.');
     // Sin importe, la contratación no repite «Importe pendiente de aprobación».
     expect(t).toContain('No disponible: falta el importe.');
     expect(t.match(/Importe pendiente de aprobación/g)?.length).toBe(1);

@@ -111,6 +111,30 @@
       porque `anualidades.pago_id` ya es clave ajena. Comprobado: pytest 998, ruff, vitest 650,
       typecheck, build (`index` +1,26 kB solo por las dos opciones del panel) y rutas 78/80 con
       el área encendida y apagada (los 2 fallos conocidos de `proxima-edicion`).
+    - US1 ✅ (T028–T037), elegir la modalidad e iniciar el pago:
+      - Mi membresía (`/area-penasagra/membresia`): los cinco estados del área; los bloqueos
+        (sin verificar con el reenvío, cuenta no activa, suspendida y cuota ya pagada por
+        delante, con su fecha); las modalidades en un grupo de radio; el resumen de FR-002 con
+        sus seis datos, sin textos de reembolso (P27); «Continuar al pago» sin dobles envíos y
+        el error con «Reintentar»;
+      - `planes.contratable(plan, ajustes)` sustituye a `PAGO_EN_LINEA`, con el motivo de
+        R14; la 014 pasa a decir «El alta en línea está temporalmente indisponible.»;
+      - estado `pendiente` solo en `membresia.estado()` (una cuenta sin socio con un pago de
+        cuota abierto); `estados_sql` no cambia;
+      - `POST /api/area/yo/checkout`: comprobaciones en el orden de data-model, pago local con
+        commit, cliente y sesión de Stripe fuera de toda transacción, y la sesión guardada solo
+        si el pago sigue pendiente. El pago sin sesión se reutiliza con la misma clave, se
+        sustituye si cambia el plan o se da por fallido a las 23 h; si Stripe rechaza, queda
+        `fallido`; límite de 10 inicios por hora;
+      - un campo de más en `/api/area/` se nombra en el 400 (FR-003);
+      - el inicio enlaza a Mi membresía desde «Hazte socio» y «Renovar» y muestra «Pendiente de
+        pago».
+
+      Comprobado:
+      - pytest **1041** (+43: 40 casos del inicio del pago y 3 del estado `pendiente`), ruff;
+      - vitest **700** (+50), typecheck y build (`index` sin cambios, `Area` 63,03 kB);
+      - `verificar-area-pagos.mjs` de US1 correcto (detalle en «Pruebas ejecutadas»);
+      - `verificar-area-membresia.mjs` de la 014 como regresión, 51/51.
 - **014-membresia-carnet ✅** (rama `014-membresia-carnet`, fusionada en `main` con `--no-ff` el
   2026-12-21, y subida a `origin` el mismo día): planes, anualidades, carnet y verificador. Ciclo
   SDD completo:
@@ -1023,7 +1047,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Seguir el ciclo de la **015-pagos-stripe**: `implement` del MVP desde US1 (T028). La
+  1. Seguir el ciclo de la **015-pagos-stripe**: `implement` del MVP desde US2 (T038, avisos de
+     Stripe y concesión de la anualidad una sola vez). La
      validación con Stripe en modo de pruebas (T101–T103) espera a que el propietario prepare
      `.env.stripe-pruebas` y `stripe listen`.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
@@ -1316,6 +1341,7 @@
 | 2026-12-21 | 014 | `converge` (T097): spec, plan, research, contratos y tareas frente al código; BASE_COMUN §10 y ficha §11; `curl` al verificador y `docker compose logs api` | *Converged*: 0 hallazgos, sin tareas nuevas. FR-001–FR-055, SC-001–SC-012 y los 14 casos límite con su prueba; el registro de la API escribe `/api/area/verificar/…` y no el código; la clave de límite de la prueba se borró |
 | 2026-12-21 | 014 | Cierre (T098): retirar `verificacion014` y comprobar | `administradores` solo con `admin`; sus 173 sesiones borradas en cascada; 1 archivo de prueba más con `subido_por` vacío; base sin cuentas ni socios del área; `git merge --no-ff` a `main` |
 | 2026-12-21 | 015 | Base (T005–T026): pytest completo y de los archivos nuevos (`test_pagos_configuracion`, `test_pagos_migracion`, `test_pagos_pasarela`), ruff, vitest, typecheck, build, migración local, `verificar-rutas` con el área encendida y apagada, `deploy.sh` con shellcheck y bash 3.2 | pytest **998 passed** (20 de configuración, 56 de migración con la de la 014 adaptada, 35 de la pasarela); ruff correcto (172 archivos); vitest **650 passed**; typecheck correcto; `index` 304,98 kB (+1,26 kB: las dos opciones nuevas del panel), `Area` 54,24 kB y `AreaAdmin` 74,94 kB; `0012 → 0013_pagos` y `/api/ready` «disponible»; rutas 78/80 encendida y 78/80 apagada (todo el área y `POST /api/stripe/webhook` en 404), los 2 fallos conocidos de `proxima-edicion`; shellcheck sin avisos y seis casos del bloque de pagos correctos |
+| 2026-12-21 | 015 | US1 (T028–T036): pytest completo y de `test_pagos_checkout`, `test_membresia_estado`, `test_admin_planes` y `test_carnet`; ruff; vitest, typecheck y build; `verificar-area-pagos.mjs` (US1) y `verificar-area-membresia.mjs` de la 014 como regresión | pytest **1041 passed** (los cuatro archivos, 113); ruff correcto; vitest **700 passed**; typecheck correcto; `index` 304,98 kB (sin cambios), `Area` 63,03 kB. Navegador: sin credenciales, «El alta está temporalmente indisponible» sin botón de pago ni pago creado; el resumen con sus seis datos y sin textos de reembolso; los bloqueos (sin verificar con «Reenviar», suspendida y cuota pagada por delante) a 360, 768, 1024 y 1440 px con axe 0 y sin desbordamiento; «Continuar al pago» en 3 pulsaciones (SC-001); la petición solo lleva `plan` y `renovacion`; con la clave ficticia Stripe rechaza el pago, se ve «No se ha podido iniciar el pago» con «Reintentar» y el pago queda `fallido` sin sesión; sin errores de JavaScript ni peticiones a otros orígenes; API restaurada y datos como estaban. 014: 51/51 |
 
 ## Bloqueos
 

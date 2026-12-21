@@ -203,7 +203,7 @@ devuelve la `checkout_url`; cualquier campo de más da 400 y no crea nada.
 
 ### Tests for User Story 1
 
-- [ ] T028 [P] [US1] Escribir `backend/tests/test_pagos_checkout.py`:
+- [X] T028 [P] [US1] Escribir `backend/tests/test_pagos_checkout.py`:
   - inicio correcto: 201 con solo `pago_id` y `checkout_url` (FR-012); el pago guarda el importe y el precio del plan, `EUR`, `cuota_alta`, `manual` y el modo; la auditoría tiene `pago.iniciado`;
   - la llamada al doble lleva `mode=payment`, solo tarjeta, `locale=es`, la clave de idempotencia del pago, `client_reference_id`, los metadatos `pago_id`, `cuenta_id`, `finalidad` y `plan` (también en el cobro), las direcciones de retorno con el origen público, y el cliente solo con `cuenta_id` (FR-009, SC-011);
   - 400 nombrando el campo con `importe_centimos`, `cuenta_id`, `finalidad`, `estado` o un campo cualquiera de más, y con una modalidad o una renovación no válidas; nada creado (FR-003, SC-004);
@@ -214,34 +214,40 @@ devuelve la `checkout_url`; cualquier campo de más da 400 y no crea nada.
   - el cliente de Stripe se crea una vez por cuenta y se reutiliza;
   - dos peticiones a la vez, con dos hilos y dos clientes → un solo pago (FR-007);
   - límite de 10 inicios por hora → 429 con `Retry-After`.
-- [ ] T029 [P] [US1] Ampliar `backend/tests/test_membresia_estado.py` con el estado `pendiente` (R9, FR-060): cuenta sin socio con un pago de cuota abierto con sesión → `pendiente`; sin sesión, cancelado o caducado → `sin_membresia`; un socio vigente o caducado que paga la renovación conserva `activa` o `caducada`; `/api/area/yo` y la ficha de la cuenta del panel muestran «Pendiente de pago»
-- [ ] T030 [P] [US1] Añadir a `frontend/tests/area-pagos.test.tsx` Mi membresía en sus estados (`renderToStaticMarkup` con datos de ejemplo): carga, error con Reintentar, sin verificar (aviso y enlace, sin botón de pago), suspendida, anualidad futura con su fecha, indisponible, modalidades como grupo de radio con su importe y el resumen de FR-002 con sus seis datos (concepto, total, periodicidad sin renovación automática, inicio previsto, «Stripe procesa el cobro; esta web no ve los datos de tu tarjeta» y las condiciones aceptadas con versión y fecha), sin textos de reembolso ni desistimiento (P27)
+
+  Evidencia (2026-12-21): `test_pagos_checkout.py` con 40 casos (28 pruebas, dos parametrizadas) (los de arriba más Mi membresía sin configuración, con pagos y con un pago abierto, sus bloqueos, sin verificar, área apagada → 404 y la cookie del panel → 401), junto a T029 y las pruebas adaptadas de la 014: **113 passed**
+- [X] T029 [P] [US1] Ampliar `backend/tests/test_membresia_estado.py` con el estado `pendiente` (R9, FR-060): cuenta sin socio con un pago de cuota abierto con sesión → `pendiente`; sin sesión, cancelado o caducado → `sin_membresia`; un socio vigente o caducado que paga la renovación conserva `activa` o `caducada`; `/api/area/yo` y la ficha de la cuenta del panel muestran «Pendiente de pago». Evidencia: tres pruebas nuevas, incluidas en las 113 de T028
+- [X] T030 [P] [US1] Añadir a `frontend/tests/area-pagos.test.tsx` Mi membresía en sus estados (`renderToStaticMarkup` con datos de ejemplo): carga, error con Reintentar, sin verificar (aviso y enlace, sin botón de pago), suspendida, anualidad futura con su fecha, indisponible, modalidades como grupo de radio con su importe y el resumen de FR-002 con sus seis datos (concepto, total, periodicidad sin renovación automática, inicio previsto, «Stripe procesa el cobro; esta web no ve los datos de tu tarjeta» y las condiciones aceptadas con versión y fecha), sin textos de reembolso ni desistimiento (P27). Evidencia: además, el envío (botón deshabilitado y «Abriendo la página de pago…»), el error con «Reintentar», `modalidadInicial`, el pago sin terminar con «Consultar el estado» y los enlaces del inicio; vitest **700 passed** (antes 650)
 
 ### Implementation for User Story 1
 
-- [ ] T031 [US1] En `backend/app/services/planes.py`, sustituir `PAGO_EN_LINEA` por `contratable(plan, ajustes) → (bool, motivo)` con el orden y los mensajes de R14, y actualizar sus usos en `backend/app/schemas/area_membresia.py` y `backend/app/api/area_membresia.py` (`GET /api/area/planes`). Adaptar las pruebas de la 014 que esperaban siempre `contratable: false` (`backend/tests/test_admin_planes.py` y `backend/tests/test_carnet.py`)
-- [ ] T032 [US1] Añadir el estado `pendiente` a `membresia.estado()` en `backend/app/services/membresia.py` (R9): solo cuando la cuenta no tiene fila en `socios` y tiene un pago de cuota abierto según data-model «Valores derivados». `estados_sql` y las expresiones `expr_*` no cambian
-- [ ] T033 [US1] Implementar en `backend/app/services/pagos.py` (R5, R15):
+- [X] T031 [US1] En `backend/app/services/planes.py`, sustituir `PAGO_EN_LINEA` por `contratable(plan, ajustes) → (bool, motivo)` con el orden y los mensajes de R14, y actualizar sus usos en `backend/app/schemas/area_membresia.py` y `backend/app/api/area_membresia.py` (`GET /api/area/planes`). Adaptar las pruebas de la 014 que esperaban siempre `contratable: false` (`backend/tests/test_admin_planes.py` y `backend/tests/test_carnet.py`). Hecho: `plan_panel` recibe también los ajustes (lista, ficha y edición del plan en el panel). Además, en `backend/app/main.py` un campo de más en `/api/area/` sin etiqueta propia se nombra («Revisa el campo «x».») si es un identificador sencillo; los demás siguen en «Datos no válidos.» (FR-003)
+- [X] T032 [US1] Añadir el estado `pendiente` a `membresia.estado()` en `backend/app/services/membresia.py` (R9): solo cuando la cuenta no tiene fila en `socios` y tiene un pago de cuota abierto según data-model «Valores derivados». `estados_sql` y las expresiones `expr_*` no cambian
+- [X] T033 [US1] Implementar en `backend/app/services/pagos.py` (R5, R15):
   - `datos_membresia(db, cuenta, ajustes, ahora)`: estado, planes con `contratable`, disponibilidad y motivo, bloqueo de la cuenta, pago abierto, finalidad e inicio previsto (`inicio_siguiente` de la 014) y las condiciones aceptadas (`Cuenta.condiciones_version` y `Cuenta.condiciones_aceptadas_en` de la 013);
   - `iniciar(db, cuenta_id, plan, renovacion, pasarela, ajustes, ahora)`: transacción A con la cuenta bloqueada y las comprobaciones en orden; reutilización, cancelación o fallo del pago sin sesión; inserción con `data-model.md` `Pago.finalidad`, `Pago.renovacion`, `Pago.importe_centimos`, `Pago.moneda`, `Pago.modo_real`, `Pago.stripe_price_id` y `Pago.clave_idempotencia` (`"pago-" + uuid4().hex`); auditoría `pago.iniciado`; commit;
   - el cliente de Stripe con la clave `cuenta-<id>-cliente`, guardado en `data-model.md` `Cuenta.stripe_customer_id` con `UPDATE … WHERE stripe_customer_id IS NULL`;
   - `crear_sesion` fuera de toda transacción;
   - transacción C: guarda `data-model.md` `Pago.stripe_checkout_id`, `Pago.checkout_url` y `Pago.checkout_expira_en` si sigue `pendiente` y sin sesión;
   - errores: `PasarelaCaida` deja el pago recuperable; `OperacionRechazada` lo pasa a `fallido` con `data-model.md` `Pago.motivo_fallo` y audita `pago.fallido`.
-- [ ] T034 [US1] Implementar en `backend/app/api/area_pagos.py` `GET /yo/membresia` (`requiere_cuenta`) y `POST /yo/checkout` (`requiere_escritura_verificada`, límite `huella("area:pago:" + cuenta_id)` de 10 por hora antes de la transacción), con la traducción de errores de R15 (409 con el texto de data-model «Validación», 503 «No se ha podido iniciar el pago. Inténtalo de nuevo.») y la respuesta 201 de `contracts/area-pagos.openapi.yaml`
-- [ ] T035 [US1] Implementar `frontend/src/area/pantallas/Membresia.tsx` (R17):
+- [X] T034 [US1] Implementar en `backend/app/api/area_pagos.py` `GET /yo/membresia` (`requiere_cuenta`) y `POST /yo/checkout` (`requiere_escritura_verificada`, límite `huella("area:pago:" + cuenta_id)` de 10 por hora antes de la transacción), con la traducción de errores de R15 (409 con el texto de data-model «Validación», 503 «No se ha podido iniciar el pago. Inténtalo de nuevo.») y la respuesta 201 de `contracts/area-pagos.openapi.yaml`
+- [X] T035 [US1] Implementar `frontend/src/area/pantallas/Membresia.tsx` (R17):
   - los cinco estados del área con el componente `Estado` (FR-058);
   - bloqueos con su texto y, sin verificar, el enlace para reenviar la verificación;
   - modalidades en un grupo de radio y el resumen de FR-002 en un `dl` legible a 360 px;
   - «Continuar al pago» con `window.location.assign(checkout_url)`, deshabilitado mientras se envía (sin dobles envíos) y el error anunciado con `role="alert"` y Reintentar.
 
   En `frontend/src/area/pantallas/Inicio.tsx`, «Hazte socio» y «Renovar» llevan a `/area-penasagra/membresia`. Estilos en `frontend/src/styles/area.css`, sin estilos en línea
-- [ ] T036 [US1] Crear `frontend/scripts/verificar-area-pagos.mjs` con su infraestructura y la parte de US1 (R23):
+
+  Hecho: el inicio muestra además el bloque «Pendiente de pago» con «Consultar el estado», y el texto de la 014 sobre la cuota a mano pasa a «Si lo prefieres, la asociación puede registrar tu cuota a mano.». Evidencia: typecheck y build correctos (`index` 304,98 kB, sin cambios; `Area` 63,03 kB); `verificar-area-membresia.mjs` de la 014 como regresión, 51 OK
+- [X] T036 [US1] Crear `frontend/scripts/verificar-area-pagos.mjs` con su infraestructura y la parte de US1 (R23):
   - `recrearApi(env)`, que recrea solo `api` con las variables dadas usando los mismos archivos de Compose que tiene `web` (como `verificar-cierre.mjs`), y la restauración en un `finally`;
   - siembra y retirada por SQL (`docker compose exec -T db psql`): cuenta verificada `@example.test`, importe y precio ficticio (`price_verificacion…`) en un plan, y al terminar el plan como estaba, los pagos, eventos, incidencias, anualidades, socios, carnets, correos, auditoría y claves de límites de la prueba retirados y el valor anterior de `contadores`;
   - **sin credenciales**: Mi membresía muestra «El alta está temporalmente indisponible», sin botón de pago y sin errores, y no se crea ningún pago (SC-008); esa vista y los bloqueos (sin verificar, suspendida, anualidad futura) se revisan a 360, 768, 1024 y 1440 px con axe a 0 y sin desbordamiento;
   - **con credenciales ficticias** (`sk_test_verificacion`, `whsec_verificacion`): el resumen de FR-002 con sus seis datos a 360, 768, 1024 y 1440 px, sin desbordamiento y con axe a 0; desde el inicio se llega a «Continuar al pago» en tres pulsaciones como máximo (SC-001); al pulsarlo, Stripe rechaza la clave ficticia y se ve «No se ha podido iniciar el pago» con Reintentar, y el pago queda `fallido` o `pendiente` sin sesión (US1.9).
-- [ ] T037 [US1] Seguimiento de US1 en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(015): elegir la modalidad e iniciar el pago en Stripe (US1)`
+
+  Evidencia (2026-12-21): todo OK. Stripe rechazó la clave ficticia y el pago quedó `fallido` sin sesión; la petición solo lleva `plan` y `renovacion`; sin errores de JavaScript ni peticiones a otros orígenes; al terminar, la API restaurada y los datos como estaban (contador, planes, claves de límite y Mailpit)
+- [X] T037 [US1] Seguimiento de US1 en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`; commit `feat(015): elegir la modalidad e iniciar el pago en Stripe (US1)`
 
 ---
 

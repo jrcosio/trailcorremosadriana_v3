@@ -20,13 +20,16 @@ router = APIRouter(prefix="/api/area", tags=["area-membresia"], dependencies=[De
 
 @router.get("/planes")
 def planes_del_area(
-    _: SesionCuentaValida = Depends(requiere_cuenta), db: Session = Depends(get_db)
+    request: Request,
+    _: SesionCuentaValida = Depends(requiere_cuenta),
+    db: Session = Depends(get_db),
 ) -> dict:
     """Modalidades visibles para «Hazte socio» y «Renovar», sin referencias de precio (FR-022).
 
-    Ninguna es contratable en la 014: cada una lleva su motivo (FR-040).
+    `contratable` sigue las reglas de la 015 (research R14); si no, lleva su motivo.
     """
-    return {"planes": [plan_area(p) for p in planes.listar(db, solo_visibles=True)]}
+    s = ajustes(request)
+    return {"planes": [plan_area(p, s) for p in planes.listar(db, solo_visibles=True)]}
 
 
 @router.get("/yo/carnet")

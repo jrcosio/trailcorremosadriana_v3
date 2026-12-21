@@ -3,8 +3,8 @@
 Exactamente dos planes, Base y Colaborador, sin alta ni borrado. El PATCH edita nombre,
 descripción, importe, visibilidad y renovación manual con control de versión (409); la
 renovación automática, la moneda, el código y las referencias de precio no se aceptan (400
-nombrando el campo). Cambiar el importe no toca las anualidades ya registradas, y ningún plan es
-contratable en línea en esta feature.
+nombrando el campo). Cambiar el importe no toca las anualidades ya registradas. Sin pagos
+configurados ningún plan es contratable en línea; las reglas de la 015 (R14) dan el motivo.
 """
 
 from collections.abc import Iterator
@@ -124,10 +124,10 @@ def test_guardar_cambia_el_plan_sube_la_version_y_audita_los_cambios(base, admin
         2000,
     )
     assert (plan["renovacion_manual"], plan["version"]) == (False, 2)
-    # Con importe sigue sin poder contratarse en línea (FR-040).
+    # Sin renovación manual la modalidad no se puede contratar (feature 015, R14).
     assert (plan["contratable"], plan["motivo_no_contratable"]) == (
         False,
-        "El pago en línea aún no está disponible.",
+        "Esta modalidad no está disponible.",
     )
     assert admin.get(f"{PLANES}/{pid}").json()["version"] == 2
     [(actor, entidad, entidad_id, datos)] = auditorias(base)
@@ -263,9 +263,10 @@ def test_el_area_muestra_el_importe_sin_dejar_contratar(base, admin):
         assert entrar_cuenta(corredor).status_code == 200
         base_area = corredor.get("/api/area/planes").json()["planes"][0]
     assert (base_area["importe_centimos"], base_area["descripcion"]) == (2000, "Cuota anual.")
+    # Sin pagos configurados (feature 015, R14).
     assert (base_area["contratable"], base_area["motivo_no_contratable"]) == (
         False,
-        "El pago en línea aún no está disponible.",
+        "El alta en línea está temporalmente indisponible.",
     )
 
 

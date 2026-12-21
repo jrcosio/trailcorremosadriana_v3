@@ -182,3 +182,71 @@ def test_el_calculo_en_sql_coincide_con_el_de_python(casos, instante):
             primera = min(membresia.anualidades_de(db, socio.id), key=lambda a: a.id)
             assert fila["origen_alta"] == primera.origen, nombre
     engine.dispose()
+
+
+# ── Feature 015 · Estado «pendiente» (T029, research R9, FR-060) ───────────────────────────
+
+
+def test_pendiente_solo_sin_socio_y_con_un_pago_de_cuota_abierto(base_migrada):
+    from tests.conftest import pago_pendiente
+
+    url = base_migrada
+    casos = {
+        "con_sesion": ({}, "pendiente"),
+        "procesando": ({"estado": "procesando"}, "pendiente"),
+        "sin_sesion": ({"con_sesion": False}, "sin_membresia"),
+        "cancelado": ({"estado": "cancelado"}, "sin_membresia"),
+        "expirado": ({"estado": "expirado"}, "sin_membresia"),
+        "fallido": ({"estado": "fallido", "con_sesion": False}, "sin_membresia"),
+    }
+    for nombre, (kw, esperado) in casos.items():
+        cuenta = crear_cuenta(url, correo=f"{nombre.replace('_', '')}@example.test")
+        pago_pendiente(url, cuenta, **kw)
+        e, vigente = _estado(url, cuenta, datetime.now(UTC))
+        assert (e.estado, vigente, e.numero) == (esperado, False, None), nombre
+
+
+def test_quien_ya_fue_socio_conserva_su_estado_mientras_paga_la_renovacion(base_migrada):
+    from tests.conftest import conceder, pago_pendiente
+
+    url = base_migrada
+    ahora = datetime.now(UTC)
+    activa = crear_cuenta(url, correo="renueva@example.test")
+    conceder(url, activa)
+    pago_pendiente(url, activa, finalidad="cuota_renovacion")
+    caducada = crear_cuenta(url, correo="vuelve@example.test")
+    conceder(url, caducada, ahora=ahora - timedelta(days=400))
+    pago_pendiente(url, caducada, finalidad="cuota_renovacion")
+    ahora = datetime.now(UTC)  # después de conceder: la anualidad de `activa` ya ha empezado
+    assert _estado(url, activa, ahora)[0].estado == "activa"
+    assert _estado(url, caducada, ahora)[0].estado == "caducada"
+    # El cálculo en SQL de la 014 no cambia: recorre `socios`.
+    engine = create_engine(url)
+    with Session(engine) as db:
+        assert {f["estado"] for f in membresia.estados_sql(db, ahora).values()} == {
+            "activa",
+            "caducada",
+        }
+    engine.dispose()
+
+
+def test_el_area_y_la_ficha_del_panel_muestran_pendiente(base_migrada):
+    from tests.conftest import (
+        crear_admin,
+        crear_cliente,
+        entrar,
+        entrar_cuenta,
+        pago_pendiente,
+    )
+
+    url = base_migrada
+    cuenta = crear_cuenta(url)
+    pago_pendiente(url, cuenta)
+    crear_admin(url)
+    with crear_cliente(url, ip="203.0.113.90") as c:
+        assert entrar_cuenta(c).status_code == 200
+        assert c.get("/api/area/yo").json()["membresia"]["estado"] == "pendiente"
+    with crear_cliente(url, ip="203.0.113.91") as admin:
+        assert entrar(admin).status_code == 200
+        ficha = admin.get(f"/api/admin/area/cuentas/{cuenta}").json()
+        assert ficha["membresia"]["estado"] == "pendiente"

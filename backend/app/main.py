@@ -1,5 +1,6 @@
 """Aplicación FastAPI de Trail Peñasagra."""
 
+import re
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -155,6 +156,7 @@ ETIQUETAS_AREA = {
     "admin_desde": "registradas por la administración desde",
     "admin_hasta": "registradas por la administración hasta",
 }
+CAMPO_SENCILLO = re.compile(r"[a-z][a-z0-9_]{0,39}")
 ETIQUETAS_POR_RUTA = {
     "/api/admin/entidades/": {"image": "logotipo", "url": "web de la entidad"},
     "/api/area/": ETIQUETAS_AREA,
@@ -216,6 +218,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return JSONResponse(
                     {"error": f"Revisa el campo «{etiquetas[campo]}»."}, status_code=400
                 )
+            # Feature 015 · FR-003: en el área, un campo no previsto se nombra aunque no tenga
+            # etiqueta (solo si es un nombre corto y sencillo; nunca se refleja otra cosa).
+            if (
+                error.get("type") == "extra_forbidden"
+                and request.url.path.startswith("/api/area/")
+                and CAMPO_SENCILLO.fullmatch(campo)
+            ):
+                return JSONResponse({"error": f"Revisa el campo «{campo}»."}, status_code=400)
         return JSONResponse({"error": "Datos no válidos."}, status_code=400)
 
     @app.exception_handler(Conflicto)

@@ -1,9 +1,10 @@
 """Planes de socio: Base y Colaborador (feature 014, research R14).
 
-La migración siembra los dos sin importe (FR-037). No hay alta ni borrado. Ningún plan es
-contratable en línea hasta la feature 015, que sustituirá `PAGO_EN_LINEA` (FR-040). El panel
-edita nombre, descripción, importe, visibilidad y renovación manual con control de versión
-(US7); cambiar el importe no toca las anualidades, que guardan su propia copia (FR-039).
+La migración siembra los dos sin importe (FR-037). No hay alta ni borrado. Un plan es
+contratable en línea con las reglas de la feature 015 (research R14): importe, visibilidad,
+renovación manual, pagos disponibles y precio único. El panel edita nombre, descripción,
+importe, visibilidad y renovación manual con control de versión (US7); cambiar el importe no toca
+las anualidades, que guardan su propia copia (FR-039).
 """
 
 from typing import Any
@@ -11,14 +12,15 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings
 from app.models import PlanSocio
 from app.services import auditoria
 from app.services.errores import Conflicto, NoEncontrado
 from app.services.membresia import IMPORTE_MAX, DatoInvalido
 
-PAGO_EN_LINEA = False
 IMPORTE_PENDIENTE = "Importe pendiente de aprobación."
-PAGO_NO_DISPONIBLE = "El pago en línea aún no está disponible."
+MODALIDAD_NO_DISPONIBLE = "Esta modalidad no está disponible."
+ALTA_INDISPONIBLE = "El alta en línea está temporalmente indisponible."
 PLAN_NO_EXISTE = "El plan no existe."
 ORDEN = {"base": 0, "colaborador": 1}
 
@@ -42,15 +44,18 @@ def por_codigo(db: Session, codigo: str) -> PlanSocio | None:
     return db.scalar(select(PlanSocio).where(PlanSocio.codigo == codigo))
 
 
-def contratable(plan: PlanSocio) -> tuple[bool, str | None]:
-    """Visible, con importe, con referencia de precio y con el pago en línea activo (FR-040).
+def contratable(plan: PlanSocio, ajustes: Settings) -> tuple[bool, str | None]:
+    """Se puede pagar en línea, y si no, por qué (feature 015, research R14 y FR-005).
 
-    Nunca se inventa un importe: sin él, el motivo es «Importe pendiente de aprobación.».
+    Por este orden: importe (nunca se inventa), visibilidad y renovación manual (la única de la
+    015), y pagos disponibles con su precio único de Stripe.
     """
     if plan.importe_centimos is None:
         return False, IMPORTE_PENDIENTE
-    if not (PAGO_EN_LINEA and plan.visible and plan.stripe_price_unico):
-        return False, PAGO_NO_DISPONIBLE
+    if not (plan.visible and plan.renovacion_manual):
+        return False, MODALIDAD_NO_DISPONIBLE
+    if not (ajustes.pagos_disponibles and plan.stripe_price_unico):
+        return False, ALTA_INDISPONIBLE
     return True, None
 
 

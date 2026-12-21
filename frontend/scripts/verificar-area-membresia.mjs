@@ -899,7 +899,7 @@ async function us7() {
   await socia.close();
   if (guardado !== 'Plan guardado.' || tras !== `2000 | ${descripcion} | ${versionAntes + 1}` || auditado !== '1') fallo(`US7 guardar: «${guardado}», plan ${tras}, auditoría ${auditado}`);
   else ok(`US7 importe «20» y descripción guardados (2000 céntimos, versión ${versionAntes + 1}, «plan.actualizado» auditado)`);
-  if (!modalidad.includes('20,00 €') || !modalidad.includes('El pago en línea aún no está disponible.') || contratar.length || zonaArea.length || anualidades() !== anualidadesAntes) fallo(`US7 área: «${modalidad}», botones ${contratar.join(', ')}, ${zonaArea.join(' ')}, anualidades ${anualidades()} (antes ${anualidadesAntes})`);
+  if (!modalidad.includes('20,00 €') || !modalidad.includes('El alta en línea está temporalmente indisponible.') || contratar.length || zonaArea.length || anualidades() !== anualidadesAntes) fallo(`US7 área: «${modalidad}», botones ${contratar.join(', ')}, ${zonaArea.join(' ')}, anualidades ${anualidades()} (antes ${anualidadesAntes})`);
   else ok('US7 «Hazte socio» de una cuenta sin membresía muestra «20,00 €» y la descripción, sin opción de contratar (axe 0 a 360 px); las anualidades registradas no cambian');
 
   // Escenario 5: dos pestañas; la segunda recibe el conflicto, no pisa nada y recarga el plan.

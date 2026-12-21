@@ -328,7 +328,8 @@ def test_planes_con_importe_siguen_sin_contratarse(
     assert [p["codigo"] for p in planes] == ["base"]
     assert planes[0]["importe_centimos"] == 2000
     assert planes[0]["contratable"] is False
-    assert planes[0]["motivo_no_contratable"] == "El pago en línea aún no está disponible."
+    # Sin pagos configurados (feature 015, R14).
+    assert planes[0]["motivo_no_contratable"] == "El alta en línea está temporalmente indisponible."
 
 
 # ── Aislamiento y área apagada ───────────────────────────────────────────────────────────

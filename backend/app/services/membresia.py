@@ -34,6 +34,7 @@ from sqlalchemy.orm import Session, aliased
 
 from app.models import Anualidad, Cuenta, PlanSocio, Socio
 from app.models.membresia import MEDIOS, ORIGENES
+from app.models.pagos import ESTADOS_ABIERTOS, FINALIDADES_CUOTA, Pago
 from app.services import auditoria
 from app.services.errores import Conflicto, NoEncontrado
 from app.services.fechas import MADRID, a_iso
@@ -166,12 +167,38 @@ def socio_de_cuenta(db: Session, cuenta_id: int, bloquear: bool = False) -> Soci
     return db.scalar(consulta.with_for_update() if bloquear else consulta)
 
 
+def pago_de_cuota_abierto(db: Session, cuenta_id: int) -> bool:
+    """La cuenta tiene un pago de cuota abierto: pendiente o procesando con sesión de Stripe.
+
+    Feature 015 (data-model «Valores derivados», FR-030). Un pago sin sesión (Stripe falló al
+    crearla) no cuenta: la persona aún no ha podido pagar nada.
+    """
+    return bool(
+        db.scalar(
+            select(
+                exists().where(
+                    Pago.cuenta_id == cuenta_id,
+                    Pago.estado.in_(ESTADOS_ABIERTOS),
+                    Pago.finalidad.in_(FINALIDADES_CUOTA),
+                    Pago.stripe_checkout_id.is_not(None),
+                )
+            )
+        )
+    )
+
+
 def estado(db: Session, cuenta_id: int, ahora: datetime | None = None) -> EstadoMembresia:
-    """Estado de la membresía de una cuenta en `ahora` (por defecto, este instante)."""
+    """Estado de la membresía de una cuenta en `ahora` (por defecto, este instante).
+
+    `pendiente` (feature 015, research R9 y FR-060): sin fila en `socios` y con un pago de cuota
+    abierto. Quien ya fue socio conserva `activa` o `caducada` mientras paga la renovación, y
+    `estados_sql` no cambia: recorre `socios`, donde una cuenta pendiente aún no está.
+    """
     ahora = ahora or ahora_utc()
     socio = socio_de_cuenta(db, cuenta_id)
     if socio is None:
-        return EstadoMembresia("sin_membresia")
+        pendiente = pago_de_cuota_abierto(db, cuenta_id)
+        return EstadoMembresia("pendiente" if pendiente else "sin_membresia")
     return calcular(socio, anualidades_de(db, socio.id), planes_por_id(db), ahora)
 
 

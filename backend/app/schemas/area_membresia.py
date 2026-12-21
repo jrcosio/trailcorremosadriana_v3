@@ -12,6 +12,7 @@ from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
+from app.core.config import Settings
 from app.models import Anualidad, Carnet, Cuenta, PlanSocio
 from app.services import planes as servicio_planes
 from app.services.carnets import Verificacion
@@ -42,9 +43,9 @@ def membresia_corredor(e: EstadoMembresia) -> dict[str, Any]:
     }
 
 
-def plan_area(plan: PlanSocio) -> dict[str, Any]:
+def plan_area(plan: PlanSocio, ajustes: Settings) -> dict[str, Any]:
     """Modalidad para «Hazte socio» y «Renovar» (PlanArea): sin las referencias de precio."""
-    contratable, motivo = servicio_planes.contratable(plan)
+    contratable, motivo = servicio_planes.contratable(plan, ajustes)
     return {
         "codigo": plan.codigo,
         "nombre": plan.nombre,
@@ -243,9 +244,9 @@ def socio_ficha(
     }
 
 
-def plan_panel(plan: PlanSocio) -> dict[str, Any]:
-    """Plan en el panel (PlanPanel), con las referencias de precio en solo lectura."""
-    contratable, motivo = servicio_planes.contratable(plan)
+def plan_panel(plan: PlanSocio, ajustes: Settings) -> dict[str, Any]:
+    """Plan en el panel (PlanPanel), con las referencias de precio."""
+    contratable, motivo = servicio_planes.contratable(plan, ajustes)
     return {
         "id": plan.id,
         "codigo": plan.codigo,

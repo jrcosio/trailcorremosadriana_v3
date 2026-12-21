@@ -109,7 +109,7 @@ def membresia_pagos(
         "membresia": dict(membresia),
         "pagos_disponibles": pagos_disponibles,
         "motivo_no_disponible": motivo_no_disponible,
-        "bloqueo": dict(bloqueo) if bloqueo else None,
+        "bloqueo": {**bloqueo, "hasta": _fecha(bloqueo.get("hasta"))} if bloqueo else None,
         "planes": [dict(p) for p in planes],
         "pago_abierto": dict(pago_abierto) if pago_abierto else None,
         "finalidad": finalidad,

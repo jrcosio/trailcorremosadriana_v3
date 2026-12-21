@@ -6,7 +6,10 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { esFinal, esperasConsulta } from '@/area/lib/consulta';
 import { destinoSeguro, INICIO_AREA, rutaAcceso } from '@/area/lib/destino';
-import { rutaResultado } from '@/area/lib/pagos';
+import { rutaResultado, type MembresiaPagos, type PlanMembresia } from '@/area/lib/pagos';
+import type { Membresia as DatosMembresia } from '@/area/lib/cuenta';
+import Membresia, { CuerpoMembresia, estadoEnUnaLinea, modalidadInicial, VistaMembresia } from '@/area/pantallas/Membresia';
+import { BloqueMembresia, HazteSocio, Renovar } from '@/area/pantallas/Inicio';
 import { concepto, ESTADOS_PAGO } from '@/area/lib/textos';
 import { clavePantalla } from '@/area/Area';
 import AreaAdmin from '@/components/admin/area/AreaAdmin';
@@ -125,5 +128,157 @@ describe('panel: secciones del Área Peñasagra (feature 015, research R18)', ()
     expect(renderToStaticMarkup(<AreaAdmin path="/admin/area-penasagra/pagos" previewOnly={false} areaActiva={false} onSinSesion={nada} />)).toContain('Esta sección no está disponible.');
     for (const ruta of ['/pagos/7/otra', '/incidencias/3'])
       expect(renderToStaticMarkup(<AreaAdmin path={`/admin/area-penasagra${ruta}`} previewOnly={false} areaActiva onSinSesion={nada} />)).toContain('Esta sección no existe.');
+  });
+});
+
+// ── US1 · Mi membresía (T030, research R17, FR-001, FR-002, P27) ───────────────────────────
+
+const texto = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&quot;/g, '"');
+const SIN_MEMBRESIA: DatosMembresia = { estado: 'sin_membresia', numero: null, plan: null, renovacion: null, vigente_hasta: null, caducada_en: null };
+const BASE: PlanMembresia = { codigo: 'base', nombre: 'Base', descripcion: 'Cuota básica.', importe_centimos: 2000, moneda: 'EUR', contratable: true, motivo_no_contratable: null };
+const COLABORADOR: PlanMembresia = { ...BASE, codigo: 'colaborador', nombre: 'Colaborador', descripcion: '', importe_centimos: 3500 };
+const DATOS: MembresiaPagos = {
+  membresia: SIN_MEMBRESIA,
+  pagos_disponibles: true,
+  motivo_no_disponible: null,
+  bloqueo: null,
+  planes: [BASE, COLABORADOR],
+  pago_abierto: null,
+  finalidad: 'cuota_alta',
+  inicio_previsto: null,
+  condiciones: { version: '2027-01', aceptadas_en: '2027-01-10T09:00:00.000Z' },
+};
+const form = (extra: Partial<Parameters<typeof VistaMembresia>[0]['form']> = {}) => ({ elegido: null, enviando: false, error: '', onElegir: nada, onContinuar: nada, ...extra });
+const vista = (datos: Partial<MembresiaPagos> = {}, f = form()) => renderToStaticMarkup(<VistaMembresia datos={{ ...DATOS, ...datos }} form={f} />);
+const SIN_REEMBOLSOS = /reembols|desist|devoluci/i;
+
+describe('Mi membresía: los cinco estados (FR-058)', () => {
+  it('carga, error con Reintentar, sesión caducada que vuelve aquí, denegado y no disponible', () => {
+    expect(renderToStaticMarkup(<Membresia />)).toContain('Cargando tu membresía…');
+    expect(renderToStaticMarkup(<Membresia />)).toContain('<h1>Mi membresía</h1>');
+    const error = renderToStaticMarkup(<CuerpoMembresia resultado={{ tipo: 'red', mensaje: 'Sin conexión.' }} form={form()} onReintentar={nada} />);
+    expect(error).toContain('role="alert"');
+    expect(error).toContain('>Reintentar</button>');
+    const caducada = renderToStaticMarkup(<CuerpoMembresia resultado={{ tipo: 'sin_sesion', mensaje: '' }} form={form()} />);
+    expect(caducada).toContain(`href="/area-penasagra/acceso?destino=${encodeURIComponent('/area-penasagra/membresia')}"`);
+    expect(renderToStaticMarkup(<CuerpoMembresia resultado={{ tipo: 'denegado', mensaje: 'No.' }} form={form()} />)).toContain('No.');
+    expect(renderToStaticMarkup(<CuerpoMembresia resultado={{ tipo: 'no_disponible' }} form={form()} />)).toContain('Esta sección no está disponible.');
+  });
+});
+
+describe('Mi membresía: avisos y bloqueos (FR-004–FR-006, FR-047)', () => {
+  it('indisponible: el motivo, sin modalidades ni botón de pago (SC-008)', () => {
+    const html = vista({ pagos_disponibles: false, motivo_no_disponible: 'El alta en línea está temporalmente indisponible. La asociación puede registrar tu cuota a mano.', planes: [{ ...BASE, contratable: false }] });
+    expect(texto(html)).toContain('El alta está temporalmente indisponible');
+    expect(texto(html)).toContain('La asociación puede registrar tu cuota a mano.');
+    expect(html).not.toContain('type="radio"');
+    expect(html).not.toContain('type="submit"');
+    expect(html).toContain('href="/contacto"');
+  });
+
+  it('sin verificar: el aviso con el reenvío del enlace y sin botón de pago', () => {
+    const html = vista({ bloqueo: { motivo: 'sin_verificar', texto: 'Confirma tu correo para poder pagar la cuota.', hasta: null } });
+    expect(texto(html)).toContain('Confirma tu correo para poder pagar la cuota.');
+    expect(texto(html)).toContain('Confirma tu correo');
+    expect(html).toContain('Reenviar');
+    expect(html).not.toContain('type="radio"');
+    expect(html).not.toContain('Continuar al pago');
+  });
+
+  it('suspendida y anualidad futura con su fecha', () => {
+    const suspendida = vista({ membresia: { ...SIN_MEMBRESIA, estado: 'suspendida', numero: 3 }, bloqueo: { motivo: 'suspendida', texto: 'Tu membresía está suspendida. Contacta con la asociación.', hasta: null } });
+    expect(texto(suspendida)).toContain('Tu membresía está suspendida. Contacta con la asociación.');
+    expect(suspendida).toContain('href="/contacto"');
+    expect(suspendida).not.toContain('type="radio"');
+    const futura = vista({ bloqueo: { motivo: 'anualidad_futura', texto: 'Ya tienes pagada la cuota hasta el 21/12/2028.', hasta: '2028-12-21T10:00:00.000Z' } });
+    expect(texto(futura)).toContain('Ya tienes pagada la cuota hasta el 21/12/2028.');
+    expect(futura).not.toContain('type="submit"');
+  });
+
+  it('un pago sin terminar: su concepto, importe y estado, y «Consultar el estado», sin modalidades', () => {
+    const pago = { id: 9, finalidad: 'cuota_alta' as const, concepto: 'Cuota anual de socio · Base · Alta', plan: { codigo: 'base' as const, nombre: 'Base' }, importe_centimos: 2000, moneda: 'EUR' as const, estado: 'pendiente' as const, estado_texto: 'Pendiente de pago', abierto: true, en_revision: false, creado_en: '2027-01-10T09:00:00.000Z', pagado_en: null, url_recibo: null, checkout_url: 'https://checkout.stripe.com/c/pay/cs_test_1' };
+    const html = vista({ pago_abierto: pago, membresia: { ...SIN_MEMBRESIA, estado: 'pendiente' } });
+    expect(texto(html)).toContain('Tienes un pago sin terminar');
+    expect(texto(html)).toContain('Cuota anual de socio · Base · Alta · 20,00\u00a0€ · Pendiente de pago.');
+    expect(html).toContain('href="/area-penasagra/pagos/resultado?pago=9"');
+    expect(html).not.toContain('type="radio"');
+  });
+});
+
+describe('Mi membresía: modalidades y resumen antes de pagar (FR-001, FR-002, P27)', () => {
+  it('las modalidades son un grupo de radio con su importe; las no contratables, deshabilitadas con su motivo', () => {
+    const html = vista({ planes: [BASE, { ...COLABORADOR, contratable: false, motivo_no_contratable: 'Esta modalidad no está disponible.' }] });
+    expect(html).toContain('<fieldset class="area-opciones"><legend>Elige tu modalidad</legend>');
+    expect(html.match(/type="radio"/g)).toHaveLength(2);
+    expect(html).toMatch(/<input type="radio" id="modalidad-base"[^>]*aria-describedby="modalidad-base-detalle"[^>]*name="modalidad" value="base"\/>/);
+    expect(html).toContain('<label for="modalidad-base">');
+    expect(texto(html)).toContain('20,00\u00a0€');
+    expect(html).toMatch(/id="modalidad-colaborador" disabled=""/);
+    expect(html).not.toMatch(/id="modalidad-base" disabled=""/);
+    expect(texto(html)).toContain('Esta modalidad no está disponible.');
+    // Sin importe: «Importe pendiente de aprobación» una sola vez, sin euros inventados.
+    const sinImporte = texto(vista({ planes: [{ ...COLABORADOR, importe_centimos: null, contratable: false, motivo_no_contratable: 'Importe pendiente de aprobación.' }] }));
+    expect(sinImporte.match(/Importe pendiente de aprobación/g)).toHaveLength(1);
+    expect(sinImporte).not.toContain('€');
+    // Sin modalidad elegida no hay resumen y el botón está deshabilitado.
+    expect(html).not.toContain('Resumen antes de pagar');
+    expect(html).toMatch(/<button type="submit" class="button" disabled="">/);
+  });
+
+  it('con una modalidad elegida, el resumen con sus seis datos y sin textos de reembolso', () => {
+    const html = vista({}, form({ elegido: 'base' }));
+    const t = texto(html);
+    expect(html).toContain('<h3 id="resumen-pago">Resumen antes de pagar</h3>');
+    expect(html.match(/<dt>/g)).toHaveLength(6);
+    expect(t).toContain('ConceptoCuota anual de socio · Base · Alta');
+    expect(t).toContain('Total20,00\u00a0€');
+    expect(t).toContain('PeriodicidadPago único que cubre doce meses. Sin renovación automática.');
+    expect(t).toContain('EmpiezaEl día en que se confirme el pago.');
+    expect(t).toContain('CobroStripe procesa el cobro; esta web no ve los datos de tu tarjeta.');
+    expect(t).toContain('CondicionesAceptaste las condiciones del Área Peñasagra (versión 2027-01) el 10/01/2027.');
+    expect(t).not.toMatch(SIN_REEMBOLSOS);
+    expect(html).toContain('<button type="submit" class="button">');
+    expect(t).toContain('Continuar al pago');
+  });
+
+  it('una renovación empieza al terminar la vigente', () => {
+    const t = texto(vista({ finalidad: 'cuota_renovacion', inicio_previsto: '2027-12-21T10:32:00.000Z', membresia: { ...SIN_MEMBRESIA, estado: 'activa', numero: 42, plan: { codigo: 'base', nombre: 'Base' }, vigente_hasta: '2027-12-21T10:32:00.000Z' } }, form({ elegido: 'base' })));
+    expect(t).toContain('Cuota anual de socio · Base · Renovación');
+    expect(t).toContain('EmpiezaEl 21/12/2027, 11:32, cuando termina tu anualidad vigente.');
+    expect(t).toContain('N.º de socio 0042 · Base · Activa hasta el 21/12/2027, 11:32.');
+  });
+
+  it('mientras se envía: todo deshabilitado; tras un error: el aviso y «Reintentar»', () => {
+    const enviando = vista({}, form({ elegido: 'base', enviando: true }));
+    expect(enviando).toMatch(/<button type="submit" class="button" disabled="">/);
+    expect(texto(enviando)).toContain('Abriendo la página de pago…');
+    expect(enviando).toMatch(/id="modalidad-base" disabled=""/);
+    const error = vista({}, form({ elegido: 'base', error: 'No se ha podido iniciar el pago. Inténtalo de nuevo.' }));
+    expect(error).toContain('role="alert">No se ha podido iniciar el pago. Inténtalo de nuevo.</p>');
+    expect(texto(error)).toContain('Reintentar');
+  });
+
+  it('la modalidad propuesta: la actual si se puede contratar, o la única contratable', () => {
+    expect(modalidadInicial(DATOS)).toBeNull();
+    expect(modalidadInicial({ ...DATOS, membresia: { ...SIN_MEMBRESIA, plan: { codigo: 'colaborador', nombre: 'Colaborador' } } })).toBe('colaborador');
+    expect(modalidadInicial({ ...DATOS, planes: [BASE, { ...COLABORADOR, contratable: false }] })).toBe('base');
+  });
+
+  it('el estado en una línea', () => {
+    expect(estadoEnUnaLinea(SIN_MEMBRESIA)).toBe('Aún no tienes ninguna membresía.');
+    expect(estadoEnUnaLinea({ ...SIN_MEMBRESIA, estado: 'pendiente' })).toBe('Pendiente de pago.');
+    expect(estadoEnUnaLinea({ ...SIN_MEMBRESIA, estado: 'caducada', caducada_en: '2027-12-21T10:32:00.000Z' })).toBe('Caducó el 21/12/2027, 11:32.');
+  });
+});
+
+describe('inicio: «Hazte socio» y «Renovar» llevan a Mi membresía (SC-001)', () => {
+  it('enlaces y el pago sin terminar', () => {
+    const hazte = renderToStaticMarkup(<HazteSocio planes={{ tipo: 'ok', datos: { planes: [] } }} />);
+    expect(hazte).toContain('<a class="button area-ir-membresia" href="/area-penasagra/membresia">Elegir modalidad</a>');
+    const renovar = renderToStaticMarkup(<Renovar membresia={{ ...SIN_MEMBRESIA, estado: 'caducada', numero: 4 }} />);
+    expect(renovar).toContain('href="/area-penasagra/membresia">Renovar mi cuota</a>');
+    const pendiente = renderToStaticMarkup(<BloqueMembresia membresia={{ ...SIN_MEMBRESIA, estado: 'pendiente' }} />);
+    expect(texto(pendiente)).toContain('Tienes un pago sin terminar');
+    expect(pendiente).toContain('href="/area-penasagra/membresia">Consultar el estado</a>');
   });
 });
