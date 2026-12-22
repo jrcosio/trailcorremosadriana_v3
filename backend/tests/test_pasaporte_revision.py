@@ -222,6 +222,15 @@ def test_pedir_una_aclaracion_y_resolver_sin_respuesta(base, ana, admin_importad
     assert _aprobar(admin_importado, pedida, fila_de(base, "101"), 2).status_code == 200
 
 
+@pytest.mark.parametrize(("nueva", "queda"), [(None, NOTA), ("Otra nota", "Otra nota"), ("", None)])
+def test_la_nota_interna_se_conserva_se_cambia_o_se_borra(base, ana, admin_importado, nueva, queda):
+    pedida = pedir(base, ana, "101")
+    _decidir(admin_importado, pedida, "pedir_aclaracion", motivo="¿Tu club?", nota_interna=NOTA)
+    campos = {} if nueva is None else {"nota_interna": nueva}
+    f = _aprobar(admin_importado, pedida, fila_de(base, "101"), 2, **campos).json()
+    assert f["nota_interna"] == queda
+
+
 def test_con_una_version_anterior_no_se_decide(base, ana, admin_importado):
     pedida = pedir(base, ana, "101")
     _decidir(admin_importado, pedida, "pedir_aclaracion", motivo="¿Tu club?")

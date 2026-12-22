@@ -19,14 +19,18 @@
  * última vez que funcionó cada uno; y los cobros fallidos entre las cuotas del periodo.
  *
  * Feature 018 · US7 (FR-029): cuántas empresas están habilitadas y cuántas ventajas se ven ahora.
+ *
+ * Feature 019 (FR-047): quién puede usar el Pasaporte, y las solicitudes y vinculaciones que esperan.
  */
 import { useState, type FormEvent } from 'react';
-import { Activity, BellRing, CalendarClock, CalendarRange, CalendarX, ChevronRight, CircleAlert, CirclePause, CircleX, ClipboardPen, CreditCard, Gift, Hourglass, IdCard, MailCheck, MailWarning, Receipt, Send, Store, TicketPercent, UserCheck, UserMinus, UserPlus, UserX, Users, type LucideIcon } from 'lucide-react';
+import { Activity, BellRing, BookUser, CalendarClock, CalendarRange, CalendarX, ChevronRight, CircleAlert, CirclePause, CircleX, ClipboardPen, CreditCard, Gift, Hourglass, IdCard, MailCheck, MailWarning, Receipt, RefreshCw, Send, Store, TicketPercent, UserCheck, UserMinus, UserPlus, UserX, Users, type LucideIcon } from 'lucide-react';
 import { euros } from '@/area/lib/formato';
-import { consulta, type Indicador, type IndicadorPagos, type OrigenAnualidad, type ProcesoPanel, type ResumenArea, type ResumenAvisos, type ResumenCuotas, type ResumenSocios, type ResumenVentajas } from './lib/api';
+import { consulta, type Indicador, type IndicadorPagos, type OrigenAnualidad, type ProcesoPanel, type ResumenArea, type ResumenAvisos, type ResumenCuotas, type ResumenPasaporte, type ResumenSocios, type ResumenVentajas } from './lib/api';
 import { RUTA_VENTAJAS } from './lib/ventajas';
+import { RUTA_VINCULACIONES } from './lib/vinculaciones';
 import { ESTADOS_PAGOS, fechaHora } from './lib/formato';
 import { Cargando, ErrorCarga, useDatosPanel } from './comun';
+import { RUTA_AJUSTES } from './Ajustes';
 import { RUTA_AVISOS } from './Avisos';
 import { RUTA_INCIDENCIAS } from './Incidencias';
 import { RUTA_PAGOS } from './Pagos';
@@ -41,9 +45,9 @@ export function enlaceIndicador(i: Indicador): string {
   return RUTA_SOCIOS + consulta(i.filtro);
 }
 
-/** Dirección del listado (pagos, socios, incidencias, avisos o ventajas) que reproduce un indicador. */
+/** Dirección del listado (pagos, socios, incidencias, avisos, ventajas o vinculaciones) que reproduce un indicador. */
 export function enlaceCuotas(i: IndicadorPagos): string {
-  const rutas = { socios: RUTA_SOCIOS, incidencias: RUTA_INCIDENCIAS, avisos: RUTA_AVISOS, ventajas: RUTA_VENTAJAS, pagos: RUTA_PAGOS };
+  const rutas = { socios: RUTA_SOCIOS, incidencias: RUTA_INCIDENCIAS, avisos: RUTA_AVISOS, ventajas: RUTA_VENTAJAS, vinculaciones: RUTA_VINCULACIONES, pagos: RUTA_PAGOS };
   const ruta = rutas[i.listado ?? 'pagos'];
   const filtro: Record<string, string | number> = {};
   for (const [clave, valor] of Object.entries(i.filtro)) filtro[clave] = String(valor);
@@ -276,6 +280,31 @@ export function EmpresasYVentajas({ v }: { v: ResumenVentajas }) {
   );
 }
 
+const ACCESO_PASAPORTE: Record<ResumenPasaporte['acceso'], string> = {
+  cerrado: 'Está cerrado: los corredores aún no lo pueden usar.',
+  cuentas: 'Está abierto a todas las cuentas con el correo verificado.',
+  socios: 'Está abierto solo para los socios.',
+};
+
+/** Lo que espera a la administración en el Pasaporte (feature 019, FR-047). */
+export function Pasaporte({ p }: { p: ResumenPasaporte }) {
+  return (
+    <section className="admin-card area-admin-procesos" aria-labelledby="pasaporte-titulo">
+      <div className="admin-card-head">
+        <h3 id="pasaporte-titulo">Pasaporte</h3>
+        <BookUser size={20} aria-hidden="true" />
+      </div>
+      <p>
+        {ACCESO_PASAPORTE[p.acceso]} <a href={RUTA_AJUSTES}>Cambiarlo en los ajustes</a>
+      </p>
+      <div className="admin-stat-grid area-admin-avisos-grid">
+        <TarjetaCuotas titulo="Solicitudes pendientes" indicador={p.pendientes} Icono={BookUser} />
+        <TarjetaCuotas titulo="Vinculaciones en revisión" indicador={p.en_revision} Icono={RefreshCw} />
+      </div>
+    </section>
+  );
+}
+
 export function VistaResumen({ r, onPeriodo }: { r: ResumenArea; onPeriodo?: (p: Periodo) => void }) {
   const tarjetas = [
     ['Cuentas registradas', r.cuentas.total, Users, CUENTAS],
@@ -295,6 +324,7 @@ export function VistaResumen({ r, onPeriodo }: { r: ResumenArea; onPeriodo?: (p:
       <AltasDelPeriodo s={r.socios} onPeriodo={onPeriodo} />
       {r.cuotas && <CuotasDelPeriodo c={r.cuotas} periodo={r.socios.periodo} />}
       <EmpresasYVentajas v={r.ventajas} />
+      <Pasaporte p={r.pasaporte} />
       <AvisosYProcesos avisos={r.avisos} procesos={r.procesos} />
       <div className="admin-stat-grid">
         {tarjetas.map(([titulo, n, Icono, href]) => (

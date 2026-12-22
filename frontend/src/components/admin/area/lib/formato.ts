@@ -91,6 +91,15 @@ const ACCIONES: Record<string, string> = {
   'ventaja.actualizada': 'Ventaja modificada',
   'ventaja.publicada': 'Ventaja publicada',
   'ventaja.despublicada': 'Ventaja despublicada',
+  // Feature 019 (FR-023).
+  'vinculo.solicitado': 'Vinculación solicitada',
+  'vinculo.respondido': 'Aclaración respondida',
+  'vinculo.aprobado': 'Vinculación aprobada',
+  'vinculo.aclaracion_pedida': 'Aclaración pedida',
+  'vinculo.rechazado': 'Vinculación rechazada',
+  'vinculo.confirmado': 'Vinculación confirmada de nuevo',
+  'vinculo.retirado': 'Vinculación retirada',
+  'vinculos.en_revision': 'Vinculaciones en revisión',
 };
 
 /** Nombre legible de una acción auditada; si no se conoce, su código. */

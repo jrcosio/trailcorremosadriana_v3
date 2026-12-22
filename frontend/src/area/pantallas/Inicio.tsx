@@ -21,9 +21,12 @@
  *
  * Feature 018: bajo el carnet, las ventajas que puede usar (US3), pedidas aparte; quien no es socio
  * ve en su lugar una invitación (US5).
+ *
+ * Feature 019: avisa si una solicitud del Pasaporte espera respuesta (FR-012), y su destino es un
+ * enlace cuando está abierto.
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { MailWarning } from 'lucide-react';
+import { MailWarning, MessageCircleQuestionMark } from 'lucide-react';
 import Carnet from '../componentes/Carnet';
 import Destinos from '../componentes/Destinos';
 import Estado from '../componentes/Estado';
@@ -38,12 +41,13 @@ import { euros, fechaHoraPeninsular, numeroSocio } from '../lib/formato';
 import { pago as pedirPago, RUTA_MIS_PAGOS, rutaResultado, type PagoCorredor, type PagoResultado } from '../lib/pagos';
 import { RUTA_MEMBRESIA, TEXTOS_RENOVACION, textoIntento, type Renovacion } from '../lib/renovacion';
 import { almacenLocal, guardarPista, type EstadoSesion } from '../lib/sesion';
-import { TEXTOS } from '../lib/textos';
+import { RUTA_PASAPORTE, TEXTOS_PASAPORTE } from '../lib/pasaporte';
+import { destinosCon, TEXTOS } from '../lib/textos';
 import type { Directorio } from '../lib/ventajas';
 
 export type { CuentaYo };
 
-export function InicioSinSesion() {
+export function InicioSinSesion({ pasaporte = false }: { pasaporte?: boolean }) {
   return (
     <>
       <CabeceraArea titulo={TEXTOS.area} descripcion={TEXTOS.presentacion} />
@@ -61,7 +65,7 @@ export function InicioSinSesion() {
           </div>
         </div>
         <h2 className="area-subtitulo">{TEXTOS.queEncontraras}</h2>
-        <Destinos />
+        <Destinos destinos={destinosCon(pasaporte)} />
       </CuerpoArea>
     </>
   );
@@ -81,6 +85,22 @@ export function AvisoVerificacion() {
         </a>
       </p>
     </section>
+  );
+}
+
+/** Una solicitud del Pasaporte espera su respuesta (feature 019, FR-012). No se envía correo. */
+export function AvisoPasaporte({ porResponder }: { porResponder: number }) {
+  if (porResponder === 0) return null;
+  return (
+    <div className="info-bar area-aviso">
+      <MessageCircleQuestionMark aria-hidden="true" />
+      <p>
+        {porResponder === 1 ? TEXTOS_PASAPORTE.esperaTuRespuesta : TEXTOS_PASAPORTE.esperanTuRespuesta}{' '}
+        <a className="text-link" href={`${RUTA_PASAPORTE}#solicitudes`}>
+          {TEXTOS_PASAPORTE.irAlPasaporte}
+        </a>
+      </p>
+    </div>
   );
 }
 
@@ -482,12 +502,13 @@ export function InicioConSesion({ yo, onCerrar, cerrando = false, error = '' }: 
         </div>
         <ErrorFormulario mensaje={error} />
         {!yo.verificada && <AvisoVerificacion />}
+        <AvisoPasaporte porResponder={yo.pasaporte.por_responder} />
         <div className="area-rejilla">
           <ResumenPerfil yo={yo} />
           <BloqueMembresia membresia={yo.membresia} renovacion={yo.renovacion} />
         </div>
         <h2 className="area-subtitulo">{TEXTOS.seccionesArea}</h2>
-        <Destinos />
+        <Destinos destinos={destinosCon(yo.pasaporte.abierto)} />
       </CuerpoArea>
     </>
   );
@@ -541,6 +562,6 @@ function InicioConCuenta() {
   );
 }
 
-export default function Inicio({ sesion }: { sesion: Pick<EstadoSesion, 'autenticada'> }) {
-  return sesion.autenticada ? <InicioConCuenta /> : <InicioSinSesion />;
+export default function Inicio({ sesion }: { sesion: Pick<EstadoSesion, 'autenticada' | 'pasaporte'> }) {
+  return sesion.autenticada ? <InicioConCuenta /> : <InicioSinSesion pasaporte={sesion.pasaporte} />;
 }

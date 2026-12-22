@@ -12,11 +12,13 @@ import Inicio from './pantallas/Inicio';
 import Invitacion from './pantallas/Invitacion';
 import Membresia from './pantallas/Membresia';
 import MisPagos from './pantallas/MisPagos';
+import Pasaporte from './pantallas/Pasaporte';
 import Perfil from './pantallas/Perfil';
 import Recuperar from './pantallas/Recuperar';
 import Registro from './pantallas/Registro';
 import ResultadoPago from './pantallas/ResultadoPago';
 import Verificacion from './pantallas/Verificacion';
+import VincularParticipacion from './pantallas/VincularParticipacion';
 import { destinoSeguro, INICIO_AREA, rutaAcceso } from './lib/destino';
 import { consultarSesion, pistaInicial, type EstadoSesion } from './lib/sesion';
 import { TEXTOS } from './lib/textos';
@@ -109,6 +111,9 @@ const PANTALLAS: Record<string, Pantalla> = {
   membresia: { privada: true, mostrar: () => <Membresia /> },
   pagos: { privada: true, mostrar: () => <MisPagos /> },
   'pagos/resultado': { privada: true, mostrar: () => <ResultadoPago /> },
+  // Feature 019: existen también con el Pasaporte cerrado, y lo dicen.
+  pasaporte: { privada: true, verificada: true, mostrar: () => <Pasaporte /> },
+  'pasaporte/vincular': { privada: true, verificada: true, mostrar: () => <VincularParticipacion /> },
 };
 
 /** Clave de `PANTALLAS`: el resto de la ruta tras `/area-penasagra`, de uno o dos segmentos. */

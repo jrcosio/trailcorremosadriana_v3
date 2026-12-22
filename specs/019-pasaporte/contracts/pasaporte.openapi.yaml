@@ -167,7 +167,7 @@ paths:
                 resultado_id: {type: integer, description: Obligatorio al aprobar}
                 evidencia: {type: boolean, description: '`true` obligatorio al aprobar'}
                 motivo: {type: string, description: '3–500; obligatorio al pedir aclaración y al rechazar. Lo lee el solicitante'}
-                nota_interna: {type: string, maxLength: 500}
+                nota_interna: {type: string, maxLength: 500, description: Si no llega se conserva la que había; vacía la borra.}
                 version: {type: integer}
       responses:
         '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Solicitud'}}}}

@@ -5,6 +5,7 @@
  */
 import { apiFetch } from '@/lib/api';
 import { interpretar, MENSAJE_RED, type Resultado } from '@/area/lib/api';
+import type { AccesoPasaporte } from '@/area/lib/pasaporte';
 
 export type { Resultado };
 
@@ -115,6 +116,8 @@ export type ResumenArea = {
   procesos: ProcesoPanel[];
   /** Feature 018 · US7 (FR-029). */
   ventajas: ResumenVentajas;
+  /** Feature 019 (FR-047). */
+  pasaporte: ResumenPasaporte;
 };
 
 // ── Socios, anualidades, planes e invitaciones (feature 014; contracts/admin-socios.openapi.yaml) ──
@@ -371,7 +374,7 @@ export type PaginaIncidencias = { total: number; incidencias: IncidenciaPago[] }
 export type EstadoFiltroPago = EstadoPago | 'abierto' | 'en_revision' | 'cobrado';
 
 /** Indicador de dinero o de avisos del resumen: su total, su importe y el listado que lo reproduce. */
-export type IndicadorPagos = { total: number; importe_centimos?: number; filtro: Record<string, string | number | boolean>; listado?: 'pagos' | 'socios' | 'incidencias' | 'avisos' | 'ventajas' };
+export type IndicadorPagos = { total: number; importe_centimos?: number; filtro: Record<string, string | number | boolean>; listado?: 'pagos' | 'socios' | 'incidencias' | 'avisos' | 'ventajas' | 'vinculaciones' };
 
 export type ResumenCuotas = {
   cobradas: IndicadorPagos;
@@ -424,6 +427,8 @@ export type AjustesPanel = {
   dias_aviso: number[];
   aviso_caducidad: boolean;
   horas_alerta: number;
+  /** Feature 019 (FR-001): quién usa el Pasaporte. */
+  pasaporte_acceso: AccesoPasaporte;
   horario: { desde: string; hasta: string };
   version: number;
   actualizado_en: string;
@@ -436,6 +441,9 @@ export type PlantillaPanel = PlantillaFila & { bloques: BloquePlantilla[]; pie: 
 /** Un proceso periódico y su alerta, si lleva demasiado sin terminar bien (FR-037, FR-038). */
 export type ProcesoPanel = { nombre: string; titulo: string; ultimo_exito_en: string | null; ultimo_error: string | null; retrasado: boolean; alerta: string | null };
 export type ResumenAvisos = { en_cola: IndicadorPagos; fallidos: IndicadorPagos };
+
+/** Lo que espera a la administración en el Pasaporte, y quién lo puede usar (feature 019). */
+export type ResumenPasaporte = { acceso: AccesoPasaporte; pendientes: IndicadorPagos; en_revision: IndicadorPagos };
 
 /** Empresas habilitadas y ventajas que se ven ahora; lo demás, en `lib/ventajas.ts` (feature 018). */
 export type ResumenVentajas = { empresas_habilitadas: IndicadorPagos; visibles: IndicadorPagos };

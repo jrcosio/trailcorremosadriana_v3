@@ -85,7 +85,7 @@ def decidir(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Aprobar, pedir una aclaración o rechazar (FR-016, FR-018 a FR-020)."""
-    quien, nota = sesion.administrador_id, datos.nota_interna or None
+    quien, nota = sesion.administrador_id, datos.nota_interna
     try:
         if datos.decision == "aprobar":
             vinculos.aprobar(

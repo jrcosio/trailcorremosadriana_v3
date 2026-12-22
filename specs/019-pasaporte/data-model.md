@@ -113,7 +113,7 @@ pruebas quedan fuera de cada suma.
 | `resultado_id` | entero; de la clasificación de esa prueba | fila de la clasificación |
 | `evidencia` | `true` al aprobar y confirmar | evidencia de la organización |
 | `motivo` | 3–500 al rechazar, pedir aclaración o retirar | texto para el solicitante |
-| `nota_interna` | hasta 500; vacía = nula | nota interna |
+| `nota_interna` | hasta 500; ausente = se conserva, vacía = se borra | nota interna |
 | `pasaporte_acceso` | uno de los tres | acceso al Pasaporte |
 
 Los textos se recortan. El dorsal no admite saltos; ninguno admite otros caracteres de control.

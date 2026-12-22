@@ -635,6 +635,12 @@ def _resolver(solicitud: SolicitudVinculo, estado: str, admin_id: int, motivo: s
     solicitud.resuelta_en = ahora_utc()
 
 
+def _anotar(solicitud: SolicitudVinculo, nota: str | None) -> None:
+    """Sin nota se conserva la que había; una vacía la borra."""
+    if nota is not None:
+        solicitud.nota_interna = nota.strip() or None
+
+
 def aprobar(
     db: Session,
     solicitud_id: int,
@@ -670,7 +676,7 @@ def aprobar(
         )
     )
     _resolver(solicitud, "aprobada", admin_id, None)
-    solicitud.nota_interna = nota or solicitud.nota_interna
+    _anotar(solicitud, nota)
     solicitud.version += 1
     _auditar(db, "administrador", admin_id, "vinculo.aprobado", solicitud, evidencia=True)
     _guardar_vinculo(db)
@@ -685,7 +691,7 @@ def pedir_aclaracion(
         raise Conflicto(ACLARACION_PEDIDA)
     db.add(AclaracionVinculo(solicitud_id=solicitud.id, pregunta=pregunta, pedida_por=admin_id))
     solicitud.estado = "requiere_informacion"
-    solicitud.nota_interna = nota or solicitud.nota_interna
+    _anotar(solicitud, nota)
     solicitud.version += 1
     _auditar(db, "administrador", admin_id, "vinculo.aclaracion_pedida", solicitud)
     db.flush()
@@ -697,7 +703,7 @@ def rechazar(
     motivo = _texto_para_solicitante(texto)
     solicitud = _solicitud_abierta(db, solicitud_id, version)
     _resolver(solicitud, "rechazada", admin_id, motivo)
-    solicitud.nota_interna = nota or solicitud.nota_interna
+    _anotar(solicitud, nota)
     solicitud.version += 1
     _auditar(db, "administrador", admin_id, "vinculo.rechazado", solicitud)
     db.flush()

@@ -8,7 +8,8 @@ export const CLAVE_PISTA = 'penasagra_area';
 
 export type Pista = { activa: boolean; autenticada: boolean };
 export type CuentaResumen = { nombre: string; verificada: boolean };
-export type EstadoSesion = { activa: boolean; autenticada: boolean; cuenta?: CuentaResumen; condicionesPendientes: boolean };
+/** `pasaporte`: si está abierto (feature 019, R18); lo usan los destinos y las clasificaciones. */
+export type EstadoSesion = { activa: boolean; autenticada: boolean; cuenta?: CuentaResumen; condicionesPendientes: boolean; pasaporte?: boolean };
 
 type Almacen = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -73,8 +74,8 @@ export async function estadoDesde(r: Response): Promise<EstadoSesion | null> {
     await r.text().catch(() => '');
     return r.status === 404 ? { activa: false, autenticada: false, condicionesPendientes: false } : null;
   }
-  const j = (await r.json()) as { autenticada?: boolean; cuenta?: CuentaResumen; condiciones_pendientes?: boolean };
-  return { activa: true, autenticada: Boolean(j.autenticada), cuenta: j.cuenta, condicionesPendientes: Boolean(j.condiciones_pendientes) };
+  const j = (await r.json()) as { autenticada?: boolean; cuenta?: CuentaResumen; condiciones_pendientes?: boolean; pasaporte?: boolean };
+  return { activa: true, autenticada: Boolean(j.autenticada), cuenta: j.cuenta, condicionesPendientes: Boolean(j.condiciones_pendientes), pasaporte: Boolean(j.pasaporte) };
 }
 
 let enCurso: Promise<EstadoSesion | null> | null = null;

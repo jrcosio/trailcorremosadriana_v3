@@ -4,3 +4,7 @@
  */
 export const ROTULO_AREA = 'Área Peñasagra';
 export const ROTULO_MI_AREA = 'Mi área';
+
+/** Enlace del aviso final de las clasificaciones (feature 019, FR-041). */
+export const PREGUNTA_PASAPORTE = '¿Has corrido con nosotros?';
+export const ENLACE_PASAPORTE = 'Lleva tu resultado a tu Pasaporte';

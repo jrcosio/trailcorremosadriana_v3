@@ -9,6 +9,10 @@ import { mapClassification, parseCsv } from '@/lib/classifications';
 import { etiquetaSubida, informacionDe, invitacionVacia, nombreLista } from '@/lib/textosPanel';
 import { concepto, DESTINOS, ESTADOS_PAGO, TEXTOS } from '@/area/lib/textos';
 import { SECCIONES_AREA } from '@/components/admin/area/secciones';
+import { CAUSAS_EN_PAUSA, ESTADOS_SOLICITUD, siguientePaso, TEXTOS_PASAPORTE } from '@/area/lib/pasaporte';
+import { ENLACE_PASAPORTE, PREGUNTA_PASAPORTE } from '@/area/lib/rotulos';
+import { ACCESOS_PASAPORTE } from '@/components/admin/area/Ajustes';
+import { DECISIONES, FALTA_EVIDENCIA, FALTA_FILA, FALTA_TEXTO, LO_LEERA, motivoSinClasificacion, NO_BASTA, SITUACIONES, SOLO_ADMINISTRACION } from '@/components/admin/area/lib/vinculaciones';
 import { TEXTOS_VERIFICADOR, textoLimite } from '@/area/pantallas/Verificador';
 import { textoCondiciones, textoInicio } from '@/area/pantallas/Membresia';
 import { errorFiltros, SIN_FILTROS, textoExportar } from '@/components/admin/area/Socios';
@@ -99,6 +103,18 @@ describe('Área Peñasagra: textos visibles (FR-049)', () => {
     ...Object.values(TEXTOS),
     ...DESTINOS.flatMap((d) => [d.titulo, d.descripcion]),
     ...SECCIONES_AREA.flatMap((s) => [s.titulo, s.descripcion]),
+    // Feature 019: el Pasaporte del corredor y su revisión en el panel.
+    ...Object.values(TEXTOS_PASAPORTE),
+    ...Object.values(ESTADOS_SOLICITUD),
+    ...Object.values(CAUSAS_EN_PAUSA),
+    ...(['pendiente', 'requiere_informacion', 'aprobada', 'rechazada'] as const).map((estado) => siguientePaso({ estado, en_revision: false })),
+    siguientePaso({ estado: 'aprobada', en_revision: true }),
+    PREGUNTA_PASAPORTE,
+    ENLACE_PASAPORTE,
+    ...ACCESOS_PASAPORTE.flatMap(([, titulo, texto]) => [titulo, texto]),
+    ...Object.values(SITUACIONES),
+    ...Object.values(DECISIONES).flatMap((x) => Object.values(x)),
+    ...[FALTA_FILA, FALTA_EVIDENCIA, FALTA_TEXTO, NO_BASTA, LO_LEERA, SOLO_ADMINISTRACION, motivoSinClasificacion(null) ?? ''],
     // Feature 014 · US3: el verificador no usa `TEXTOS` del área (research R19).
     ...Object.values(TEXTOS_VERIFICADOR),
     textoLimite(1),

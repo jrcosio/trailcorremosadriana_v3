@@ -501,3 +501,120 @@ p.area-enlaces{font-size:.875rem}
 .area-admin-imagen .form-help{display:block;margin-top:8px}
 .area-admin-vista-previa .area-ventajas{max-width:560px;margin-top:18px;padding:4px 22px 22px;background:var(--paper);border:1px solid var(--line);border-radius:4px}
 .area-admin-vista-previa>.status-pill{margin-top:14px}
+
+/*
+ * Feature 019 · Pasaporte (US1, US4, US5 y US8): cifras, tabla que por debajo de 1000 px se lee
+ * como fichas, las que no cuentan, marcas y solicitudes. Nada depende solo del color.
+ */
+.area-oculto{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.area-pasaporte{display:grid;gap:24px;min-width:0;justify-items:start}
+.area-pasaporte>*{min-width:0;width:100%}
+.area-pasaporte>.button{width:auto}
+.area-pasaporte .area-subtitulo{margin:12px 0 14px}
+.area-pasaporte>.info-bar,.area-cuerpo>.area-aviso.info-bar{margin-bottom:0}
+.area-cuerpo>.area-aviso.info-bar{margin-bottom:24px}
+.area-aviso.info-bar .text-link{padding:0;white-space:normal}
+.area-intro{max-width:70ch;margin:0 0 16px}
+.area-estado-accion{margin-top:24px}
+.area-cifras{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0}
+.area-cifras>div{padding:20px 22px;background:var(--paper);border:1px solid var(--line);border-radius:4px;min-width:0}
+.area-cifras dt{font-size:.875rem;font-weight:700;color:var(--muted)}
+.area-cifras dd{margin:6px 0 0}
+.area-cifras strong{display:block;font-family:var(--heading);font-size:2.25rem;line-height:1.1;color:var(--forest);overflow-wrap:anywhere}
+.area-cifras small{display:block;margin-top:6px;font-size:.8125rem;line-height:1.5;color:var(--muted)}
+.area-tabla{width:100%;border-collapse:collapse;font-size:.9375rem}
+.area-tabla th,.area-tabla td{padding:14px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;line-height:1.5}
+.area-tabla thead th{font-size:.8125rem;color:var(--muted);border-bottom:2px solid var(--forest)}
+.area-tabla tbody th{color:var(--forest)}
+.area-tabla small{display:block;font-size:.8125rem;font-weight:400;color:var(--muted)}
+.area-tabla td{font-variant-numeric:tabular-nums}
+.area-diploma .text-link{min-height:44px;margin:-10px 0;padding:0;border:0;background:none;color:var(--orange-dark);text-align:left;cursor:pointer;white-space:normal}
+.area-diploma .text-link[aria-disabled]{color:var(--muted);cursor:progress}
+.area-diploma .text-link svg{flex:0 0 auto}
+.area-pausa{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.area-pausa li{padding:16px 18px;border:1px solid var(--line);border-left:3px solid var(--muted);border-radius:4px;overflow-wrap:anywhere}
+.area-pausa li>span{display:block;margin-top:4px;color:var(--muted);font-size:.9375rem;line-height:1.6}
+.area-marcas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+.area-marca{padding:20px 22px;background:#fff;border:1px solid var(--line);border-radius:4px;min-width:0}
+.area-marca h3{font-size:1.5rem;margin-bottom:8px}
+.area-marca ol{list-style:none;margin:14px 0 0;padding:0}
+.area-marca li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 16px;padding:10px 0;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.area-marca small{font-size:.875rem;color:var(--muted)}
+.area-solicitudes{scroll-margin-top:100px}
+.area-solicitudes>ul{list-style:none;margin:0;padding:0;display:grid;gap:18px}
+.area-solicitud{padding:20px 22px;background:#fff;border:1px solid var(--line);border-radius:4px;min-width:0}
+.area-solicitud-espera{border-color:var(--orange);box-shadow:0 0 0 1px var(--orange)}
+.area-solicitud h3{font-size:1.5rem;margin-bottom:6px}
+.area-solicitud h3:focus{outline:none}
+.area-solicitud-estado{margin:0 0 14px}
+.area-etiqueta-estado{display:inline-block;padding:3px 12px;font-size:.8125rem;font-weight:800;line-height:1.5;border:1px solid var(--line);border-radius:999px;color:var(--forest);background:var(--paper)}
+.area-solicitud dl{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:8px 20px;margin:0}
+.area-solicitud dt{font-weight:700}
+.area-solicitud dd{margin:0;min-width:0;overflow-wrap:anywhere;color:var(--forest)}
+.area-texto-libre{white-space:pre-line;overflow-wrap:anywhere}
+.area-conversacion{margin-top:16px;padding:14px 16px;background:var(--paper);border-left:3px solid var(--line)}
+.area-conversacion p{margin:0;font-size:.9375rem;line-height:1.6}
+.area-conversacion p+p{margin-top:4px}
+.area-conversacion .area-texto-libre{color:var(--forest)}
+.area-conversacion .area-texto-libre+p{margin-top:14px}
+.area-respuesta{margin-top:18px}
+.area-respuesta .button{margin-top:0}
+.area-enviado>p+p{margin-top:12px}
+@media (max-width:1000px){
+  .area-cifras{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .area-tabla,.area-tabla tbody{display:block}
+  .area-tabla thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .area-tabla tbody{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
+  .area-tabla tbody tr{display:flex;flex-direction:column;padding:18px 20px;background:#fff;border:1px solid var(--line);border-radius:4px;min-width:0}
+  .area-tabla tbody th,.area-tabla tbody td{border:0;padding:5px 0;min-width:0}
+  .area-tabla tbody th{order:-1;font-family:var(--heading);font-size:1.5rem;line-height:1.2;padding-bottom:10px}
+  .area-tabla tbody th small{font-family:var(--body);margin-top:4px}
+  .area-tabla tbody td{display:grid;grid-template-columns:minmax(0,110px) minmax(0,1fr);gap:4px 14px;overflow-wrap:anywhere}
+  .area-tabla tbody td:before{content:attr(data-rotulo);font-weight:700;color:var(--muted)}
+}
+@media (max-width:480px){
+  .area-cifras{gap:12px}
+  .area-cifras>div{padding:16px}
+  .area-cifras strong{font-size:1.75rem}
+  .area-solicitud{padding:18px 16px}
+  .area-solicitud dl{grid-template-columns:minmax(0,1fr);gap:2px}
+  .area-solicitud dd{margin-bottom:10px}
+}
+/* Panel: vinculaciones, la ficha con sus filas y el contraste, y el acceso en los ajustes (US2, US3 y US7). */
+.area-admin-vinculaciones td{vertical-align:top}
+.area-admin-vinculaciones td small{white-space:normal;max-width:none;overflow-wrap:anywhere}
+.area-admin-vinculaciones td:first-child{min-width:200px}
+.area-admin-ficha .area-conversacion{margin-top:18px}
+.area-admin-ficha .area-conversacion p{font-size:.875rem}
+.area-admin-resultado>h4,.area-admin-otras>h4{margin:24px 0 8px;font-size:.9375rem}
+.area-admin-resultado>h3+h4{margin-top:4px}
+.area-admin-resultado>p{font-size:.875rem;overflow-wrap:anywhere}
+.area-admin-resultado>p.info-bar{margin:0 0 18px}
+.area-admin-filas{border:0;padding:0;margin:16px 0;min-width:0;display:grid;gap:10px}
+.area-admin-filas>legend{padding:0;margin-bottom:10px;font-size:.875rem;font-weight:700;color:var(--forest)}
+.area-admin-filas label{display:flex;align-items:flex-start;gap:12px;min-height:44px;margin:0;padding:12px 14px;border:1px solid var(--line);border-radius:4px;cursor:pointer}
+.area-admin-filas label:has(input:checked){border-color:var(--orange);box-shadow:0 0 0 1px var(--orange)}
+.area-admin-filas label:has(input:disabled){background:var(--paper);cursor:not-allowed}
+.area-admin-filas label:has(input:focus-visible),.area-admin-acceso label:has(input:focus-visible){outline:3px solid #eea17d;outline-offset:2px}
+.area-admin-filas input[type=radio]{flex:none;width:20px;height:20px;margin:1px 0 0;accent-color:var(--orange-dark)}
+.area-admin-filas label>span{min-width:0;overflow-wrap:anywhere;font-size:.875rem;line-height:1.5}
+.area-admin-filas small,.area-admin-acceso small{display:block;margin-top:2px;font-size:.8125rem;font-weight:400;line-height:1.6;color:var(--muted)}
+.area-admin-filas p{margin:6px 0 0;font-size:.8125rem}
+.area-admin-filas p a,.area-admin-otras a,.area-admin-ficha .area-admin-datos dd a,.area-admin-procesos>p a{color:var(--orange-dark);font-weight:700;text-decoration:underline}
+.area-admin-buscar-fila{margin-top:22px}
+.area-admin-buscar-fila>label{margin:0 0 8px}
+.area-admin-buscar-fila .admin-search{max-width:none}
+.area-admin-buscar-fila>.form-help{margin:12px 0 0}
+.area-admin-contraste th[scope=row]{text-align:left}
+.area-admin-contraste td{overflow-wrap:anywhere}
+.area-admin-cambia>*{background:#fff8f1}
+.area-admin-cambia strong{color:var(--orange-dark)}
+.area-admin-otras ul{list-style:none;margin:0;padding:0;font-size:.875rem;line-height:1.9}
+.area-admin-decidir form{margin-top:18px}
+.area-admin-decidir .area-admin-elegida{font-size:.875rem;margin:0 0 12px;overflow-wrap:anywhere}
+.area-admin-decidir .area-casilla{margin:0 0 18px}
+.area-admin-decidir form+.button,.area-admin-decidir>p+.button{margin-top:12px}
+.area-admin-decidir>.area-campo{margin-top:22px}
+.area-admin-decidir>.area-admin-aviso-accion>*{margin:18px 0 0}
+.area-admin-acceso{margin:0}
+.area-admin-acceso label{align-items:flex-start;padding:12px 14px}
