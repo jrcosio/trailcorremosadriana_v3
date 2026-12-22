@@ -6,11 +6,15 @@
 import { Eye, LockKeyhole } from 'lucide-react';
 import '@/styles/area.css';
 import Ajustes from './Ajustes';
+import AltaEmpresa from './AltaEmpresa';
 import Auditoria from './Auditoria';
 import Avisos from './Avisos';
 import Cuentas from './Cuentas';
 import EditorPlan from './EditorPlan';
+import EditorVentaja from './EditorVentaja';
+import EmpresasVentajas from './EmpresasVentajas';
 import FichaCuenta from './FichaCuenta';
+import FichaEmpresa from './FichaEmpresa';
 import FichaPago from './FichaPago';
 import FichaSocio from './FichaSocio';
 import Incidencias from './Incidencias';
@@ -20,6 +24,7 @@ import Plantilla from './Plantilla';
 import Resumen from './Resumen';
 import Socios from './Socios';
 import { CON_FICHA, seccionArea } from './secciones';
+import { pantallaVentajas, type PantallaVentajas } from './lib/ventajas';
 
 type Props = { path: string; previewOnly: boolean; areaActiva: boolean; onSinSesion: () => void };
 
@@ -35,21 +40,32 @@ function Aviso({ titulo, texto, demostracion = false }: { titulo: string; texto:
   );
 }
 
+/** Las pantallas de «Empresas y ventajas» (feature 018): una ventaja cuelga de su empresa. */
+function Ventajas({ pantalla: p, onSinSesion }: { pantalla: PantallaVentajas; onSinSesion: () => void }) {
+  if (p.tipo === 'alta') return <AltaEmpresa onSinSesion={onSinSesion} />;
+  if (p.tipo === 'empresa') return <FichaEmpresa key={p.empresa} id={p.empresa} onSinSesion={onSinSesion} />;
+  if (p.tipo === 'listado') return <EmpresasVentajas onSinSesion={onSinSesion} />;
+  const ventaja = p.tipo === 'ventaja' ? p.ventaja : null;
+  return <EditorVentaja key={`${p.empresa}/${ventaja}`} empresa={p.empresa} ventaja={ventaja} onSinSesion={onSinSesion} />;
+}
+
 export default function AreaAdmin({ path, previewOnly, areaActiva, onSinSesion }: Props) {
-  const [, , , ruta, id, ...resto] = path.split('/');
+  const [, , , ruta, id, segundo, ...resto] = path.split('/');
   const seccion = seccionArea(ruta);
   if (previewOnly) return <Aviso demostracion titulo="Vista de diseño" texto="Las secciones del Área Peñasagra trabajan con cuentas reales, así que aquí no se consultan ni se guardan datos. Entra en el panel real para usarlas." />;
   if (!areaActiva) return <Aviso titulo="Esta sección no está disponible." texto="El Área Peñasagra está apagada en este servidor." />;
   // Solo la ficha o el editor llevan un segmento más (`socios/<id>`, `cuentas/<id>`,
-  // `planes/<id>`; feature 014; `pagos/<id>`, feature 015; `ajustes/<plantilla>`, feature 017);
-  // cualquier otra ruta no existe.
-  const sobra = resto.some(Boolean) || Boolean(id && !(seccion && CON_FICHA.includes(seccion.ruta)));
-  if (!seccion || sobra) return <Aviso titulo="Esta sección no existe." texto="Elige Resumen, Socios, Cuentas, Cuotas y pagos, Incidencias, Planes, Auditoría, Avisos o Ajustes del área en la barra lateral." />;
+  // `planes/<id>`; feature 014; `pagos/<id>`, feature 015; `ajustes/<plantilla>`, feature 017), y
+  // las ventajas, otro más (`ventajas/<empresa>/<ventaja>`, feature 018); cualquier otra ruta no existe.
+  const ventajas = seccion?.ruta === 'ventajas' ? pantallaVentajas(id, segundo) : null;
+  const sobra = resto.some(Boolean) || Boolean(segundo && !ventajas) || Boolean(id && !(seccion && CON_FICHA.includes(seccion.ruta)));
+  if (!seccion || sobra || (seccion.ruta === 'ventajas' && !ventajas)) return <Aviso titulo="Esta sección no existe." texto="Elige Resumen, Socios, Cuentas, Cuotas y pagos, Incidencias, Planes, Empresas y ventajas, Auditoría, Avisos o Ajustes del área en la barra lateral." />;
   if (seccion.ruta === 'cuentas') return id ? <FichaCuenta key={id} id={id} onSinSesion={onSinSesion} /> : <Cuentas onSinSesion={onSinSesion} />;
   if (seccion.ruta === 'socios') return id ? <FichaSocio key={id} id={id} onSinSesion={onSinSesion} /> : <Socios onSinSesion={onSinSesion} />;
   if (seccion.ruta === 'pagos') return id ? <FichaPago key={id} id={id} onSinSesion={onSinSesion} /> : <Pagos onSinSesion={onSinSesion} />;
   if (seccion.ruta === 'incidencias') return <Incidencias onSinSesion={onSinSesion} />;
   if (seccion.ruta === 'planes') return id ? <EditorPlan key={id} id={id} onSinSesion={onSinSesion} /> : <Planes onSinSesion={onSinSesion} />;
+  if (ventajas) return <Ventajas pantalla={ventajas} onSinSesion={onSinSesion} />;
   if (seccion.ruta === 'auditoria') return <Auditoria onSinSesion={onSinSesion} />;
   if (seccion.ruta === 'avisos') return <Avisos onSinSesion={onSinSesion} />;
   if (seccion.ruta === 'ajustes') return id ? <Plantilla key={id} nombre={id} onSinSesion={onSinSesion} /> : <Ajustes onSinSesion={onSinSesion} />;

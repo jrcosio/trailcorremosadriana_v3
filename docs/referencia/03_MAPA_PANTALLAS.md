@@ -67,6 +67,7 @@ las excluye.
 |---|---|---|
 | Inicio del área (cinco destinos) | `/area-penasagra` | 013 US3 · [lámina 01](../socios/imagen_mockup/01-cuenta.png) |
 | Inicio del área · bloque de membresía: carnet con «Ampliar QR», «Hazte socio», «Renovar» o aviso de suspensión | `/area-penasagra` | 014 US2 · [lámina 02](../socios/imagen_mockup/02-carnet.png) |
+| Inicio del área · «Ventajas» debajo del carnet, por empresa, con su detalle y «Ver código»; a quien no es socio, una invitación | `/area-penasagra` | 018 US3 y US5 · [lámina 02](../socios/imagen_mockup/02-carnet.png) |
 | Acceso | `/area-penasagra/acceso` | US3 |
 | Registro | `/area-penasagra/registro` | US1 · [lámina 01](../socios/imagen_mockup/01-cuenta.png) |
 | Verificación del correo | `/area-penasagra/verificacion` | US2 y US6 |
@@ -86,7 +87,7 @@ En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (013 US8; la 014 añ
 
 | Pantalla | URL | Referencia |
 |---|---|---|
-| Resumen del área (con el bloque de socios, las altas y las cuotas del periodo, el estado de los pagos, los avisos y la salud de los procesos, con su alerta) | `/admin/area-penasagra` | 013 US8, 014 US8, 015 US7 y US9, y 017 US8 |
+| Resumen del área (con el bloque de socios, las altas y las cuotas del periodo, el estado de los pagos, las empresas y ventajas a la vista, los avisos y la salud de los procesos, con su alerta) | `/admin/area-penasagra` | 013 US8, 014 US8, 015 US7 y US9, 017 US8 y 018 US7 |
 | Socios · listado (filtros en la dirección y exportación CSV) | `/admin/area-penasagra/socios` | 014 US5 |
 | Socios · ficha (anualidades, renovación automática con «Resincronizar», sus avisos con «Reenviar un aviso», suspender, reactivar, regenerar el carnet y revocar) | `/admin/area-penasagra/socios/:id` | 014 US1, US5, US6 y US9, 016 US8 y 017 US6 |
 | Cuentas · listado (con «Crear cuenta e invitar») | `/admin/area-penasagra/cuentas` | 013 US8 y 014 US10 |
@@ -96,6 +97,10 @@ En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (013 US8; la 014 añ
 | Cuotas y pagos · listado (filtros en la dirección y exportación CSV) | `/admin/area-penasagra/pagos` | 015 US7 · [lámina 09](../socios/imagen_mockup/09-gestion.png) |
 | Cuotas y pagos · ficha del pago (solo lectura: referencias, lo devuelto, la disputa, avisos e incidencias) | `/admin/area-penasagra/pagos/:id` | 015 US7 y US8, y 016 US7 |
 | Incidencias (con «Resolver» y nota) | `/admin/area-penasagra/incidencias` | 015 US7 y US8 |
+| Empresas y ventajas · los dos listados (filtros en la dirección) | `/admin/area-penasagra/ventajas` y `?vista=ventajas` | 018 US1 y US7 · [lámina 10](../socios/imagen_mockup/10-configuracion.png) |
+| Empresas y ventajas · añadir una empresa (un colaborador que ya está o una nueva) | `/admin/area-penasagra/ventajas/nueva` | 018 US1 |
+| Empresas y ventajas · ficha de la empresa (dos interruptores, sus ventajas y «Archivar la empresa») | `/admin/area-penasagra/ventajas/:id` | 018 US1 y US4 · [lámina 12](../socios/imagen_mockup/12-editores.png) |
+| Empresas y ventajas · editor de una ventaja, con vista previa y publicación | `/admin/area-penasagra/ventajas/:id/nueva` y `/admin/area-penasagra/ventajas/:id/:ventaja` | 018 US2 |
 | Auditoría | `/admin/area-penasagra/auditoria` | 013 US8 |
 | Avisos (en cola, fallidos, enviados y omitidos; filtros en la dirección y «Reintentar») | `/admin/area-penasagra/avisos` | 017 US6 |
 | Ajustes del área (días de aviso, aviso al caducar, horas de la alerta y lista de plantillas) | `/admin/area-penasagra/ajustes` | 017 US7 |

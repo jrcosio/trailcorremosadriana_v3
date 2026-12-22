@@ -17,6 +17,7 @@ from app.api import (
     admin_area_pagos,
     admin_area_planes,
     admin_area_socios,
+    admin_area_ventajas,
     admin_carreras,
     admin_clasificaciones,
     admin_contacto,
@@ -29,6 +30,7 @@ from app.api import (
     area_cuenta,
     area_membresia,
     area_pagos,
+    area_ventajas,
     area_verificar,
     clasificaciones,
     contenido,
@@ -171,6 +173,35 @@ ETIQUETAS_POR_RUTA = {
     "/api/admin/entidades/": {"image": "logotipo", "url": "web de la entidad"},
     "/api/area/": ETIQUETAS_AREA,
     "/api/admin/area/": ETIQUETAS_AREA,
+    # Feature 018: el contacto es el de la empresa, y el código, el que presenta el socio.
+    "/api/admin/area/empresas": {
+        "entidad_id": "colaborador",
+        "logo": "logotipo",
+        "web": "enlace web",
+        "publicada_web": "logotipo en la web pública",
+        "version_web": "versión",
+        "direccion": "dirección",
+        "correo": "correo de contacto",
+        "telefono": "teléfono de contacto",
+        "orden": "orden",
+        "habilitada": "habilitada en el área",
+        "archivada": "archivada",
+    },
+    "/api/admin/area/ventajas": {
+        "empresa": "empresa",
+        "empresa_id": "empresa",
+        "titulo": "título",
+        "tipo_beneficio": "tipo de beneficio",
+        "valor": "beneficio",
+        "condiciones": "condiciones",
+        "ambito": "dónde se aplica",
+        "imagen": "imagen",
+        "modalidad": "modalidad",
+        "desde": "primer día",
+        "hasta": "último día",
+        "orden": "orden",
+        "publicada": "publicada",
+    },
 }
 
 
@@ -295,6 +326,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_area_pagos.router)
     # Feature 017: avisos, ajustes y plantillas del panel.
     app.include_router(admin_area_avisos.router)
+    # Feature 018: ventajas del socio y empresas y ventajas del panel.
+    app.include_router(area_ventajas.router)
+    app.include_router(admin_area_ventajas.router)
     return app
 
 

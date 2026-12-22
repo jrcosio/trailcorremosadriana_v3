@@ -4,12 +4,57 @@
 
 ## Punto de continuidad
 
-- **Estado**: features 001–011 y 013–017 terminadas y fusionadas en `main`. La 013 y la 014 se
-  fusionaron el 2026-12-21; la 015, la 016 y la 017, el 2026-12-22. Repositorio publicado en `origin`
+- **Estado**: features 001–011 y 013–018 terminadas y fusionadas en `main`. La 013 y la 014 se
+  fusionaron el 2026-12-21; de la 015 a la 018, el 2026-12-22. Repositorio publicado en `origin`
   (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
   `016-renovacion-automatica` y `017-avisos-vencimiento`, el 2026-12-22.
-- **Feature activa**: ninguna. La última es la 017; sigue la 018 cuando el propietario lo pida.
+- **Feature activa**: ninguna. La última es la 018; sigue la 019 cuando el propietario lo pida.
+- **018-ventajas-colaboradores ✅** (rama `018-ventajas-colaboradores`, fusionada en `main` con `--no-ff` el
+  2026-12-22, **sin push**): empresas colaboradoras y ventajas para socios. Ciclo SDD completo:
+  - Preparación ✅: rama desde `main` limpio (`d4bfb40`). Línea base, la del cierre de la 017: pytest 1858,
+    vitest 1002, ruff (229 archivos), typecheck y build. Referencias previas en `frontend/capturas/`:
+    - `antes-018`: 44 capturas públicas, sin desbordamiento;
+    - `logo-antes-018.json`: 90 vistas de la cabecera y el pie;
+    - `panel-antes-018.json`: acceso a 7 anchos y barra lateral en 8 ventanas;
+    - `antes-018-area`: 44 capturas del área y del panel a 360, 768, 1024 y 1440 px;
+    - axe del panel: 0 incumplimientos en 105 vistas.
+
+    Las verificaciones del panel usaron una cuenta temporal `verificacion018`, retirada en el cierre
+    (T046).
+  - `specify` ✅: US1–US7, FR-001–FR-038 y SC-001–SC-010. MVP: US1–US4.
+  - `clarify` ✅: sin preguntas. Las cuatro decisiones de la ficha §13 se cierran con su recomendación (qué
+    ve quien no es socio, imagen opcional, código tras «Ver código» y sin aviso al publicar). El
+    propietario puede cambiarlas.
+  - `plan` ✅: `research.md` (R1–R20), `data-model.md`, dos contratos, `quickstart.md` y `plan.md`, con el
+    Constitution Check sin violaciones.
+  - `checklist` ✅: seguridad y privacidad (24). La revisión del autor corrigió antes en la spec 5 huecos.
+  - `tasks` ✅ (46 tareas en 10 fases) y `analyze` ✅ (0 críticos; una contradicción y 3 huecos corregidos).
+  - `implement` ✅:
+    - Base ✅: migración `0016_ventajas` (`fichas_colaborador` y `ventajas`), la regla de visibilidad en un
+      solo sitio y el servicio.
+    - US1 y US2 ✅: sección «Empresas y ventajas» del panel, con alta, ficha, dos interruptores
+      independientes (logotipo en la web y habilitada en el área), editor de ventajas y vista previa.
+    - US3 y US5 ✅: las ventajas debajo del carnet, solo para socios vigentes y de su modalidad; invitación
+      para quien no lo es, sin datos.
+    - US4 y US6 ✅: retirada en la consulta siguiente por las cuatro vías; `/api/content` no cambia.
+    - US7 ✅: listados con búsqueda, filtros y páginas; números en el resumen; un colaborador con ficha no se
+      borra desde «Colaboradores» y se explica.
+    - `verificar-area-ventajas.mjs` ✅: los trece puntos del quickstart sin fallos en 37 s, axe 0 en 85
+      vistas y datos como estaban.
+    - Regresión ✅ (T041): lo aprobado no cambia; en el área, solo lo previsto (el bloque de ventajas, el
+      Resumen y una opción más en la barra lateral). Al no poder borrar algo, el diálogo del panel se cierra:
+      antes tapaba el aviso.
+    - Revisión del código ✅ (T044): 4 hallazgos, corregidos con su prueba. Se perdía lo escrito mientras
+      subía una imagen y mientras se guardaba, se podía guardar con la imagen a medio subir y un teléfono
+      «(+34)…» se marcaba sin el «+».
+  - `converge` ✅ (T045): sin tareas nuevas.
+  - **Cierre ✅** (T046): `verificacion018` retirada con sus sesiones; la base local queda como antes, con la
+    migración `0016_ventajas` aplicada y sin empresas ni ventajas.
+  - Pruebas finales: pytest 2016, vitest 1051, ruff (245 archivos), typecheck y build. Detalle en «Pruebas
+    ejecutadas».
+  - Pendiente del propietario: las empresas y ventajas reales, que se ponen desde el panel
+    (`docs/operacion.md` §20), y confirmar las cuatro decisiones cerradas con su recomendación.
 - **017-avisos-vencimiento ✅** (rama `017-avisos-vencimiento`, fusionada en `main` con `--no-ff` y
   subida a `origin` el 2026-12-22): recordatorios de la cuota, su histórico y las tareas programadas del
   servidor. Ciclo SDD completo:
@@ -1329,7 +1374,7 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Empezar la **018-ventajas-colaboradores** cuando el propietario lo pida, con el ciclo del §3 de
+  1. Empezar la **019-pasaporte** cuando el propietario lo pida, con el ciclo del §3 de
      `docs/socios/ROADMAP.md`. Lo que necesita de la asociación figura en ese roadmap, §5.
      Antes de encender los pagos en producción, la asociación ha de aprobar:
      - la cuota real de cada modalidad;
@@ -1347,10 +1392,10 @@
 
 | Estado | Features |
 |---|---|
-| Terminadas | 0, 001–011 y 013–017 |
-| Siguiente | 018-ventajas-colaboradores (Área Peñasagra: empresas y ventajas para socios) |
+| Terminadas | 0, 001–011 y 013–018 |
+| Siguiente | 019-pasaporte (Área Peñasagra: vinculación revisada, historial y diploma) |
 | En pausa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
-| Pendientes | 019–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
+| Pendientes | 020–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
 
 ## Decisiones tomadas
 
@@ -1649,6 +1694,11 @@
 | 2026-12-22 | 017 | Revisión del código (T059) y fallo de la regresión: una prueba por hallazgo, 9 nuevas | Fallaban antes de corregir; después, todas correctas |
 | 2026-12-22 | 017 | Suite final (T058): pytest completo en 12 grupos, ruff, vitest, typecheck, build, `probar-tareas.sh` y shellcheck | pytest **1858 passed**, vitest **1002**, ruff correcto (229 archivos), typecheck y build correctos, 17 de 17 y shellcheck sin avisos |
 | 2026-12-22 | 017 | Cierre (T061): retirar `verificacion017` y comprobar | `administradores` solo con `admin`; sus 75 sesiones borradas en cascada, sin archivos subidos; base sin cuentas del área, socios, pagos, avisos, correos ni auditoría; `ajustes_area` con los valores iniciales; `git merge --no-ff` a `main`, sin push |
+| 2026-12-22 | 018 | Verificación en navegador (T040): `verificar-area-ventajas.mjs` | 0 fallos, axe 0 y sin desbordamiento en 85 vistas, 37 s; de cero a la primera ventaja publicada, 9 s; datos y API como estaban |
+| 2026-12-22 | 018 | Regresión (T041): `verificar-rutas`, `-accesibilidad`, `-panel --comparar`, `-panel-aa`, `-logo --comparar`, los seis `-area-*` anteriores, y capturas frente a `antes-018` y `antes-018-area` | Rutas 106/108 (los 2 fallos conocidos de `/noticias`: la noticia sigue despublicada); axe 0 en 25 rutas y en 111 vistas del panel; cabecera y pie sin cambios; la barra lateral pasa de 20 a 21 opciones; cuentas 57/57, membresía 51/51, pagos 53/53, renovación 25/25, `worker` 5/5 y avisos 8/8. Capturas públicas 44/44 idénticas; en el área cambia el Resumen y, en las demás, solo el QR, los números y las horas de los datos de prueba |
+| 2026-12-22 | 018 | Revisión del código (T044): 4 hallazgos en las pantallas | Corregidos, con 2 pruebas nuevas, un caso más en otra y tres comprobaciones en el navegador |
+| 2026-12-22 | 018 | Suite final (T043): pytest completo en 12 grupos, ruff, vitest, typecheck y build | pytest **2016 passed**, vitest **1051**, ruff correcto (245 archivos), typecheck y build correctos (fragmento principal 306,05 kB) |
+| 2026-12-22 | 018 | Cierre (T046): retirar `verificacion018` y comprobar | `administradores` solo con `admin`; sus 48 sesiones borradas en cascada; 74 archivos y 8 entidades, como antes; base sin empresas, ventajas, cuentas del área, socios, correos ni auditoría; `git merge --no-ff` a `main`, sin push |
 
 ## Bloqueos
 

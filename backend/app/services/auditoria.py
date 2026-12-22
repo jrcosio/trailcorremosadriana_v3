@@ -4,14 +4,14 @@
 tampoco queda. Los datos son mínimos y nunca llevan correos, contraseñas, huellas ni enlaces.
 """
 
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Administrador, Auditoria
-from app.services.fechas import MADRID
+from app.services.fechas import inicio_de_dia
 
 # Quién consta en el panel cuando no lo hizo una persona (feature 016): «Resuelta por el sistema».
 EL_SISTEMA = "el sistema"
@@ -40,11 +40,6 @@ def registrar(
     )
 
 
-def _inicio_dia(dia: date) -> datetime:
-    """Medianoche peninsular de `dia` como instante UTC."""
-    return datetime.combine(dia, time(0, 0), tzinfo=MADRID).astimezone(UTC)
-
-
 def listar(
     db: Session,
     *,
@@ -68,9 +63,9 @@ def listar(
     if actor_tipo:
         condiciones.append(Auditoria.actor_tipo == actor_tipo)
     if desde:
-        condiciones.append(Auditoria.creado_en >= _inicio_dia(desde))
+        condiciones.append(Auditoria.creado_en >= inicio_de_dia(desde))
     if hasta:
-        condiciones.append(Auditoria.creado_en < _inicio_dia(hasta + timedelta(days=1)))
+        condiciones.append(Auditoria.creado_en < inicio_de_dia(hasta + timedelta(days=1)))
     total = db.scalar(select(func.count()).select_from(Auditoria).where(*condiciones)) or 0
     filas = db.scalars(
         select(Auditoria)

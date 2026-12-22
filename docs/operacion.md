@@ -696,3 +696,39 @@ siguiente vuelta.
   horas de la alerta. Valen desde la siguiente vuelta. Las plantillas se pueden ver, no editar.
 
 Reintentar, reenviar y cambiar los ajustes quedan en Auditoría.
+
+## 20. Área Peñasagra: empresas y ventajas para socios (feature 018)
+
+Todo se hace desde el panel, en **Área Peñasagra → Empresas y ventajas**. No hay nada que programar en
+el servidor ni variables nuevas: solo la migración `0016_ventajas`, que `deploy.sh` aplica como las demás.
+
+**Añadir una empresa**: se elige un colaborador que ya está en la web o se crea una empresa nueva, que
+aparece también en «Colaboradores», sin publicar. Nace sin habilitar. En su ficha hay dos interruptores
+que no dependen uno del otro:
+
+| Interruptor | Qué cambia |
+|---|---|
+| Logotipo en la web pública | Si cualquier visitante lo ve en la portada y en «Patrocinadores y colaboradores» |
+| Habilitada en el área | Si los socios ven sus ventajas publicadas |
+
+**Una ventaja se ve** solo si se cumple todo a la vez: la empresa está habilitada, la ventaja está
+publicada, hoy está entre su primer y su último día (los dos incluidos, hora peninsular) y la cuota
+vigente del socio es de la modalidad elegida. Si falta algo, el panel dice qué. No hay que esperar a
+ninguna tarea: el cambio vale desde la siguiente vez que el socio abre su inicio.
+
+| Para retirar | Qué hacer |
+|---|---|
+| Una ventaja | «Despublicar», o ponerle último día |
+| Todas las de una empresa, por un tiempo | Apagar «Habilitada en el área» |
+| Una empresa que ya no colabora | «Archivar la empresa». Al recuperarla, vuelve sin habilitar |
+
+- **Borrar**: ni las empresas del área ni las ventajas se borran. Un colaborador con ficha tampoco se
+  puede eliminar desde «Colaboradores»: el panel lo explica.
+- **Archivar no toca la web pública**: si el logotipo está publicado, sigue ahí hasta que se apague su
+  interruptor.
+- **El código** solo lo reciben los socios que pueden usar la ventaja, y lo ven al pulsar «Ver código».
+  No sale en los listados del panel ni en Auditoría. **Las imágenes** sí son públicas para quien tenga su
+  dirección: el código no debe ir en la foto.
+- **El contacto de la empresa** (correo, teléfono y dirección) lo ven los socios: hay que poner solo el
+  que la empresa quiera dar.
+- Las altas y los cambios quedan en Auditoría.

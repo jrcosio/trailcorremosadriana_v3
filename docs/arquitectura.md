@@ -1,6 +1,6 @@
 # Arquitectura
 
-Estado a 2026-12-22 (features 001–011, ajustes de la 012 y features 013 a 017 del Área Peñasagra). Las decisiones detalladas y sus alternativas están en el
+Estado a 2026-12-22 (features 001–011, ajustes de la 012 y features 013 a 018 del Área Peñasagra). Las decisiones detalladas y sus alternativas están en el
 `research.md` de cada feature (`specs/NNN-*/`). Operación y despliegue: `docs/operacion.md`.
 
 ## Procesos
@@ -397,6 +397,33 @@ Quinta feature del área, sobre la cola de correo de la 013. Decisiones detallad
 - **Frontend**: `Avisos.tsx`, `BloqueAvisos.tsx` (en la ficha del socio), `Ajustes.tsx` y `Plantilla.tsx`
   en `components/admin/area/`, y la alerta y la salud en `Resumen.tsx`.
 - **Verificación**: `frontend/scripts/verificar-area-avisos.mjs` e `infra/scripts/probar-tareas.sh`.
+
+## Área Peñasagra: empresas y ventajas para socios (feature 018)
+
+Sexta feature del área, sobre los colaboradores de la web (006) y la membresía (014). Decisiones
+detalladas en `specs/018-ventajas-colaboradores/research.md`.
+
+- **Principio**: que una ventaja se vea se decide en cada petición, con un solo instante para las fechas y
+  la membresía. No hay estados guardados que caducar ni tarea que los cambie.
+- **Datos** (migración `0016_ventajas`, aditiva y con `downgrade`):
+  - `fichas_colaborador`: la parte privada de una empresa, una por colaborador (`entidades`). El nombre,
+    el logotipo, la web y si está publicada siguen en `entidades`; así `/api/content` no cambia. La FK es
+    `RESTRICT`: un colaborador con ficha no se borra (409 con explicación);
+  - `ventajas`: el beneficio con sus condiciones, fechas, modalidad (`plan_id`, vacía para todas),
+    código y `version`.
+- **Servicio** `ventajas.py`: `estado_sql` es la única regla de visibilidad; la usan el directorio del
+  socio, los listados, los filtros, el resumen y la vista previa. Además, las altas, la edición y el
+  archivado, con auditoría de los nombres de los campos, nunca del código.
+- **Privacidad**: `GET /api/area/yo/ventajas` responde 403 sin datos a quien no es socio vigente. Las
+  páginas públicas y los listados del panel no llevan códigos, y la búsqueda no los mira.
+- **Orden de los bloqueos**: entidad → ficha → ventaja.
+- **API**: `/api/area/yo/ventajas` y, bajo `/api/admin/area`, `/empresas` (con `/disponibles`) y
+  `/ventajas` (con `/{id}/vista-previa`). Contratos en `specs/018-ventajas-colaboradores/contracts/`.
+- **Frontend**: `area/componentes/Ventajas.tsx` pinta el directorio del socio y también la vista previa
+  del panel. En `components/admin/area/`: `EmpresasVentajas.tsx`, `AltaEmpresa.tsx`, `FichaEmpresa.tsx`,
+  `EditorVentaja.tsx` y `CampoImagen.tsx`. El inicio pide las ventajas aparte del carnet: si fallan, el
+  carnet se ve.
+- **Verificación**: `frontend/scripts/verificar-area-ventajas.mjs`.
 
 ## Cierre para el lanzamiento (feature 011)
 

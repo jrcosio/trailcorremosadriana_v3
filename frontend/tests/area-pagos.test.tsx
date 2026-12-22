@@ -118,9 +118,9 @@ describe('textos de los pagos (data-model «Estado en palabras» y «Valores der
 });
 
 describe('panel: secciones del Área Peñasagra (feature 015, research R18)', () => {
-  it('orden Resumen, Socios, Cuentas, Cuotas y pagos, Incidencias, Planes y Auditoría (la 017 añade dos al final)', () => {
-    expect(SECCIONES_AREA.map((s) => s.menu).slice(0, 7)).toEqual(['Resumen', 'Socios', 'Cuentas', 'Cuotas y pagos', 'Incidencias', 'Planes', 'Auditoría']);
-    expect(CON_FICHA).toEqual(['socios', 'cuentas', 'pagos', 'planes', 'ajustes']);
+  it('orden Resumen, Socios, Cuentas, Cuotas y pagos, Incidencias, Planes y Auditoría (la 017 añade dos al final; la 018, Empresas y ventajas)', () => {
+    expect(SECCIONES_AREA.map((s) => s.menu).filter((m) => m !== 'Empresas y ventajas').slice(0, 7)).toEqual(['Resumen', 'Socios', 'Cuentas', 'Cuotas y pagos', 'Incidencias', 'Planes', 'Auditoría']);
+    expect(CON_FICHA).toEqual(['socios', 'cuentas', 'pagos', 'planes', 'ventajas', 'ajustes']);
     expect(seccionArea('pagos')?.titulo).toBe('Cuotas y pagos');
     expect(seccionArea('incidencias')?.titulo).toBe('Incidencias');
   });
@@ -1017,6 +1017,7 @@ describe('US7.8: bloque «Cuotas del periodo» del resumen (FR-046)', () => {
       cuotas: CUOTAS,
       avisos: { en_cola: cero, fallidos: cero },
       procesos: [],
+      ventajas: { empresas_habilitadas: cero, visibles: cero },
     };
     const html = renderToStaticMarkup(<VistaResumen r={r} />);
     expect(html.indexOf('Altas de socios del periodo')).toBeLessThan(html.indexOf('Cuotas del periodo'));
