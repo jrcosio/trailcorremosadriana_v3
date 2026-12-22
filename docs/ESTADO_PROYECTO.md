@@ -7,11 +7,11 @@
 - **Estado**: features 001–011 y 013–017 terminadas y fusionadas en `main`. La 013 y la 014 se
   fusionaron el 2026-12-21; la 015, la 016 y la 017, el 2026-12-22. Repositorio publicado en `origin`
   (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
-  `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe` y
-  `016-renovacion-automatica`, el 2026-12-22.
+  `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
+  `016-renovacion-automatica` y `017-avisos-vencimiento`, el 2026-12-22.
 - **Feature activa**: ninguna. La última es la 017; sigue la 018 cuando el propietario lo pida.
-- **017-avisos-vencimiento ✅** (rama `017-avisos-vencimiento`, fusionada en `main` con `--no-ff` el
-  2026-12-22, **sin push**): recordatorios de la cuota, su histórico y las tareas programadas del
+- **017-avisos-vencimiento ✅** (rama `017-avisos-vencimiento`, fusionada en `main` con `--no-ff` y
+  subida a `origin` el 2026-12-22): recordatorios de la cuota, su histórico y las tareas programadas del
   servidor. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`9b2f398`). Línea base: pytest 1578, vitest 970, ruff (202
     archivos), typecheck y build (fragmento principal 304,54 kB). Referencias previas:
@@ -57,7 +57,8 @@
       dejar su dirección en la cola; y reenviar el alta podía decir «renovación».
   - `converge` ✅ (T060): sin tareas nuevas.
   - **Cierre ✅** (T061): `verificacion017` retirada con sus sesiones y su contraseña borrada; la base local
-    queda como antes, con la migración `0015_avisos` aplicada y sus ajustes iniciales.
+    queda como antes, con la migración `0015_avisos` aplicada y sus ajustes iniciales. `main` y la rama, subidas a
+    `origin` después, a petición del propietario.
   - Pruebas finales: pytest 1858, vitest 1002, ruff (229 archivos), typecheck, build, `probar-tareas.sh` 17
     de 17 y shellcheck. Detalle en «Pruebas ejecutadas».
   - **En local, el resumen del área muestra la alerta «Avisos de la cuota»**: es lo previsto, porque en
