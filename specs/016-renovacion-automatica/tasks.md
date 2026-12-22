@@ -187,8 +187,8 @@ Playwright con axe detrás de Caddy y **validación obligatoria con Stripe en mo
 
 - [X] T060 Escribir `frontend/scripts/verificar-area-renovacion.mjs`, nivel sin Stripe (`quickstart.md`, FR-055), con las tres pulsaciones de SC-005 y los datos devueltos a su estado, y ejecutarlo
 - [X] T061 [P] Añadir los textos nuevos a `frontend/tests/ortografia.test.tsx`
-- [ ] T062 Regresión completa: pytest, vitest, ruff, typecheck, build (la web pública no crece), rutas, accesibilidad, `verificar-area*.mjs`, `verificar-panel*.mjs`, y capturas frente a `antes-016` y `antes-016-area` (FR-056)
-- [ ] T063 [P] Comprobar el área apagada y que `GET /api/content` no cambia (FR-054), y que ninguna respuesta ni registro contiene secretos, correos o nombres (FR-051, FR-053, SC-011)
+- [X] T062 Regresión completa: pytest, vitest, ruff, typecheck, build (la web pública no crece), rutas, accesibilidad, `verificar-area*.mjs`, `verificar-panel*.mjs`, y capturas frente a `antes-016` y `antes-016-area` (FR-056)
+- [X] T063 [P] Comprobar el área apagada y que `GET /api/content` no cambia (FR-054), y que ninguna respuesta ni registro contiene secretos, correos o nombres (FR-051, FR-053, SC-011)
 
 ---
 
