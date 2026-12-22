@@ -161,6 +161,15 @@ def test_puesto_de_categoria_en_tres_clasificaciones(base):
         (1, "Descalificada", False),
         (1, "DSQ", False),
         (1, " no  clasificado ", False),
+        (1, "Descalificado (art. 7)", False),
+        (1, "DNF km 20", False),
+        (1, "D.N.F.", False),
+        (1, "NP", False),
+        (1, "No finalizó", False),
+        (1, "Fuera de tiempo", False),
+        (1, "Finalizado - descalificada", False),
+        (1, "Finalizado en categoría popular", True),
+        (1, "Retransmisión", True),
         (None, "", False),
         (None, "Finalizado", False),
         (None, "Retirado", False),
@@ -314,6 +323,19 @@ def test_marcas_solo_entre_recorridos_equivalentes(base, ana, cliente_ana):
             ],
         }
     ]
+
+
+def test_un_tiempo_a_cero_es_un_tiempo_que_falta(base, ana, cliente_ana):
+    """El chip falló: ni mejor marca, ni diferencia, ni un «00:00:00» (FR-029 y FR-030)."""
+    _edicion(base, ana, 2024, _fila("00:00:00"))
+    _edicion(base, ana, 2025, _fila("03:00:00"))
+    datos = cliente_ana.get(RUTA).json()
+    assert datos["marcas"] == []
+    assert [(p["anio"], p["tiempo"], p["ritmo"]) for p in datos["participaciones"]] == [
+        (2025, "03:00:00", 400.0),
+        (2024, "", None),
+    ]
+    assert datos["resumen"]["pruebas"] == 2
 
 
 def test_con_un_solo_tiempo_no_hay_marca(base, ana, cliente_ana):

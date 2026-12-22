@@ -168,11 +168,11 @@ description: "Tareas de implementación de la feature 019-pasaporte"
 
 - [X] T047 Añadir el ajuste a `frontend/src/components/admin/area/Ajustes.tsx` con lo que significa cada valor (FR-001) y el bloque «Pasaporte» al resumen en `backend/app/api/admin_area_socios.py` y `Resumen.tsx` (FR-047), con sus pruebas (SC-010)
 - [X] T048 Escribir `frontend/scripts/verificar-area-pasaporte.mjs` con los quince puntos de `quickstart.md` y ejecutarlo: 0 fallos, axe 0, sin desbordamiento, los estados de FR-049 y datos como estaban; medir SC-001 y SC-002 en el recorrido
-- [ ] T049 Regresión: `verificar-rutas`, `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-logo`, `verificar-clasificaciones` y los `verificar-area-*.mjs` anteriores; capturas de antes y después (FR-050, SC-011)
+- [X] T049 Regresión: `verificar-rutas`, `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-logo`, `verificar-clasificaciones` y los `verificar-area-*.mjs` anteriores; capturas de antes y después (FR-050, SC-011)
 - [X] T050 [P] Documentación: `docs/operacion.md`, `docs/desarrollo.md`, `docs/arquitectura.md` y el mapa de pantallas
-- [ ] T051 Suite completa: pytest, ruff, typecheck, vitest y build, con sus resultados en el seguimiento
-- [ ] T052 Revisión del código de la rama y corrección de los hallazgos, cada uno con su prueba
-- [ ] T053 `converge`: contrastar el código con `spec.md`, `plan.md` y `tasks.md`
+- [X] T051 Suite completa: pytest, ruff, typecheck, vitest y build, con sus resultados en el seguimiento
+- [X] T052 Revisión del código de la rama y corrección de los hallazgos, cada uno con su prueba
+- [X] T053 `converge`: contrastar el código con `spec.md`, `plan.md` y `tasks.md`
 - [ ] T054 Cierre: retirar `verificacion019` y sus sesiones, comprobar que la base local queda como estaba (con la migración `0017`), seguimiento final y merge `--no-ff` a `main`, sin push
 
 ---
@@ -199,3 +199,9 @@ T048 ni T049.
 2. **Completo**: US7 y US8.
 3. **Descubrible**: US9.
 4. **Cierre**: verificación, regresión, revisión, `converge` y merge.
+
+---
+
+## Phase 13: Convergence
+
+- [X] T055 Probar por la API, en `backend/tests/test_pasaporte_correccion.py`, el expediente cuya prueba se ha borrado tras retirar su clasificación: la ficha y el Pasaporte conservan edición y nombre, no se puede confirmar ni aprobar, y sí retirar o rechazar, per caso límite «Prueba borrada del sistema» y T034 (partial)

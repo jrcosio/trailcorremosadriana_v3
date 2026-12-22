@@ -225,6 +225,8 @@ async function crearCuenta(nombre) {
   return { id: Number(psql(`UPDATE cuentas SET correo_verificado_en = now() WHERE correo = ${literal(correo)} RETURNING id`).split('\n')[0]), correo, nombre };
 }
 
+const importar = (anio, csv, ...mas) => dockerCon(['compose', 'exec', '-T', 'api', 'python', '-m', 'app.cli', 'importar-clasificacion', '--carrera', SLUG, '--edicion', String(anio), '--titulo', `${PRUEBA} · ${anio}`, '--archivo', 'ficticia.csv', '--publicar', ...mas], csv);
+
 /** La prueba en las dos ediciones, con la misma distancia, y sus dos clasificaciones publicadas. */
 async function sembrarPrueba() {
   psql(
@@ -234,7 +236,6 @@ async function sembrarPrueba() {
       `INSERT INTO carreras_edicion (carrera_id, edicion_id, km, desnivel, precio, imagen) SELECT c.id, e.id, 27, 1700, '0 €', '/reused/logos/logo1.webp' FROM carreras c, ediciones e WHERE c.slug = ${literal(SLUG)} AND e.anio IN (${ANTIGUA}, ${NUEVA})`,
     ].join('; '),
   );
-  const importar = (anio, csv) => dockerCon(['compose', 'exec', '-T', 'api', 'python', '-m', 'app.cli', 'importar-clasificacion', '--carrera', SLUG, '--edicion', String(anio), '--titulo', `${PRUEBA} · ${anio}`, '--archivo', 'ficticia.csv', '--publicar'], csv);
   await Promise.all([importar(ANTIGUA, CSV_ANTIGUA), importar(NUEVA, CSV_NUEVA)]);
 }
 
@@ -527,6 +528,20 @@ async function revisa(pg, area, carla) {
   c.que(contraste.includes('Ha cambiado: tiempo, puesto.'), `no señala las diferencias: ${contraste}`);
   c.que((await pg.locator('input[name="vinculo-fila"]:checked').count()) === 0, 'la fila propuesta viene elegida');
   await revisar(pg, 'ficha en revisión');
+
+  // Se importa otra vez con la ficha abierta: las filas encontradas ya no existen, y recargar las renueva.
+  const primera = pg.locator('.area-admin-buscar-fila label:has-text("Ficticia Primera") input');
+  await pg.fill('#vinculo-buscar', 'primera');
+  await primera.check();
+  await pg.check('#vinculo-evidencia');
+  await importar(NUEVA, CSV_CORREGIDA, '--sustituir');
+  await boton(pg, 'Confirmar el resultado').click();
+  await boton(pg, 'Recargar los datos').waitFor();
+  const renovadas = pg.waitForResponse('**/filas?**', { timeout: 5000 }).catch(() => null);
+  await boton(pg, 'Recargar los datos').click();
+  c.que(await renovadas, 'al recargar, la búsqueda sigue con las filas de antes');
+  await primera.waitFor();
+  c.que(!(await primera.isChecked()) && !(await pg.isChecked('#vinculo-evidencia')), 'al recargar queda algo elegido');
   await pg.check('.area-admin-resultado > .area-admin-filas input[name="vinculo-fila"]');
   await pg.check('#vinculo-evidencia');
   await boton(pg, 'Confirmar el resultado').click();

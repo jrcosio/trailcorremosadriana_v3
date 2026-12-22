@@ -114,6 +114,12 @@ def test_lo_desconocido_se_omite(base, ana, cliente_ana):
     assert "TIEMPOOFICIAL" in junto and "PUESTO" in junto
 
 
+def test_un_tiempo_a_cero_se_omite(base, ana, cliente_ana):
+    clasificar(base, [("1", "Ana Ficticia Peña", 1, "00:00:00", "Senior", "F", "")])
+    junto = _junto(cliente_ana.get(_ruta(vincular(base, ana, "1"))).content)
+    assert "TIEMPO" not in junto and "00:00" not in junto and "PUESTO" in junto
+
+
 @pytest.mark.parametrize(
     ("caso", "mensaje"),
     [

@@ -146,7 +146,9 @@ export function Filas({ titulo, filas, propia, elegida, onElegir }: PropsFilas) 
   );
 }
 
-type PropsBuscar = { e: VinculoFicha; elegida: number | null; onElegir: (f: FilaOficial) => void; onSinSesion: () => void };
+/** `vez` cambia al recargar la ficha: las filas encontradas se vuelven a pedir, porque al importar otra vez la
+    clasificación son otras. */
+type PropsBuscar = { e: VinculoFicha; elegida: number | null; vez: number; onElegir: (f: FilaOficial) => void; onSinSesion: () => void };
 
 function Encontradas({ q, e, elegida, onElegir, onSinSesion }: PropsBuscar & { q: string }) {
   const { estado, cargar } = useDatosPanel<{ filas: FilaOficial[]; total: number }>(`${API_VINCULOS}/${e.id}/filas${consulta({ q })}`, onSinSesion);
@@ -184,7 +186,7 @@ function BuscarFila(props: PropsBuscar) {
         <Search size={18} aria-hidden="true" />
         <input id="vinculo-buscar" type="search" placeholder="Dorsal, nombre o club" maxLength={BUSQUEDA_MAX} value={texto} onChange={(ev) => setTexto(ev.target.value)} />
       </div>
-      {q && <Encontradas q={q} {...props} />}
+      {q && <Encontradas key={props.vez} q={q} {...props} />}
     </form>
   );
 }
@@ -239,10 +241,10 @@ function Contrastado({ v }: { v: NonNullable<VinculoFicha['vinculo']> }) {
   );
 }
 
-type PropsResultado = { e: VinculoFicha; elegida: FilaOficial | null; onElegir?: (f: FilaOficial) => void; onSinSesion?: () => void };
+type PropsResultado = { e: VinculoFicha; elegida: FilaOficial | null; vez?: number; onElegir?: (f: FilaOficial) => void; onSinSesion?: () => void };
 
 /** La clasificación: elegir la fila si hay algo que decidir, o lo que se contrastó. */
-export function ResultadoOficial({ e, elegida, onElegir = () => {}, onSinSesion = () => {} }: PropsResultado) {
+export function ResultadoOficial({ e, elegida, vez = 0, onElegir = () => {}, onSinSesion = () => {} }: PropsResultado) {
   const { vinculo: v, clasificacion, candidata } = e;
   const revisa = e.situacion === 'en_revision';
   const decide = revisa || e.estado === 'pendiente' || e.estado === 'requiere_informacion';
@@ -262,7 +264,7 @@ export function ResultadoOficial({ e, elegida, onElegir = () => {}, onSinSesion 
         <>
           <p>{NO_BASTA}</p>
           {candidata ? <Filas titulo={`Fila con el dorsal ${candidata.dorsal}`} filas={[candidata]} propia={e.id} elegida={elegida?.id ?? null} onElegir={onElegir} /> : <p className="info-bar">Ninguna fila de la clasificación tiene el dorsal {v?.copia.dorsal || e.dorsal}. Busca la que corresponde.</p>}
-          <BuscarFila e={e} elegida={elegida?.id ?? null} onElegir={onElegir} onSinSesion={onSinSesion} />
+          <BuscarFila e={e} elegida={elegida?.id ?? null} vez={vez} onElegir={onElegir} onSinSesion={onSinSesion} />
           {revisa && v && comparada && (
             <>
               <h4>
@@ -402,6 +404,7 @@ export default function FichaVinculacion({ id, onSinSesion }: { id: string; onSi
   const [errorDelTexto, setErrorDelTexto] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState<AvisoGuardado | null>(null);
+  const [vez, setVez] = useState(0);
 
   if (estado.tipo === 'carga') return <Cargando texto="Cargando la vinculación…" />;
   if (estado.tipo === 'error')
@@ -477,6 +480,7 @@ export default function FichaVinculacion({ id, onSinSesion }: { id: string; onSi
           <ResultadoOficial
             e={e}
             elegida={d.fila}
+            vez={vez}
             onElegir={(fila) => {
               setD((antes) => ({ ...antes, fila, evidencia: false }));
               setErrores({});
@@ -503,6 +507,7 @@ export default function FichaVinculacion({ id, onSinSesion }: { id: string; onSi
             setAviso(null);
             setErrores({});
             setD((antes) => ({ ...SIN_DECIDIR, nota: antes.nota }));
+            setVez((v) => v + 1);
             void cargar();
           }}
         />

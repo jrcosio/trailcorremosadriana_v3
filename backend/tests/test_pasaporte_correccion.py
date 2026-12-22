@@ -144,6 +144,39 @@ def test_borrar_la_clasificacion(base, vinculadas, admin_importado):
     assert r.status_code == 200
 
 
+def test_con_la_prueba_borrada_queda_el_expediente(base, vinculadas, admin_importado):
+    """Conserva edición y nombre; ya solo se puede retirar o rechazar (R1)."""
+    abierta = pedir(base, crear_cuenta(base, "otra@example.test"), "104")
+    fila = fila_de(base, "101")
+    borrado = f"/api/admin/clasificaciones/{CLASE}?version={_version(base)}"
+    assert escribir(admin_importado, "DELETE", borrado).status_code == 200
+    consultar(base, "DELETE FROM carreras WHERE slug = 'trail-27k'")
+
+    ficha = admin_importado.get("/api/admin/area/vinculos/1").json()
+    assert (ficha["anio"], ficha["prueba"]) == (2026, "Trail Peñasagra")
+    assert ficha["clasificacion"] is None and ficha["candidata"] is None and ficha["otras"] == []
+    assert admin_importado.get("/api/admin/area/vinculos").json()["total"] == 4
+    with crear_cliente(base) as c:
+        assert entrar_cuenta(c).status_code == 200
+        [pausa] = c.get("/api/area/yo/pasaporte").json()["en_pausa"]
+        assert (pausa["anio"], pausa["prueba"], pausa["dorsal"]) == (2026, "Trail Peñasagra", "101")
+
+    vinculo = f"/api/admin/area/vinculos-resultado/{vinculadas[0]}"
+    solicitud = f"/api/admin/area/vinculos/{abierta}"
+    elegida = {"resultado_id": fila, "evidencia": True}
+    for metodo, ruta, datos, estado in (
+        ("POST", f"{vinculo}/confirmar", {**elegida, "version": 2}, 409),
+        ("PATCH", solicitud, {"decision": "aprobar", **elegida, "version": 1}, 409),
+        ("POST", f"{vinculo}/retirar", {"motivo": "Prueba retirada.", "version": 2}, 200),
+        ("PATCH", solicitud, {"decision": "rechazar", "motivo": "No está.", "version": 1}, 200),
+    ):
+        r = escribir(admin_importado, metodo, ruta, json=datos)
+        assert r.status_code == estado, (ruta, r.text)
+    assert consultar(
+        base, "SELECT id FROM solicitudes_vinculo WHERE estado = 'rechazada' ORDER BY id"
+    ) == [(1,), (abierta,)]
+
+
 @pytest.mark.parametrize("destino", [{"raceId": "speed-14k"}, {"year": "2024"}])
 def test_cambiar_de_prueba_o_de_edicion(base, vinculadas, admin_importado, destino):
     prueba(base, 2024)

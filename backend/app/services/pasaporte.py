@@ -38,12 +38,15 @@ SIN_PUBLICAR = "La clasificación de esta prueba no está publicada en este mome
 SIN_TERMINAR = "Solo hay diploma de las pruebas terminadas."
 
 TIEMPO = re.compile(r"(\d{1,2}):([0-5]\d):([0-5]\d)")
-# Estados que contradicen un puesto (R7). El de una carrera terminada es texto libre del CSV:
-# «Finalizado», «Finisher» o nada.
+# Estados que contradicen un puesto (R7). Es texto libre del CSV, así que se busca la palabra en
+# cualquier sitio: «Descalificado (art. 7)», «DNF km 20». «Finalizado», «Finisher» o nada, no.
 NO_TERMINADA = re.compile(
-    r"nc|dnf|dns|dsq|dq|ret|retirad[oa]|abandono|abandona|no clasificad[oa]|no presentad[oa]"
-    r"|descalificad[oa]|sin salida|fuera de control|cuarentena"
+    r"\b(?:nc|np|dnf|dns|dsq|dq|ret|retir\w*|abandon\w*|eliminad[oa]|cuarentena|sin salida"
+    r"|des(?:calific|clasific)\w*|no (?:clasific|present|finaliz|termin|complet)\w*"
+    r"|fuera de (?:control|tiempo))\b"
 )
+# «00:00:00» es un tiempo que no se tomó: falta, como una celda vacía (FR-030).
+TIEMPO_A_CERO = re.compile(r"[0:., ]*")
 
 
 # ── Acceso (FR-001 y FR-002; R10) ────────────────────────────────────────────────────────────
@@ -87,6 +90,11 @@ def segundos(tiempo: str) -> int | None:
     return int(m[1]) * 3600 + int(m[2]) * 60 + int(m[3]) if m else None
 
 
+def tiempo_conocido(tiempo: str) -> str:
+    """El tiempo tal como se publicó, o nada si solo tiene ceros."""
+    return "" if TIEMPO_A_CERO.fullmatch(tiempo) else tiempo
+
+
 def _sin_tildes(texto: str) -> str:
     separado = unicodedata.normalize("NFD", texto)
     return "".join(c for c in separado if unicodedata.category(c) != "Mn").lower()
@@ -94,8 +102,8 @@ def _sin_tildes(texto: str) -> str:
 
 def terminada(posicion: int | None, estado: str) -> bool:
     """Puesto oficial y ningún estado que lo contradiga (FR-027; R7)."""
-    limpio = " ".join(_sin_tildes(estado).split())
-    return posicion is not None and not NO_TERMINADA.fullmatch(limpio)
+    limpio = " ".join(_sin_tildes(estado).replace(".", "").split())
+    return posicion is not None and not NO_TERMINADA.search(limpio)
 
 
 @dataclass(frozen=True)
@@ -199,6 +207,7 @@ def _leer(
             causa = "sin_publicar" if v.estado == "vigente" and r is not None else "en_revision"
             filas.append(EnPausa(v.id, s.edicion_anio, s.prueba, v.dorsal, causa))
             continue
+        tiempo = tiempo_conocido(r.tiempo)
         filas.append(
             Participacion(
                 id=v.id,
@@ -211,8 +220,8 @@ def _leer(
                 desnivel=prueba.desnivel or None,
                 dorsal=r.dorsal,
                 nombre=r.nombre,
-                tiempo=r.tiempo,
-                segundos=segundos(r.tiempo),
+                tiempo=tiempo,
+                segundos=segundos(tiempo),
                 puesto=r.posicion,
                 categoria=r.categoria,
                 puesto_categoria=puesto_categoria,

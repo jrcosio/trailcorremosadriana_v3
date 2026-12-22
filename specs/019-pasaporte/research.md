@@ -72,8 +72,9 @@ la membresía (014), los ajustes del área (017) y el patrón de listado y ficha
 ## R7 · Terminada
 
 - **Decisión**: `terminada` = tiene puesto **y** su estado no lo contradice. Se amplía la lista de
-  `csv_clasificaciones.NO_CLASIFICADO` con «sin salida», «fuera de control» y «cuarentena»; se compara sin
-  tildes ni mayúsculas.
+  `csv_clasificaciones.NO_CLASIFICADO` con «sin salida», «fuera de control», «no finalizado», «cuarentena» y
+  parecidos; se busca la palabra entera en cualquier parte del estado («Descalificado (art. 7)», «DNF km 20»),
+  sin tildes, puntos ni mayúsculas.
 - **Motivo**: FR-027. El puesto oficial es la señal fiable; el estado es texto libre del CSV («Finalizado»,
   «Retirado», «Sin salida», «Cuarentena» en 2026). Una lista de estados válidos dejaría fuera un «Finisher» o
   un estado vacío.
@@ -93,6 +94,8 @@ la membresía (014), los ajustes del área (017) y el patrón de listado y ficha
 
 - **Ritmo**: solo con `HH:MM:SS` (o `H:MM:SS`), distancia mayor que cero y prueba terminada. La API da los
   segundos por kilómetro sin redondear y la pantalla los redondea.
+- **Un tiempo a cero** («00:00:00», falló el chip) es un tiempo que falta: raya en la tabla, fuera de las marcas
+  y omitido en el diploma.
 - **Cero es desconocido**: `carreras_edicion.km` y `desnivel` no admiten nulo y su valor inicial es 0. El
   desnivel de una prueba de montaña nunca es cero.
 - **Marcas**: se agrupa por `carrera_id` y `km`. Un grupo se muestra con dos o más participaciones terminadas y
