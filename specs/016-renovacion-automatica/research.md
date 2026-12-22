@@ -146,7 +146,9 @@ asociación, con la API `2026-12-16.endive`, relojes de prueba y la página de C
 
 - **Decisión**: `suscripciones.version`. La petición la comprueba y la incrementa antes de llamar a
   Stripe; otra con la versión anterior recibe 409. Después se aplica lo que Stripe devuelve, con la fila
-  bloqueada. Si Stripe falla, 503 y la pantalla recarga el estado.
+  bloqueada. Si Stripe falla, 503 y la versión vuelve a ser la que era, salvo que un aviso haya
+  cambiado algo entretanto: así «Reintentar» vale desde el mismo diálogo **(corregido al verificar en
+  navegador, T060)**.
 - No se usa `socios.version`, para que un cambio de la persona no provoque conflictos en el panel.
 
 ## R14. El portal

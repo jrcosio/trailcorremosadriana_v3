@@ -1263,6 +1263,19 @@ def _estado_real(pasarela: Pasarela, stripe_id: str, exc: OperacionRechazada):
     return estado
 
 
+def _devolver_version(db: Session, suscripcion_id: int, version: int) -> None:
+    """No ha cambiado nada: quien lo reintente sigue teniendo la versión buena (R13).
+
+    Si entretanto llegó un aviso que sí cambió algo, la versión ya es otra y no se toca.
+    """
+    db.execute(
+        update(Suscripcion)
+        .where(Suscripcion.id == suscripcion_id, Suscripcion.version == version + 1)
+        .values(version=version)
+    )
+    db.commit()
+
+
 def cambiar_modo(
     db: Session,
     cuenta_id: int,
@@ -1275,7 +1288,8 @@ def cambiar_modo(
     """Desactiva la siguiente renovación (`manual`) o la vuelve a activar (`automatica`).
 
     La versión se comprueba y se consume antes de llamar a Stripe: de dos peticiones, la segunda
-    recibe 409 (R13). Solo se da por hecho lo que Stripe confirma (FR-022). Hace `commit`.
+    recibe 409 (R13). Si Stripe falla se devuelve, para que se pueda reintentar. Solo se da por
+    hecho lo que Stripe confirma (FR-022). Hace `commit`.
     """
     ahora = ahora or membresia.ahora_utc()
     s, cuenta, plan = _reservar(db, cuenta_id, version)
@@ -1308,6 +1322,7 @@ def cambiar_modo(
     except ErrorPasarela as exc:
         db.rollback()
         registro.warning("Stripe no cambió la renovación %s: %s", suscripcion_id, _resumir(exc))
+        _devolver_version(db, suscripcion_id, version)
         raise RenovacionNoCambiada from None
     # Cancelada en Stripe; falta anular la factura abierta, que se completa ahora o después.
     s, cuenta, _ = _bloquear(db, suscripcion_id)

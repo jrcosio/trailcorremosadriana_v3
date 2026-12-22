@@ -151,11 +151,30 @@ def test_dos_pestanas_a_la_vez_dejan_un_solo_cambio(caso: Caso):
 
 def test_si_stripe_no_responde_no_ha_cambiado_nada(caso: Caso):
     caso.activar()
+    version = caso.bloque()["version"]
     caso.pasarela.fallar("cambiar_cancelacion", PasarelaCaida("sin respuesta"))
-    r = caso.cambiar("manual")
+    r = caso.post(RENOVACION, modo="manual", version=version)
     assert r.status_code == 503 and "No ha cambiado nada" in r.json()["error"]
-    assert caso.bloque()["estado"] == "activa" and caso.correos() == ["cuota_alta"]
-    assert caso.cambiar("manual").status_code == 200
+    bloque = caso.bloque()
+    assert (bloque["estado"], bloque["version"]) == ("activa", version)
+    assert caso.correos() == ["cuota_alta"]
+    # «Reintentar» envía la misma versión, desde el mismo diálogo.
+    assert caso.post(RENOVACION, modo="manual", version=version).status_code == 200
+
+
+def test_si_algo_cambio_mientras_stripe_fallaba_reintentar_da_conflicto(caso: Caso, monkeypatch):
+    caso.activar()
+    version = caso.bloque()["version"]
+
+    def llega_un_aviso_y_falla(*_, **__):
+        consultar(caso.base, "UPDATE suscripciones SET version = version + 1")
+        raise PasarelaCaida("sin respuesta")
+
+    monkeypatch.setattr(caso.pasarela, "cambiar_cancelacion", llega_un_aviso_y_falla)
+    assert caso.post(RENOVACION, modo="manual", version=version).status_code == 503
+    assert caso.bloque()["version"] == version + 2
+    monkeypatch.undo()
+    assert caso.post(RENOVACION, modo="manual", version=version).status_code == 409
 
 
 def test_mientras_se_cobra_el_ano_nuevo_se_cancela_al_instante(caso: Caso):
