@@ -162,7 +162,8 @@ def situacion(db: Session, cuenta: Cuenta, ahora: datetime) -> Situacion:
             tipo, base = "vencimiento", e.vigente_hasta
         if base is None or base <= ahora:
             tipo, base = None, None
-    elif r.estado not in RENOVANDOSE:
+    elif r.estado not in RENOVANDOSE and e.inicio_siguiente is None:
+        # Con otra anualidad por empezar no ha terminado nada (FR-007) y puede faltar la fecha.
         fines = (e.caducada_en, _fin_de_la_renovacion(db, cuenta.id))
         tipo, base = "caducada", max(f for f in fines if f is not None)
     return Situacion(e, r, tipo, base, anualidad)
@@ -318,7 +319,8 @@ def crear(
 ) -> Aviso | None:
     """Crea el aviso y encola su correo en la transacción en curso, sin `commit`.
 
-    `None` si ya existía (FR-010) o si a esa cuenta no se le escribe: está suspendida o de baja. Sin
+    `None` si ya existía (FR-010) o si a esa cuenta no se le escribe: está suspendida o de baja. Uno
+    de fecha que se omitió y vuelve a proceder regresa a la cola en su misma fila (R6). Sin
     `clave` es un reenvío. `datos` sustituye lo que solo sabe quien lo crea. Si al crearlo ya no
     procede, queda omitido: quien lo causa (un cobro, una baja) sigue adelante.
     """
@@ -341,8 +343,10 @@ def crear(
         .returning(Aviso.id)
     ).scalar_one_or_none()
     if aviso_id is None:
+        aviso_id = _recuperar_omitido(db, tipo, clave, debido, suscripcion_id)
+    if aviso_id is None:
         return None
-    aviso = db.get_one(Aviso, aviso_id)
+    aviso = db.get_one(Aviso, aviso_id, populate_existing=True)
     try:
         plantilla, contenido = construir(db, aviso, cuenta, ajustes, ahora)
     except NoProcede as exc:
@@ -356,10 +360,38 @@ def crear(
     return aviso
 
 
+def _recuperar_omitido(
+    db: Session, tipo: str, clave: str | None, debido: datetime, suscripcion_id: int | None
+) -> int | None:
+    """El aviso de fecha que no salió porque entonces no procedía, otra vez pendiente.
+
+    Pasa al reactivar a un socio o al revocar la anualidad que lo había renovado. Es la misma fila:
+    la clave sigue siendo única y nadie lo recibe dos veces.
+    """
+    if tipo not in PROGRAMADOS:
+        return None
+    return db.execute(
+        update(Aviso)
+        .where(Aviso.clave == clave, Aviso.estado == "omitido")
+        .values(
+            estado="pendiente",
+            motivo_omision=None,
+            resuelto_en=None,
+            correo_id=None,
+            debido_en=debido,
+            suscripcion_id=suscripcion_id,
+        )
+        .returning(Aviso.id)
+    ).scalar_one_or_none()
+
+
 def tipo_confirmacion(db: Session, anualidad: Anualidad) -> str:
-    """Alta, si es la primera anualidad del socio; si no, renovación."""
-    otra = exists().where(Anualidad.socio_id == anualidad.socio_id, Anualidad.id != anualidad.id)
-    return "renovacion" if db.scalar(select(otra)) else "alta"
+    """Alta, si es la primera anualidad del socio; si no, renovación.
+
+    Las posteriores no cuentan: la confirmación se puede reenviar mucho después de concederla.
+    """
+    anterior = exists().where(Anualidad.socio_id == anualidad.socio_id, Anualidad.id < anualidad.id)
+    return "renovacion" if db.scalar(select(anterior)) else "alta"
 
 
 def tipo_de_fin(db: Session, s: Suscripcion) -> str:
@@ -529,9 +561,14 @@ def _recordatorios_de(db: Session, anualidad: Anualidad) -> Sequence[Aviso]:
 def _revisar_cuenta(
     db: Session, cuenta_id: int, ajustes: Settings, area: AjustesArea, ahora: datetime
 ) -> tuple[int, int]:
-    """Crea como mucho un aviso, el más cercano, y omite los anteriores (FR-011, research R6)."""
-    cuenta = db.get(Cuenta, cuenta_id)
-    if cuenta is None or cuenta.estado != "activa":
+    """Crea como mucho un aviso, el más cercano, y omite los anteriores (FR-011, research R6).
+
+    Con la cuenta bloqueada: una baja o una renovación a la vez terminan antes de decidir nada.
+    """
+    from app.services.cuentas import obtener_cuenta  # `cuentas` importa `correo`
+
+    cuenta = obtener_cuenta(db, cuenta_id, bloquear=True)
+    if cuenta.estado != "activa":
         return 0, 0
     s = situacion(db, cuenta, ahora)
     if s.tipo is None or s.base is None or s.anualidad is None:
@@ -568,7 +605,9 @@ def _revisar_cuenta(
     if creado is None:
         return 0, 0
     omitidos = sum(
-        _omitir_en_cola(db, p, "atrasado", ahora) for p in previos if p.estado == "pendiente"
+        _omitir_en_cola(db, p, "atrasado", ahora)
+        for p in previos
+        if p.estado == "pendiente" and p.id != creado.id
     )
     # Solo los que faltan entre el último que hubo y este: añadir en los ajustes un día más lejano
     # no llena el histórico de avisos que nadie perdió.
@@ -645,6 +684,8 @@ def motivo_para_omitir(db: Session, a: Aviso, cuenta: Cuenta, ahora: datetime) -
     if s.en_revision:
         return "pago_en_revision"
     if s.anualidad is None or s.anualidad.id != a.anualidad_id:
+        return "renovada"
+    if a.tipo == "caducada" and s.membresia.inicio_siguiente is not None:
         return "renovada"
     if s.tipo == a.tipo and s.base is not None:
         if a.reenvio:

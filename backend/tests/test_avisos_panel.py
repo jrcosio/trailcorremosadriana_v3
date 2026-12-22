@@ -353,6 +353,19 @@ def test_un_aviso_que_no_procede_no_se_reenvia(panel):
     assert panel.avisos() == []
 
 
+def test_el_alta_sigue_siendo_alta_aunque_haya_otra_despues(panel):
+    """Renovó por adelantado y la segunda se revocó: la que vale es la primera."""
+    otra = conceder(panel.base, panel.cuenta, ahora=AHORA)
+    assert "renovacion" in _tipos(panel) and "alta" not in _tipos(panel)
+    consultar(
+        panel.base,
+        "UPDATE anualidades SET revocada_en = now(), motivo_revocacion = 'Prueba' WHERE id = :i",
+        i=otra["anualidad_id"],
+    )
+    assert _tipos(panel) == ["vencimiento", "alta"]
+    assert _reenviar(panel, "alta").status_code == 201
+
+
 def test_lo_que_procede_cambia_con_el_tiempo(panel):
     panel.ahora = FIN - timedelta(days=120)
     assert _tipos(panel) == ["alta"]

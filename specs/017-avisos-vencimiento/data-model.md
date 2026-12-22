@@ -59,9 +59,11 @@ crear ─→ pendiente ─→ enviado
    │         │        └──→ (reintentar, ya no procede) ─→ omitido
    │         └─→ omitido
    └─→ omitido   (atrasado: nunca llegó a la cola)
+
+omitido ─→ pendiente   (solo los de fecha, si vuelven a proceder; misma fila y misma clave)
 ```
 
-`enviado` y `omitido` son finales.
+`enviado` es final. `omitido` también, salvo en los recordatorios y el aviso de caducidad (research R6).
 
 ### Motivos de omisión
 

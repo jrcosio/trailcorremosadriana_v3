@@ -44,6 +44,27 @@ def test_con_otra_anualidad_despues_no_se_avisa(a):
     assert a.recorrer(FIN - HORA, FIN + 2 * DIA) == []
 
 
+REVOCAR = "UPDATE anualidades SET revocada_en = now(), motivo_revocacion = 'Prueba' WHERE id = :i"
+
+
+def test_con_otra_que_aun_no_ha_empezado_tampoco(a):
+    """Se revoca la de en medio: queda un hueco, pero hay una anualidad posterior (FR-007)."""
+    media = conceder(a.base, a.socio["cuenta_id"], ahora=FIN - DIA)
+    conceder(a.base, a.socio["cuenta_id"], ahora=FIN - DIA)
+    consultar(a.base, REVOCAR, i=media["anualidad_id"])
+    assert a.recorrer(FIN - HORA, FIN + 2 * DIA) == []
+
+
+def test_en_la_cola_y_con_otra_por_empezar_se_omite(a):
+    ahora = FIN + HORA
+    assert a.lote(ahora).creados == 1
+    media = conceder(a.base, a.socio["cuenta_id"], ahora=ahora)
+    conceder(a.base, a.socio["cuenta_id"], ahora=ahora)
+    consultar(a.base, REVOCAR, i=media["anualidad_id"])
+    assert a.enviar(ahora).omitidos == 1
+    assert a.resumen() == [("caducada", None, "omitido", "renovada")]
+
+
 def test_si_termina_de_madrugada_espera_a_las_nueve(avisador):
     avisador.configurar(dias_aviso=[])
     socio = socio_vigente(avisador.base, ahora=madrid(2027, 5, 4, 2))

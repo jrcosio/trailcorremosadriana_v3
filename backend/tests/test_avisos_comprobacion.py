@@ -95,6 +95,54 @@ def test_lo_que_cambia_mientras_espera(a, sql, motivo):
     _no_sale(a, motivo)
 
 
+SUSPENDER = "UPDATE socios SET suspendido_en = now(), motivo_suspension = 'Prueba'"
+REACTIVAR = "UPDATE socios SET suspendido_en = NULL, motivo_suspension = NULL"
+
+
+def test_si_vuelve_a_proceder_sale_una_vez(a):
+    """Omitido en la cola por una suspensión: al reactivar, recibe el de 7 días (Edge Cases)."""
+    consultar(a.base, SUSPENDER)
+    _no_sale(a, "suspendido")
+    assert a.lote(AHORA + HORA).creados == 0
+    consultar(a.base, REACTIVAR)
+    assert [a.hora(AHORA + n * HORA) for n in (2, 3, 4)] == [1, 0, 0]
+    [aviso] = [x for x in a.avisos() if x["dias"] == 7]
+    assert (aviso["estado"], aviso["motivo_omision"]) == ("enviado", None)
+    assert aviso["resuelto_en"] == AHORA + 2 * HORA
+
+
+def test_si_se_revoca_la_que_lo_habia_omitido_vuelve_a_salir(a):
+    crear_admin(a.base)
+    nueva = conceder(a.base, a.socio["cuenta_id"], origen="cortesia", ahora=AHORA)
+    _no_sale(a, "renovada")
+    consultar(
+        a.base,
+        "UPDATE anualidades SET revocada_en = now(), motivo_revocacion = 'Prueba' WHERE id = :i",
+        i=nueva["anualidad_id"],
+    )
+    assert a.hora(AHORA + HORA) == 1
+    assert ("vencimiento", 7, "enviado", None) in a.resumen()
+
+
+def test_el_de_caducidad_tambien_vuelve(a):
+    fin = FIN + 16 * HORA  # las 10:30 del día siguiente
+    assert a.lote(fin).creados == 1
+    consultar(a.base, SUSPENDER)
+    _no_sale(a, "suspendido", fin, posicion=[x["tipo"] for x in a.avisos()].index("caducada"))
+    consultar(a.base, REACTIVAR)
+    assert [a.hora(fin + n * HORA) for n in (1, 2)] == [1, 0]
+    assert ("caducada", None, "enviado", None) in a.resumen()
+
+
+def test_mientras_no_procede_no_vuelve_a_la_cola(a):
+    """Ni correos ni filas nuevas en cada pasada por alguien que sigue suspendido."""
+    consultar(a.base, SUSPENDER)
+    _no_sale(a, "suspendido")
+    antes = (a.avisos(), a.filas("SELECT id, estado FROM correos ORDER BY id"))
+    assert [a.hora(AHORA + n * HORA) for n in range(1, 6)] == [0] * 5
+    assert (a.avisos(), a.filas("SELECT id, estado FROM correos ORDER BY id")) == antes
+
+
 def test_pago_en_revision(a):
     pago_pendiente(
         a.base,

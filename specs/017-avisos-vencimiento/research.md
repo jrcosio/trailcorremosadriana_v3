@@ -40,7 +40,7 @@ estado de la membresía de la 014 (R1, R2) y el bloque de renovación de la 016 
 
 ## R4 · Una sola función decide qué toca
 
-- **Decisión**: `avisos.que_toca(db, cuenta, ajustes_area, ahora)` usa `membresia.estado` y
+- **Decisión**: `avisos.situacion(db, cuenta, ahora)` (en `tasks.md`, `que_toca`) usa `membresia.estado` y
   `renovacion.estado_renovacion`, sin repetir sus reglas en SQL:
 
   | Membresía | Renovación | Aviso | Fecha base |
@@ -49,12 +49,16 @@ estado de la membresía de la 014 (R1, R2) y el bloque de renovación de la 016 
   | activa | `cobro_fallido` | ninguno | |
   | activa | las demás | `vencimiento` | `vigente_hasta` |
   | caducada | `activa`, `cobrando`, `cobro_fallido` | ninguno | |
+  | caducada, con otra anualidad por empezar | | ninguno | |
   | caducada | las demás | `caducada` | fin de la última, o fin de la renovación si es posterior |
   | suspendida, sin membresía | | ninguno | |
 
   Con un pago de cuota en revisión, ninguno.
 - **Motivo**: es la misma situación que la persona ve en Mi membresía. Si el correo la calculara de otra
   forma, algún día dirían cosas distintas.
+- **Otra anualidad por empezar**: pasa si se revoca la vigente o una intermedia. La persona consta como
+  caducada, y a veces sin fecha de fin, pero ya tiene pagado lo siguiente (FR-007). Encontrado en la
+  regresión de la 014 (T055): la ficha de ese socio respondía 500.
 - **Coste**: unas diez consultas por candidato. Una consulta previa reduce los candidatos a quienes tienen un
   fin o un cargo dentro de la ventana, o una renovación terminada en los últimos 30 días. Con 300 avisos son
   segundos (SC-009).
@@ -80,6 +84,12 @@ estado de la membresía de la 014 (R1, R2) y el bloque de renovación de la 016 
 - **Motivo**: cumple «sin avalancha» en los tres casos (tarea parada, `worker` parado y transporte
   desactivado) con una sola regla, y deja constancia de lo que se perdió (ficha §5).
 - Los dos tipos de recordatorio comparten la escala: activar o desactivar la renovación no repite el día.
+- **Un omitido puede volver**: si el que toca ya existe pero quedó omitido (el socio estaba suspendido, o
+  había renovado y esa anualidad se revocó), la pasada lo devuelve a `pendiente` en su misma fila, con otro
+  correo. La clave única sigue garantizando uno por persona. Solo vale para los avisos de fecha; las
+  confirmaciones y los cambios de la renovación no vuelven. Encontrado en la revisión del código (T059).
+- La pasada **bloquea la cuenta** antes de decidir: sin eso, una baja simultánea podía dejar en la cola la
+  dirección que acababa de borrarse (T059).
 - Los omitidos solo se insertan al crear uno nuevo. Añadir un día más lejano en los ajustes no llena el
   histórico de filas que nadie perdió.
 

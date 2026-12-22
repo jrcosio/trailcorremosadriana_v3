@@ -9,12 +9,14 @@ de acceso, está en `test_registros.py`; el área apagada, en `test_avisos_panel
 
 import json
 import logging
+from threading import Thread
 
 import pytest
 
 from app import cli
 from app.correo.transporte import ErrorPermanente
-from app.services import avisos_panel
+from app.models import Cuenta
+from app.services import avisos_panel, cuentas
 from tests.avisador import madrid
 from tests.conftest import (
     PASSWORD_CUENTA,
@@ -25,6 +27,7 @@ from tests.conftest import (
     entrar,
     entrar_cuenta,
     escribir,
+    socio_vigente,
 )
 
 BASE = "/api/admin/area"
@@ -90,6 +93,23 @@ def test_un_recorrido_completo_no_deja_nada_personal(panel, caplog):
     for donde, texto in guardado.items():
         for dato in PERSONALES:
             assert dato not in texto, (donde, dato)
+
+
+def test_una_baja_a_la_vez_que_la_tarea_no_deja_su_direccion(avisador):
+    """FR-043: la tarea espera a que termine la baja y ya no la tiene en cuenta."""
+    socio = socio_vigente(avisador.base, ahora=madrid(2027, 3, 10, 18, 30))
+    resultado = []
+    with avisador.fabrica() as db:
+        cuentas.dar_de_baja(db, db.get_one(Cuenta, socio["cuenta_id"]), PASSWORD_CUENTA)
+        db.flush()
+        tarea = Thread(target=lambda: resultado.append(avisador.lote(madrid(2028, 3, 3, 12))))
+        tarea.start()
+        tarea.join(1)  # o ya ha terminado, o está esperando a la baja
+        db.commit()
+    tarea.join(10)
+    assert [(r.creados, r.errores) for r in resultado] == [(0, 0)]
+    assert avisador.filas("SELECT id FROM correos WHERE destinatario NOT LIKE '%.invalid'") == []
+    assert avisador.avisos() == []
 
 
 def test_el_panel_solo_dice_el_nombre_en_su_columna(panel):

@@ -337,9 +337,11 @@ que cada una genera un correo distinto que no habla de Stripe ni de un pago en l
 ### Edge Cases
 
 - **Renovación anticipada**: con dos anualidades encadenadas, los recordatorios se refieren al fin de la
-  última. Si esta se revoca, vuelve a contar el fin de la anterior.
+  última. Si esta se revoca, vuelve a contar el fin de la anterior, y el aviso que se omitió por haber
+  renovado sale si todavía toca.
 - **Reactivación tras una suspensión**: si faltan 5 días, recibe el aviso de 7 días, que es el más cercano
-  de los que ya tocaban, con la fecha real.
+  de los que ya tocaban, con la fecha real. También si ese aviso ya estaba en la cola y se omitió por la
+  suspensión.
 - **Activar o desactivar la renovación entre dos avisos**: el siguiente recordatorio es del tipo que
   corresponda. No se manda dos veces el mismo día de aviso solo por haber cambiado de modo.
 - **Cambio de los días con avisos ya enviados**: tras el de 7 días, añadir uno de 10 no envía nada; añadir
@@ -406,8 +408,9 @@ que cada una genera un correo distinto que no habla de Stripe ni de un pago en l
   procede, MUST no enviarse y MUST quedar omitido con el motivo: ya había renovado, renovación
   desactivada, renovación activada, socio suspendido, cuenta no activa, anualidad revocada, cobro
   resuelto, pago en revisión o atrasado. Las confirmaciones y los cambios de la renovación son hechos y no
-  caducan, salvo por una cuenta que ya no está activa. Lo que cambie después de esa comprobación, con el
-  mensaje ya en manos del servidor de correo, no se puede evitar.
+  caducan, salvo por una cuenta que ya no está activa. Un recordatorio o un aviso de caducidad omitido que
+  vuelve a proceder MUST volver a la cola, sin que nadie lo reciba dos veces. Lo que cambie después de esa
+  comprobación, con el mensaje ya en manos del servidor de correo, no se puede evitar.
 - **FR-013**: Toda anualidad concedida MUST confirmarse con un solo correo, creado en la misma operación:
   la pagada en línea, con el texto de la 015 y la 016; la registrada a mano, con el importe y el medio; y
   la de cortesía, sin importe. Estas dos MUST decir que las registró la asociación y nunca mencionar un

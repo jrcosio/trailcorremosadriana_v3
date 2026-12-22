@@ -1167,6 +1167,19 @@ def test_revocar_una_intermedia_corta_la_cadena_y_la_siguiente_empieza_tras_la_v
     assert d["fin"] == sumar_meses(a["fin"], 12)
 
 
+def test_revocar_la_vigente_con_la_siguiente_sin_empezar(base, admin):
+    """Queda sin ninguna terminada: caducada y sin fecha de fin. La ficha se sigue abriendo."""
+    cuenta_id = id_de(base)
+    a = conceder(base, cuenta_id)
+    b = conceder(base, cuenta_id)
+    r = revocar(admin, a["anualidad_id"])
+    assert r.status_code == 200, r.text
+    ficha = admin.get(f"{SOCIOS}/{a['socio_id']}").json()
+    assert (ficha["estado"], ficha["vigente_hasta"]) == ("caducada", None)
+    assert ficha["inicio_siguiente"] == a_iso(b["fin"])
+    assert [x["tipo"] for x in ficha["avisos"]["reenviables"]] == []
+
+
 def test_todas_revocadas_el_socio_no_tiene_membresia_y_conserva_el_numero(base, admin):
     cuenta_id = id_de(base)
     a = conceder(base, cuenta_id)
