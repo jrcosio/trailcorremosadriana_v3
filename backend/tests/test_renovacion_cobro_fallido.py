@@ -3,7 +3,7 @@
 from datetime import UTC, datetime, timedelta
 
 from tests.automatica import CHECKOUT, MANUAL, Caso
-from tests.conftest import consultar
+from tests.conftest import cliente_pagos, consultar, crear_admin, entrar
 
 
 def _caducada(caso: Caso) -> str:
@@ -61,6 +61,18 @@ def test_si_se_paga_despues_es_el_mismo_pago_y_se_cierra_la_incidencia(caso: Cas
     recuento = caso.recuento()
     caso.avisar_objeto("invoice.payment_failed", factura.id)
     assert caso.recuento() == recuento and caso.pagos()[1]["estado"] == "pagado"
+
+
+def test_en_el_panel_consta_que_la_cerro_el_sistema(caso: Caso):
+    sus = _caducada(caso)
+    factura = caso.renovar(sus, pagada=False)
+    caso.pasarela.pagar_factura(factura.id)
+    caso.avisar_objeto("invoice.paid", factura.id)
+    crear_admin(caso.base)
+    with cliente_pagos(caso.base, caso.pasarela, ip="203.0.113.81") as panel:
+        entrar(panel)
+        [incidencia] = panel.get("/api/admin/area/incidencias").json()["incidencias"]
+    assert (incidencia["estado"], incidencia["resuelta_por"]) == ("resuelta", "el sistema")
 
 
 def test_un_segundo_fallo_de_otro_ano_es_otra_incidencia(caso: Caso):

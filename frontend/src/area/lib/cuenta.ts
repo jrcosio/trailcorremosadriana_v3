@@ -2,6 +2,8 @@
  * `GET /api/area/yo` (contracts/area-cuenta.openapi.yaml, `CuentaYo`). Lo usan el inicio y el
  * perfil; las features siguientes amplían `membresia` y `puede`.
  */
+import type { Renovacion } from './renovacion';
+
 export type PerfilCuenta = {
   nombre: string;
   apellidos: string;
@@ -23,6 +25,8 @@ export type CuentaYo = {
   verificada: boolean;
   perfil: PerfilCuenta;
   membresia: Membresia;
+  /** Feature 016 (FR-021): la renovación automática, o nulo si no hay nada que decir de ella. */
+  renovacion: Renovacion | null;
   puede: { editar_perfil: boolean; cambiar_password: boolean };
 };
 

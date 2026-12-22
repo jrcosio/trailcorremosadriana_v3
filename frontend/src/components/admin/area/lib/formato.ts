@@ -65,6 +65,17 @@ const ACCIONES: Record<string, string> = {
   'incidencia.abierta': 'Incidencia abierta',
   'incidencia.resuelta': 'Incidencia resuelta',
   'pagos.exportados': 'Pagos exportados',
+  // Feature 016 (FR-052).
+  'renovacion.aceptada': 'Renovación automática aceptada',
+  'renovacion.activada': 'Renovación automática activada',
+  'renovacion.desactivada': 'Renovación automática desactivada',
+  'renovacion.reanudada': 'Renovación automática activada de nuevo',
+  'renovacion.descartada': 'Activación de la renovación descartada',
+  'renovacion.cancelada_en_stripe': 'Suscripción cancelada en Stripe',
+  'pago.cobro_fallido': 'Cobro de la renovación fallido',
+  'pago.reembolsado': 'Reembolso anotado',
+  'pago.disputa': 'Disputa anotada',
+  'socio.resincronizado': 'Socio resincronizado con Stripe',
 };
 
 /** Nombre legible de una acción auditada; si no se conoce, su código. */
@@ -146,12 +157,13 @@ export const ESTADOS_FILTRO_PAGO: Record<EstadoFiltroPago, string> = {
   pendiente: 'Pendiente de pago',
   procesando: 'Procesando',
   pagado: 'Pagado',
-  fallido: 'No se pudo iniciar',
+  // Feature 016: también es el de una renovación automática que Stripe no pudo cobrar.
+  fallido: 'No se pudo iniciar o cobrar',
   expirado: 'Caducado',
   cancelado: 'Anulado',
   reembolsado_parcial: 'Reembolsado en parte',
   reembolsado: 'Reembolsado',
-  disputado: 'En disputa',
+  disputado: 'En disputa o perdida',
 };
 
 /** Clase de `status-pill` de un pago: verde si se cobró, ocre si espera y gris si se cerró sin cobro. */
@@ -175,6 +187,11 @@ export const TIPOS_INCIDENCIA: Record<TipoIncidencia, string> = {
   pago_cerrado: 'Cobro de un pago cerrado',
   concesion_fallida: 'Anualidad no concedida',
   duplicado: 'Cobro duplicado',
+  factura: 'Factura no válida',
+  cobro_fallido: 'Cobro fallido',
+  reembolso: 'Reembolso',
+  disputa: 'Disputa',
+  suscripcion: 'Suscripción por revisar',
 };
 
 const MODOS_STRIPE: Record<string, string> = { pruebas: 'modo de pruebas', real: 'modo real' };
@@ -204,7 +221,7 @@ function modalidad(valor: unknown): string {
  * qué cuenta llegó, pero nunca el cliente de Stripe (FR-042, como la exportación de FR-043).
  */
 export function esperadoRecibido(i: Pick<IncidenciaPago, 'tipo' | 'datos'>): string | null {
-  const { esperado, recibido, motivo } = i.datos;
+  const { esperado, recibido, motivo, suscripcion } = i.datos;
   switch (i.tipo) {
     case 'importe':
       return `Esperado: ${importe(esperado)} · Recibido: ${importe(recibido)}`;
@@ -233,6 +250,13 @@ export function esperadoRecibido(i: Pick<IncidenciaPago, 'tipo' | 'datos'>): str
       return `El pago constaba como ${enPalabras(esperado, ESTADOS_PREVIOS)}.`;
     case 'concesion_fallida':
       return motivo ? `Motivo: ${String(motivo)}` : null;
+    // Feature 016. El detalle del reembolso y el de la factura ya dicen los importes.
+    case 'cobro_fallido':
+      return `Importe de la renovación: ${importe(esperado)}`;
+    case 'disputa':
+      return `Importe disputado: ${importe(recibido)}`;
+    case 'suscripcion':
+      return suscripcion ? `Suscripción en Stripe: ${String(suscripcion)}` : null;
     default:
       return null;
   }

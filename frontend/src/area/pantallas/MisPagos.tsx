@@ -6,6 +6,9 @@
  * justificante (se llama «recibo», nunca «factura»). Un pago abierto enlaza a su resultado. Sigue
  * disponible para quien ya no es socio. Sin pagos: «Aún no has hecho ningún pago» y cómo hacerse
  * socio. Resuelve los cinco estados del área con `Estado` (FR-058).
+ *
+ * Feature 016: marca los cobros de la renovación automática, dice lo devuelto y, si un cobro ha
+ * fallado, lleva a Mi membresía (FR-018, FR-027 y FR-040).
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, ReceiptText } from 'lucide-react';
@@ -14,9 +17,8 @@ import { CabeceraArea, CuerpoArea } from '../componentes/Pagina';
 import { MENSAJE_RED, type Resultado } from '../lib/api';
 import { euros, fechaHoraPeninsular } from '../lib/formato';
 import { pagos as pedirPagos, POR_PAGINA, RUTA_MIS_PAGOS, rutaResultado, type PaginaPagos, type PagoCorredor } from '../lib/pagos';
-import { TEXTOS } from '../lib/textos';
-
-const RUTA_MEMBRESIA = '/area-penasagra/membresia';
+import { RUTA_MEMBRESIA, TEXTOS_RENOVACION } from '../lib/renovacion';
+import { ESTADOS_PAGO, TEXTOS } from '../lib/textos';
 
 /** «Pagos 21–40 de 45», o «Pago 3 de 3» si en la página solo hay uno. */
 export function rangoPagos(total: number, desplazamiento: number, mostrados: number): string {
@@ -31,18 +33,26 @@ export function fechaDelPago(pago: PagoCorredor): string {
 
 function FilaPago({ pago }: { pago: PagoCorredor }) {
   const fecha = fechaDelPago(pago);
+  const cobroFallido = pago.estado_texto === ESTADOS_PAGO.cobro_fallido;
   return (
     <li className="area-pago-fila">
       <h3>{pago.concepto}</h3>
+      {pago.renovacion === 'automatica' && <p className="area-pago-tipo">{TEXTOS_RENOVACION.renovacionAutomatica}</p>}
       <dl>
         <dt>{TEXTOS.fecha}</dt>
         <dd>{fecha}</dd>
         <dt>{TEXTOS.importe}</dt>
         <dd>{euros(pago.importe_centimos)}</dd>
+        {pago.reembolsado_centimos > 0 && (
+          <>
+            <dt>{TEXTOS_RENOVACION.devuelto}</dt>
+            <dd>{euros(pago.reembolsado_centimos)}</dd>
+          </>
+        )}
         <dt>{TEXTOS.estado}</dt>
         <dd>{pago.estado_texto}</dd>
       </dl>
-      {(pago.url_recibo || pago.abierto) && (
+      {(pago.url_recibo || pago.abierto || cobroFallido) && (
         <div className="area-enlaces">
           {pago.url_recibo && (
             // El recibo es una página de Stripe: se abre aparte y sin enviar la dirección de origen.
@@ -54,6 +64,11 @@ function FilaPago({ pago }: { pago: PagoCorredor }) {
           {pago.abierto && (
             <a className="text-link" href={rutaResultado(pago.id)}>
               {TEXTOS.consultarEstado}
+            </a>
+          )}
+          {cobroFallido && (
+            <a className="text-link" href={RUTA_MEMBRESIA}>
+              {TEXTOS_RENOVACION.verRenovacion}
             </a>
           )}
         </div>

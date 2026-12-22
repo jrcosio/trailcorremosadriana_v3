@@ -172,7 +172,29 @@ export type SocioFicha = SocioFila & {
   anualidades: AnualidadPanel[];
   carnet_emitido_en: string | null;
   ultimas_acciones: RegistroAuditoria[];
+  /** Feature 016 · US8 (FR-046): la renovación automática más reciente; nula si nunca la tuvo. */
+  suscripcion: SuscripcionPanel | null;
 };
+
+/** Esquema SuscripcionPanel (feature 016; contracts/admin-renovacion.openapi.yaml). */
+export type SuscripcionPanel = {
+  estado: 'activa' | 'desactivada' | 'cobro_fallido' | 'cobrando' | 'sin_terminar' | 'terminada';
+  estado_texto: string;
+  plan: PlanResumen | null;
+  importe_centimos: number;
+  aceptada_en: string;
+  condiciones_version: string | null;
+  proximo_cargo_en: string | null;
+  periodo_fin: string | null;
+  motivo_texto: string | null;
+  desactivada_en: string | null;
+  /** Se pidió a Stripe y no respondió: la completa la conciliación o la resincronización (FR-038). */
+  cancelacion_pendiente: boolean;
+  stripe_subscription_id: string | null;
+};
+
+/** `POST /socios/{id}/resincronizar`: lo que ha cambiado, en palabras; vacío si todo estaba al día. */
+export type Resincronizacion = { cambios: string[]; socio: SocioFicha };
 
 export type AltaAnualidad = {
   plan: CodigoPlan;
@@ -193,14 +215,17 @@ export type PlanPanel = {
   moneda: 'EUR';
   visible: boolean;
   renovacion_manual: boolean;
-  /** Solo lectura hasta la feature 016. */
   renovacion_automatica: boolean;
   /** Editable desde la feature 015 (US9): el servidor lo comprueba en Stripe al guardar. */
   stripe_price_unico: string | null;
-  /** Solo lectura hasta la feature 016. */
+  /** Editable desde la feature 016 (US1, FR-048), con la misma comprobación en Stripe. */
   stripe_price_recurrente: string | null;
   contratable: boolean;
   motivo_no_contratable: string | null;
+  contratable_automatica: boolean;
+  motivo_no_contratable_automatica: string | null;
+  /** Feature 016 · US10 (P29): renovaciones que se desactivan si cambia el importe. */
+  renovaciones_activas: number;
   version: number;
   actualizado_en: string;
 };
@@ -213,6 +238,9 @@ export type PlanCambio = {
   renovacion_manual?: boolean;
   /** Feature 015 · US9 (R14): `price_…` o nulo para quitarlo. */
   stripe_price_unico?: string | null;
+  /** Feature 016 · US1 (FR-048). */
+  renovacion_automatica?: boolean;
+  stripe_price_recurrente?: string | null;
   version: number;
 };
 
@@ -300,7 +328,7 @@ export type AvisoStripe = {
   ultimo_error: string | null;
 };
 
-export type TipoIncidencia = 'importe' | 'moneda' | 'plan' | 'finalidad' | 'titular' | 'sesion' | 'pago_desconocido' | 'entorno' | 'cuenta_no_activa' | 'pago_cerrado' | 'concesion_fallida' | 'duplicado';
+export type TipoIncidencia = 'importe' | 'moneda' | 'plan' | 'finalidad' | 'titular' | 'sesion' | 'pago_desconocido' | 'entorno' | 'cuenta_no_activa' | 'pago_cerrado' | 'concesion_fallida' | 'duplicado' | 'factura' | 'cobro_fallido' | 'reembolso' | 'disputa' | 'suscripcion';
 
 export type IncidenciaPago = {
   id: number;
@@ -319,7 +347,9 @@ export type IncidenciaPago = {
 };
 
 export type PagoFicha = PagoFila & {
-  stripe: { checkout: string | null; payment_intent: string | null; precio: string | null; checkout_expira_en: string | null };
+  stripe: { checkout: string | null; payment_intent: string | null; precio: string | null; checkout_expira_en: string | null; factura: string | null; suscripcion: string | null };
+  /** Feature 016 · US7: estado de la disputa en palabras; nulo si no la hubo. */
+  disputa: string | null;
   anualidad: { id: number; socio_id: number; numero_socio: number; inicio: string; fin: string; revocada_en: string | null } | null;
   avisos: AvisoStripe[];
   incidencias: IncidenciaPago[];
@@ -348,5 +378,5 @@ export type ResumenCuotas = {
 
 export type ConfiguracionPagos = {
   estado_pagos: EstadoPagos;
-  planes: { codigo: CodigoPlan; nombre: string; importe_centimos: number | null; stripe_price_unico: string | null; contratable: boolean; motivo_no_contratable: string | null }[];
+  planes: { codigo: CodigoPlan; nombre: string; importe_centimos: number | null; stripe_price_unico: string | null; stripe_price_recurrente: string | null; contratable: boolean; motivo_no_contratable: string | null; contratable_automatica: boolean; motivo_no_contratable_automatica: string | null }[];
 };

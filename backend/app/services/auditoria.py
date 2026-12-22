@@ -13,6 +13,9 @@ from sqlalchemy.orm import Session
 from app.models import Administrador, Auditoria
 from app.services.fechas import MADRID
 
+# Quién consta en el panel cuando no lo hizo una persona (feature 016): «Resuelta por el sistema».
+EL_SISTEMA = "el sistema"
+
 
 def registrar(
     db: Session,

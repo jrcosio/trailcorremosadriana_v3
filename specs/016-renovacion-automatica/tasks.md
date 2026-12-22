@@ -65,9 +65,9 @@ Playwright con axe detrás de Caddy y **validación obligatoria con Stripe en mo
 - [X] T016 [US1] Crear `backend/app/services/renovacion.py` con la contratación sin anualidad por delante (R3) e integrarla en `iniciar` de `backend/app/services/pagos.py`: validación en el orden de `data-model.md`, aceptación, suscripción y pago en una transacción, reutilización, anulación y caducidad que descartan la suscripción (FR-001, FR-004, FR-006, FR-007, FR-009, FR-052)
 - [X] T017 [US1] Ampliar `POST /yo/checkout` en `backend/app/api/area_pagos.py`, `backend/app/schemas/area_pagos.py` y `ETIQUETAS_AREA` de `backend/app/main.py` (FR-003, FR-005); añadir `renovaciones`, `automatica` y `renovacion` a `GET /yo/membresia` en `backend/app/api/area_membresia.py` (contrato del área)
 - [X] T018 [US1] Escribir `backend/tests/test_renovacion_contratar.py`: variantes sin aceptación, campos de más, plan no disponible, una por cuenta con dos conexiones, fallo de Stripe y reintento con la misma clave, anular y caducar, y metadatos sin datos personales
-- [ ] T019 [US1] Añadir la elección de renovación, el resumen de FR-002 y la casilla a `frontend/src/area/pantallas/Membresia.tsx`, con sus textos en `frontend/src/area/lib/renovacion.ts`, sus tipos en `frontend/src/area/lib/pagos.ts` y sus estilos en `frontend/src/styles/area.css`; pruebas en `frontend/tests/area-renovacion.test.tsx`
-- [ ] T020 [US1] Activar en `frontend/src/components/admin/area/EditorPlan.tsx` y `Planes.tsx` la renovación automática y el precio recurrente, con sus pruebas en `frontend/tests/area-renovacion.test.tsx`
-- [ ] T021 [US1] Seguimiento y commit de US1
+- [X] T019 [US1] Añadir la elección de renovación, el resumen de FR-002 y la casilla a `frontend/src/area/pantallas/Membresia.tsx`, con sus textos en `frontend/src/area/lib/renovacion.ts`, sus tipos en `frontend/src/area/lib/pagos.ts` y sus estilos en `frontend/src/styles/area.css`; pruebas en `frontend/tests/area-renovacion.test.tsx`
+- [X] T020 [US1] Activar en `frontend/src/components/admin/area/EditorPlan.tsx` y `Planes.tsx` la renovación automática y el precio recurrente, con sus pruebas en `frontend/tests/area-renovacion.test.tsx`
+- [X] T021 [US1] Seguimiento y commit de US1
 
 ---
 
@@ -80,8 +80,8 @@ Playwright con axe detrás de Caddy y **validación obligatoria con Stripe en mo
 - [X] T023 [US2] Ampliar `procesar_aviso` en `backend/app/services/pagos.py` y `backend/app/api/stripe_webhook.py` con los avisos de factura y suscripción, consultando el objeto fuera de la transacción (R5, FR-016), y hacer que `aplicar_cobro` solo vincule las sesiones de suscripción
 - [X] T024 [US2] Aplicar la factura también desde la página de resultado, la anulación y `revisar_pendientes` en `backend/app/services/pagos.py` (FR-013)
 - [X] T025 [US2] Escribir `backend/tests/test_renovacion_facturas.py`: todas las permutaciones, diez repeticiones en serie y a la vez, segunda anualidad contigua, cada discrepancia de FR-011, cero euros, cuenta de baja o suspendida, suscripción desconocida y Stripe caído
-- [ ] T026 [US2] Mostrar «Renovación automática» en `frontend/src/area/pantallas/MisPagos.tsx`, `ResultadoPago.tsx` y `frontend/src/components/admin/area/FichaPago.tsx`, y el filtro por renovación en `Pagos.tsx` y `backend/app/api/admin_area_pagos.py` (FR-018, FR-046)
-- [ ] T027 [US2] Seguimiento y commit de US2
+- [X] T026 [US2] Mostrar «Renovación automática» en `frontend/src/area/pantallas/MisPagos.tsx`, `ResultadoPago.tsx` y `frontend/src/components/admin/area/FichaPago.tsx`, y el filtro por renovación en `Pagos.tsx` y `backend/app/api/admin_area_pagos.py` (FR-018, FR-046)
+- [X] T027 [US2] Seguimiento y commit de US2
 
 ---
 
@@ -92,8 +92,8 @@ Playwright con axe detrás de Caddy y **validación obligatoria con Stripe en mo
 
 - [X] T028 [US3] Implementar `estado_renovacion`, `desactivar` y `reanudar` en `backend/app/services/renovacion.py` (R9, R12, R13) y `POST /yo/renovacion` en `backend/app/api/area_pagos.py`, con `backend/app/schemas/area_renovacion.py` y el límite `area:renovacion` (FR-022–FR-024)
 - [X] T029 [US3] Escribir `backend/tests/test_renovacion_desactivar.py`: cada estado del bloque, versión antigua, concurrencia, Stripe caído, límite, condiciones para reanudar, correo y auditoría
-- [ ] T030 [US3] Crear `frontend/src/area/componentes/BloqueRenovacion.tsx` con los seis estados, la confirmación y el conflicto, usarlo en `Membresia.tsx` y mostrar el próximo cargo en `Inicio.tsx` (FR-019–FR-021); pruebas en `frontend/tests/area-renovacion.test.tsx`
-- [ ] T031 [US3] Seguimiento y commit de US3
+- [X] T030 [US3] Crear `frontend/src/area/componentes/BloqueRenovacion.tsx` con los seis estados, la confirmación y el conflicto, usarlo en `Membresia.tsx` y mostrar el próximo cargo en `Inicio.tsx` (FR-019–FR-021); pruebas en `frontend/tests/area-renovacion.test.tsx`
+- [X] T031 [US3] Seguimiento y commit de US3
 
 ---
 
@@ -105,8 +105,8 @@ Playwright con axe detrás de Caddy y **validación obligatoria con Stripe en mo
 - [X] T032 [US4] Implementar `abrir_portal` en `backend/app/services/renovacion.py` y `POST /yo/portal` en `backend/app/api/area_pagos.py` (R14, FR-025), sin caché ni registro de la dirección
 - [X] T033 [US4] Añadir `actualizar` a `GET /yo/membresia` en `backend/app/api/area_membresia.py`, con reserva en `data-model.md` `suscripciones.consultado_en`, y tratar lo hecho en el portal (R12, FR-026)
 - [X] T034 [US4] Escribir `backend/tests/test_renovacion_portal.py`: cliente propio, cada opción prohibida, sin cliente, Stripe caído, cancelar y reanudar desde el portal
-- [ ] T035 [US4] Añadir «Gestionar el método de pago» y el regreso con `?actualizar=1` a `BloqueRenovacion.tsx`, `Membresia.tsx` y `frontend/src/area/lib/destino.ts`, con sus pruebas
-- [ ] T036 [US4] Seguimiento y commit de US4
+- [X] T035 [US4] Añadir «Gestionar el método de pago» y el regreso con `?actualizar=1` a `BloqueRenovacion.tsx`, `Membresia.tsx` y `frontend/src/area/lib/destino.ts`, con sus pruebas
+- [X] T036 [US4] Seguimiento y commit de US4
 
 **Checkpoint**: MVP completo.
 
@@ -120,8 +120,8 @@ Playwright con axe detrás de Caddy y **validación obligatoria con Stripe en mo
 - [X] T037 [US6] Implementar en `backend/app/services/renovacion.py` la activación diferida (R4, FR-008), `descartar` y el cierre de la activación sin terminar antes de otra operación (FR-032), con `POST /yo/renovacion/descartar` en `backend/app/api/area_pagos.py`
 - [X] T038 [US6] Rechazar el pago manual en `backend/app/services/pagos.py` y la anualidad manual en `backend/app/services/membresia.py` con la renovación activa (FR-030), y otra modalidad con la automática activa (FR-031)
 - [X] T039 [US6] Escribir `backend/tests/test_renovacion_cambio_modo.py`: márgenes de 48 horas y un año, anualidades de cada origen, contigüidad, sustitución de una renovación desactivada y operaciones simultáneas
-- [ ] T040 [US6] Mostrar en `Membresia.tsx` y `BloqueRenovacion.tsx` el resumen «Hoy no se cobra nada», continuar, descartar y los rechazos, sin ofrecer cambiar de modalidad (FR-031); pruebas en `frontend/tests/area-renovacion.test.tsx`
-- [ ] T041 [US6] Seguimiento y commit de US6
+- [X] T040 [US6] Mostrar en `Membresia.tsx` y `BloqueRenovacion.tsx` el resumen «Hoy no se cobra nada», continuar, descartar y los rechazos, sin ofrecer cambiar de modalidad (FR-031); pruebas en `frontend/tests/area-renovacion.test.tsx`
+- [X] T041 [US6] Seguimiento y commit de US6
 
 ---
 
@@ -132,8 +132,8 @@ Playwright con axe detrás de Caddy y **validación obligatoria con Stripe en mo
 
 - [X] T042 [US5] Implementar el cobro fallido, su recuperación y el fin por impago en `backend/app/services/renovacion.py` (R15, FR-027–FR-029, FR-033)
 - [X] T043 [US5] Escribir `backend/tests/test_renovacion_cobro_fallido.py`, incluidos el rechazo al contratar, `unpaid` y desactivar con la factura abierta
-- [ ] T044 [US5] Mostrar el cobro fallido en `BloqueRenovacion.tsx`, `Inicio.tsx`, `MisPagos.tsx` y `frontend/src/components/admin/area/Incidencias.tsx`, con sus pruebas
-- [ ] T045 [US5] Seguimiento y commit de US5
+- [X] T044 [US5] Mostrar el cobro fallido en `BloqueRenovacion.tsx`, `Inicio.tsx`, `MisPagos.tsx` y `frontend/src/components/admin/area/Incidencias.tsx`, con sus pruebas
+- [X] T045 [US5] Seguimiento y commit de US5
 
 ---
 
@@ -145,8 +145,8 @@ Playwright con axe detrás de Caddy y **validación obligatoria con Stripe en mo
 - [X] T046 [US10] Implementar `desactivar_por_sistema` y `completar_cancelaciones` en `backend/app/services/renovacion.py` (R9, FR-034, FR-036, FR-038) y llamarlos desde `suspender` y `revocar_anualidad` de `backend/app/services/membresia.py`, `suspender` de `backend/app/services/cuentas.py` y `actualizar` de `backend/app/services/planes.py` (R11), con sus rutas `admin_area_socios.py`, `admin_area_cuentas.py` y `admin_area_planes.py`
 - [X] T047 [US10] Cancelar en Stripe antes de la baja en `backend/app/api/area_cuenta.py` y `backend/app/services/cuentas.py` (R10, FR-037)
 - [X] T048 [US10] Escribir `backend/tests/test_renovacion_sistema.py`: cada motivo, correo, reactivación sin renovación, Stripe caído y completado después, operación abierta con el importe anterior, plan sin importe y baja rechazada
-- [ ] T049 [US10] Avisar de los socios afectados en `EditorPlan.tsx`, explicar la baja en `frontend/src/area/pantallas/Perfil.tsx` y distinguir las tres acciones en `FichaSocio.tsx` (FR-035, FR-039), con sus pruebas
-- [ ] T050 [US10] Seguimiento y commit de US10
+- [X] T049 [US10] Avisar de los socios afectados en `EditorPlan.tsx`, explicar la baja en `frontend/src/area/pantallas/Perfil.tsx` y distinguir las tres acciones en `FichaSocio.tsx` (FR-035, FR-039), con sus pruebas
+- [X] T050 [US10] Seguimiento y commit de US10
 
 ---
 
@@ -157,8 +157,8 @@ Playwright con axe detrás de Caddy y **validación obligatoria con Stripe en mo
 
 - [X] T051 [US7] Crear `backend/app/services/economia.py` (R16, FR-040–FR-045) y conectar sus avisos en `backend/app/services/pagos.py`
 - [X] T052 [US7] Escribir `backend/tests/test_reembolsos.py`, con pagos únicos y automáticos, el neto del resumen, cobros ajenos y la ausencia de rutas que reembolsen
-- [ ] T053 [US7] Mostrar reembolsos y disputas en `MisPagos.tsx`, `FichaPago.tsx`, `Pagos.tsx`, `Incidencias.tsx` y `Resumen.tsx`, con sus pruebas
-- [ ] T054 [US7] Seguimiento y commit de US7
+- [X] T053 [US7] Mostrar reembolsos y disputas en `MisPagos.tsx`, `FichaPago.tsx`, `Pagos.tsx`, `Incidencias.tsx` y `Resumen.tsx`, con sus pruebas
+- [X] T054 [US7] Seguimiento y commit de US7
 
 ---
 
@@ -168,8 +168,8 @@ Playwright con axe detrás de Caddy y **validación obligatoria con Stripe en mo
 **Independent Test**: recupera una factura sin aviso; repetirlo no cambia nada.
 
 - [X] T055 [US8] Crear `backend/app/services/conciliacion.py` con `resincronizar` (R18) y `POST /socios/{id}/resincronizar` y el bloque `suscripcion` en `backend/app/api/admin_area_socios.py` (FR-046, FR-047); pruebas en `backend/tests/test_conciliacion.py`
-- [ ] T056 [US8] Crear `frontend/src/components/admin/area/BloqueSuscripcion.tsx` y usarlo en `FichaSocio.tsx`, con sus pruebas
-- [ ] T057 [US8] Seguimiento y commit de US8
+- [X] T056 [US8] Crear `frontend/src/components/admin/area/BloqueSuscripcion.tsx` y usarlo en `FichaSocio.tsx`, con sus pruebas
+- [X] T057 [US8] Seguimiento y commit de US8
 
 ---
 
@@ -179,14 +179,14 @@ Playwright con axe detrás de Caddy y **validación obligatoria con Stripe en mo
 **Independent Test**: una conciliación recupera todo; la segunda no cambia nada.
 
 - [X] T058 [US9] Implementar `conciliar` en `backend/app/services/conciliacion.py` y la orden `conciliar-pagos` en `backend/app/cli.py` (R18, FR-049, FR-050); pruebas en `backend/tests/test_conciliacion.py`, incluidos fallos parciales, consultas mínimas y código de salida
-- [ ] T059 [US9] Seguimiento y commit de US9
+- [X] T059 [US9] Seguimiento y commit de US9
 
 ---
 
 ## Phase 13: Verificación en navegador y regresión
 
 - [ ] T060 Escribir `frontend/scripts/verificar-area-renovacion.mjs`, nivel sin Stripe (`quickstart.md`, FR-055), con las tres pulsaciones de SC-005 y los datos devueltos a su estado, y ejecutarlo
-- [ ] T061 [P] Añadir los textos nuevos a `frontend/tests/ortografia.test.tsx`
+- [X] T061 [P] Añadir los textos nuevos a `frontend/tests/ortografia.test.tsx`
 - [ ] T062 Regresión completa: pytest, vitest, ruff, typecheck, build (la web pública no crece), rutas, accesibilidad, `verificar-area*.mjs`, `verificar-panel*.mjs`, y capturas frente a `antes-016` y `antes-016-area` (FR-056)
 - [ ] T063 [P] Comprobar el área apagada y que `GET /api/content` no cambia (FR-054), y que ninguna respuesta ni registro contiene secretos, correos o nombres (FR-051, FR-053, SC-011)
 

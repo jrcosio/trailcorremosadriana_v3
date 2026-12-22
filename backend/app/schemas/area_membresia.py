@@ -14,7 +14,9 @@ from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from app.core.config import Settings
 from app.models import Anualidad, Carnet, Cuenta, PlanSocio
+from app.services import economia
 from app.services import planes as servicio_planes
+from app.services.auditoria import EL_SISTEMA
 from app.services.carnets import Verificacion
 from app.services.fechas import a_iso
 from app.services.membresia import EstadoMembresia, PlanResumen
@@ -181,7 +183,13 @@ def anualidad_panel(
     administradores: Mapping[int, str],
     ahora: datetime,
 ) -> dict[str, Any]:
-    """Anualidad de la ficha del socio, con su origen propio (P15: nunca «pago confirmado»)."""
+    """Anualidad de la ficha del socio, con su origen propio (P15: nunca «pago confirmado»).
+
+    La de una cuota reembolsada entera la revoca el sistema (016, decisión P30).
+    """
+    revocada_por = _nombre_admin(a.revocada_por, administradores)
+    if revocada_por is None and a.motivo_revocacion == economia.MOTIVO_REVOCACION:
+        revocada_por = EL_SISTEMA
     return {
         "id": a.id,
         "plan": _plan_resumen(planes.get(a.plan_id)),
@@ -198,7 +206,7 @@ def anualidad_panel(
         "vigente": a.revocada_en is None and a.inicio <= ahora < a.fin,
         "revocada_en": _fecha(a.revocada_en),
         "motivo_revocacion": a.motivo_revocacion,
-        "revocada_por": _nombre_admin(a.revocada_por, administradores),
+        "revocada_por": revocada_por,
         # Feature 015 · US7.9: el pago de Stripe que la concedió, para «Ver pago».
         "pago_id": a.pago_id,
     }

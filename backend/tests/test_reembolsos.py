@@ -136,6 +136,17 @@ def test_una_disputa_perdida_consta(caso: Caso, admin):
     assert caso.anualidades()[0]["revocada_en"] is None
 
 
+def test_la_ficha_dice_que_la_revoco_el_sistema(caso: Caso, admin):
+    """Nadie del panel la revocó: no puede constar «un usuario borrado» (FR-052)."""
+    intento = _pagar_unico(caso)
+    caso.pasarela.reembolsar(intento, 2000)
+    caso.avisar_cobro(intento)
+    [socio] = admin.get("/api/admin/area/socios").json()["elementos"]
+    [anualidad] = admin.get(f"/api/admin/area/socios/{socio['id']}").json()["anualidades"]
+    assert anualidad["revocada_por"] == "el sistema"
+    assert anualidad["motivo_revocacion"] == "Reembolso total de la cuota en Stripe."
+
+
 def test_avisos_repetidos_y_desordenados_dan_el_mismo_resultado(caso: Caso):
     intento = _pagar_unico(caso)
     caso.pasarela.reembolsar(intento, 300)

@@ -14,6 +14,8 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.models import Cuenta, EventoStripe, IncidenciaPago, Pago, PlanSocio
 from app.services import pagos as servicio
+from app.services import renovacion
+from app.services.auditoria import EL_SISTEMA
 from app.services.fechas import a_iso
 from app.services.membresia import EstadoMembresia
 
@@ -221,7 +223,9 @@ def _datos_incidencia(datos: Mapping[str, Any] | None) -> dict[str, Any] | None:
 def incidencia_panel(
     inc: IncidenciaPago, quien: Mapping[str, Any] | None, resuelta_por: str | None
 ) -> dict[str, Any]:
-    """Esquema Incidencia."""
+    """Esquema Incidencia. La del cobro recuperado la cierra el sistema (016, FR-028)."""
+    if resuelta_por is None and inc.nota_resolucion == renovacion.COBRO_RECUPERADO:
+        resuelta_por = EL_SISTEMA
     return {
         "id": inc.id,
         "pago_id": inc.pago_id,

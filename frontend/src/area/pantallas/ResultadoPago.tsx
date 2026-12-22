@@ -27,9 +27,9 @@ import { esFinal, esperasConsulta } from '../lib/consulta';
 import { INICIO_AREA } from '../lib/destino';
 import { euros, fechaHoraPeninsular, numeroSocio } from '../lib/formato';
 import { pago as pedirPago, RUTA_MIS_PAGOS, rutaResultado, type PagoResultado } from '../lib/pagos';
+import { RUTA_MEMBRESIA, TEXTOS_RENOVACION } from '../lib/renovacion';
 import { ESTADOS_PAGO, TEXTOS } from '../lib/textos';
 
-const RUTA_MEMBRESIA = '/area-penasagra/membresia';
 const CIERRES_SIN_COBRO = new Set(['expirado', 'cancelado', 'fallido']);
 
 /** El pago y la cancelación que trae la dirección; un id que no sea un entero seguro no vale. */
@@ -124,11 +124,23 @@ function Confirmado({ pago, membresia }: { pago: PagoResultado; membresia: NonNu
         <dd>{fechaHoraPeninsular(membresia.vigente_hasta)}</dd>
         <dt>{TEXTOS.importePagado}</dt>
         <dd>{euros(pago.importe_centimos)}</dd>
+        {/* Feature 016 (FR-018): su próximo cargo y cómo pararlo están en Mi membresía. */}
+        {pago.renovacion === 'automatica' && (
+          <>
+            <dt>{TEXTOS_RENOVACION.renovacion}</dt>
+            <dd>{TEXTOS_RENOVACION.automatica}</dd>
+          </>
+        )}
       </dl>
       <div className="area-enlaces">
         <a className="button" href={INICIO_AREA}>
           {TEXTOS.verMiCarnet}
         </a>
+        {pago.renovacion === 'automatica' && (
+          <a className="text-link" href={RUTA_MEMBRESIA}>
+            {TEXTOS_RENOVACION.verRenovacion}
+          </a>
+        )}
         <a className="text-link" href={RUTA_MIS_PAGOS}>
           {TEXTOS.verMisPagos}
         </a>
@@ -177,7 +189,7 @@ function ContenidoPago({ pago, agotado, cancelado, onAnulado }: { pago: PagoResu
         <CircleAlert className="area-icono" aria-hidden="true" />
         <h2 id="resultado-pago" tabIndex={-1}>{TEXTOS.pagoNoCompletado}</h2>
         <Concepto pago={pago} />
-        <p>{abierto ? TEXTOS.pagoNoTerminado : TEXTOS.pagoCerrado}</p>
+        <p>{abierto ? TEXTOS.pagoNoTerminado : pago.estado_texto === ESTADOS_PAGO.cobro_fallido ? TEXTOS_RENOVACION.cobroFallidoResultado : TEXTOS.pagoCerrado}</p>
         {abierto && <AccionesPagoAbierto pago={pago} onResultado={onAnulado} />}
         <EnlacesFinales principal={abierto ? null : 'membresia'} />
       </>

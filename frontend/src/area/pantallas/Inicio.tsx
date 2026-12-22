@@ -15,6 +15,9 @@
  * renovar, «Consultar el estado» abre el resultado de ese pago (`yo.membresia.pago_abierto_id`).
  * US6 (US6.1, P26): ese bloque carga el pago y muestra su modalidad e importe, con «Continuar el
  * pago» y «Anularlo»; tras anular se anuncia el resultado.
+ *
+ * Feature 016 (FR-021): si hay renovación automática, su próximo cargo, hasta cuándo es socio si la
+ * desactivó, o el aviso de un cobro fallido, con el enlace a Mi membresía.
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { MailWarning } from 'lucide-react';
@@ -29,6 +32,7 @@ import { INICIO_AREA } from '../lib/destino';
 import type { Carnet as DatosCarnet, CuentaYo, Membresia, PlanArea } from '../lib/cuenta';
 import { euros, fechaHoraPeninsular, numeroSocio } from '../lib/formato';
 import { pago as pedirPago, RUTA_MIS_PAGOS, rutaResultado, type PagoCorredor, type PagoResultado } from '../lib/pagos';
+import { RUTA_MEMBRESIA, TEXTOS_RENOVACION, textoIntento, type Renovacion } from '../lib/renovacion';
 import { almacenLocal, guardarPista, type EstadoSesion } from '../lib/sesion';
 import { TEXTOS } from '../lib/textos';
 
@@ -133,7 +137,7 @@ export function VarianteCarga<T>({ resultado, cargando, onReintentar }: { result
 /** Mi membresía: elegir la modalidad y pagar la cuota (feature 015, US1). */
 function EnlaceMembresia({ texto }: { texto: string }) {
   return (
-    <a className="button area-ir-membresia" href="/area-penasagra/membresia">
+    <a className="button area-ir-membresia" href={RUTA_MEMBRESIA}>
       {texto}
     </a>
   );
@@ -189,8 +193,11 @@ export function HazteSocio({ planes, onReintentar }: { planes: Resultado<{ plane
   );
 }
 
-/** «Renovar»: la fecha en que caducó y cómo renovar sin pago en línea (FR-022). */
-export function Renovar({ membresia }: { membresia: Membresia }) {
+/**
+ * «Renovar»: la fecha en que caducó y cómo renovar sin pago en línea (FR-022). Con un cobro
+ * automático en marcha o fallido no se ofrece pagar de otra forma: se rechazaría (016, FR-030).
+ */
+export function Renovar({ membresia, enCobro = false }: { membresia: Membresia; enCobro?: boolean }) {
   return (
     <section className="area-formulario area-socio" aria-labelledby="renovar">
       <h2 id="renovar">{TEXTOS.renovar}</h2>
@@ -206,8 +213,45 @@ export function Renovar({ membresia }: { membresia: Membresia }) {
         {TEXTOS.carnetNoValido}
       </p>
       {membresia.numero !== null && <p>{`${TEXTOS.conservasNumero}, ${numeroSocio(membresia.numero)}.`}</p>}
-      <EnlaceMembresia texto={TEXTOS.renovarMiCuota} />
-      <CuotaAMano />
+      {!enCobro && (
+        <>
+          <EnlaceMembresia texto={TEXTOS.renovarMiCuota} />
+          <CuotaAMano />
+        </>
+      )}
+    </section>
+  );
+}
+
+/** La renovación automática en una línea: el próximo cargo, el fin de lo pagado o el fallo (016, FR-021). */
+export function lineaRenovacion(renovacion: Renovacion, membresia: Membresia): string {
+  const importe = renovacion.importe_centimos === null ? '' : euros(renovacion.importe_centimos);
+  const T = TEXTOS_RENOVACION;
+  switch (renovacion.estado) {
+    case 'activa':
+      return `${T.proximoCargo}: ${importe}, el ${fechaHoraPeninsular(renovacion.proximo_cargo_en)}.`;
+    case 'cobro_fallido':
+      return `${importe} · ${textoIntento(renovacion.proximo_intento_en)}`;
+    case 'cobrando':
+      return T.cobrandoTexto;
+    case 'sin_terminar':
+      return T.sinTerminarTexto;
+    default:
+      return membresia.vigente_hasta ? `${T.sinMasCargos} ${T.finDeTuAnualidad} el ${fechaHoraPeninsular(membresia.vigente_hasta)}.` : [T.sinMasCargos, renovacion.motivo_texto].filter(Boolean).join(' ');
+  }
+}
+
+export function AvisoRenovacion({ renovacion, membresia }: { renovacion: Renovacion; membresia: Membresia }) {
+  const T = TEXTOS_RENOVACION;
+  const titulos = { activa: T.renovacionAutomatica, desactivada: T.desactivada, cobro_fallido: T.cobroFallido, cobrando: T.cobrando, sin_terminar: T.sinTerminar, ninguna: T.renovacion };
+  const fallo = renovacion.estado === 'cobro_fallido';
+  return (
+    <section className={`area-formulario area-renovacion${fallo ? ' area-pago-aviso' : ''}`} aria-labelledby="mi-renovacion">
+      <h2 id="mi-renovacion">{titulos[renovacion.estado]}</h2>
+      <p>{lineaRenovacion(renovacion, membresia)}</p>
+      <a className={fallo ? 'button' : 'text-link'} href={RUTA_MEMBRESIA}>
+        {T.verRenovacion}
+      </a>
     </section>
   );
 }
@@ -268,8 +312,6 @@ function BloqueSinMembresia() {
   const [planes, recargar] = usePeticion<{ planes: PlanArea[] }>('/api/area/planes');
   return <HazteSocio planes={planes} onReintentar={recargar} />;
 }
-
-const RUTA_MEMBRESIA = '/area-penasagra/membresia';
 
 type PropsPagoPendiente = {
   pagoId: number | null;
@@ -350,12 +392,12 @@ export function PagoPendiente({ pagoId }: { pagoId: number | null }) {
 }
 
 /** El bloque según `yo.membresia.estado` (research R19; `pendiente`, feature 015 R9). */
-function BloqueSegunEstado({ membresia }: { membresia: Membresia }) {
+function BloqueSegunEstado({ membresia, enCobro = false }: { membresia: Membresia; enCobro?: boolean }) {
   switch (membresia.estado) {
     case 'activa':
       return <BloqueActiva />;
     case 'caducada':
-      return <Renovar membresia={membresia} />;
+      return <Renovar membresia={membresia} enCobro={enCobro} />;
     case 'suspendida':
       return <AvisoSuspension />;
     case 'pendiente':
@@ -370,13 +412,17 @@ function BloqueSegunEstado({ membresia }: { membresia: Membresia }) {
  * bloque de siempre, para «Consultar el estado» también al renovar (feature 015 · US3, FR-030; la
  * suspendida, convergencia T107).
  */
-export function BloqueMembresia({ membresia }: { membresia: Membresia }) {
+export function BloqueMembresia({ membresia, renovacion = null }: { membresia: Membresia; renovacion?: Renovacion | null }) {
+  const enCobro = renovacion?.estado === 'cobrando' || renovacion?.estado === 'cobro_fallido';
   const renovando = membresia.pago_abierto_id !== null && (membresia.estado === 'activa' || membresia.estado === 'caducada' || membresia.estado === 'suspendida');
-  if (!renovando) return <BloqueSegunEstado membresia={membresia} />;
+  if (!renovando && renovacion === null) return <BloqueSegunEstado membresia={membresia} />;
   return (
     <div className="area-membresia">
-      <PagoPendiente pagoId={membresia.pago_abierto_id} />
-      <BloqueSegunEstado membresia={membresia} />
+      {renovando && <PagoPendiente pagoId={membresia.pago_abierto_id} />}
+      {/* Un cobro fallido o en marcha explica por qué no hay carnet: va antes. */}
+      {renovacion && enCobro && <AvisoRenovacion renovacion={renovacion} membresia={membresia} />}
+      <BloqueSegunEstado membresia={membresia} enCobro={enCobro} />
+      {renovacion && !enCobro && <AvisoRenovacion renovacion={renovacion} membresia={membresia} />}
     </div>
   );
 }
@@ -399,7 +445,7 @@ export function InicioConSesion({ yo, onCerrar, cerrando = false, error = '' }: 
         {!yo.verificada && <AvisoVerificacion />}
         <div className="area-rejilla">
           <ResumenPerfil yo={yo} />
-          <BloqueMembresia membresia={yo.membresia} />
+          <BloqueMembresia membresia={yo.membresia} renovacion={yo.renovacion} />
         </div>
         <h2 className="area-subtitulo">{TEXTOS.seccionesArea}</h2>
         <Destinos />

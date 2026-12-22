@@ -7,22 +7,30 @@
  *
  * Feature 015 · US9 (FR-049, FR-050, research R14): la referencia de precio único se edita y el
  * servidor la comprueba en Stripe al guardar; si no vale, el 409 trae el motivo y se muestra tal
- * cual. El editor dice también cómo están los pagos en línea. El precio recurrente y la
- * renovación automática siguen desactivados hasta la 016.
+ * cual. El editor dice también cómo están los pagos en línea.
+ *
+ * Feature 016 · US1 y US10 (FR-035, FR-048): la renovación automática y su precio recurrente se
+ * editan igual. Cambiar la cuota desactiva las renovaciones aceptadas por la anterior (decisión P29):
+ * si hay alguna, se dice a cuántos socios afecta y se pide confirmarlo antes de guardar.
  */
 import { useEffect, useRef, useState, type FormEvent, type Ref } from 'react';
 import { Check, ChevronLeft, CreditCard, LoaderCircle, RotateCw, Save } from 'lucide-react';
 import { Ayuda, descritoPor } from '@/area/componentes/Campo';
+import Dialogo from '@/area/componentes/Dialogo';
 import { centimosDeEuros, euros } from '@/area/lib/formato';
 import { pedirPanel, type ConfiguracionPagos, type EstadoPagos, type PlanCambio, type PlanPanel } from './lib/api';
 import { Cargando, ErrorCarga, useDatosPanel } from './comun';
 import { ESTADOS_PAGOS } from './lib/formato';
-import { textoContratacion, textoImporte } from './Planes';
+import { socios, textoAutomatica, textoContratacion, textoImporte } from './Planes';
 
 export const NOMBRE_MAX = 60;
 export const DESCRIPCION_MAX = 1000;
 export const IMPORTE_MAX = 100_000_000;
-export const NOTA_PAGO_EN_LINEA = 'El precio recurrente y la renovación automática llegan con la renovación automática: hasta entonces se muestran sin poder editarse.';
+export const NOTA_PAGO_EN_LINEA =
+  'Los precios de Stripe no se modifican. Para cambiar la cuota, crea antes los nuevos en Stripe y guarda aquí el importe y sus referencias a la vez.';
+/** Ayuda del precio recurrente (feature 016 · US1, FR-048). */
+export const AYUDA_PRECIO_RECURRENTE =
+  'La que cobra la renovación automática. Al guardar se comprueba en Stripe que existe, está activa, es anual, en euros, del mismo modo (pruebas o real) y cobra el importe del plan.';
 /** Ayuda del precio único (US9, R14): lo que el servidor comprueba en Stripe al guardar. */
 export const AYUDA_PRECIO_UNICO =
   'Cópiala de Stripe: empieza por «price_». Al guardar se comprueba en Stripe que existe, está activa, es de pago único, en euros, del mismo modo (pruebas o real) y cobra el importe del plan. Déjala vacía para que esta modalidad no se pueda pagar en línea.';
@@ -33,8 +41,8 @@ const PRECIO_PATRON = /^price_[A-Za-z0-9]{1,90}$/;
 export const CONFLICTO_PLAN =
   'Otra persona ha guardado este plan mientras lo editabas. No se ha sobrescrito nada: recarga el plan para ver sus datos actuales y vuelve a hacer tus cambios.';
 
-export type FormularioPlan = { nombre: string; descripcion: string; importe: string; precio: string; visible: boolean; renovacion_manual: boolean };
-type Campo = 'nombre' | 'descripcion' | 'importe' | 'precio';
+export type FormularioPlan = { nombre: string; descripcion: string; importe: string; precio: string; recurrente: string; visible: boolean; renovacion_manual: boolean; renovacion_automatica: boolean };
+type Campo = 'nombre' | 'descripcion' | 'importe' | 'precio' | 'recurrente';
 export type ErroresPlan = Partial<Record<Campo, string>>;
 
 /** Céntimos en el formato en que se escriben: 2000 → «20,00»; sin importe, vacío. */
@@ -49,8 +57,10 @@ export function formularioDePlan(plan: PlanPanel): FormularioPlan {
     descripcion: plan.descripcion,
     importe: importeEnEuros(plan.importe_centimos),
     precio: plan.stripe_price_unico ?? '',
+    recurrente: plan.stripe_price_recurrente ?? '',
     visible: plan.visible,
     renovacion_manual: plan.renovacion_manual,
+    renovacion_automatica: plan.renovacion_automatica,
   };
 }
 
@@ -67,12 +77,23 @@ export function validarPlan(f: FormularioPlan): ErroresPlan {
     else if (centimos < 1) errores.importe = 'El importe tiene que ser mayor que cero. Déjalo vacío si aún no está aprobado.';
     else if (centimos > IMPORTE_MAX) errores.importe = `El importe no puede pasar de ${euros(IMPORTE_MAX)}.`;
   }
-  const precio = f.precio.trim();
-  if (precio && !PRECIO_PATRON.test(precio)) errores.precio = ERROR_PRECIO;
+  for (const campo of ['precio', 'recurrente'] as const) {
+    const precio = f[campo].trim();
+    if (precio && !PRECIO_PATRON.test(precio)) errores[campo] = ERROR_PRECIO;
+  }
   return errores;
 }
 
-/** Lo que se envía: textos recortados, importe en céntimos (o nulo), precio (o nulo) y la versión. */
+/**
+ * A cuántos socios se les desactiva la renovación automática al guardar (P29, FR-035): a quienes
+ * aceptaron otro importe. Dejar el plan sin importe no desactiva ninguna.
+ */
+export function renovacionesAfectadas(plan: PlanPanel, f: FormularioPlan): number {
+  const importe = f.importe.trim() ? centimosDeEuros(f.importe) : null;
+  return importe === null || importe === plan.importe_centimos ? 0 : plan.renovaciones_activas;
+}
+
+/** Lo que se envía: textos recortados, importe en céntimos (o nulo), precios (o nulos) y la versión. */
 export function cuerpoPlan(f: FormularioPlan, version: number): PlanCambio {
   const importe = f.importe.trim();
   return {
@@ -80,8 +101,10 @@ export function cuerpoPlan(f: FormularioPlan, version: number): PlanCambio {
     descripcion: f.descripcion.trim(),
     importe_centimos: importe ? centimosDeEuros(importe) : null,
     stripe_price_unico: f.precio.trim() || null,
+    stripe_price_recurrente: f.recurrente.trim() || null,
     visible: f.visible,
     renovacion_manual: f.renovacion_manual,
+    renovacion_automatica: f.renovacion_automatica,
     version,
   };
 }
@@ -179,21 +202,31 @@ export function VistaEditorPlan({ plan, f, errores, enviando, aviso, estadoPagos
                 />
                 <Ayuda id="plan-precio-unico" ayuda={AYUDA_PRECIO_UNICO} error={error('precio')} />
               </div>
-              <div className="area-campo">
+              <div className="area-campo wide">
                 <label htmlFor="plan-precio-recurrente">Referencia de precio recurrente</label>
-                <input id="plan-precio-recurrente" disabled value={plan.stripe_price_recurrente ?? ''} placeholder="Sin configurar" aria-describedby="nota-pago-en-linea" />
+                <input
+                  id="plan-precio-recurrente"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="price_…"
+                  value={f.recurrente}
+                  aria-invalid={error('recurrente') ? true : undefined}
+                  aria-describedby={descritoPor('plan-precio-recurrente', true, Boolean(error('recurrente')))}
+                  onChange={(e) => onCambio({ recurrente: e.target.value })}
+                />
+                <Ayuda id="plan-precio-recurrente" ayuda={AYUDA_PRECIO_RECURRENTE} error={error('recurrente')} />
               </div>
             </div>
             <label className="switch-label">
               <div>
                 <strong>Renovación automática</strong>
-                <p>El plan se renovaría cada año con el pago guardado.</p>
+                <p>Quien la elija paga la cuota cada año, hasta que la desactive. Quitarla aquí no cancela las que ya están en marcha.</p>
               </div>
-              <input type="checkbox" role="switch" disabled checked={plan.renovacion_automatica} aria-describedby="nota-pago-en-linea" />
+              <input type="checkbox" role="switch" checked={f.renovacion_automatica} onChange={(e) => onCambio({ renovacion_automatica: e.target.checked })} />
             </label>
             <div className="info-bar">
               <CreditCard aria-hidden="true" />
-              <p id="nota-pago-en-linea">{NOTA_PAGO_EN_LINEA}</p>
+              <p>{NOTA_PAGO_EN_LINEA}</p>
             </div>
           </section>
         </div>
@@ -201,6 +234,8 @@ export function VistaEditorPlan({ plan, f, errores, enviando, aviso, estadoPagos
           <h3>Disponibilidad</h3>
           <p>{textoImporte(plan.importe_centimos)}.</p>
           <p>Contratación en línea: {textoContratacion(plan)}</p>
+          <p>Renovación automática: {textoAutomatica(plan).replace(/\.$/, '')}.</p>
+          {plan.renovaciones_activas > 0 && <p>La tienen en marcha {socios(plan.renovaciones_activas)}.</p>}
           <label className="switch-label">
             <span>Visible en el área</span>
             <input type="checkbox" role="switch" checked={f.visible} onChange={(e) => onCambio({ visible: e.target.checked })} />
@@ -238,8 +273,32 @@ export function VistaEditorPlan({ plan, f, errores, enviando, aviso, estadoPagos
   );
 }
 
-const ORDEN_CAMPOS: Campo[] = ['nombre', 'importe', 'descripcion', 'precio'];
-const ID_CAMPO: Record<Campo, string> = { nombre: 'plan-nombre', importe: 'plan-importe', descripcion: 'plan-descripcion', precio: 'plan-precio-unico' };
+type PropsCuota = { abierto: boolean; plan: PlanPanel; f: FormularioPlan; onConfirmar: () => void; onCerrar: () => void };
+
+/** Antes de cambiar la cuota: a cuántos socios se les desactiva la renovación y qué les pasa (P29). */
+export function DialogoCuota({ abierto, plan, f, onConfirmar, onCerrar }: PropsCuota) {
+  const n = renovacionesAfectadas(plan, f);
+  return (
+    <Dialogo abierto={abierto} titulo="¿Cambiar la cuota?" onCerrar={onCerrar}>
+      <p>
+        {`La cuota ${plan.nombre} pasará a ${euros(centimosDeEuros(f.importe) ?? 0)}. Se desactivará la renovación automática de ${socios(n)}, que `}
+        {n === 1 ? 'aceptó' : 'aceptaron'} otro importe.
+      </p>
+      <p>Se les avisará por correo. Conservan lo que ya han pagado y, para seguir, tendrán que renovar como la primera vez. No se puede deshacer.</p>
+      <div className="area-dialogo-botones">
+        <button type="button" className="button secondary" onClick={onCerrar}>
+          Cancelar
+        </button>
+        <button type="button" className="button" onClick={onConfirmar}>
+          Cambiar la cuota
+        </button>
+      </div>
+    </Dialogo>
+  );
+}
+
+const ORDEN_CAMPOS: Campo[] = ['nombre', 'importe', 'descripcion', 'precio', 'recurrente'];
+const ID_CAMPO: Record<Campo, string> = { nombre: 'plan-nombre', importe: 'plan-importe', descripcion: 'plan-descripcion', precio: 'plan-precio-unico', recurrente: 'plan-precio-recurrente' };
 
 /** Aviso de un 409: el de versión ofrece recargar; los del precio dicen el motivo (R14). */
 export function avisoConflicto(mensaje: string): Aviso {
@@ -252,6 +311,7 @@ export default function EditorPlan({ id, onSinSesion }: { id: string; onSinSesio
   const [f, setF] = useState<FormularioPlan | null>(null);
   const [errores, setErrores] = useState<ErroresPlan>({});
   const [enviando, setEnviando] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
   const [estadoPagos, setEstadoPagos] = useState<EstadoPagos | null>(null);
   const refAviso = useRef<HTMLDivElement>(null);
@@ -290,7 +350,7 @@ export default function EditorPlan({ id, onSinSesion }: { id: string; onSinSesio
   const plan = estado.datos;
   const formulario = f ?? formularioDePlan(plan);
 
-  async function guardar(e: FormEvent) {
+  function revisar(e: FormEvent) {
     e.preventDefault();
     const encontrados = validarPlan(formulario);
     setErrores(encontrados);
@@ -300,6 +360,12 @@ export default function EditorPlan({ id, onSinSesion }: { id: string; onSinSesio
       document.getElementById(ID_CAMPO[primero])?.focus();
       return;
     }
+    if (renovacionesAfectadas(plan, formulario) > 0) setConfirmando(true);
+    else void guardar();
+  }
+
+  async function guardar() {
+    setConfirmando(false);
     setEnviando(true);
     const r = await pedirPanel<PlanPanel>(`/api/admin/area/planes/${plan.id}`, {
       method: 'PATCH',
@@ -317,24 +383,27 @@ export default function EditorPlan({ id, onSinSesion }: { id: string; onSinSesio
   }
 
   return (
-    <VistaEditorPlan
-      plan={plan}
-      f={formulario}
-      errores={errores}
-      enviando={enviando}
-      aviso={aviso}
-      estadoPagos={estadoPagos}
-      refAviso={refAviso}
-      onCambio={(cambios) => {
-        setF({ ...formulario, ...cambios });
-        if (aviso?.tipo === 'ok') setAviso(null);
-      }}
-      onGuardar={(e) => void guardar(e)}
-      onRecargar={() => {
-        setAviso(null);
-        setErrores({});
-        void cargar();
-      }}
-    />
+    <>
+      <VistaEditorPlan
+        plan={plan}
+        f={formulario}
+        errores={errores}
+        enviando={enviando}
+        aviso={aviso}
+        estadoPagos={estadoPagos}
+        refAviso={refAviso}
+        onCambio={(cambios) => {
+          setF({ ...formulario, ...cambios });
+          if (aviso?.tipo === 'ok') setAviso(null);
+        }}
+        onGuardar={revisar}
+        onRecargar={() => {
+          setAviso(null);
+          setErrores({});
+          void cargar();
+        }}
+      />
+      <DialogoCuota abierto={confirmando} plan={plan} f={formulario} onConfirmar={() => void guardar()} onCerrar={() => setConfirmando(false)} />
+    </>
   );
 }

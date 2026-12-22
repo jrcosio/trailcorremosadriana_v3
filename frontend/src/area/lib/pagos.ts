@@ -1,10 +1,12 @@
 /**
  * Pagos de la cuota (feature 015; contracts/area-pagos.openapi.yaml). La web nunca decide un
  * pago: solo pide al servidor el estado que Stripe le ha confirmado (FR-013). El importe sale
- * siempre del plan en el servidor; aquí solo se envían la modalidad y la renovación (FR-003).
+ * siempre del plan en el servidor; aquí solo se envían la modalidad, la renovación y, con la
+ * automática, su aceptación (FR-003; 016, FR-005).
  */
 import { enviar, pedir, type Resultado } from './api';
 import type { CodigoPlan, Membresia, PlanResumen } from './cuenta';
+import type { Automatica, ModoRenovacion, Renovacion } from './renovacion';
 
 export type EstadoPago =
   | 'pendiente'
@@ -25,7 +27,10 @@ export type PagoCorredor = {
   finalidad: FinalidadCuota;
   concepto: string;
   plan: PlanResumen | null;
+  /** Feature 016 (FR-018): si lo cobró una renovación automática. */
+  renovacion: ModoRenovacion | null;
   importe_centimos: number;
+  reembolsado_centimos: number;
   moneda: 'EUR';
   estado: EstadoPago;
   estado_texto: string;
@@ -50,9 +55,11 @@ export type PlanMembresia = {
   moneda: 'EUR';
   contratable: boolean;
   motivo_no_contratable: string | null;
+  /** Feature 016 (FR-001): con qué renovaciones se puede contratar en línea ahora. */
+  renovaciones: ModoRenovacion[];
 };
 
-export type MotivoBloqueo = 'sin_verificar' | 'cuenta_no_activa' | 'suspendida' | 'anualidad_futura';
+export type MotivoBloqueo = 'sin_verificar' | 'cuenta_no_activa' | 'suspendida' | 'anualidad_futura' | 'renovacion_automatica';
 
 /** `GET /api/area/yo/membresia`: todo lo que necesita Mi membresía en una llamada (R15, P27). */
 export type MembresiaPagos = {
@@ -65,10 +72,13 @@ export type MembresiaPagos = {
   finalidad: FinalidadCuota;
   inicio_previsto: string | null;
   condiciones: { version: string | null; aceptadas_en: string | null };
+  renovacion: Renovacion;
+  automatica: Automatica;
 };
 
 export type PaginaPagos = { total: number; pagos: PagoCorredor[] };
-export type CheckoutCreado = { pago_id: number; checkout_url: string };
+/** `pago_id` es nulo si la renovación automática empieza más adelante: hoy no hay pago (016, FR-008). */
+export type CheckoutCreado = { pago_id: number | null; checkout_url: string };
 
 export const POR_PAGINA = 20;
 export const RUTA_MIS_PAGOS = '/area-penasagra/pagos';
@@ -82,12 +92,14 @@ export function esPaginaDePago(url: string): boolean {
   }
 }
 
-export function membresia(): Promise<Resultado<MembresiaPagos>> {
-  return pedir<MembresiaPagos>('/api/area/yo/membresia');
+/** Con `actualizar`, el servidor consulta antes a Stripe: al volver de él (016, FR-026). */
+export function membresia(actualizar = false): Promise<Resultado<MembresiaPagos>> {
+  return pedir<MembresiaPagos>(`/api/area/yo/membresia${actualizar ? '?actualizar=1' : ''}`);
 }
 
-export function iniciarPago(plan: CodigoPlan): Promise<Resultado<CheckoutCreado>> {
-  return enviar<CheckoutCreado>('/api/area/yo/checkout', 'POST', { plan, renovacion: 'manual' });
+/** La aceptación viaja solo con la automática, y solo si la persona marcó la casilla (016, FR-003). */
+export function iniciarPago(plan: CodigoPlan, renovacion: ModoRenovacion = 'manual'): Promise<Resultado<CheckoutCreado>> {
+  return enviar<CheckoutCreado>('/api/area/yo/checkout', 'POST', renovacion === 'automatica' ? { plan, renovacion, acepta_renovacion: true } : { plan, renovacion });
 }
 
 export function pagos(desplazamiento = 0, limite = POR_PAGINA): Promise<Resultado<PaginaPagos>> {

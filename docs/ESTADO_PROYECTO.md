@@ -44,7 +44,12 @@
       `services/renovacion.py`, `economia.py` y `conciliacion.py`, rutas del área y del panel, webhook,
       correos y la orden `conciliar-pagos`. pytest **1554 passed** (277 nuevas, dos pasadas completas)
       y ruff limpio;
-    - siguiente: las pantallas del área y del panel, por historia.
+    - **pantallas ✅ (US1–US8 y US10)**: en el área, la elección y aceptación, el bloque Renovación,
+      Inicio, Mis pagos, el resultado y Mi perfil; en el panel, el editor del plan con el aviso de los
+      socios afectados, el filtro por renovación, la ficha del pago, las incidencias nuevas y la
+      suscripción con «Resincronizar» en la ficha del socio. vitest **970 passed** (139 nuevas),
+      typecheck y build limpios;
+    - siguiente: verificación en navegador, regresión y validación con Stripe en modo de pruebas.
   - Pendiente del propietario:
     - para la validación, ampliar la clave restringida de `.env.stripe-pruebas`: Suscripciones,
       Facturas y Portal de clientes con escritura, y Disputas con lectura;

@@ -4,14 +4,18 @@
  * manual nunca figura como pago en línea, P15), últimas acciones auditadas y las acciones
  * suspender, reactivar, regenerar el carnet y revocar una anualidad, cada una con su motivo.
  * Nunca muestra el código del carnet ni su huella.
+ *
+ * Feature 016 · US8 y US10: la renovación automática con «Resincronizar» (`BloqueSuscripcion.tsx`), y
+ * lo que le pasa al suspender, reactivar o revocar, antes de confirmarlo (FR-034, FR-039).
  */
 import { useEffect, useRef, useState, type Ref } from 'react';
 import { Ban, ChevronLeft, History, QrCode, ShieldCheck, UserCheck, UserX } from 'lucide-react';
 import Dialogo from '@/area/componentes/Dialogo';
 import { Ayuda, descritoPor } from '@/area/componentes/Campo';
 import { euros, fechaHoraPeninsular, numeroSocio } from '@/area/lib/formato';
-import { enviarPanel, type AnualidadPanel, type SocioFicha } from './lib/api';
+import { enviarPanel, type AnualidadPanel, type Resincronizacion, type SocioFicha } from './lib/api';
 import { claseMembresia, errorMotivo, ESTADOS_CUENTA, ESTADOS_MEMBRESIA, fechaHora, MOTIVO_MAX, ORIGENES, origenTexto } from './lib/formato';
+import BloqueSuscripcion, { renovacionEnMarcha, type Sincronizacion } from './BloqueSuscripcion';
 import { Cargando, ErrorCarga, useDatosPanel } from './comun';
 import { TablaAuditoria } from './FichaCuenta';
 
@@ -50,6 +54,18 @@ export const TEXTOS_ACCION_SOCIO: Record<AccionSocio, { titulo: string; efecto: 
 
 /** Aviso añadido al revocar la anualidad en vigor: el carnet deja de valer con ella (US9). */
 export const EFECTO_REVOCAR_VIGENTE = 'Es la anualidad en vigor: el carnet dejará de valer en cuanto la revoques.';
+
+/** Lo que le pasa a la renovación automática, si la tiene (feature 016 · US10, FR-034 y FR-036). */
+export const EFECTO_DESACTIVA = 'Su renovación automática se desactivará: no se le cobrará más y, si la quiere otra vez, tendrá que contratarla de nuevo.';
+export const EFECTO_NO_REACTIVA = 'La renovación automática no vuelve a activarse.';
+
+export function efectoEnRenovacion(accion: AccionSocio | null, s: SocioFicha, anualidad: AnualidadPanel | null, ahora: number = Date.now()): string | null {
+  if (accion === 'reactivar') return s.suscripcion ? EFECTO_NO_REACTIVA : null;
+  if (!renovacionEnMarcha(s)) return null;
+  // Revocar un año ya terminado no la toca: solo el vigente o uno por empezar.
+  const cuenta = accion === 'suspender' || (accion === 'revocar' && anualidad !== null && new Date(anualidad.fin).getTime() > ahora);
+  return cuenta ? EFECTO_DESACTIVA : null;
+}
 
 /** Mensaje tras un 409: la ficha ya se ha recargado con los datos actuales (FR-034). */
 export const CONFLICTO_FICHA =
@@ -239,6 +255,7 @@ type PropsDialogo = {
 export function DialogoAccionSocio({ accion, s, anualidad = null, motivo, error, enviando, onMotivo, onConfirmar, onCerrar }: PropsDialogo) {
   const textos = accion ? TEXTOS_ACCION_SOCIO[accion] : null;
   const revocada = accion === 'revocar' ? anualidad : null;
+  const efectoRenovacion = efectoEnRenovacion(accion, s, anualidad);
   return (
     <Dialogo abierto={accion !== null} titulo={textos?.titulo ?? ''} onCerrar={onCerrar}>
       <form
@@ -258,6 +275,7 @@ export function DialogoAccionSocio({ accion, s, anualidad = null, motivo, error,
           )}{' '}
           {textos?.efecto}
           {revocada?.vigente && <> {EFECTO_REVOCAR_VIGENTE}</>}
+          {efectoRenovacion && <> {efectoRenovacion}</>}
         </p>
         <div className="area-campo">
           <label htmlFor="motivo-socio">Motivo</label>
@@ -310,10 +328,12 @@ type PropsVista = {
   aviso?: Aviso | null;
   onAccion?: (a: AccionSocio) => void;
   onRevocar?: (a: AnualidadPanel) => void;
+  sincronizacion?: Sincronizacion;
+  onResincronizar?: () => void;
   refAviso?: Ref<HTMLDivElement>;
 };
 
-export function VistaFichaSocio({ s, ahora, aviso = null, onAccion, onRevocar, refAviso }: PropsVista) {
+export function VistaFichaSocio({ s, ahora, aviso = null, onAccion, onRevocar, sincronizacion, onResincronizar, refAviso }: PropsVista) {
   // Una cuenta dada de baja no admite acciones (feature 013), tampoco revocar (US9).
   const revocar = s.estado_cuenta === 'baja' ? undefined : onRevocar;
   return (
@@ -328,6 +348,7 @@ export function VistaFichaSocio({ s, ahora, aviso = null, onAccion, onRevocar, r
       <div className="admin-editor area-admin-ficha">
         <div className="area-admin-columna">
           <DatosSocio s={s} />
+          <BloqueSuscripcion s={s} sincronizacion={sincronizacion} onResincronizar={onResincronizar} />
           <section className="admin-card">
             <h3>Anualidades</h3>
             {s.anualidades.length ? <TablaAnualidades anualidades={s.anualidades} ahora={ahora} onRevocar={revocar} /> : <p>Sin anualidades registradas.</p>}
@@ -357,6 +378,7 @@ export default function FichaSocio({ id, onSinSesion }: { id: string; onSinSesio
   const [error, setError] = useState<string | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
+  const [sincronizacion, setSincronizacion] = useState<Sincronizacion>({ tipo: 'quieto' });
   const refAviso = useRef<HTMLDivElement>(null);
 
   // Tras una acción, el botón que abrió el diálogo puede haber cambiado: el foco va al aviso.
@@ -382,7 +404,21 @@ export default function FichaSocio({ id, onSinSesion }: { id: string; onSinSesio
     setMotivo('');
     setError(null);
     setAviso(null);
+    setSincronizacion({ tipo: 'quieto' });
   };
+
+  // Feature 016 · US8 (FR-047): la respuesta trae los cambios y la ficha ya al día.
+  async function resincronizar() {
+    if (sincronizacion.tipo === 'enviando') return;
+    setAviso(null);
+    setSincronizacion({ tipo: 'enviando' });
+    const r = await enviarPanel<Resincronizacion>(`/api/admin/area/socios/${s.id}/resincronizar`);
+    if (r.tipo === 'ok') {
+      setEstado({ tipo: 'ok', datos: r.datos.socio });
+      setSincronizacion({ tipo: 'hecha', cambios: r.datos.cambios });
+    } else if (r.tipo === 'sin_sesion') onSinSesion();
+    else setSincronizacion({ tipo: 'error', mensaje: 'mensaje' in r ? r.mensaje : 'Este socio no existe.' });
+  }
 
   async function confirmar() {
     if (!accion) return;
@@ -418,7 +454,7 @@ export default function FichaSocio({ id, onSinSesion }: { id: string; onSinSesio
 
   return (
     <>
-      <VistaFichaSocio s={s} aviso={aviso} onAccion={abrir} onRevocar={(a) => abrir('revocar', a)} refAviso={refAviso} />
+      <VistaFichaSocio s={s} aviso={aviso} onAccion={abrir} onRevocar={(a) => abrir('revocar', a)} sincronizacion={sincronizacion} onResincronizar={() => void resincronizar()} refAviso={refAviso} />
       <DialogoAccionSocio
         accion={accion}
         s={s}

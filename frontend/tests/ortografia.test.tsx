@@ -12,12 +12,15 @@ import { SECCIONES_AREA } from '@/components/admin/area/secciones';
 import { TEXTOS_VERIFICADOR, textoLimite } from '@/area/pantallas/Verificador';
 import { textoCondiciones, textoInicio } from '@/area/pantallas/Membresia';
 import { errorFiltros, SIN_FILTROS, textoExportar } from '@/components/admin/area/Socios';
-import { CONFLICTO_FICHA, EFECTO_REVOCAR_VIGENTE, TEXTOS_ACCION_SOCIO } from '@/components/admin/area/FichaSocio';
-import { NOTA_PLANES, textoContratacion, textoImporte } from '@/components/admin/area/Planes';
-import { AYUDA_PRECIO_UNICO, CONFLICTO_PLAN, NOTA_PAGO_EN_LINEA, validarPlan } from '@/components/admin/area/EditorPlan';
+import { CONFLICTO_FICHA, EFECTO_DESACTIVA, EFECTO_NO_REACTIVA, EFECTO_REVOCAR_VIGENTE, TEXTOS_ACCION_SOCIO } from '@/components/admin/area/FichaSocio';
+import { NOTA_PLANES, textoAutomatica, textoContratacion, textoImporte } from '@/components/admin/area/Planes';
+import { AYUDA_PRECIO_RECURRENTE, AYUDA_PRECIO_UNICO, CONFLICTO_PLAN, NOTA_PAGO_EN_LINEA, validarPlan } from '@/components/admin/area/EditorPlan';
 import { INVITACION_PENDIENTE, TEXTO_INVITAR, validarInvitar } from '@/components/admin/area/Cuentas';
 import { condicionesTexto, TEXTO_PENDIENTE, TEXTOS_ACCION } from '@/components/admin/area/FichaCuenta';
 import { validarPeriodo } from '@/components/admin/area/Resumen';
+import { TEXTOS_RENOVACION, textoAceptacion, textoCadaCargo, textoIntento, textoPrimerCargo } from '@/area/lib/renovacion';
+import { AYUDA_RESINCRONIZAR, CANCELACION_PENDIENTE, EFECTOS_ACCIONES, SIN_SUSCRIPCION, TODO_AL_DIA } from '@/components/admin/area/BloqueSuscripcion';
+import { nombreAccion, TIPOS_INCIDENCIA } from '@/components/admin/area/lib/formato';
 
 describe('Portada: título (FR-032)', () => {
   it('dice «TRAIL» y «PEÑASAGRA», con Ñ, en dos líneas', () => {
@@ -115,8 +118,8 @@ describe('Área Peñasagra: textos visibles (FR-049)', () => {
     textoContratacion({ contratable: false, importe_centimos: null, motivo_no_contratable: null }),
     NOTA_PAGO_EN_LINEA,
     CONFLICTO_PLAN,
-    ...Object.values(validarPlan({ nombre: '', descripcion: 'x'.repeat(1001), importe: '0', precio: '', visible: true, renovacion_manual: true })),
-    ...Object.values(validarPlan({ nombre: 'Base', descripcion: '', importe: 'doce', precio: 'prod_1', visible: true, renovacion_manual: true })),
+    ...Object.values(validarPlan({ nombre: '', descripcion: 'x'.repeat(1001), importe: '0', precio: '', recurrente: '', visible: true, renovacion_manual: true, renovacion_automatica: false })),
+    ...Object.values(validarPlan({ nombre: 'Base', descripcion: '', importe: 'doce', precio: 'prod_1', recurrente: 'prod_2', visible: true, renovacion_manual: true, renovacion_automatica: true })),
     // Feature 015 · US9: el precio único del plan.
     AYUDA_PRECIO_UNICO,
     // Feature 014 · US10: crear cuenta e invitar (los textos del área ya van en `TEXTOS`).
@@ -164,6 +167,23 @@ describe('Área Peñasagra: textos visibles (FR-049)', () => {
     'Tienes un pago sin terminar. Continúalo o anúlalo antes de empezar otro.',
     'No se ha podido iniciar el pago. Inténtalo de nuevo.',
     'Esta modalidad no está disponible.',
+    // Feature 016: renovación automática, reembolsos y conciliación.
+    ...Object.values(TEXTOS_RENOVACION),
+    textoCadaCargo(2000),
+    textoAceptacion(2000),
+    textoPrimerCargo('2027-12-21T10:32:00.000Z'),
+    textoIntento('2027-12-24T10:32:00.000Z'),
+    AYUDA_PRECIO_RECURRENTE,
+    textoAutomatica({ renovacion_automatica: true, contratable_automatica: false, motivo_no_contratable_automatica: 'Importe pendiente de aprobación.' }),
+    EFECTO_DESACTIVA,
+    EFECTO_NO_REACTIVA,
+    AYUDA_RESINCRONIZAR,
+    CANCELACION_PENDIENTE,
+    SIN_SUSCRIPCION,
+    TODO_AL_DIA,
+    ...EFECTOS_ACCIONES.flat(),
+    ...Object.values(TIPOS_INCIDENCIA),
+    ...['renovacion.aceptada', 'renovacion.activada', 'renovacion.desactivada', 'renovacion.reanudada', 'renovacion.descartada', 'renovacion.cancelada_en_stripe', 'pago.cobro_fallido', 'pago.reembolsado', 'pago.disputa', 'socio.resincronizado'].map(nombreAccion),
   ];
   const SIN_TILDE = /\b(Area|area|Penasagra|PENASAGRA|contrasena|sesion|todavia|aqui|podras|proximamente|Proximamente|articulos|Articulos|asociacion|contratacion|publicacion|Auditoria|auditoria|accion|tambien|despues|membresia|Membresia|cortesia|Cortesia|numero|Numero|invitacion|Invitacion|renovacion|Renovacion|codigo|Codigo|caduco|Caduco|revision|Revision)\b/;
 

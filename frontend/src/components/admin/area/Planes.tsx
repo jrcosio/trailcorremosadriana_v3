@@ -2,7 +2,8 @@
  * Planes en el panel (feature 014, US7, FR-037–FR-040, research R14): las dos modalidades, Base y
  * Colaborador, en tarjetas como la lámina 10, sin «Nuevo plan» ni importes inventados. Cada una
  * dice su importe (o que está pendiente de aprobación), si se ve en el área, si admite la
- * renovación manual y por qué no se puede contratar en línea, y enlaza a su editor.
+ * renovación manual y por qué no se puede contratar en línea, y enlaza a su editor. Desde la feature
+ * 016 (US1, FR-048), también si admite la renovación automática.
  */
 import { Pencil } from 'lucide-react';
 import { euros } from '@/area/lib/formato';
@@ -23,6 +24,18 @@ export function textoContratacion(plan: Pick<PlanPanel, 'contratable' | 'importe
   return plan.importe_centimos === null ? 'No disponible: falta el importe.' : (plan.motivo_no_contratable ?? 'No disponible.');
 }
 
+/** Si se puede contratar con renovación automática y, si está activada pero no se puede, por qué. */
+export function textoAutomatica(plan: Pick<PlanPanel, 'renovacion_automatica' | 'contratable_automatica' | 'motivo_no_contratable_automatica'>): string {
+  if (!plan.renovacion_automatica) return 'No disponible';
+  if (plan.contratable_automatica) return 'Disponible';
+  return `Activada, pero no se puede contratar. ${plan.motivo_no_contratable_automatica ?? ''}`.trim();
+}
+
+/** «1 socio», «3 socios». */
+export function socios(n: number): string {
+  return n === 1 ? '1 socio' : `${n} socios`;
+}
+
 export function TarjetaPlan({ plan }: { plan: PlanPanel }) {
   return (
     <section className="admin-card area-admin-plan" aria-labelledby={`plan-${plan.codigo}`}>
@@ -36,6 +49,10 @@ export function TarjetaPlan({ plan }: { plan: PlanPanel }) {
         <div>
           <dt>Renovación manual</dt>
           <dd>{plan.renovacion_manual ? 'Disponible' : 'No disponible'}</dd>
+        </div>
+        <div>
+          <dt>Renovación automática</dt>
+          <dd>{textoAutomatica(plan)}</dd>
         </div>
         <div>
           <dt>Contratación en línea</dt>
