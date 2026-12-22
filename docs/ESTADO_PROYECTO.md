@@ -35,6 +35,10 @@
     con el Constitution Check sin violaciones. Lo dudoso se probó antes en el entorno de pruebas de
     Stripe, con relojes: la activación diferida se ancla al fin de lo pagado (hoy 0 €), la renovación
     se cobra alrededor de una hora después y una suscripción cancelada deja su factura abierta.
+  - `checklist` ✅: seguridad y privacidad (24) y pagos (31). La revisión del autor corrigió antes en la
+    spec 23 huecos (márgenes, factura abierta al cancelar, dirección del portal, neto con disputas…).
+  - `tasks` ✅ (69 tareas en 15 fases) y `analyze` ✅ (0 críticos; 4 hallazgos de cobertura
+    corregidos). En curso: `implement`, fase 2.
   - Pendiente del propietario:
     - para la validación, ampliar la clave restringida de `.env.stripe-pruebas`: Suscripciones,
       Facturas y Portal de clientes con escritura, y Disputas con lectura;
