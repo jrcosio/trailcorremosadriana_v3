@@ -54,11 +54,12 @@ Cada ficha describe objetivo, composición, datos, acciones, estados y criterios
 | Reglamento | `/admin/reglamento` | [Abrir](screens/admin/23-reglamento.md) |
 | Contacto y ajustes | `/admin/ajustes` | [Abrir](screens/admin/24-ajustes.md) |
 
-## Área Peñasagra (features 013, 014 y 015)
+## Área Peñasagra (features 013 a 016)
 
-Añadidas por las features 013, 014 y 015 (decisión P14). No tienen ficha en este paquete: su
-referencia es la especificación de cada una (`specs/013-area-cuentas/spec.md`,
-`specs/014-membresia-carnet/spec.md` y `specs/015-pagos-stripe/spec.md`, por historia) y las láminas del área. Solo existen con el
+Añadidas por las features 013 a 016 (decisión P14). No tienen ficha en este paquete: su referencia
+es la especificación de cada una (`specs/013-area-cuentas/spec.md`,
+`specs/014-membresia-carnet/spec.md`, `specs/015-pagos-stripe/spec.md` y
+`specs/016-renovacion-automatica/spec.md`, por historia) y las láminas del área. Solo existen con el
 área encendida (`AREA_ACTIVA=si`); apagada, todas responden 404. Son `noindex` y `robots.txt`
 las excluye.
 
@@ -73,6 +74,8 @@ las excluye.
 | Mi perfil (datos, correo, contraseña y baja) | `/area-penasagra/perfil` | US5, US6 y US9 · [lámina 02](../socios/imagen_mockup/02-carnet.png) («Editar perfil») |
 | Activa tu cuenta (invitación desde el panel) | `/area-penasagra/invitacion` | 014 US10 (decisión P22) |
 | Mi membresía: modalidad, resumen antes de pagar, «Continuar al pago» o el pago sin terminar (continuar o anular) | `/area-penasagra/membresia` | 015 US1, US4 y US6 (decisiones P26 y P27) · [lámina 03](../socios/imagen_mockup/03-cuotas.png) |
+| Inicio del área · la renovación en una línea, con «Ver mi renovación» (solo si la tiene) | `/area-penasagra` | 016 US3 |
+| Mi membresía · renovación manual o automática, con su aceptación, y el bloque «Renovación» (activa, desactivada, cobro fallido, cobrando o sin terminar) | `/area-penasagra/membresia` | 016 US1–US6 (decisiones P28 y P29) · [lámina 03](../socios/imagen_mockup/03-cuotas.png) |
 | Resultado del pago: «Verificando el pago», confirmado, no completado, en revisión o revisado | `/area-penasagra/pagos/resultado?pago=:id` | 015 US3 y US8 |
 | Mis pagos, con «Ver recibo» | `/area-penasagra/pagos` | 015 US5 · [lámina 03](../socios/imagen_mockup/03-cuotas.png) |
 | Verificador del carnet, sin cabecera ni pie: «Socio activo», «Membresía no activa», «No se ha podido verificar» o el límite | `/verificar/:codigo` (43 caracteres) | 014 US3 · [lámina 04](../socios/imagen_mockup/04-verificar.png) |
@@ -85,13 +88,13 @@ En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (013 US8; la 014 añ
 |---|---|---|
 | Resumen del área (con el bloque de socios, las altas y las cuotas del periodo y el estado de los pagos) | `/admin/area-penasagra` | 013 US8, 014 US8 y 015 US7 y US9 |
 | Socios · listado (filtros en la dirección y exportación CSV) | `/admin/area-penasagra/socios` | 014 US5 |
-| Socios · ficha (anualidades, suspender, reactivar, regenerar el carnet y revocar) | `/admin/area-penasagra/socios/:id` | 014 US1, US5, US6 y US9 |
+| Socios · ficha (anualidades, renovación automática con «Resincronizar», suspender, reactivar, regenerar el carnet y revocar) | `/admin/area-penasagra/socios/:id` | 014 US1, US5, US6 y US9, y 016 US8 |
 | Cuentas · listado (con «Crear cuenta e invitar») | `/admin/area-penasagra/cuentas` | 013 US8 y 014 US10 |
 | Cuentas · ficha (con «Registrar anualidad» y «Reenviar invitación») | `/admin/area-penasagra/cuentas/:id` | 013 US8 y 014 US1 y US10 |
 | Planes · listado | `/admin/area-penasagra/planes` | 014 US7 |
-| Planes · editor (con la referencia de precio único, comprobada en Stripe) | `/admin/area-penasagra/planes/:id` | 014 US7 y 015 US9 |
+| Planes · editor (con las referencias de precio único y anual, comprobadas en Stripe, la renovación automática y el aviso al cambiar la cuota) | `/admin/area-penasagra/planes/:id` | 014 US7, 015 US9 y 016 US10 |
 | Cuotas y pagos · listado (filtros en la dirección y exportación CSV) | `/admin/area-penasagra/pagos` | 015 US7 · [lámina 09](../socios/imagen_mockup/09-gestion.png) |
-| Cuotas y pagos · ficha del pago (solo lectura: referencias, avisos e incidencias) | `/admin/area-penasagra/pagos/:id` | 015 US7 y US8 |
+| Cuotas y pagos · ficha del pago (solo lectura: referencias, lo devuelto, la disputa, avisos e incidencias) | `/admin/area-penasagra/pagos/:id` | 015 US7 y US8, y 016 US7 |
 | Incidencias (con «Resolver» y nota) | `/admin/area-penasagra/incidencias` | 015 US7 y US8 |
 | Auditoría | `/admin/area-penasagra/auditoria` | 013 US8 |
 

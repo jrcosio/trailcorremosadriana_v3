@@ -14,7 +14,7 @@
  */
 import { useEffect, useState } from 'react';
 import { CircleUserRound } from 'lucide-react';
-import { INICIO_AREA } from '@/area/lib/destino';
+import { INICIO_AREA } from '@/area/lib/inicio';
 import { ROTULO_AREA, ROTULO_MI_AREA } from '@/area/lib/rotulos';
 import { almacenLocal, CLAVE_PISTA, consultarSesion, escucharPista, leerPista, type Pista } from '@/area/lib/sesion';
 

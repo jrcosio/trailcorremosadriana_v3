@@ -29,6 +29,7 @@ from app.services import (
     administradores,
     archivos,
     clasificaciones,
+    conciliacion,
     correo,
     cuentas,
     importacion,
@@ -157,6 +158,16 @@ def _parser() -> argparse.ArgumentParser:
         default=24,
         help="Antigüedad mínima de los pagos pendientes, en horas (por defecto 24)",
     )
+    cp = sub.add_parser(
+        "conciliar-pagos",
+        help="Aplica lo que falte de Stripe: pagos, renovaciones, cancelaciones y reembolsos",
+    )
+    cp.add_argument(
+        "--horas",
+        type=_horas_revision,
+        default=24,
+        help="Antigüedad mínima de lo que está sin terminar, en horas (por defecto 24)",
+    )
     return p
 
 
@@ -174,6 +185,31 @@ def _revisar_pagos(engine: Engine, horas: float, decir: Callable[[str], None]) -
         f"Pagos revisados: {r.revisados}. Confirmados: {r.confirmados}. "
         f"Caducados: {r.caducados}. Fallidos: {r.fallidos}. Sin cambios: {r.sin_cambios}. "
         f"Recibos completados: {r.recibos}. Errores de Stripe: {r.errores}."
+    )
+    return ERROR if r.errores else OK
+
+
+def _conciliar_pagos(engine: Engine, horas: float, decir: Callable[[str], None]) -> int:
+    """Feature 016 (FR-049, FR-050): sin datos personales; código distinto de 0 si algo falló."""
+    ajustes = get_settings()
+    try:
+        pasarela = pasarela_de(ajustes)
+    except PasarelaNoDisponible:
+        decir(pagos.PAGOS_NO_CONFIGURADOS)
+        return ERROR
+    fabrica = sessionmaker(bind=engine, expire_on_commit=False)
+    r = conciliacion.conciliar(fabrica, pasarela, ajustes, horas)
+    decir(
+        f"Pagos revisados: {r.revisados}. Confirmados: {r.confirmados}. "
+        f"Caducados: {r.caducados}. Fallidos: {r.fallidos}. Recibos completados: {r.recibos}."
+    )
+    decir(
+        f"Renovaciones revisadas: {r.renovaciones}. Activaciones sin terminar: {r.activaciones}. "
+        f"Cancelaciones completadas: {r.cancelaciones}."
+    )
+    decir(
+        f"Cobros con reembolsos o disputas revisados: {r.cobros}. "
+        f"Con cambios: {r.cobros_cambiados}. Errores: {r.errores}."
     )
     return ERROR if r.errores else OK
 
@@ -338,6 +374,8 @@ def main(
             return _correo_prueba(engine, args.destinatario, args.ya, decir, transporte)
         if args.orden == "revisar-pagos":
             return _revisar_pagos(engine, args.horas, decir)
+        if args.orden == "conciliar-pagos":
+            return _conciliar_pagos(engine, args.horas, decir)
         with Session(engine) as db:
             if args.orden == "crear-admin":
                 password = _leer_password(args.password_stdin, entrada)

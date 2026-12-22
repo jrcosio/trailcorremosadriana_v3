@@ -153,6 +153,19 @@ def _datos_cuota(d: dict[str, Any]) -> list[Bloque]:
         Enlace("Ver mi carnet", d["carnet"]),
         "En Mis pagos tienes el detalle de este pago:",
         Enlace("Ver mis pagos", d["pagos"]),
+        *_proximo_cargo(d),
+    ]
+
+
+def _proximo_cargo(d: dict[str, Any]) -> list[Bloque]:
+    """Feature 016 (FR-017): solo si la cuota se renueva con un cargo automático."""
+    if not d.get("proximo_cargo"):
+        return []
+    return [
+        "Tienes activada la renovación automática. El próximo cargo será de "
+        f"{importe_en_euros(d['proximo_importe_centimos'])}, el {fecha_corta(d['proximo_cargo'])} "
+        "(hora peninsular). Puedes desactivarla cuando quieras en Mi membresía:",
+        Enlace("Ver mi membresía", d["membresia"]),
     ]
 
 
@@ -175,6 +188,101 @@ def _cuota_renovacion(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
     ]
 
 
+# ── Renovación automática (feature 016, research R21). Ningún enlace lleva a Stripe (FR-027). ──
+
+# Principio del correo según quién o qué la desactivó (data-model «Motivos»).
+DESACTIVADA_POR = {
+    "persona": "Has desactivado la renovación automática de tu cuota.",
+    "suspension": "Hemos desactivado la renovación automática de tu cuota porque la asociación ha "
+    "suspendido tu membresía.",
+    "impago": "Hemos desactivado la renovación automática de tu cuota porque no se ha podido "
+    "cobrar.",
+    "reembolso": "Hemos desactivado la renovación automática de tu cuota porque se te ha devuelto "
+    "su importe.",
+    "revocacion": "Hemos desactivado la renovación automática de tu cuota porque la asociación ha "
+    "anulado la anualidad.",
+    "sustituida": "Hemos desactivado la renovación automática de tu cuota porque ya tienes pagado "
+    "otro año.",
+}
+DESACTIVADA = "La renovación automática de tu cuota se ha desactivado."
+
+
+def _lo_pagado(d: dict[str, Any]) -> list[Bloque]:
+    if not d.get("hasta"):
+        return []
+    return [
+        "Lo que ya has pagado se conserva: tu anualidad termina el "
+        f"{fecha_corta(d['hasta'])} (hora peninsular)."
+    ]
+
+
+def _renovacion_activada(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
+    """Activada, o vuelta a activar, sin ningún cargo en ese momento (FR-017)."""
+    return "Has activado la renovación automática de tu cuota", [
+        _saludo(d),
+        "La renovación automática de tu cuota anual está activa. Hoy no se ha cobrado nada.",
+        f"Modalidad: {d['modalidad']}",
+        f"Importe de cada cargo anual: {importe_en_euros(d['importe_centimos'])}",
+        f"Próximo cargo: {fecha_corta(d['proximo_cargo'])} (hora peninsular)",
+        "Puedes desactivarla cuando quieras en Mi membresía. Si lo haces, conservas lo que ya "
+        "hayas pagado:",
+        Enlace("Ver mi membresía", d["membresia"]),
+    ]
+
+
+def _renovacion_cancelada(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
+    motivo = d.get("motivo")
+    bloques: list[Bloque] = [
+        _saludo(d),
+        DESACTIVADA_POR.get(str(motivo), DESACTIVADA),
+        "No se te hará ningún cargo más por ella.",
+        *_lo_pagado(d),
+    ]
+    if motivo == "suspension":
+        bloques.append("Si tienes cualquier duda, contacta con la asociación.")
+    else:
+        bloques += [
+            "En Mi membresía puedes ver tu situación y renovar cuando quieras:",
+            Enlace("Ver mi membresía", d["membresia"]),
+        ]
+    return "Tu renovación automática está desactivada", bloques
+
+
+def _cuota_cambiada(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
+    """Decisión P29: con otro importe hay que aceptar de nuevo, como la primera vez."""
+    antes = importe_en_euros(d["importe_anterior_centimos"])
+    return "La cuota de socio ha cambiado", [
+        _saludo(d),
+        f"La cuota anual de la modalidad {d['modalidad']} pasa de {antes} a "
+        f"{importe_en_euros(d['importe_centimos'])}.",
+        f"Habías aceptado la renovación automática por {antes}, así que la hemos desactivado: no "
+        "se te cobrará nada sin que aceptes el importe nuevo.",
+        *_lo_pagado(d),
+        "Para seguir siendo socio, renueva en Mi membresía como la primera vez: elige la "
+        "modalidad y acepta la cuota nueva.",
+        Enlace("Ver mi membresía", d["membresia"]),
+    ]
+
+
+def _cobro_fallido(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
+    if d.get("proximo_intento"):
+        siguiente = (
+            f"Se volverá a intentar el {fecha_corta(d['proximo_intento'])} (hora peninsular)."
+        )
+    else:
+        siguiente = "No hay más intentos de cobro previstos."
+    return "No se ha podido cobrar tu cuota de socio", [
+        _saludo(d),
+        "No se ha podido cobrar la renovación automática de tu cuota anual.",
+        f"Modalidad: {d['modalidad']}",
+        f"Importe: {importe_en_euros(d['importe_centimos'])}",
+        siguiente,
+        "Tu membresía no se amplía hasta que se complete el pago. En Mi membresía puedes cambiar "
+        "la tarjeta o desactivar la renovación:",
+        Enlace("Ver mi membresía", d["membresia"]),
+    ]
+
+
 def _prueba(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
     return "Correo de prueba del Trail Peñasagra", [
         "Hola:",
@@ -193,6 +301,10 @@ PLANTILLAS: dict[str, Plantilla] = {
     "invitacion": _invitacion,
     "cuota_alta": _cuota_alta,
     "cuota_renovacion": _cuota_renovacion,
+    "renovacion_activada": _renovacion_activada,
+    "renovacion_cancelada": _renovacion_cancelada,
+    "cuota_cambiada": _cuota_cambiada,
+    "cobro_fallido": _cobro_fallido,
     "prueba": _prueba,
 }
 

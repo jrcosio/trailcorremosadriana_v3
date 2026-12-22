@@ -31,7 +31,7 @@ from app.models.base import Base
 
 AHORA = func.now()
 
-# Estados del pago (BASE_COMUN §3). Los tres últimos llegan con la 016.
+# Estados del pago (BASE_COMUN §3). Los tres últimos los usa la 016.
 ESTADOS_PAGO = (
     "pendiente",
     "procesando",
@@ -69,6 +69,12 @@ TIPOS_INCIDENCIA = (
     "pago_cerrado",
     "concesion_fallida",
     "duplicado",
+    # Feature 016.
+    "factura",
+    "cobro_fallido",
+    "reembolso",
+    "disputa",
+    "suscripcion",
 )
 
 
@@ -101,6 +107,11 @@ class Pago(Base):
             f"finalidad NOT IN ({_lista(FINALIDADES_CUOTA)})"
             " OR (plan_id IS NOT NULL AND renovacion IS NOT NULL)",
             name="cuota_completa",
+        ),
+        # Feature 016: un cargo automático siempre sale de una suscripción aceptada.
+        CheckConstraint(
+            "renovacion IS DISTINCT FROM 'automatica' OR suscripcion_id IS NOT NULL",
+            name="automatica_con_suscripcion",
         ),
         # Un pago cobrado tiene fecha e importe cobrado.
         CheckConstraint(
@@ -137,8 +148,11 @@ class Pago(Base):
     # Se rellena al conceder la anualidad.
     socio_id: Mapped[int | None] = mapped_column(ForeignKey("socios.id", ondelete="RESTRICT"))
     plan_id: Mapped[int | None] = mapped_column(ForeignKey("planes_socio.id", ondelete="RESTRICT"))
+    # Feature 016: la renovación automática de la que sale el cargo.
+    suscripcion_id: Mapped[int | None] = mapped_column(
+        ForeignKey("suscripciones.id", ondelete="RESTRICT"), index=True
+    )
     finalidad: Mapped[str] = mapped_column(String(20), nullable=False)
-    # En la 015, siempre `manual`.
     renovacion: Mapped[str | None] = mapped_column(String(10))
     # Importe esperado, copiado del plan al iniciar: un cambio posterior del plan no lo altera.
     importe_centimos: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -155,7 +169,7 @@ class Pago(Base):
     checkout_url: Mapped[str | None] = mapped_column(Text)
     checkout_expira_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     stripe_payment_intent_id: Mapped[str | None] = mapped_column(String(255), unique=True)
-    # Sin uso hasta la 016.
+    # Feature 016: la factura de un cargo automático. Una factura, un pago (FR-013).
     stripe_invoice_id: Mapped[str | None] = mapped_column(String(255), unique=True)
     # `pago-<uuid>`, generada al insertar y estable en todos los reintentos (research R5).
     clave_idempotencia: Mapped[str] = mapped_column(String(100), unique=True, nullable=False)
@@ -163,6 +177,10 @@ class Pago(Base):
     # Resumido y sin secretos (FR-053).
     motivo_fallo: Mapped[str | None] = mapped_column(String(300))
     url_recibo: Mapped[str | None] = mapped_column(Text)
+    # Feature 016: el estado de la disputa, tal como lo da Stripe.
+    disputa_estado: Mapped[str | None] = mapped_column(String(30))
+    # Cuándo se pidió a Stripe el último reembolso o disputa aplicados: uno anterior no lo pisa.
+    sincronizado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # Última consulta a Stripe desde la página de resultado (research R10).
     consultado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     creado_en: Mapped[datetime] = mapped_column(

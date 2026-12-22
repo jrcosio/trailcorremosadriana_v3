@@ -312,6 +312,7 @@ const socio = (cambios: Partial<SocioFicha> = {}): SocioFicha => ({
   anualidades: [anualidad()],
   carnet_emitido_en: '2026-12-21T10:32:00.000Z',
   ultimas_acciones: [],
+  suscripcion: null,
   ...cambios,
 });
 
@@ -926,6 +927,9 @@ const plan = (cambios: Partial<PlanPanel> = {}): PlanPanel => ({
   stripe_price_recurrente: null,
   contratable: false,
   motivo_no_contratable: 'Importe pendiente de aprobación.',
+  contratable_automatica: false,
+  motivo_no_contratable_automatica: 'Importe pendiente de aprobación.',
+  renovaciones_activas: 0,
   version: 1,
   actualizado_en: '2026-12-21T10:00:00.000Z',
   ...cambios,
@@ -984,18 +988,15 @@ describe('US7: editor del plan', () => {
     expect(html).toContain('<label for="plan-importe">Importe anual en euros</label>');
   });
 
-  it('renovación automática y precio recurrente desactivados con la nota', () => {
-    // Feature 015 · US9 (R14): el precio único ya se edita; el recurrente llega con la 016.
+  it('todo se edita: también la renovación automática y su precio recurrente', () => {
+    // Feature 015 · US9 (R14): el precio único; feature 016 · US1 (FR-048): la automática y el suyo.
     const html = vista(plan({ stripe_price_unico: 'price_123' }));
     expect(html).toMatch(/<input id="plan-precio-unico"[^>]* value="price_123"/);
     expect(html).not.toMatch(/<input id="plan-precio-unico" disabled/);
-    expect(html).toMatch(/<input id="plan-precio-recurrente" disabled=""[^>]* value=""/);
-    expect(html).toMatch(/<input type="checkbox" role="switch" disabled=""/);
+    expect(html).toMatch(/<input id="plan-precio-recurrente"[^>]* value=""/);
     expect(texto(html)).toContain('Renovación automática');
     expect(texto(html)).toContain(NOTA_PAGO_EN_LINEA);
-    expect(NOTA_PAGO_EN_LINEA).toContain('llegan con la renovación automática');
-    // Lo editable: nombre, importe, descripción, precio único, visibilidad y renovación manual.
-    expect((html.match(/disabled=""/g) ?? []).length).toBe(2);
+    expect(html).not.toContain('disabled=""');
     expect(texto(html)).toContain('Visible en el área');
     expect(texto(html)).toContain('Renovación manual disponible');
   });
@@ -1014,8 +1015,8 @@ describe('US7: editor del plan', () => {
   });
 
   it('envía céntimos, textos recortados y la versión leída', () => {
-    const f: FormularioPlan = { nombre: '  Base anual ', descripcion: ' Cuota. ', importe: '12,5', precio: '', visible: false, renovacion_manual: true };
-    expect(cuerpoPlan(f, 3)).toEqual({ nombre: 'Base anual', descripcion: 'Cuota.', importe_centimos: 1250, stripe_price_unico: null, visible: false, renovacion_manual: true, version: 3 });
+    const f: FormularioPlan = { nombre: '  Base anual ', descripcion: ' Cuota. ', importe: '12,5', precio: '', recurrente: '', visible: false, renovacion_manual: true, renovacion_automatica: false };
+    expect(cuerpoPlan(f, 3)).toEqual({ nombre: 'Base anual', descripcion: 'Cuota.', importe_centimos: 1250, stripe_price_unico: null, stripe_price_recurrente: null, visible: false, renovacion_manual: true, renovacion_automatica: false, version: 3 });
     expect(cuerpoPlan({ ...f, importe: '  ' }, 3).importe_centimos).toBeNull();
   });
 

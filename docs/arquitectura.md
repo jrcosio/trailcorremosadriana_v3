@@ -1,6 +1,6 @@
 # Arquitectura
 
-Estado a 2026-12-21 (features 001–011, ajustes de la 012 y features 013, 014 y 015 del Área Peñasagra). Las decisiones detalladas y sus alternativas están en el
+Estado a 2026-12-22 (features 001–011, ajustes de la 012 y features 013 a 016 del Área Peñasagra). Las decisiones detalladas y sus alternativas están en el
 `research.md` de cada feature (`specs/NNN-*/`). Operación y despliegue: `docs/operacion.md`.
 
 ## Procesos
@@ -324,6 +324,42 @@ condiciones antes de pagar).
 - **Verificación**: `frontend/scripts/verificar-area-pagos.mjs` (US1–US9, con credenciales
   ficticias y avisos firmados por el propio script; nunca llama a Stripe con una clave real).
   La validación con Stripe en modo de pruebas la hace el propietario (research R24).
+
+## Área Peñasagra: renovación automática (feature 016)
+
+Cuarta feature del área, sobre la 015. Decisiones detalladas en
+`specs/016-renovacion-automatica/research.md` (R1–R24); decisiones del propietario P28 (suspender la
+desactiva), P29 (cambiar la cuota la desactiva) y P30 (la devolución total revoca).
+
+- **Principio**: la renovación (`suscripciones`) y la vigencia (`anualidades`) son cosas distintas. Una
+  suscripción activa no hace socio a nadie: solo una factura pagada concede una anualidad, con las
+  fechas de su periodo.
+- **Datos** (migración `0014_suscripciones`, aditiva y con `downgrade`):
+  - `suscripciones`: una vigente y una pendiente por cuenta como mucho (índices únicos parciales), con
+    el importe aceptado, el estado que da Stripe, por qué terminó y si falta cancelarla allí;
+  - `aceptaciones_renovacion`: qué aceptó la persona, cuándo y con qué condiciones; nunca se modifica;
+  - `pagos` añade la suscripción, el estado de la disputa y cuándo se consultó.
+- **Avisos** (`POST /api/stripe/webhook`): de facturas, suscripciones, devoluciones y disputas solo se
+  usan el tipo y los identificadores. Antes de aplicar nada se pide a Stripe el estado actual, fuera
+  de la transacción, así que ni el orden ni las repeticiones importan. Si no se puede consultar,
+  responde 500 y Stripe lo repite.
+- **Servicios**:
+  - `renovacion.py`: contratar (hoy o al terminar lo pagado), aplicar facturas y suscripciones,
+    desactivar, reanudar, el portal y las paradas del sistema. Terminar una renovación aquí y
+    cancelarla en Stripe son dos pasos: si falla el segundo, `cancelacion_pendiente` lo recuerda;
+  - `economia.py`: devoluciones y disputas. Se copia lo que dice el cobro en Stripe, nunca se suma;
+  - `conciliacion.py`: `conciliar-pagos` y «Resincronizar», con las mismas funciones que los avisos.
+- **Orden de los bloqueos**: plan → cuenta → suscripción → pago (R8). Lo que sigue a una consulta a
+  Stripe se aplica en otra transacción.
+- **API**: corredor `POST /api/area/yo/renovacion` (con la versión que vio la persona; 409 si cambió),
+  `POST /api/area/yo/renovacion/descartar` y `POST /api/area/yo/portal`; `POST /api/area/yo/checkout`
+  admite `renovacion: automatica` con `acepta_renovacion`. Panel
+  `POST /api/admin/area/socios/{id}/resincronizar`. Contratos en
+  `specs/016-renovacion-automatica/contracts/`.
+- **Frontend**: el bloque Renovación (`area/componentes/BloqueRenovacion.tsx`) en Mi membresía y su
+  resumen en el inicio; en el panel, la renovación en la ficha del socio y el precio anual en el editor
+  del plan.
+- **Verificación**: `frontend/scripts/verificar-area-renovacion.mjs`.
 
 ## Cierre para el lanzamiento (feature 011)
 

@@ -47,6 +47,15 @@ def ahora_utc() -> datetime:
     return datetime.now(UTC)
 
 
+def con_bloqueo(consulta: Select) -> Select:
+    """`FOR UPDATE` que relee la fila aunque ya esté en la sesión.
+
+    Las sesiones no caducan los objetos al confirmar: sin `populate_existing`, una fila ya cargada
+    volvería del bloqueo con sus valores de antes (la 015 lo resolvió así para los pagos).
+    """
+    return consulta.with_for_update().execution_options(populate_existing=True)
+
+
 def _ms(instante: datetime) -> datetime:
     """Al milisegundo: los instantes de las anualidades viajan en ISO con milisegundos (R16)."""
     return instante.replace(microsecond=instante.microsecond // 1000 * 1000)
@@ -164,24 +173,26 @@ def anualidades_de(db: Session, socio_id: int) -> list[Anualidad]:
 
 def socio_de_cuenta(db: Session, cuenta_id: int, bloquear: bool = False) -> Socio | None:
     consulta = select(Socio).where(Socio.cuenta_id == cuenta_id)
-    return db.scalar(consulta.with_for_update() if bloquear else consulta)
+    return db.scalar(con_bloqueo(consulta) if bloquear else consulta)
 
 
-def pago_de_cuota_abierto(db: Session, cuenta_id: int) -> int | None:
+def pago_de_cuota_abierto(db: Session, cuenta_id: int, renovacion: str | None = None) -> int | None:
     """El pago de cuota abierto de la cuenta (pendiente o procesando con sesión de Stripe).
 
     Feature 015 (data-model «Valores derivados», FR-030). Devuelve su identificador, que el
     inicio usa para «Consultar el estado» (US3). Un pago sin sesión (Stripe falló al crearla) no
     cuenta: la persona aún no ha podido pagar nada. Como mucho hay uno (`uq_pagos_cuota_abierta`).
+    Con `renovacion`, solo si es de ese modo (feature 016).
     """
-    return db.scalar(
-        select(Pago.id).where(
-            Pago.cuenta_id == cuenta_id,
-            Pago.estado.in_(ESTADOS_ABIERTOS),
-            Pago.finalidad.in_(FINALIDADES_CUOTA),
-            Pago.stripe_checkout_id.is_not(None),
-        )
+    consulta = select(Pago.id).where(
+        Pago.cuenta_id == cuenta_id,
+        Pago.estado.in_(ESTADOS_ABIERTOS),
+        Pago.finalidad.in_(FINALIDADES_CUOTA),
+        Pago.stripe_checkout_id.is_not(None),
     )
+    if renovacion is not None:
+        consulta = consulta.where(Pago.renovacion == renovacion)
+    return db.scalar(consulta)
 
 
 def estado(db: Session, cuenta_id: int, ahora: datetime | None = None) -> EstadoMembresia:
@@ -330,6 +341,8 @@ SIN_COMPROBAR: Any = _SinComprobar()
 MOTIVO_MIN = 3
 MOTIVO_MAX = 500
 IMPORTE_MAX = 100_000_000
+# Lo más que puede distar el inicio facturado del fin de la anualidad anterior (feature 016).
+AJUSTE_PERIODO = timedelta(seconds=1)
 CUENTA_SUSPENDIDA = "La cuenta está suspendida."
 CUENTA_DE_BAJA = "La cuenta está dada de baja."
 INICIO_CAMBIADO = (
@@ -426,6 +439,7 @@ def conceder_anualidad(
     registrada_por: int | None = None,
     pago_id: int | None = None,
     inicio_previsto: Any = SIN_COMPROBAR,
+    periodo: tuple[datetime, datetime] | None = None,
     ahora: datetime | None = None,
 ) -> Anualidad:
     """Único punto que crea anualidades (FR-010); lo reutilizan las features 015 y 016.
@@ -435,9 +449,10 @@ def conceder_anualidad(
     2. La primera vez crea el socio con el número siguiente y su carnet.
     3. Calcula `[inicio, fin)`: empieza ahora, o al terminar la última no revocada si aún no ha
        terminado (renovación anticipada encadenada). Si el panel mostró otro inicio, 409.
+       Con `periodo` (feature 016, research R7), las fechas son las de la factura de Stripe.
     4. Guarda la anualidad, la modalidad elegida para renovar y la auditoría. No hace `commit`.
     """
-    from app.services import carnets  # `carnets` importa este módulo
+    from app.services import carnets, renovacion  # importan este módulo
 
     ahora = _ms(ahora or ahora_utc())
     plan_socio, motivo_n = _validar(
@@ -451,7 +466,12 @@ def conceder_anualidad(
         pago_id=pago_id,
         ahora=ahora,
     )
+    if periodo is not None and origen != "stripe":
+        raise DatoInvalido(_revisa("origen"))
     _bloquear_cuenta(db, cuenta_id)
+    if origen != "stripe":
+        # Feature 016 (FR-030): sin esto, se le cobraría además el año que ya ha pagado.
+        renovacion.exigir_sin_automatica(db, cuenta_id)
     actor_tipo = "administrador" if registrada_por is not None else "sistema"
     socio = socio_de_cuenta(db, cuenta_id, bloquear=True)
     if socio is None:
@@ -478,12 +498,19 @@ def conceder_anualidad(
         previsto = _ms(inicio_previsto) if inicio_previsto is not None else None
         if previsto != inicio_siguiente:
             raise Conflicto(INICIO_CAMBIADO)
-    inicio = inicio_siguiente or ahora
+    if periodo is None:
+        inicio = inicio_siguiente or ahora
+        fin = sumar_meses(inicio, DURACION_MESES)
+    else:
+        inicio, fin = _ms(periodo[0]), _ms(periodo[1])
+        if mayor_fin is not None and abs(inicio - mayor_fin) <= AJUSTE_PERIODO:
+            # Stripe trabaja en segundos: sin esto quedaría un hueco de milisegundos (R7).
+            inicio = mayor_fin
     anualidad = Anualidad(
         socio_id=socio.id,
         plan_id=plan_socio.id,
         inicio=inicio,
-        fin=sumar_meses(inicio, DURACION_MESES),
+        fin=fin,
         origen=origen,
         medio=medio,
         importe_centimos=importe_centimos,
@@ -906,14 +933,19 @@ def _socio_para_accion(
     """Valida el motivo, bloquea al socio y comprueba la versión leída (409 sin sobrescribir).
 
     Una cuenta dada de baja no admite acciones (como en la 013): su carnet ya está revocado.
+    Bloquea antes la cuenta, como todo lo que puede tocar su renovación (016, research R8).
     """
+    from app.services.cuentas import obtener_cuenta  # `cuentas` importa este módulo
+
     motivo_n = validar_motivo(motivo)
-    socio = db.scalar(select(Socio).where(Socio.id == socio_id).with_for_update())
-    if socio is None:
+    cuenta_id = db.scalar(select(Socio.cuenta_id).where(Socio.id == socio_id))
+    if cuenta_id is None:
         raise NoEncontrado(SOCIO_NO_EXISTE)
+    cuenta = obtener_cuenta(db, cuenta_id, bloquear=True)
+    socio = db.scalars(con_bloqueo(select(Socio).where(Socio.id == socio_id))).one()
     if version is not None and socio.version != version:
         raise Conflicto()
-    if db.scalar(select(Cuenta.estado).where(Cuenta.id == socio.cuenta_id)) == "baja":
+    if cuenta.estado == "baja":
         raise Conflicto(CUENTA_DE_BAJA)
     return socio, motivo_n
 
@@ -926,7 +958,12 @@ def suspender(
     admin_id: int,
     ahora: datetime | None = None,
 ) -> Socio:
-    """Suspende la membresía: la siguiente comprobación del carnet ya da «no activa» (R1)."""
+    """Suspende la membresía: la siguiente comprobación del carnet ya da «no activa» (R1).
+
+    Desactiva también su renovación automática (feature 016, decisión P28).
+    """
+    from app.services import renovacion
+
     socio, motivo_n = _socio_para_accion(db, socio_id, motivo, version)
     if socio.suspendido_en is not None:
         raise Conflicto(YA_SUSPENDIDA)
@@ -937,6 +974,7 @@ def suspender(
         db, "administrador", admin_id, "socio.suspendido", "socio", socio.id, motivo=motivo_n
     )
     db.flush()
+    renovacion.desactivar_por_sistema(db, socio.cuenta_id, "suspension", ahora=ahora)
     return socio
 
 
@@ -977,8 +1015,12 @@ def revocar_anualidad(
     """Marca la anualidad como revocada con su motivo; nunca se borra (FR-009, FR-036).
 
     Con el socio bloqueado, como al conceder: deja de contar para el estado y para el inicio de
-    la siguiente en la misma transacción. El socio conserva su número y su carnet.
+    la siguiente en la misma transacción. El socio conserva su número y su carnet. Si aún no había
+    terminado, se desactiva su renovación automática (feature 016, FR-034).
     """
+    from app.services import renovacion
+
+    ahora = ahora or ahora_utc()
     socio_id = db.scalar(select(Anualidad.socio_id).where(Anualidad.id == anualidad_id))
     if socio_id is None:
         raise NoEncontrado(ANUALIDAD_NO_EXISTE)
@@ -988,18 +1030,43 @@ def revocar_anualidad(
         raise NoEncontrado(ANUALIDAD_NO_EXISTE)
     if anualidad.revocada_en is not None:
         raise Conflicto(YA_REVOCADA)
-    anualidad.revocada_en = ahora or ahora_utc()
-    anualidad.motivo_revocacion = motivo_n
+    _revocar(db, anualidad, motivo_n, ahora, admin_id)
+    if anualidad.fin > ahora:
+        renovacion.desactivar_por_sistema(db, socio.cuenta_id, "revocacion", ahora=ahora)
+    return anualidad
+
+
+def _revocar(
+    db: Session, anualidad: Anualidad, motivo: str, ahora: datetime, admin_id: int | None
+) -> None:
+    anualidad.revocada_en = ahora
+    anualidad.motivo_revocacion = motivo
     anualidad.revocada_por = admin_id
     auditoria.registrar(
         db,
-        "administrador",
+        "administrador" if admin_id is not None else "sistema",
         admin_id,
         "anualidad.revocada",
         "socio",
-        socio.id,
-        motivo=motivo_n,
+        anualidad.socio_id,
+        motivo=motivo,
         datos={"anualidad_id": anualidad.id},
     )
     db.flush()
+
+
+def revocar_por_reembolso(
+    db: Session, pago_id: int, motivo: str, ahora: datetime
+) -> Anualidad | None:
+    """El importe de la cuota se ha devuelto entero: la anualidad deja de contar (016, P30).
+
+    La hace el sistema, con la cuenta bloqueada. `None` si no concedió ninguna o ya no contaba.
+    """
+    anualidad = db.scalar(
+        con_bloqueo(
+            select(Anualidad).where(Anualidad.pago_id == pago_id, Anualidad.revocada_en.is_(None))
+        )
+    )
+    if anualidad is not None:
+        _revocar(db, anualidad, motivo, ahora, None)
     return anualidad

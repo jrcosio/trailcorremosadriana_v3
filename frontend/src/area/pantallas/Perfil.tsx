@@ -9,7 +9,8 @@
  *   hasta abrir el enlace. Está también sin verificar: es el destino de «Usar otro correo».
  * - «Contraseña» (US6, FR-024): pide la actual y cierra las demás sesiones; solo verificada.
  * - «Darse de baja» (US9, decisión P21, FR-025): diálogo con la contraseña y un motivo opcional;
- *   también sin verificar. Tras la baja la sesión ya no existe y se vuelve a la web.
+ *   también sin verificar. Tras la baja la sesión ya no existe y se vuelve a la web. Con una
+ *   renovación automática, explica antes la diferencia con desactivarla (016, FR-039).
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import Campo, { Ayuda, Casilla, descritoPor, Selector } from '../componentes/Campo';
@@ -20,6 +21,7 @@ import { CabeceraArea, CuerpoArea, ErrorFormulario } from '../componentes/Pagina
 import Reenvio from '../componentes/Reenvio';
 import { enviar, pedir, MENSAJE_RED, textoEspera, type Resultado } from '../lib/api';
 import type { CuentaYo } from '../lib/cuenta';
+import { RUTA_MEMBRESIA, TEXTOS_RENOVACION, type Renovacion } from '../lib/renovacion';
 import { almacenLocal, guardarPista } from '../lib/sesion';
 import { TEXTOS } from '../lib/textos';
 import { TALLAS, validarConfirmacion, validarCorreo, validarPassword, validarTelefono, validarTexto } from '../lib/validacion';
@@ -325,7 +327,7 @@ export function FormularioContrasena({ yo, cambiada: cambiadaInicial = false }: 
 }
 
 /** Darse de baja (US9): el diálogo atrapa el foco, se cierra con Esc y pide la contraseña. */
-export function DarseDeBaja({ abierto: abiertoInicial = false }: { abierto?: boolean }) {
+export function DarseDeBaja({ abierto: abiertoInicial = false, renovacion = null }: { abierto?: boolean; renovacion?: Renovacion | null }) {
   const [abierto, setAbierto] = useState(abiertoInicial);
   const [password, setPassword] = useState('');
   const [motivo, setMotivo] = useState('');
@@ -373,6 +375,14 @@ export function DarseDeBaja({ abierto: abiertoInicial = false }: { abierto?: boo
     <section id="baja" className="area-formulario" aria-labelledby="titulo-baja">
       <h2 id="titulo-baja">{TEXTOS.darseDeBaja}</h2>
       <p>{TEXTOS.bajaTexto}</p>
+      {renovacion && renovacion.estado !== 'desactivada' && (
+        <p className="area-baja-renovacion">
+          {TEXTOS_RENOVACION.bajaConRenovacion}{' '}
+          <a className="text-link" href={RUTA_MEMBRESIA}>
+            {TEXTOS_RENOVACION.verRenovacion}
+          </a>
+        </p>
+      )}
       <button type="button" className="button secondary" onClick={() => setAbierto(true)}>
         {TEXTOS.darmeDeBaja}
       </button>
@@ -426,7 +436,7 @@ export function PantallaPerfil({ yo, recargas = 0, onGuardado, onRecargar }: { y
       <div className="area-columna">
         <FormularioCorreo yo={yo} />
         {yo.verificada && <FormularioContrasena yo={yo} />}
-        <DarseDeBaja />
+        <DarseDeBaja renovacion={yo.renovacion} />
       </div>
     </div>
   );

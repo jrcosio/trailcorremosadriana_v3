@@ -2,6 +2,9 @@
 
 Mi membresía, iniciar el pago, Mis pagos, el estado de un pago y anularlo (P26). Lecturas con
 `requiere_cuenta` y escrituras con Origin, sesión y CSRF. Con el área apagada, 404 (FR-057).
+
+La 016 añade la renovación automática: contratarla, desactivarla, volver a activarla, descartar
+una activación y el portal de Stripe (`contracts/area-renovacion.openapi.yaml`).
 """
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Path, Query, Request
@@ -9,6 +12,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.deps import SIN_SESION, ajustes
 from app.api.deps_area import (
+    SIN_VERIFICAR,
     VENTANA_HORA,
     area_activa,
     clave_limite,
@@ -24,19 +28,24 @@ from app.pagos.pasarela import Pasarela
 from app.schemas.area_membresia import membresia_corredor
 from app.schemas.area_pagos import (
     InicioPago,
+    automatica_corredor,
     membresia_pagos,
     membresia_resultado,
     pago_corredor,
     pago_resultado,
     plan_membresia,
 )
-from app.services import limites, membresia, pagos
+from app.schemas.area_renovacion import CambioRenovacion, renovacion_corredor
+from app.services import limites, membresia, pagos, renovacion
 from app.services.sesiones_cuenta import SesionCuentaValida
 
 router = APIRouter(prefix="/api/area", tags=["area-pagos"], dependencies=[Depends(area_activa)])
 
 # BASE_COMUN §5: 10 inicios de pago por cuenta y hora.
 INICIOS_POR_HORA = 10
+# Feature 016 (FR-023): cambios de la renovación y aperturas del portal, juntos.
+CAMBIOS_POR_HORA = 20
+ACEPTACION = "Revisa el campo «aceptación de la renovación automática»."
 # Identificadores de `pagos.id` (BigInteger): fuera de rango, 400 y no un error de la base.
 ID_MAXIMO = 2**63 - 1
 
@@ -61,10 +70,17 @@ def resultado(db: Session, pago: Pago) -> dict:
 @router.get("/yo/membresia")
 def mi_membresia(
     request: Request,
+    actualizar: bool = False,
     sesion: SesionCuentaValida = Depends(requiere_cuenta),
+    pasarela: Pasarela | None = Depends(obtener_pasarela),
     db: Session = Depends(get_db),
 ) -> dict:
-    """Todo lo que necesita Mi membresía en una llamada (US1, FR-001 y FR-002, P27)."""
+    """Todo lo que necesita Mi membresía en una llamada (US1, FR-001 y FR-002, P27).
+
+    Con `actualizar`, al volver de Stripe, consulta antes la renovación (016, FR-026).
+    """
+    if actualizar:
+        renovacion.actualizar(db, sesion.cuenta_id, pasarela, ajustes(request))
     cuenta = db.get(Cuenta, sesion.cuenta_id)
     if cuenta is None:
         raise HTTPException(status_code=401, detail=SIN_SESION)
@@ -74,7 +90,7 @@ def mi_membresia(
         pagos_disponibles=d.pagos_disponibles,
         motivo_no_disponible=d.motivo_no_disponible,
         bloqueo=d.bloqueo,
-        planes=[plan_membresia(p, c, m) for p, c, m in d.planes],
+        planes=[plan_membresia(p) for p in d.planes],
         pago_abierto=(
             pago_corredor(d.pago_abierto, d.vista_abierto)
             if d.pago_abierto and d.vista_abierto
@@ -83,7 +99,15 @@ def mi_membresia(
         finalidad=d.finalidad,
         inicio_previsto=d.inicio_previsto,
         cuenta=d.cuenta,
+        renovacion=renovacion_corredor(d.renovacion),
+        automatica=automatica_corredor(d.automatica),
     )
+
+
+def _exigir_aceptacion(modo: str, acepta: bool | None) -> None:
+    """La casilla, obligatoria con la automática y fuera de lugar con la manual (FR-003)."""
+    if (modo == "automatica" and acepta is not True) or (modo == "manual" and acepta is not None):
+        raise HTTPException(status_code=400, detail=ACEPTACION)
 
 
 @router.post("/yo/checkout", status_code=201)
@@ -99,6 +123,7 @@ def iniciar_pago(
     El navegador solo envía la modalidad y la renovación: el importe y el precio salen del plan
     (FR-003). El límite cuenta cada intento, también los rechazados, antes de la transacción.
     """
+    _exigir_aceptacion(datos.renovacion, datos.acepta_renovacion)
     clave = clave_limite("pago", sesion.cuenta_id)
     frenar_si_bloqueado(db, clave, INICIOS_POR_HORA, VENTANA_HORA)
     limites.registrar_fallo(db, clave)
@@ -111,6 +136,85 @@ def iniciar_pago(
         db.rollback()
         raise HTTPException(status_code=503, detail=pagos.NO_SE_PUDO_INICIAR) from None
     return {"pago_id": inicio.pago_id, "checkout_url": inicio.checkout_url}
+
+
+def _contar_cambio(db: Session, cuenta_id: int) -> None:
+    clave = clave_limite("renovacion", cuenta_id)
+    frenar_si_bloqueado(db, clave, CAMBIOS_POR_HORA, VENTANA_HORA)
+    limites.registrar_fallo(db, clave)
+    db.commit()
+
+
+def _bloque_renovacion(db: Session, cuenta_id: int) -> dict:
+    db.expire_all()
+    cuenta = db.get_one(Cuenta, cuenta_id)
+    return renovacion_corredor(
+        renovacion.estado_renovacion(db, cuenta, membresia.estado(db, cuenta_id))
+    )
+
+
+@router.post("/yo/renovacion")
+def cambiar_renovacion(
+    datos: CambioRenovacion,
+    request: Request,
+    sesion: SesionCuentaValida = Depends(requiere_escritura_cuenta),
+    pasarela: Pasarela | None = Depends(obtener_pasarela),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Desactiva la siguiente renovación o la vuelve a activar (016 · US3, FR-022–FR-024).
+
+    Desactivarla no exige el correo verificado: nadie puede quedarse sin poder parar un cargo.
+    """
+    _exigir_aceptacion(datos.modo, datos.acepta_renovacion)
+    if datos.modo == "automatica" and not sesion.verificada:
+        raise HTTPException(status_code=403, detail=SIN_VERIFICAR)
+    _contar_cambio(db, sesion.cuenta_id)
+    try:
+        renovacion.cambiar_modo(
+            db, sesion.cuenta_id, datos.modo, datos.version, pasarela, ajustes(request)
+        )
+    except renovacion.RenovacionNoCambiada:
+        db.rollback()
+        raise HTTPException(status_code=503, detail=renovacion.NO_SE_PUDO_CAMBIAR) from None
+    return _bloque_renovacion(db, sesion.cuenta_id)
+
+
+@router.post("/yo/renovacion/descartar")
+def descartar_activacion(
+    request: Request,
+    sesion: SesionCuentaValida = Depends(requiere_escritura_cuenta),
+    pasarela: Pasarela | None = Depends(obtener_pasarela),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Descarta una activación sin terminar, cerrándola antes en Stripe (016 · US6, FR-019)."""
+    _contar_cambio(db, sesion.cuenta_id)
+    try:
+        renovacion.descartar(db, sesion.cuenta_id, pasarela, ajustes(request))
+    except renovacion.RenovacionNoCambiada:
+        db.rollback()
+        raise HTTPException(status_code=503, detail=renovacion.NO_SE_PUDO_CAMBIAR) from None
+    return _bloque_renovacion(db, sesion.cuenta_id)
+
+
+@router.post("/yo/portal")
+def abrir_portal(
+    request: Request,
+    sesion: SesionCuentaValida = Depends(requiere_escritura_cuenta),
+    pasarela: Pasarela | None = Depends(obtener_pasarela),
+    db: Session = Depends(get_db),
+) -> dict:
+    """El portal de Stripe de la propia cuenta (016 · US4, FR-025).
+
+    La dirección da acceso a quien la tenga: no se guarda ni se registra, y ninguna respuesta de
+    la API se guarda en caché (`no-store`).
+    """
+    _contar_cambio(db, sesion.cuenta_id)
+    try:
+        url = renovacion.abrir_portal(db, sesion.cuenta_id, pasarela, ajustes(request))
+    except renovacion.PortalNoDisponible:
+        db.rollback()
+        raise HTTPException(status_code=503, detail=renovacion.PORTAL_NO_DISPONIBLE) from None
+    return {"portal_url": url}
 
 
 @router.get("/yo/pagos")

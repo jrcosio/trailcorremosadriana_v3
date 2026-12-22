@@ -39,7 +39,9 @@ CLAVES = {
     "finalidad",
     "concepto",
     "plan",
+    "renovacion",  # feature 016
     "importe_centimos",
+    "reembolsado_centimos",
     "moneda",
     "estado",
     "estado_texto",

@@ -105,6 +105,8 @@ describe('textos de los pagos (data-model «Estado en palabras» y «Valores der
       reembolsado_parcial: 'Reembolsado en parte',
       reembolsado: 'Reembolsado',
       disputado: 'En disputa',
+      cobro_fallido: 'Cobro fallido',
+      disputa_perdida: 'Disputa perdida',
     });
   });
 
@@ -149,7 +151,7 @@ describe('panel: secciones del Área Peñasagra (feature 015, research R18)', ()
 
 const texto = (html: string) => html.replace(/<[^>]+>/g, '').replace(/&quot;/g, '"');
 const SIN_MEMBRESIA: DatosMembresia = { estado: 'sin_membresia', numero: null, plan: null, renovacion: null, vigente_hasta: null, caducada_en: null, pago_abierto_id: null };
-const BASE: PlanMembresia = { codigo: 'base', nombre: 'Base', descripcion: 'Cuota básica.', importe_centimos: 2000, moneda: 'EUR', contratable: true, motivo_no_contratable: null };
+const BASE: PlanMembresia = { codigo: 'base', nombre: 'Base', descripcion: 'Cuota básica.', importe_centimos: 2000, moneda: 'EUR', contratable: true, motivo_no_contratable: null, renovaciones: ['manual'] };
 const COLABORADOR: PlanMembresia = { ...BASE, codigo: 'colaborador', nombre: 'Colaborador', descripcion: '', importe_centimos: 3500 };
 const DATOS: MembresiaPagos = {
   membresia: SIN_MEMBRESIA,
@@ -161,8 +163,11 @@ const DATOS: MembresiaPagos = {
   finalidad: 'cuota_alta',
   inicio_previsto: null,
   condiciones: { version: '2027-01', aceptadas_en: '2027-01-10T09:00:00.000Z' },
+  // Feature 016: sin renovación automática todo sigue como en la 015 (`area-renovacion.test.tsx`).
+  renovacion: { modo: 'manual', estado: 'ninguna', plan: null, importe_centimos: null, proximo_cargo_en: null, periodo_fin: null, proximo_intento_en: null, motivo: null, motivo_texto: null, desactivada_en: null, checkout_url: null, version: 0, acciones: [] },
+  automatica: { disponible: true, motivo: null, primer_cargo_en: null, siguiente_cargo_en: null },
 };
-const form = (extra: Partial<Parameters<typeof VistaMembresia>[0]['form']> = {}) => ({ elegido: null, enviando: false, error: '', onElegir: nada, onContinuar: nada, ...extra });
+const form = (extra: Partial<Parameters<typeof VistaMembresia>[0]['form']> = {}) => ({ elegido: null, renovacion: 'manual' as const, acepta: false, faltaAceptar: false, enviando: false, error: '', onElegir: nada, onRenovacion: nada, onAceptar: nada, onContinuar: nada, ...extra });
 const vista = (datos: Partial<MembresiaPagos> = {}, f = form()) => renderToStaticMarkup(<VistaMembresia datos={{ ...DATOS, ...datos }} form={f} />);
 const SIN_REEMBOLSOS = /reembols|desist|devoluci/i;
 
@@ -210,7 +215,7 @@ describe('Mi membresía: avisos y bloqueos (FR-004–FR-006, FR-047)', () => {
   });
 
   it('un pago sin terminar: su concepto, importe y estado, y «Consultar el estado», sin modalidades', () => {
-    const pago = { id: 9, finalidad: 'cuota_alta' as const, concepto: 'Cuota anual de socio · Base · Alta', plan: { codigo: 'base' as const, nombre: 'Base' }, importe_centimos: 2000, moneda: 'EUR' as const, estado: 'pendiente' as const, estado_texto: 'Pendiente de pago', abierto: true, en_revision: false, creado_en: '2027-01-10T09:00:00.000Z', pagado_en: null, url_recibo: null, checkout_url: 'https://checkout.stripe.com/c/pay/cs_test_1' };
+    const pago = { id: 9, finalidad: 'cuota_alta' as const, concepto: 'Cuota anual de socio · Base · Alta', plan: { codigo: 'base' as const, nombre: 'Base' }, renovacion: 'manual' as const, reembolsado_centimos: 0, importe_centimos: 2000, moneda: 'EUR' as const, estado: 'pendiente' as const, estado_texto: 'Pendiente de pago', abierto: true, en_revision: false, creado_en: '2027-01-10T09:00:00.000Z', pagado_en: null, url_recibo: null, checkout_url: 'https://checkout.stripe.com/c/pay/cs_test_1' };
     const html = vista({ pago_abierto: pago, membresia: { ...SIN_MEMBRESIA, estado: 'pendiente' } });
     expect(texto(html)).toContain('Tienes un pago sin terminar');
     expect(texto(html)).toContain('Cuota anual de socio · Base · Alta · 20,00\u00a0€ · Pendiente de pago.');
@@ -348,6 +353,8 @@ const PAGO: PagoResultado = {
   finalidad: 'cuota_alta',
   concepto: 'Cuota anual de socio · Base · Alta',
   plan: { codigo: 'base', nombre: 'Base' },
+  renovacion: 'manual',
+  reembolsado_centimos: 0,
   importe_centimos: 2000,
   moneda: 'EUR',
   estado: 'pendiente',
@@ -699,6 +706,7 @@ const TODOS_PAGOS: FiltrosPagos = {
   estado: 'en_revision',
   finalidad: 'cuota_alta',
   plan: 'colaborador',
+  renovacion: 'automatica',
   con_incidencia: 'true',
   desde: '2026-01-01',
   hasta: '2026-01-31',
@@ -722,7 +730,7 @@ describe('US7: filtros del listado de pagos en la dirección (R16)', () => {
 
   it('acepta los estados derivados y descarta lo desconocido o mal formado', () => {
     for (const estado of ['abierto', 'cobrado', 'en_revision', 'pendiente', 'reembolsado_parcial', 'disputado'] as const) expect(filtrosPagosDeUrl(`?estado=${estado}`).estado).toBe(estado);
-    const raro = filtrosPagosDeUrl('?estado=borrado&finalidad=pedido_articulo&plan=oro&con_incidencia=si&desde=2026-02-30&hasta=ayer&pagado_desde=15/01/2026&cuenta=0&desplazamiento=-5&importe=1');
+    const raro = filtrosPagosDeUrl('?estado=borrado&finalidad=pedido_articulo&plan=oro&renovacion=anual&con_incidencia=si&desde=2026-02-30&hasta=ayer&pagado_desde=15/01/2026&cuenta=0&desplazamiento=-5&importe=1');
     expect(raro).toEqual(SIN_FILTROS_PAGOS);
     expect(filtrosPagosDeUrl(`?cuenta=${'9'.repeat(19)}`).cuenta).toBe('');
     expect(filtrosPagosDeUrl('?cuenta=abc').cuenta).toBe('');
@@ -845,7 +853,8 @@ const INCIDENCIA: IncidenciaPago = {
 
 const FICHA: PagoFicha = {
   ...FILA,
-  stripe: { checkout: 'cs_test_a1', payment_intent: 'pi_test_b2', precio: 'price_test_c3', checkout_expira_en: null },
+  stripe: { checkout: 'cs_test_a1', payment_intent: 'pi_test_b2', precio: 'price_test_c3', checkout_expira_en: null, factura: null, suscripcion: null },
+  disputa: null,
   anualidad: { id: 3, socio_id: 9, numero_socio: 42, inicio: '2026-12-21T10:05:00Z', fin: '2027-12-21T10:05:00Z', revocada_en: null },
   avisos: [{ id: 1, stripe_event_id: 'evt_test_1', tipo: 'checkout.session.completed', estado: 'procesado', intentos: 1, recibido_en: '2026-12-21T10:05:00Z', procesado_en: '2026-12-21T10:05:01Z', ultimo_error: null }],
   incidencias: [],
@@ -893,7 +902,7 @@ describe('US7.3: ficha del pago (solo lectura)', () => {
   });
 
   it('sin referencias ni avisos (no llegó a Stripe): lo dice; nunca muestra secretos', () => {
-    const html = renderToStaticMarkup(<VistaFichaPago p={{ ...FICHA, stripe: { checkout: null, payment_intent: null, precio: null, checkout_expira_en: null }, avisos: [], anualidad: null, url_recibo: null, motivo_fallo: 'Stripe no respondió.' }} />);
+    const html = renderToStaticMarkup(<VistaFichaPago p={{ ...FICHA, stripe: { checkout: null, payment_intent: null, precio: null, checkout_expira_en: null, factura: null, suscripcion: null }, avisos: [], anualidad: null, url_recibo: null, motivo_fallo: 'Stripe no respondió.' }} />);
     expect(html).toContain('Este pago no llegó a tener referencias en Stripe.');
     expect(html).toContain('Todavía no ha llegado ningún aviso de Stripe sobre este pago.');
     expect(html).toContain('<dt>Motivo</dt><dd>Stripe no respondió.</dd>');
@@ -1148,6 +1157,9 @@ const PLAN_PANEL: PlanPanel = {
   stripe_price_recurrente: null,
   contratable: false,
   motivo_no_contratable: 'El alta en línea está temporalmente indisponible.',
+  contratable_automatica: false,
+  motivo_no_contratable_automatica: 'La renovación automática no está disponible para esta modalidad.',
+  renovaciones_activas: 0,
   version: 1,
   actualizado_en: '2026-12-21T10:00:00.000Z',
 };
@@ -1156,14 +1168,12 @@ describe('US9: el editor del plan con la referencia de precio único (FR-049, R1
   const vista = (p: PlanPanel, extra: Partial<Parameters<typeof VistaEditorPlan>[0]> = {}) =>
     renderToStaticMarkup(<VistaEditorPlan plan={p} f={formularioDePlan(p)} errores={{}} enviando={false} aviso={null} onCambio={nada} onGuardar={nada} onRecargar={nada} {...extra} />);
 
-  it('«Referencia de precio único» se edita, con su ayuda; el recurrente y la renovación automática siguen desactivados', () => {
+  it('«Referencia de precio único» se edita, con su ayuda', () => {
     const html = vista({ ...PLAN_PANEL, stripe_price_unico: 'price_1AbC' });
     expect(html).toContain('<label for="plan-precio-unico">Referencia de precio único</label>');
     expect(html).toContain('<input id="plan-precio-unico" autoComplete="off" spellCheck="false" placeholder="price_…" aria-describedby="plan-precio-unico-ayuda" value="price_1AbC"/>');
     expect(html).toContain(`<span id="plan-precio-unico-ayuda" class="form-help">${AYUDA_PRECIO_UNICO}</span>`);
     expect(AYUDA_PRECIO_UNICO).toContain('se comprueba en Stripe');
-    expect(html).toMatch(/<input id="plan-precio-recurrente" disabled=""/);
-    expect(html).toMatch(/<input type="checkbox" role="switch" disabled=""/);
     expect(texto(html)).toContain(NOTA_PAGO_EN_LINEA);
     // Nunca muestra un precio inventado: sin precio, el campo queda vacío.
     expect(vista(PLAN_PANEL)).toMatch(/<input id="plan-precio-unico"[^>]* value=""/);

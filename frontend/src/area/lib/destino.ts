@@ -7,14 +7,19 @@
  * Feature 015 (FR-031): la única consulta admitida es la del resultado de un pago, con un patrón
  * cerrado (`?pago=<1 a 18 cifras>` y, en la cancelación, `&cancelado=1`), para volver a él tras
  * entrar si la sesión caducó mientras se pagaba en Stripe.
+ *
+ * Feature 016 (FR-026): también la vuelta de Stripe a Mi membresía, tal cual.
  */
-export const INICIO_AREA = '/area-penasagra';
+import { INICIO_AREA } from './inicio';
+
+export { INICIO_AREA };
 const PATRON_DESTINO = /^\/area-penasagra(\/[a-z0-9-]+)*$/;
 const PATRON_RESULTADO = /^\/area-penasagra\/pagos\/resultado\?pago=[0-9]{1,18}(&cancelado=1)?$/;
+const VUELTA_MEMBRESIA = '/area-penasagra/membresia?actualizar=1';
 const NO_DESTINO = new Set(['acceso', 'registro', 'recuperar', 'verificacion']);
 
 export function destinoSeguro(valor: string | null | undefined): string {
-  if (valor && PATRON_RESULTADO.test(valor)) return valor;
+  if (valor && (PATRON_RESULTADO.test(valor) || valor === VUELTA_MEMBRESIA)) return valor;
   if (!valor || valor.length > 200 || !PATRON_DESTINO.test(valor)) return INICIO_AREA;
   const segundo = valor.split('/')[2];
   return segundo && NO_DESTINO.has(segundo) ? INICIO_AREA : valor;

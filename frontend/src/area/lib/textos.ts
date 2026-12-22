@@ -278,6 +278,9 @@ export const ESTADOS_PAGO = {
   reembolsado_parcial: 'Reembolsado en parte',
   reembolsado: 'Reembolsado',
   disputado: 'En disputa',
+  // Feature 016 (FR-027, FR-043).
+  cobro_fallido: 'Cobro fallido',
+  disputa_perdida: 'Disputa perdida',
 } as const;
 
 const FINALIDAD_TEXTO: Record<string, string> = { cuota_alta: 'Alta', cuota_renovacion: 'Renovación' };

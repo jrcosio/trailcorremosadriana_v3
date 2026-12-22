@@ -1,0 +1,79 @@
+openapi: 3.1.0
+info:
+  title: Panel del Área Peñasagra · renovación, reembolsos y conciliación (feature 016)
+  version: 1.0.0
+  description: >
+    Amplía los contratos de la 014 (admin-socios) y la 015 (admin-pagos). Lecturas con
+    `requiere_admin`, escrituras con `requiere_escritura`. Ninguna ruta reembolsa, cobra ni crea un pago.
+paths:
+  /api/admin/area/socios/{id}/resincronizar:
+    post:
+      summary: Aplicar el estado de Stripe a un socio (FR-047)
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [cambios, socio]
+                properties:
+                  cambios: {type: array, items: {type: string}, description: Vacía si todo estaba al día.}
+                  socio: {description: SocioFicha actualizada}
+        '404': {description: El socio no existe}
+        '409': {description: Los pagos no están configurados}
+        '503': {description: Stripe no responde}
+  /api/admin/area/socios/{id}:
+    get:
+      responses:
+        '200':
+          description: SocioFicha más `suscripcion`
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  suscripcion: {$ref: '#/components/schemas/SuscripcionPanel'}
+  /api/admin/area/cuentas/{id}/anualidades:
+    post:
+      responses:
+        '409': {description: 'La renovación automática está activa: hay que desactivarla antes (FR-030)'}
+  /api/admin/area/planes/{id}:
+    patch:
+      summary: Editar el plan (ampliado)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                renovacion_automatica: {type: boolean}
+                stripe_price_recurrente: {type: [string, 'null']}
+      responses:
+        '200': {description: PlanPanel más `renovaciones_activas` y `contratable_automatica` con su motivo}
+        '409': {description: El precio recurrente no cuadra, con el motivo}
+  /api/admin/area/pagos:
+    get:
+      parameters:
+        - {name: renovacion, in: query, schema: {enum: [manual, automatica]}}
+  /api/admin/area/pagos/{id}:
+    get:
+      responses:
+        '200': {description: 'PagoFicha: `stripe` añade `factura` y `suscripcion`; añade `disputa` con su estado en palabras'}
+components:
+  schemas:
+    SuscripcionPanel:
+      type: [object, 'null']
+      required: [estado, estado_texto, importe_centimos, aceptada_en, cancelacion_pendiente]
+      properties:
+        estado: {enum: [activa, desactivada, cobro_fallido, cobrando, sin_terminar, terminada]}
+        estado_texto: {type: string}
+        plan: {type: object}
+        importe_centimos: {type: integer}
+        aceptada_en: {type: string, format: date-time}
+        condiciones_version: {type: string}
+        proximo_cargo_en: {type: [string, 'null'], format: date-time}
+        periodo_fin: {type: [string, 'null'], format: date-time}
+        motivo_texto: {type: [string, 'null']}
+        desactivada_en: {type: [string, 'null'], format: date-time}
+        cancelacion_pendiente: {type: boolean}
+        stripe_subscription_id: {type: [string, 'null'], description: Referencia para soporte.}

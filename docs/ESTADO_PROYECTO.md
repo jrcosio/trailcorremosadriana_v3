@@ -4,22 +4,72 @@
 
 ## Punto de continuidad
 
-- **Estado**: features 001–011 y 013–015 terminadas y fusionadas en `main`. La 013 y la 014 se
-  fusionaron el 2026-12-21 y la 015, el 2026-12-22. Repositorio publicado en `origin` (GitHub)
-  a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
+- **Estado**: features 001–011 y 013–016 terminadas y fusionadas en `main`. La 013 y la 014 se
+  fusionaron el 2026-12-21; la 015 y la 016, el 2026-12-22. Repositorio publicado en `origin`
+  (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main` y `015-pagos-stripe`, el
-  2026-12-22.
-- **Siguiente feature**: **016-renovacion-automatica** (suscripción anual, portal de Stripe y
-  conciliación), sin empezar.
-  - Se lanza como indica el §3 de `docs/socios/ROADMAP.md`, sobre los pagos de la 015.
-  - Necesita de la asociación:
-    - la cuota real de cada modalidad;
-    - en Stripe, los precios recurrentes;
-    - la política de reembolsos (`docs/socios/ROADMAP.md` §5).
-  - Para validarla en modo de pruebas sirve el *sandbox* de la 015: Stripe CLI,
-    `.env.stripe-pruebas` y los precios de pruebas.
-  - `.specify/feature.json` sigue apuntando a `specs/015-pagos-stripe` hasta que
-    `/speckit-specify` cree la 016.
+  2026-12-22. **La 016 está sin push.**
+- **Siguiente feature**: **017-avisos-vencimiento** (recordatorios y proceso periódico), sin empezar.
+  - Se lanza como indica el §3 de `docs/socios/ROADMAP.md`. Programa `conciliar-pagos` y añade el aviso
+    antes de cada cargo automático.
+  - `.specify/feature.json` sigue apuntando a `specs/016-renovacion-automatica` hasta que
+    `/speckit-specify` cree la 017.
+- **016-renovacion-automatica ✅** (rama `016-renovacion-automatica`, fusionada en `main` con
+  `--no-ff` el 2026-12-22, sin push): suscripción anual, portal de Stripe, reembolsos y conciliación.
+  Ciclo SDD completo:
+  - Preparación ✅: rama desde `main` limpio (`15e792d`). Línea base: pytest 1277, vitest 831, ruff
+    (181 archivos), typecheck y build (fragmento principal 304,99 kB). Referencias previas:
+    - `capturas/antes-016`: 44 capturas, sin desbordamiento;
+    - `capturas/logo-antes-016.json`: 90 vistas de la cabecera y el pie;
+    - `capturas/panel-antes-016.json`: acceso a 7 anchos y barra lateral en 8 ventanas;
+    - axe del panel: 0 incumplimientos en 96 vistas;
+    - `capturas/antes-016-area`: las once pantallas del área y del panel que cambian, a 360, 768,
+      1024 y 1440 px.
+
+    Las verificaciones del panel usaron una cuenta temporal `verificacion016`, retirada en el
+    cierre (T069).
+  - `specify` ✅: US1–US10, FR-001–FR-056 y SC-001–SC-012. MVP: US1–US4 (contratar con aceptación,
+    conceder con la factura, desactivar y portal).
+  - `clarify` ✅: tres decisiones del propietario, preguntadas antes de especificar (P28–P30 en
+    `DISCREPANCIAS.md`):
+    - P28: suspender la membresía desactiva la siguiente renovación;
+    - P29: si cambia la cuota, se desactiva la renovación de quien aceptó el importe anterior, se le
+      avisa y renueva como la primera vez;
+    - P30: un reembolso total revoca la anualidad; el parcial y la disputa solo abren incidencia.
+  - `plan` ✅: `research.md` (R1–R24), `data-model.md`, tres contratos, `quickstart.md` y `plan.md`,
+    con el Constitution Check sin violaciones. Lo dudoso se probó antes en el entorno de pruebas de
+    Stripe, con relojes: la activación diferida se ancla al fin de lo pagado (hoy 0 €), la renovación
+    se cobra alrededor de una hora después y una suscripción cancelada deja su factura abierta.
+  - `checklist` ✅: seguridad y privacidad (24) y pagos (31). La revisión del autor corrigió antes en la
+    spec 23 huecos (márgenes, factura abierta al cancelar, dirección del portal, neto con disputas…).
+  - `tasks` ✅ (69 tareas en 15 fases) y `analyze` ✅ (0 críticos; 4 hallazgos de cobertura
+    corregidos).
+  - `implement` ✅:
+    - **servidor (US1–US10)**: migración `0014_suscripciones`, pasarela ampliada,
+      `services/renovacion.py`, `economia.py` y `conciliacion.py`, rutas del área y del panel, webhook,
+      correos y la orden `conciliar-pagos`;
+    - **pantallas (US1–US8 y US10)**: en el área, la elección y aceptación, el bloque Renovación,
+      Inicio, Mis pagos, el resultado y Mi perfil; en el panel, el editor del plan con el aviso de los
+      socios afectados, el filtro por renovación, la ficha del pago, las incidencias nuevas y la
+      suscripción con «Resincronizar» en la ficha del socio;
+    - **verificación sin Stripe (T060–T063)**: `verificar-area-renovacion.mjs`, regresión de la web, el
+      panel y el área, área apagada y privacidad. Un arreglo: el aviso de la casilla salía al lado en el
+      diálogo «Volver a activarla»;
+    - **revisión del código (T067)**: 6 hallazgos, los 6 corregidos con su prueba. El principal: una
+      renovación desactivada se podía reanudar con otro pago de la cuota a medias.
+  - `converge` ✅: un hallazgo (T070): con la membresía caducada, el portal funcionaba pero la pantalla
+    no ofrecía «Gestionar el método de pago». Corregido.
+  - **Validación con Stripe en modo de pruebas ✅** (T064 y T065), con la clave ya ampliada por el
+    propietario: los nueve pasos de `quickstart.md` a la primera, sin tocar el código y con 0 cargos
+    reales. Los 8 relojes se borraron con sus clientes y suscripciones.
+  - **Cierre ✅** (T069):
+    - cuenta temporal `verificacion016` retirada de la base local, con sus sesiones, y su contraseña
+      borrada del *scratchpad*;
+    - la base queda sin cuentas del área, socios, pagos ni suscripciones, como antes de la feature;
+    - 016 ✅ en los dos roadmaps y merge `--no-ff` a `main`, sin push.
+  - Pendiente del propietario para producción: la cuota real, los precios recurrentes de cada
+    modalidad y lo que lista `docs/operacion.md` §18. Se recomienda no abrir la renovación automática
+    hasta que la 017 avise antes de cada cargo.
 - **015-pagos-stripe ✅** (rama `015-pagos-stripe`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-22): cuota anual con pago único en Stripe (Checkout, webhook, Mis pagos,
   Cuotas y pagos e incidencias en el panel). Ciclo SDD completo:
@@ -1225,11 +1275,11 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Empezar la **016-renovacion-automatica** cuando el propietario lo pida, con el ciclo del §3
-     de `docs/socios/ROADMAP.md`. Lo que necesita de la asociación figura en ese roadmap, §5.
+  1. Empezar la **017-avisos-vencimiento** cuando el propietario lo pida, con el ciclo del §3 de
+     `docs/socios/ROADMAP.md`. Lo que necesita de la asociación figura en ese roadmap, §5.
      Antes de encender los pagos en producción, la asociación ha de aprobar:
      - la cuota real de cada modalidad;
-     - en el modo real de Stripe: los precios de pago único, la clave restringida y el webhook,
+     - en el modo real de Stripe: los precios (únicos y anuales), la clave restringida y el webhook,
        con la versión `2026-12-16.endive` (`docs/operacion.md` §17).
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
@@ -1243,10 +1293,10 @@
 
 | Estado | Features |
 |---|---|
-| Terminadas | 0, 001–011 y 013–015 |
-| Siguiente | 016-renovacion-automatica (Área Peñasagra: suscripción anual, portal y conciliación) |
+| Terminadas | 0, 001–011 y 013–016 |
+| Siguiente | 017-avisos-vencimiento (Área Peñasagra: recordatorios y proceso periódico) |
 | En pausa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
-| Pendientes | 017–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
+| Pendientes | 018–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
 
 ## Decisiones tomadas
 
@@ -1535,6 +1585,11 @@
 | 2026-12-22 | 015 | `converge` (T099) y sus ajustes (T105–T110): `test_pagos_concurrencia` (también sin el ajuste), `test_admin_pagos`, `test_pagos_configuracion`, `test_pagos_consulta`, `test_pagos_anular`, `test_pagos_checkout`, `test_pagos_webhook`, `test_pagos_discrepancias` y `test_pagos_privacidad`; vitest de pagos; las cuatro pruebas concurrentes 15 veces con el aviso de Pydantic como error | Sin el ajuste T105 las tres pruebas de concurrencia fallan (`UniqueViolation` en `uq_anualidades_pago_id` en la consulta y en la anulación; 201 con la página de un pago sustituido); con él, 3/3. Pagos: **278 passed**; vitest de pagos 114. Concurrentes: 15 de 15 vueltas limpias (antes, una de cada seis con el aviso) |
 | 2026-12-22 | 015 | Validación con Stripe en modo de pruebas (T101–T103): `verificar-area-pagos.mjs --stripe` en el *sandbox* de la asociación con `stripe listen --latest`, registro de los contenedores `api` durante la pasada, estado de la base tras ella, `test_pagos_pasarela`, pytest completo, ruff y `verificar-area-pagos.mjs` (nivel 1) | **21/21** con la tarjeta 4242: precios desde el panel (rechazo de otro importe y de un precio inexistente), alta con «Pago confirmado» y el n.º 0001 en 0,1 s, recibo de Stripe, tres `stripe events resend` sin cambios, renovación encadenada con su correo y el tercer intento en 409, «Atrás», «Continuar el pago» a la misma página, «Anularlo» con la sesión `expired` en Stripe, caducidad por la CLI, aviso perdido confirmado solo por `revisar-pagos` (la segunda, 0 revisados), metadatos y cliente sin datos personales, y la API `2026-12-16.endive` aceptada y en los avisos. Hallazgo: `payment_method_types` ya no se admite → `allowed_payment_method_types`. Registro: 134 líneas, 0 claves, sin errores. Base tras la pasada: planes sin importe ni precio, 0 pagos, cuentas, avisos, socios y claves de límite; la API en «desactivados». pytest **1277**, 0 avisos; ruff correcto; nivel 1 **53/53** |
 | 2026-12-22 | 015 | Cierre (T104): retirar `verificacion015` y comprobar | `administradores` solo con `admin`; sus 155 sesiones borradas en cascada; 1 archivo de prueba más con `subido_por` vacío; base sin cuentas del área, socios ni pagos; `git merge --no-ff` a `main` |
+| 2026-12-22 | 016 | Verificación sin Stripe (T060–T063): `verificar-area-renovacion.mjs`, `test_renovacion_privacidad`, regresión (`verificar-rutas`, `-accesibilidad`, `-panel`, `-panel-aa`, `-logo`, `-area-cuentas`, `-area-membresia`, `-area-worker`, `-area-pagos`), capturas frente a `antes-016` y `antes-016-area`, y la web real con `AREA_ACTIVA=no` | Renovación 24/24, axe 0 y sin desbordamiento en 165 vistas; regresión correcta, axe del panel 0 en 96 vistas y 88 capturas públicas idénticas; con el área apagada, rutas nuevas y webhook en 404 y `/api/content` idéntico; rutas 89/91 (los 2 fallos conocidos de `/noticias`). `index` 304,54 kB (antes 304,99) |
+| 2026-12-22 | 016 | Revisión del código (T067): una prueba por hallazgo, pytest completo, ruff, vitest, typecheck y build | Las pruebas fallaban antes de corregir; después, pytest **1576 passed**, ruff correcto (202 archivos), vitest **970** |
+| 2026-12-22 | 016 | `converge` (T068, T070) con las imágenes reconstruidas: `test_renovacion_portal`, pytest completo, ruff, vitest, typecheck, build, `verificar-area-renovacion.mjs`, `verificar-area-cuentas.mjs`, `verificar-area-membresia.mjs` y `verificar-area-pagos.mjs` | pytest **1578 passed**, vitest **970**, ruff y typecheck correctos; renovación 25/25 (nuevo estado «caducada, sin renovación»), axe 0 en 175 vistas; cuentas 57/57, membresía 51/51 y pagos 53/53 |
+| 2026-12-22 | 016 | Validación con Stripe en modo de pruebas (T064, T065): permisos de la clave restringida, operación por operación, y `verificar-area-renovacion.mjs --stripe` en el *sandbox* de la asociación con `stripe listen` y relojes de prueba | Permisos completos tras ampliarla el propietario (antes, el guion se detenía sin crear nada). **16/16** en 135 s: precios comprobados en Stripe; alta y dos renovaciones con tres anualidades contiguas y tres pagos de 10,00 €; activación diferida con 0,00 € hoy y el primer cargo en el fin exacto; desactivar y reanudar sin cargos; cambio de tarjeta y cancelación en el portal; cobro fallido y recuperado; reembolso parcial y total; disputa ganada; suspensión, baja y cambio de cuota sin cargos futuros; avisos perdidos recuperados por `conciliar-pagos`, sin cambios al repetirla. Metadatos y registros sin datos personales; 8 relojes borrados; 0 cargos reales |
+| 2026-12-22 | 016 | Cierre (T069): retirar `verificacion016` y comprobar | `administradores` solo con `admin`; sesiones borradas en cascada; base sin cuentas del área, socios, pagos, suscripciones ni avisos de Stripe; `git merge --no-ff` a `main` |
 
 ## Bloqueos
 

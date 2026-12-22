@@ -43,6 +43,8 @@ a.area-destino>svg{color:var(--orange)}
 .area-dialogo{width:100%;max-height:calc(100vh - 50px);overflow:auto}
 .area-dialogo p{font-size:.875rem}
 .area-dialogo .area-campo{margin-bottom:20px}
+/* `.confirm-modal>div` reparte los botones en fila: la casilla, con su aviso debajo (016, US6). */
+.area-dialogo>.area-casilla{display:block;margin-bottom:25px}
 
 @media (max-width:700px){
   .area-formulario{padding:25px 20px}
@@ -385,3 +387,30 @@ p.area-enlaces{font-size:.875rem}
 .area-admin-importes{max-width:560px}
 @media(max-width:1200px){.admin-stat-grid.area-admin-cuotas-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.admin-stat-grid.area-admin-cuotas-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}}
+/*
+ * Feature 016 · Renovación automática (FR-055): la elección de la renovación y su aceptación en Mi
+ * membresía, y el bloque Renovación, con los mismos patrones que las modalidades y los pagos.
+ */
+.area-opciones-renovacion{margin-top:24px}
+.area-pago-nota{margin-bottom:20px;color:var(--forest)}
+.area-pago-aceptacion{margin-top:20px;padding:16px;background:#fff;border:1px solid var(--line);border-radius:4px}
+.area-pago-aceptacion+.button{margin-top:20px}
+.area-renovacion{min-width:0}
+.area-renovacion>h2{margin-bottom:14px}
+.area-renovacion>p{color:var(--forest)}
+.area-renovacion>p+p{margin-top:12px}
+.area-renovacion>.text-link,.area-renovacion>.button{margin-top:14px}
+.area-renovacion>.area-aviso-anulacion:has(p){margin-bottom:16px}
+.area-renovacion-datos{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:8px 20px;margin:0}
+.area-renovacion-datos dt{font-weight:700}
+.area-renovacion-datos dd{margin:0;min-width:0;overflow-wrap:anywhere;color:var(--forest)}
+.area-renovacion>p+.area-renovacion-datos{margin-top:14px}
+.area-pago-tipo{margin:-4px 0 10px;color:var(--muted);font-size:.875rem;font-weight:700}
+.area-baja-renovacion{margin-top:12px}
+@media (max-width:480px){.area-renovacion-datos{grid-template-columns:minmax(0,1fr);gap:2px}.area-renovacion-datos dd{margin-bottom:8px}}
+/* Panel: la renovación automática en la ficha del socio (US8). */
+.area-admin-suscripcion>h4{margin:22px 0 4px;font-size:.875rem}
+.area-admin-resincronizar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:18px}
+.area-admin-resincronizar>.form-help{flex:1 1 220px;margin:0}
+.area-admin-suscripcion>[role=status]:has(*),.area-admin-suscripcion>.error-message{margin-top:16px}
+.area-admin-cambios ul{margin:6px 0 0;padding-left:18px}

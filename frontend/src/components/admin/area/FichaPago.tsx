@@ -19,6 +19,9 @@ const REFERENCIAS: [keyof PagoFicha['stripe'], string, string][] = [
   ['payment_intent', 'Operación de pago (PaymentIntent)', 'la operación de pago'],
   ['checkout', 'Sesión de pago (Checkout)', 'la sesión de pago'],
   ['precio', 'Precio cobrado', 'el precio cobrado'],
+  // Feature 016: las de una renovación automática.
+  ['factura', 'Factura (Invoice)', 'la factura'],
+  ['suscripcion', 'Suscripción (Subscription)', 'la suscripción'],
 ];
 
 export function DatosPago({ p }: { p: PagoFicha }) {
@@ -39,6 +42,8 @@ export function DatosPago({ p }: { p: PagoFicha }) {
     ['Importe cobrado', p.cobrado_centimos !== null ? euros(p.cobrado_centimos) : 'Sin cobrar'],
   ];
   if (p.reembolsado_centimos > 0) filas.push(['Reembolsado', euros(p.reembolsado_centimos)]);
+  // Feature 016 · US7 (P30): la disputa no cambia la anualidad; se responde en Stripe.
+  if (p.disputa) filas.push(['Disputa', p.disputa]);
   filas.push(['Creado el', fechaHoraPeninsular(p.creado_en)], ['Cobrado el', p.pagado_en ? fechaHoraPeninsular(p.pagado_en) : '—']);
   if (p.motivo_fallo) filas.push(['Motivo', p.motivo_fallo]);
   filas.push(['Entorno de Stripe', p.modo_real ? 'Modo real' : 'Modo de pruebas']);

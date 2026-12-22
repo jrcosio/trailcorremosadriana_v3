@@ -48,7 +48,16 @@ from app.schemas.area_cuenta import (
     cuenta_yo,
 )
 from app.schemas.area_membresia import membresia_corredor
-from app.services import auditoria, cuentas, limites, membresia, pagos, sesiones_cuenta
+from app.schemas.area_renovacion import renovacion_corredor
+from app.services import (
+    auditoria,
+    cuentas,
+    limites,
+    membresia,
+    pagos,
+    renovacion,
+    sesiones_cuenta,
+)
 from app.services.sesiones_cuenta import SesionCuentaValida
 
 registro = logging.getLogger(__name__)
@@ -305,9 +314,15 @@ def yo(
 
 
 def _yo(db: Session, cuenta: Cuenta) -> dict:
-    """`cuenta_yo` con la membresía calculada ahora (feature 014, US2) y el pago abierto (015)."""
+    """`cuenta_yo` con la membresía calculada ahora (feature 014, US2), el pago abierto (015) y la
+    renovación, si hay algo que mostrar (016)."""
     e = membresia.estado(db, cuenta.id)
-    return cuenta_yo(cuenta, membresia_corredor(e, membresia.pago_de_cuota_abierto(db, cuenta.id)))
+    r = renovacion.estado_renovacion(db, cuenta, e)
+    return cuenta_yo(
+        cuenta,
+        membresia_corredor(e, membresia.pago_de_cuota_abierto(db, cuenta.id)),
+        renovacion_corredor(r) if r.estado != "ninguna" else None,
+    )
 
 
 @router.patch("/yo/perfil")
@@ -405,13 +420,21 @@ def dar_de_baja(
 
     Revoca todas las sesiones, así que borra también las cookies de esta. Los fallos de
     contraseña cuentan en el mismo límite que el cambio de correo y de contraseña.
+
+    Feature 016 (FR-037): antes se cancelan en Stripe los cargos futuros. Si no se puede
+    confirmar, la baja no se hace: nadie debe seguir pagando por una cuenta que ya no tiene.
     """
     s = ajustes(request)
     clave = clave_limite("password", sesion.cuenta_id)
     frenar_si_bloqueado(db, clave, s.area_acceso_max_intentos, VENTANA_CORTA)
     cuenta = _cuenta_de(db, sesion)
     try:
+        cuentas.comprobar_baja(cuenta, datos.password, datos.motivo)
+        renovacion.cancelar_por_baja(db, cuenta.id, pasarela, s)
         cuentas.dar_de_baja(db, cuenta, datos.password, datos.motivo)
+    except renovacion.RenovacionNoCambiada:
+        db.rollback()
+        raise HTTPException(status_code=503, detail=renovacion.BAJA_CON_CARGOS) from None
     except cuentas.DatoInvalido as error:
         raise _fallo_password(db, clave, error) from None
     db.commit()

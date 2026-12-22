@@ -11,7 +11,7 @@ import { CircleAlert, CreditCard, Download, Search, X } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import Dialogo from '@/area/componentes/Dialogo';
 import { euros, fechaHoraPeninsular, numeroSocio } from '@/area/lib/formato';
-import { consulta, POR_PAGINA, type CodigoPlan, type EstadoFiltroPago, type PagoFila, type PaginaPagosPanel } from './lib/api';
+import { consulta, POR_PAGINA, type CodigoPlan, type EstadoFiltroPago, type PagoFila, type PaginaPagosPanel, type Renovacion } from './lib/api';
 import { clasePago, ESTADOS_FILTRO_PAGO } from './lib/formato';
 import { ErrorCarga, Paginacion, parametrosIniciales, useDatosPanel } from './comun';
 
@@ -22,6 +22,8 @@ export type FiltrosPagos = {
   estado: '' | EstadoFiltroPago;
   finalidad: '' | FinalidadFiltro;
   plan: '' | CodigoPlan;
+  /** Feature 016 (FR-046). */
+  renovacion: '' | Renovacion;
   con_incidencia: '' | 'true' | 'false';
   desde: string;
   hasta: string;
@@ -37,6 +39,7 @@ export const SIN_FILTROS_PAGOS: FiltrosPagos = {
   estado: '',
   finalidad: '',
   plan: '',
+  renovacion: '',
   con_incidencia: '',
   desde: '',
   hasta: '',
@@ -58,7 +61,8 @@ export const FINALIDADES: Record<FinalidadFiltro, string> = {
   cuota_renovacion: 'Renovación',
 };
 
-const RENOVACIONES = { manual: 'Manual', automatica: 'Automática' } as const;
+/** Cómo se renueva la cuota de un pago (feature 016, FR-046). */
+export const RENOVACIONES = { manual: 'Manual', automatica: 'Automática' } as const;
 
 function uno<T extends string>(valor: string | null, permitidos: readonly T[]): T | '' {
   return permitidos.includes(valor as T) ? (valor as T) : '';
@@ -80,6 +84,7 @@ export function filtrosPagosDeUrl(busqueda: string | URLSearchParams): FiltrosPa
     estado: uno(p.get('estado'), Object.keys(ESTADOS_FILTRO_PAGO) as EstadoFiltroPago[]),
     finalidad: uno(p.get('finalidad'), Object.keys(FINALIDADES) as FinalidadFiltro[]),
     plan: uno(p.get('plan'), ['base', 'colaborador'] as const),
+    renovacion: uno(p.get('renovacion'), ['manual', 'automatica'] as const),
     con_incidencia: uno(p.get('con_incidencia'), ['true', 'false'] as const),
     desde: fecha(p.get('desde')),
     hasta: fecha(p.get('hasta')),
@@ -120,7 +125,7 @@ export function hayFiltrosPagos(f: FiltrosPagos): boolean {
 }
 
 type Opcion = [string, string];
-const OPCIONES: Record<'estado' | 'finalidad' | 'plan' | 'con_incidencia', { etiqueta: string; todas: string; opciones: Opcion[] }> = {
+const OPCIONES: Record<'estado' | 'finalidad' | 'plan' | 'renovacion' | 'con_incidencia', { etiqueta: string; todas: string; opciones: Opcion[] }> = {
   estado: { etiqueta: 'Estado', todas: 'Todos', opciones: Object.entries(ESTADOS_FILTRO_PAGO) },
   finalidad: { etiqueta: 'Concepto', todas: 'Todos', opciones: Object.entries(FINALIDADES) },
   plan: {
@@ -131,6 +136,7 @@ const OPCIONES: Record<'estado' | 'finalidad' | 'plan' | 'con_incidencia', { eti
       ['colaborador', 'Colaborador'],
     ],
   },
+  renovacion: { etiqueta: 'Renovación', todas: 'Todas', opciones: Object.entries(RENOVACIONES) },
   con_incidencia: {
     etiqueta: 'Incidencias',
     todas: 'Todas',
