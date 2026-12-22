@@ -4,13 +4,15 @@
 
 ## Punto de continuidad
 
-- **Estado**: features 001–011 y 013–016 terminadas y fusionadas en `main`. La 013 y la 014 se
-  fusionaron el 2026-12-21; la 015 y la 016, el 2026-12-22. Repositorio publicado en `origin`
+- **Estado**: features 001–011 y 013–017 terminadas y fusionadas en `main`. La 013 y la 014 se
+  fusionaron el 2026-12-21; la 015, la 016 y la 017, el 2026-12-22. Repositorio publicado en `origin`
   (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe` y
   `016-renovacion-automatica`, el 2026-12-22.
-- **Feature activa**: **017-avisos-vencimiento** 🔄 (rama `017-avisos-vencimiento`, `.specify/feature.json`
-  apunta a ella): recordatorios de la cuota, su histórico y las tareas programadas del servidor.
+- **Feature activa**: ninguna. La última es la 017; sigue la 018 cuando el propietario lo pida.
+- **017-avisos-vencimiento ✅** (rama `017-avisos-vencimiento`, fusionada en `main` con `--no-ff` el
+  2026-12-22, **sin push**): recordatorios de la cuota, su histórico y las tareas programadas del
+  servidor. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`9b2f398`). Línea base: pytest 1578, vitest 970, ruff (202
     archivos), typecheck y build (fragmento principal 304,54 kB). Referencias previas:
     - `capturas/antes-017`: 44 capturas, sin desbordamiento;
@@ -19,8 +21,8 @@
     - axe del panel: 0 incumplimientos en 96 vistas;
     - `capturas/antes-017-area`: 44 capturas del área y del panel a 360, 768, 1024 y 1440 px.
 
-    Las verificaciones del panel usan una cuenta temporal `verificacion017` en la base local, que se
-    retira en el cierre.
+    Las verificaciones del panel usaron una cuenta temporal `verificacion017`, retirada en el cierre
+    (T061).
   - `specify` ✅: US1–US10, FR-001–FR-046 y SC-001–SC-012. MVP: US1–US4.
   - `clarify` ✅: P31 (30, 7 y 1 día antes, y al caducar) y P32 (de 9:00 a 21:00, hora peninsular).
   - `plan` ✅: `research.md` (R1–R20), `data-model.md`, dos contratos, `quickstart.md` y `plan.md`, con el
@@ -28,7 +30,7 @@
   - `checklist` ✅: seguridad y privacidad (24). La revisión del autor corrigió antes en la spec 8 huecos;
     uno existía ya: el registro de acceso de la API guarda lo que se busca en el panel.
   - `tasks` ✅ (61 tareas en 13 fases) y `analyze` ✅ (0 críticos; 4 huecos de cobertura corregidos).
-  - `implement` 🔄:
+  - `implement` ✅:
     - **base y US1–US4 ✅** (T005–T026): migración `0015_avisos`, `services/avisos.py`, `horario.py`,
       `ajustes_area.py`, la orden `procesar-avisos`, tres plantillas y la comprobación del `worker` antes
       de cada envío;
@@ -46,7 +48,23 @@
       procesos» del resumen;
     - **verificación** (T054 y T056): `verificar-area-avisos.mjs` sin fallos (65 vistas, axe 0),
       `test_avisos_privacidad.py`, pytest 1849, vitest 1002 y ruff.
-  - **Siguiente acción**: regresión de lo anterior (T055), documentación y cierre.
+    - **regresión (T055)**: los recorridos de la 013 a la 016 encontraron un fallo de la 017: al revocar la
+      cuota vigente con la siguiente sin empezar, la ficha del socio respondía 500. Corregido con su
+      prueba. Tres comprobaciones antiguas se han puesto al día (barra lateral, clave del correo de
+      confirmación y tarjetas de cuotas);
+    - **revisión del código (T059)**: 3 hallazgos, corregidos con su prueba: un aviso omitido no volvía si
+      la situación se daba otra vez (reactivar al socio, revocar la renovación); una baja simultánea podía
+      dejar su dirección en la cola; y reenviar el alta podía decir «renovación».
+  - `converge` ✅ (T060): sin tareas nuevas.
+  - **Cierre ✅** (T061): `verificacion017` retirada con sus sesiones y su contraseña borrada; la base local
+    queda como antes, con la migración `0015_avisos` aplicada y sus ajustes iniciales.
+  - Pruebas finales: pytest 1858, vitest 1002, ruff (229 archivos), typecheck, build, `probar-tareas.sh` 17
+    de 17 y shellcheck. Detalle en «Pruebas ejecutadas».
+  - **En local, el resumen del área muestra la alerta «Avisos de la cuota»**: es lo previsto, porque en
+    desarrollo no hay `cron` (`docs/desarrollo.md`).
+  - Pendiente del propietario para producción: `docs/operacion.md` §19 (las tareas las instala
+    `deploy.sh`) y, desde la 013, el remitente y el servicio de correo reales. Hecha la 017, la
+    renovación automática ya avisa antes de cada cargo.
 - **016-renovacion-automatica ✅** (rama `016-renovacion-automatica`, fusionada en `main` con
   `--no-ff` y subida a `origin` el 2026-12-22): suscripción anual, portal de Stripe, reembolsos y
   conciliación.
@@ -1310,7 +1328,7 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Empezar la **017-avisos-vencimiento** cuando el propietario lo pida, con el ciclo del §3 de
+  1. Empezar la **018-ventajas-colaboradores** cuando el propietario lo pida, con el ciclo del §3 de
      `docs/socios/ROADMAP.md`. Lo que necesita de la asociación figura en ese roadmap, §5.
      Antes de encender los pagos en producción, la asociación ha de aprobar:
      - la cuota real de cada modalidad;
@@ -1328,10 +1346,10 @@
 
 | Estado | Features |
 |---|---|
-| Terminadas | 0, 001–011 y 013–016 |
-| Siguiente | 017-avisos-vencimiento (Área Peñasagra: recordatorios y proceso periódico) |
+| Terminadas | 0, 001–011 y 013–017 |
+| Siguiente | 018-ventajas-colaboradores (Área Peñasagra: empresas y ventajas para socios) |
 | En pausa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
-| Pendientes | 018–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
+| Pendientes | 019–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
 
 ## Decisiones tomadas
 
@@ -1625,6 +1643,11 @@
 | 2026-12-22 | 016 | `converge` (T068, T070) con las imágenes reconstruidas: `test_renovacion_portal`, pytest completo, ruff, vitest, typecheck, build, `verificar-area-renovacion.mjs`, `verificar-area-cuentas.mjs`, `verificar-area-membresia.mjs` y `verificar-area-pagos.mjs` | pytest **1578 passed**, vitest **970**, ruff y typecheck correctos; renovación 25/25 (nuevo estado «caducada, sin renovación»), axe 0 en 175 vistas; cuentas 57/57, membresía 51/51 y pagos 53/53 |
 | 2026-12-22 | 016 | Validación con Stripe en modo de pruebas (T064, T065): permisos de la clave restringida, operación por operación, y `verificar-area-renovacion.mjs --stripe` en el *sandbox* de la asociación con `stripe listen` y relojes de prueba | Permisos completos tras ampliarla el propietario (antes, el guion se detenía sin crear nada). **16/16** en 135 s: precios comprobados en Stripe; alta y dos renovaciones con tres anualidades contiguas y tres pagos de 10,00 €; activación diferida con 0,00 € hoy y el primer cargo en el fin exacto; desactivar y reanudar sin cargos; cambio de tarjeta y cancelación en el portal; cobro fallido y recuperado; reembolso parcial y total; disputa ganada; suspensión, baja y cambio de cuota sin cargos futuros; avisos perdidos recuperados por `conciliar-pagos`, sin cambios al repetirla. Metadatos y registros sin datos personales; 8 relojes borrados; 0 cargos reales |
 | 2026-12-22 | 016 | Cierre (T069): retirar `verificacion016` y comprobar | `administradores` solo con `admin`; sesiones borradas en cascada; base sin cuentas del área, socios, pagos, suscripciones ni avisos de Stripe; `git merge --no-ff` a `main` |
+| 2026-12-22 | 017 | Verificación en navegador (T054, T056): `verificar-area-avisos.mjs` y `test_avisos_privacidad` | 0 fallos, axe 0 y sin desbordamiento en 65 vistas, 59 s; datos y API como estaban |
+| 2026-12-22 | 017 | Regresión (T055): `verificar-rutas`, `-accesibilidad`, `-panel --comparar`, `-panel-aa`, `-logo --comparar`, `-area-cuentas`, `-area-membresia`, `-area-pagos`, `-area-renovacion`, `-area-worker`, y capturas frente a `antes-017` y `antes-017-area` | Rutas 98/100 (los 2 fallos conocidos de `/noticias`: la noticia sigue despublicada); axe 0 en 25 rutas y en 105 vistas del panel; cabecera y pie con 0 px en 90 vistas; la barra lateral pasa de 18 a 20 opciones; cuentas 57/57, membresía 51/51, pagos 53/53, renovación 25/25 y `worker` 5/5. Capturas públicas 44/44 idénticas. En el área cambian el Resumen y la ficha del socio, lo previsto; en las demás, solo el QR, los números y las horas de los datos de prueba |
+| 2026-12-22 | 017 | Revisión del código (T059) y fallo de la regresión: una prueba por hallazgo, 9 nuevas | Fallaban antes de corregir; después, todas correctas |
+| 2026-12-22 | 017 | Suite final (T058): pytest completo en 12 grupos, ruff, vitest, typecheck, build, `probar-tareas.sh` y shellcheck | pytest **1858 passed**, vitest **1002**, ruff correcto (229 archivos), typecheck y build correctos, 17 de 17 y shellcheck sin avisos |
+| 2026-12-22 | 017 | Cierre (T061): retirar `verificacion017` y comprobar | `administradores` solo con `admin`; sus 75 sesiones borradas en cascada, sin archivos subidos; base sin cuentas del área, socios, pagos, avisos, correos ni auditoría; `ajustes_area` con los valores iniciales; `git merge --no-ff` a `main`, sin push |
 
 ## Bloqueos
 
@@ -1666,7 +1689,8 @@ se inventa: mientras falten, la función correspondiente queda desactivada de fo
 - Un error de autenticación del servidor de correo (SMTP 535) se trata como permanente: el
   correo queda `fallido` sin reintentos y se ve en el resumen del panel. Si las credenciales se
   corrigen después, esos correos no salen solos. Decisión pendiente del propietario: dejarlo así
-  o tratar el 535 como temporal (con reintentos hasta `MAX_INTENTOS`).
+  o tratar el 535 como temporal (con reintentos hasta `MAX_INTENTOS`). Desde la 017, los avisos de la
+  cuota fallidos se pueden reintentar desde el panel; los de verificación y recuperación se vuelven a pedir.
 
 - Wikiloc responde 403 (desafío anti-bots de Cloudflare) a navegadores automatizados. En las
   pruebas el mapa insertado no carga, pero la CSP no lo bloquea; en un navegador real funciona.

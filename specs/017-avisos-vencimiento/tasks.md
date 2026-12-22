@@ -187,13 +187,13 @@ con axe y Mailpit detrás de Caddy, y los scripts del servidor con un `crontab` 
 ## Phase 13: Polish & Cross-Cutting
 
 - [X] T054 Escribir `frontend/scripts/verificar-area-avisos.mjs` con los once puntos de `quickstart.md` y ejecutarlo: 0 fallos, axe 0, sin desbordamiento y datos como estaban
-- [ ] T055 Regresión: `verificar-rutas`, `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-logo` y los `verificar-area-*.mjs` anteriores; capturas de antes y después
+- [X] T055 Regresión: `verificar-rutas`, `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-logo` y los `verificar-area-*.mjs` anteriores; capturas de antes y después
 - [X] T056 Área apagada y privacidad: prueba en `backend/tests/test_avisos_privacidad.py` (rutas 404, orden sin efecto, `/api/content` y respuestas del corredor sin avisos, SC-011) y comprobación en navegador
 - [X] T057 [P] Documentación: `docs/operacion.md` (tareas programadas, alerta y qué hacer), `docs/desarrollo.md`, `docs/arquitectura.md`, el mapa de pantallas y `docs/socios/BASE_COMUN.md`
-- [ ] T058 Suite completa: pytest, ruff, typecheck, vitest, build, `probar-tareas.sh` y shellcheck, con sus resultados en el seguimiento
+- [X] T058 Suite completa: pytest, ruff, typecheck, vitest, build, `probar-tareas.sh` y shellcheck, con sus resultados en el seguimiento
 - [X] T059 Revisión del código de la rama y corrección de los hallazgos, cada uno con su prueba
 - [X] T060 `converge`: contrastar el código con `spec.md`, `plan.md` y `tasks.md`
-- [ ] T061 Cierre: retirar `verificacion017` y sus sesiones, comprobar que la base local queda como estaba (con la migración `0015`), seguimiento final y merge `--no-ff` a `main`, sin push
+- [X] T061 Cierre: retirar `verificacion017` y sus sesiones, comprobar que la base local queda como estaba (con la migración `0015`), seguimiento final y merge `--no-ff` a `main`, sin push
 
 ---
 

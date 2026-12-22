@@ -17,7 +17,7 @@ const base = process.argv[2] ?? 'http://localhost:8080';
 const pantallasActivas = (await fetch(base + '/pantallas')).status === 200;
 const areaActiva = (await fetch(base + '/api/area/sesion')).status === 200;
 const NO_ENCONTRADA = 'Este sendero no está en el mapa.';
-const ADMIN = ['/area-penasagra', '/area-penasagra/socios', '/area-penasagra/cuentas', '/area-penasagra/pagos', '/area-penasagra/incidencias', '/area-penasagra/planes', '/area-penasagra/auditoria', '', '/noticias', '/noticias/nuevo', '/noticias/proxima-edicion', '/clasificaciones', '/clasificaciones/nuevo', '/galeria', '/galeria/nuevo', '/galeria/edicion-2026', '/recorridos', '/recorridos/nuevo', '/recorridos/trail-27k', '/patrocinadores', '/patrocinadores/nuevo', '/colaboradores', '/colaboradores/nuevo', '/inscripciones', '/evento', '/reglamento', '/ajustes'];
+const ADMIN = ['/area-penasagra', '/area-penasagra/socios', '/area-penasagra/cuentas', '/area-penasagra/pagos', '/area-penasagra/incidencias', '/area-penasagra/planes', '/area-penasagra/auditoria', '/area-penasagra/avisos', '/area-penasagra/ajustes', '/area-penasagra/ajustes/vencimiento', '', '/noticias', '/noticias/nuevo', '/noticias/proxima-edicion', '/clasificaciones', '/clasificaciones/nuevo', '/galeria', '/galeria/nuevo', '/galeria/edicion-2026', '/recorridos', '/recorridos/nuevo', '/recorridos/trail-27k', '/patrocinadores', '/patrocinadores/nuevo', '/colaboradores', '/colaboradores/nuevo', '/inscripciones', '/evento', '/reglamento', '/ajustes'];
 // [ruta, texto que debe aparecer]
 const RUTAS = [
   ['/', 'PEÑASAGRA'],
@@ -154,6 +154,13 @@ const API_AREA = {
   '/api/admin/area/pagos/exportar': 401,
   '/api/admin/area/incidencias': 401,
   'POST /api/admin/area/incidencias/1/resolver': 403,
+  // Feature 017 · US6 y US7: avisos, ajustes y plantillas, con las mismas condiciones.
+  '/api/admin/area/avisos': 401,
+  '/api/admin/area/ajustes': 401,
+  '/api/admin/area/plantillas': 401,
+  '/api/admin/area/plantillas/vencimiento': 401,
+  'POST /api/admin/area/avisos/1/reintentar': 403,
+  'POST /api/admin/area/socios/1/avisos': 403,
 };
 for (const [clave, encendida] of Object.entries(API_AREA)) {
   const [metodo, ruta] = clave.includes(' ') ? clave.split(' ') : ['GET', clave];
