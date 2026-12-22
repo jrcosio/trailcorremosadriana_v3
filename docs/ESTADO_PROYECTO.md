@@ -9,7 +9,21 @@
   (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
   `016-renovacion-automatica`, `017-avisos-vencimiento` y `018-ventajas-colaboradores`, el 2026-12-22.
-- **Feature activa**: ninguna. La última es la 018; sigue la 019 cuando el propietario lo pida.
+- **Feature activa**: 019-pasaporte 🔄 (rama `019-pasaporte`, desde el 2026-12-22).
+- **019-pasaporte 🔄**: vinculación revisada de resultados, historial deportivo y diploma. Ciclo SDD completo:
+  - Preparación ✅: rama desde `main` limpio (`a5ac48c`). Línea base, la del cierre de la 018: pytest 2016,
+    vitest 1051, ruff (245 archivos), typecheck y build. Referencias previas en `frontend/capturas/`:
+    - `antes-019`: 44 capturas públicas, sin desbordamiento;
+    - `logo-antes-019.json`: 90 vistas de la cabecera y el pie;
+    - `panel-antes-019.json`: acceso a 7 anchos y barra lateral en 8 ventanas;
+    - `antes-019-area`: 48 capturas del área y del panel a 360, 768, 1024 y 1440 px;
+    - axe del panel: 0 incumplimientos en 111 vistas.
+
+    Las verificaciones del panel usan una cuenta temporal `verificacion019`, que se retira en el cierre.
+  - `specify` ✅: US1–US9, FR-001–FR-050 y SC-001–SC-011. MVP: US1–US6.
+  - `clarify` ✅: sin preguntas. Las seis decisiones de la ficha §13 se cierran con su recomendación. El
+    Pasaporte **nace cerrado** hasta que la asociación confirme quién lo usa y cómo se revisa; se abre desde
+    Ajustes. El propietario puede cambiarlas.
 - **018-ventajas-colaboradores ✅** (rama `018-ventajas-colaboradores`, fusionada en `main` con `--no-ff` y
   subida a `origin` el 2026-12-22): empresas colaboradoras y ventajas para socios. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`d4bfb40`). Línea base, la del cierre de la 017: pytest 1858,
