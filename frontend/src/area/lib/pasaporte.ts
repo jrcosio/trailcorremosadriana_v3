@@ -138,6 +138,7 @@ export const TEXTOS_PASAPORTE = {
   tuParticipacion: 'Tu participación',
   eligeEdicion: 'Elige una edición',
   eligePrueba: 'Elige una prueba',
+  antesLaEdicion: 'Elige antes la edición',
   yaPedida: 'ya la tienes o la has pedido',
   dorsalAyuda: 'El que llevabas ese año, como sale en la clasificación.',
   comentario: 'Información para la revisión',

@@ -29,7 +29,7 @@ export function useVinculos(activa: boolean) {
 export function AvisoEnRevision({ cuantas }: { cuantas: number }) {
   if (!cuantas) return null;
   return (
-    <p className="info-bar" role="status">
+    <p className="info-bar aviso-vinculos" role="status">
       <span>
         {cuantas === 1 ? 'Hay 1 resultado del Pasaporte que hay que volver a comprobar' : `Hay ${cuantas} resultados del Pasaporte que hay que volver a comprobar`} porque su clasificación ha cambiado. <a href="/admin/area-penasagra/vinculaciones?situacion=en_revision">Revisarlos</a>
       </span>

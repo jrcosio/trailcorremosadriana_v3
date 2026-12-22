@@ -513,7 +513,7 @@ p.area-enlaces{font-size:.875rem}
 .area-pasaporte .area-subtitulo{margin:12px 0 14px}
 .area-pasaporte>.info-bar,.area-cuerpo>.area-aviso.info-bar{margin-bottom:0}
 .area-cuerpo>.area-aviso.info-bar{margin-bottom:24px}
-.area-aviso.info-bar .text-link{padding:0;white-space:normal}
+.area-aviso.info-bar .text-link{padding:0;white-space:normal;color:var(--orange-dark);text-decoration:underline}
 .area-intro{max-width:70ch;margin:0 0 16px}
 .area-estado-accion{margin-top:24px}
 .area-cifras{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:0}
@@ -558,7 +558,7 @@ p.area-enlaces{font-size:.875rem}
 .area-conversacion .area-texto-libre{color:var(--forest)}
 .area-conversacion .area-texto-libre+p{margin-top:14px}
 .area-respuesta{margin-top:18px}
-.area-respuesta .button{margin-top:0}
+.area-respuesta .button,.area-envio>.button{margin-top:0}
 .area-enviado>p+p{margin-top:12px}
 @media (max-width:1000px){
   .area-cifras{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -587,7 +587,8 @@ p.area-enlaces{font-size:.875rem}
 .area-admin-ficha .area-conversacion{margin-top:18px}
 .area-admin-ficha .area-conversacion p{font-size:.875rem}
 .area-admin-resultado>h4,.area-admin-otras>h4{margin:24px 0 8px;font-size:.9375rem}
-.area-admin-resultado>h3+h4{margin-top:4px}
+.area-admin-resultado>h3{margin-bottom:14px}
+.area-admin-resultado>h3+h4{margin-top:0}
 .area-admin-resultado>p{font-size:.875rem;overflow-wrap:anywhere}
 .area-admin-resultado>p.info-bar{margin:0 0 18px}
 .area-admin-filas{border:0;padding:0;margin:16px 0;min-width:0;display:grid;gap:10px}
@@ -605,12 +606,16 @@ p.area-enlaces{font-size:.875rem}
 .area-admin-buscar-fila>label{margin:0 0 8px}
 .area-admin-buscar-fila .admin-search{max-width:none}
 .area-admin-buscar-fila>.form-help{margin:12px 0 0}
+.admin-table.area-admin-contraste{min-width:0}
 .area-admin-contraste th[scope=row]{text-align:left}
+.area-admin-contraste th,.area-admin-contraste td{white-space:normal}
 .area-admin-contraste td{overflow-wrap:anywhere}
 .area-admin-cambia>*{background:#fff8f1}
 .area-admin-cambia strong{color:var(--orange-dark)}
 .area-admin-otras ul{list-style:none;margin:0;padding:0;font-size:.875rem;line-height:1.9}
 .area-admin-decidir form{margin-top:18px}
+.area-admin-decidir form>.button{width:100%}
+.area-admin-decidir form>.area-error-campo{margin:0 0 12px}
 .area-admin-decidir .area-admin-elegida{font-size:.875rem;margin:0 0 12px;overflow-wrap:anywhere}
 .area-admin-decidir .area-casilla{margin:0 0 18px}
 .area-admin-decidir form+.button,.area-admin-decidir>p+.button{margin-top:12px}

@@ -128,6 +128,9 @@ repositorio.
     - El estado sale de la pista de `localStorage` y se confirma con `GET /api/area/sesion`.
     - Forma compacta (icono con nombre accesible) en 1001–1089 y 1201–1251 px, donde el texto no
       deja el hueco mínimo junto al logotipo. Lo vigila `verificar-logo.mjs --area`.
+  - A-012: editor de una clasificación en el móvil (decisión P4; feature 019, US6).
+    - La columna del CSV lleva `min-width: 0`: la tabla se desplaza en su zona y la página deja de
+      medir 812 px a 360. De 768 px en adelante no cambia.
 - **Textos del panel por sección** (decisión P13; feature 012, US11): `src/lib/textosPanel.ts`
   da el nombre de la lista y del elemento de cada sección, con tilde, artículo y género. De ahí
   salen el buscador, el enlace de vuelta, el bloque del formulario, la lista vacía y el nombre

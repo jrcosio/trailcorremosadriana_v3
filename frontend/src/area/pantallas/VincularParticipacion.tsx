@@ -81,7 +81,7 @@ export function FormularioVincular({ ediciones, onEnviada, inicial = SOLICITUD_V
         ))}
       </Selector>
       <Selector id="vincular-clasificacion" etiqueta={T.prueba} required value={datos.clasificacion} error={errores.clasificacion} disabled={!datos.anio} onChange={(e) => setDatos({ ...datos, clasificacion: e.target.value })}>
-        <option value="">{datos.anio ? T.eligePrueba : T.eligeEdicion}</option>
+        <option value="">{datos.anio ? T.eligePrueba : T.antesLaEdicion}</option>
         {pruebas.map((p) => (
           <option key={p.clasificacion} value={p.clasificacion} disabled={p.ya_pedida}>
             {rotuloPrueba(p)}
@@ -91,7 +91,7 @@ export function FormularioVincular({ ediciones, onEnviada, inicial = SOLICITUD_V
       <Campo id="vincular-dorsal" etiqueta={T.dorsal} required maxLength={30} autoComplete="off" value={datos.dorsal} error={errores.dorsal} ayuda={T.dorsalAyuda} onChange={(e) => setDatos({ ...datos, dorsal: e.target.value })} />
       <AreaTexto id="vincular-comentario" etiqueta={T.comentario} opcional rows={5} maxLength={1000} value={datos.comentario} error={errores.comentario} ayuda={T.comentarioAyuda} onChange={(e) => setDatos({ ...datos, comentario: e.target.value })} />
       <ErrorFormulario mensaje={general} />
-      <div className="area-enlaces">
+      <div className="area-enlaces area-envio">
         <button type="submit" className="button" disabled={enviando}>
           {enviando ? T.enviando : T.enviarSolicitud}
         </button>

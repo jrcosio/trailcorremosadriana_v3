@@ -212,8 +212,7 @@ export function TablaContraste({ copia, fila }: { copia: Copia; fila: Copia }) {
                 <th scope="row">{f.dato}</th>
                 <td>{f.antes}</td>
                 <td>
-                  {f.ahora}
-                  {f.cambia && <strong> · Ha cambiado</strong>}
+                  {f.ahora} {f.cambia && <strong>Ha cambiado</strong>}
                 </td>
               </tr>
             ))}

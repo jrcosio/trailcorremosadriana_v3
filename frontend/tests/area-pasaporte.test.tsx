@@ -431,8 +431,8 @@ describe('panel: volver a comprobar (US7, FR-037 y FR-038)', () => {
     expect(resumenContraste(filas)).toBe('Ha cambiado: tiempo, puesto.');
     expect(resumenContraste(contrastar(COPIA, COPIA))).toBe('Todos los datos coinciden con los que se aprobaron.');
     const html = pintar(<TablaContraste copia={COPIA} fila={{ ...COPIA, puesto: null }} />);
-    expect(texto(html)).toContain('Puesto 12 — · Ha cambiado');
-    expect(html.match(/ · Ha cambiado/g)).toHaveLength(1);
+    expect(texto(html)).toContain('Puesto 12 — Ha cambiado');
+    expect(html.match(/<strong>Ha cambiado/g)).toHaveLength(1);
   });
 
   it('la fila propuesta tampoco viene elegida, y se confirma con la casilla', () => {

@@ -22,7 +22,7 @@ export const SECCIONES_AREA: readonly SeccionArea[] = [
   { titulo: 'Vinculaciones', menu: 'Vinculaciones', ruta: 'vinculaciones', descripcion: 'Solicitudes de los corredores para reunir sus resultados en el Pasaporte.' },
   { titulo: 'Auditoría', menu: 'Auditoría', ruta: 'auditoria', descripcion: 'Registro de las acciones sensibles del área.' },
   { titulo: 'Avisos', menu: 'Avisos', ruta: 'avisos', descripcion: 'Correos sobre la cuota: en cola, fallidos, enviados y omitidos, con reintento.' },
-  { titulo: 'Ajustes del área', menu: 'Ajustes del área', ruta: 'ajustes', descripcion: 'Días de aviso, aviso de caducidad, alerta de los procesos y plantillas de los correos.' },
+  { titulo: 'Ajustes del área', menu: 'Ajustes del área', ruta: 'ajustes', descripcion: 'Días de aviso, aviso de caducidad, alerta de los procesos, acceso al Pasaporte y plantillas de los correos.' },
 ];
 
 /** Secciones que admiten un identificador (`<sección>/<id>`): la ficha, el editor o una plantilla. */
