@@ -14,8 +14,10 @@ from app.models.galeria import Album, Fotografia
 from app.models.membresia import Anualidad, Carnet, Contador, PlanSocio, Socio
 from app.models.noticias import Noticia
 from app.models.pagos import EventoStripe, IncidenciaPago, Pago
+from app.models.suscripciones import AceptacionRenovacion, Suscripcion
 
 __all__ = [
+    "AceptacionRenovacion",
     "Administrador",
     "Album",
     "Anualidad",
@@ -45,5 +47,6 @@ __all__ = [
     "Sesion",
     "SesionCuenta",
     "Socio",
+    "Suscripcion",
     "TokenCuenta",
 ]
