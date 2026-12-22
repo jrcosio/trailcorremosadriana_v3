@@ -457,3 +457,47 @@ p.area-enlaces{font-size:.875rem}
 .admin-stat-grid.area-admin-avisos-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin:22px 0}
 .area-admin-avisos-grid>a{background:#fafcfb}
 @media(max-width:480px){.admin-stat-grid.area-admin-avisos-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Feature 018 · ventajas-colaboradores. Socio: el directorio bajo el carnet. */
+.area-texto-libre{white-space:pre-line}
+.area-ventajas-empresas,.area-ventajas-lista{list-style:none;margin:0;padding:0}
+.area-ventajas-empresas{display:grid;gap:28px;margin-top:22px}
+.area-ventajas-empresa{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;margin-bottom:12px}
+.area-ventajas-empresa>img{flex:none;width:56px;height:56px;padding:4px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:4px}
+.area-ventajas-empresa>h3{flex:1 1 140px;min-width:0;margin:0;font-size:1.25rem;overflow-wrap:anywhere}
+.area-ventajas-empresa>.text-link{display:inline-flex;align-items:center;gap:6px;min-height:44px}
+.area-ventajas-lista{display:grid;gap:10px}
+.area-ventajas-lista details{background:#fff;border:1px solid var(--line);border-radius:4px}
+.area-ventajas-lista summary{display:flex;align-items:center;gap:14px;min-height:44px;padding:14px 16px;cursor:pointer;list-style:none}
+.area-ventajas-lista summary::-webkit-details-marker{display:none}
+.area-ventajas-lista summary::after{content:'';flex:none;width:9px;height:9px;margin:-4px 4px 0 0;border:solid var(--orange-dark);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.area-ventajas-lista details[open]>summary::after{margin-top:6px;transform:rotate(225deg)}
+.area-ventajas-lista summary:hover strong{color:var(--orange-dark)}
+.area-ventajas-lista summary:focus-visible{outline:3px solid #eea17d;outline-offset:2px}
+.area-ventajas-lista summary>img{flex:none;width:64px;height:64px;object-fit:cover;border-radius:4px}
+.area-ventaja-resumen{flex:1;display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.area-ventaja-valor{color:var(--forest)}
+.area-ventaja-resumen small{font-size:.875rem;color:var(--muted)}
+.area-ventaja-detalle{padding:16px;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.area-ventaja-detalle>p{margin:0 0 16px;color:var(--forest)}
+.area-ventaja-detalle dl{display:grid;gap:14px;margin:0}
+.area-ventaja-detalle dt{font-size:.875rem;font-weight:700}
+.area-ventaja-detalle dd{margin:2px 0 0;color:var(--forest)}
+.area-ventaja-detalle dd a{display:inline-flex;align-items:center;min-height:44px;color:var(--orange-dark);text-decoration:underline}
+.area-ventaja-codigo{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-bottom:18px}
+.area-ventajas .area-ventaja-codigo>.button,.area-ventajas .area-ventaja-codigo>p{margin:0}
+.area-ventaja-codigo code{font-size:1.125rem;font-weight:700;overflow-wrap:anywhere}
+/* Panel: empresas, sus ventajas y el editor con su vista previa. */
+.area-admin-tabla-ventajas td{vertical-align:top}
+.area-admin-tabla-ventajas td small{white-space:normal;max-width:240px}
+.area-admin-tabla-ventajas td>a:not(.area-admin-nombre){color:var(--orange-dark);text-decoration:underline}
+.area-admin-empresa{display:flex;align-items:center;gap:12px;min-height:44px}
+.area-admin-empresa>img{flex:none;width:44px;height:44px;object-fit:contain;background:#fff;border:1px solid var(--line);border-radius:4px}
+.area-admin-alta-empresa{display:grid;gap:20px;max-width:560px;margin-top:20px}
+.area-admin-alta-empresa>.area-campo+.area-campo{margin-top:0}
+.area-admin-alta-empresa>.button{justify-self:start}
+.area-admin-alta-empresa+.area-admin-aviso-accion>*{margin:16px 0 0}
+.area-admin-imagen .upload-zone:focus-within{outline:3px solid #eea17d;outline-offset:2px}
+.area-admin-imagen .form-help{display:block;margin-top:8px}
+.area-admin-vista-previa .area-ventajas{max-width:560px;margin-top:18px;padding:4px 22px 22px;background:var(--paper);border:1px solid var(--line);border-radius:4px}
+.area-admin-vista-previa>.status-pill{margin-top:14px}

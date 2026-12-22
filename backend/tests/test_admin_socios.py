@@ -976,6 +976,7 @@ def test_el_resumen_conserva_lo_de_la_013_y_anade_los_socios(base, admin):
     cuerpo = r.json()
     # Feature 015 · US7 (FR-046): el bloque `cuotas` es aditivo (test_admin_pagos.py).
     # Feature 017 · US8 (FR-037–FR-039): `avisos` y `procesos` también (test_avisos_resumen.py).
+    # Feature 018 · US7 (FR-029): y `ventajas` (test_ventajas_listados.py).
     assert set(cuerpo) == {
         "cuentas",
         "correos",
@@ -984,6 +985,7 @@ def test_el_resumen_conserva_lo_de_la_013_y_anade_los_socios(base, admin):
         "cuotas",
         "avisos",
         "procesos",
+        "ventajas",
     }
     assert cuerpo["cuentas"]["total"] == 1
     assert set(cuerpo["socios"]) == {*INDICADORES, "periodo", "altas"}

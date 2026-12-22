@@ -351,6 +351,8 @@ async function us2({ lucia, numero }) {
     const carnet = await textoDe(pg, '.area-carnet');
     const faltan = esperados.filter((t) => !carnet.includes(t));
     if (faltan.length) incidencias.push(`${ancho}px carnet sin ${faltan.join(', ')}`);
+    // Feature 018: las ventajas se piden aparte y llegan después que el carnet.
+    await pg.waitForFunction(() => !document.querySelector('.area-ventajas')?.textContent.includes('Cargando'));
     const ventajas = await textoDe(pg, '.area-ventajas');
     if (!ventajas.includes('Aún no hay ventajas publicadas.')) incidencias.push(`${ancho}px ventajas: «${ventajas}»`);
     for (const r of await recortes(pg, ancho)) incidencias.push(`${ancho}px recortado: ${r}`);

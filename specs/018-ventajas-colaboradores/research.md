@@ -75,9 +75,11 @@ de la membresía de la 014 (R1) y el patrón de listados y ajustes con versión 
 
 - **Decisión**: la FK es `RESTRICT`. `services/entidades.borrar` traduce su violación en `Conflicto` con un
   mensaje que remite a archivar en el área (FR-009). El panel ya muestra el mensaje de cualquier error.
+  El diálogo de confirmación, que lo tapaba, se cierra también cuando no se ha podido borrar.
 - **Alta simultánea**: crear la ficha bloquea antes la entidad con `FOR UPDATE`, así que se ordena con el
   borrado: o encuentra la entidad y el borrado recibe el 409, o ya no existe y el alta responde 404.
-- **Doble alta**: la restricción única se traduce en 409.
+- **Doble alta**: con la entidad bloqueada, la segunda encuentra la ficha de la primera y recibe un 409. La
+  restricción única queda como última barrera.
 
 ## R9 · Archivar deshabilita
 

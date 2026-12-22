@@ -5,6 +5,7 @@ esto es contenido real de la asociación (FR-035).
 """
 
 from datetime import date, datetime, timedelta
+from uuid import uuid4
 
 from app.services.fechas import inicio_de_dia
 from tests.conftest import consultar
@@ -23,8 +24,7 @@ def _insertar(url: str, tabla: str, **fila) -> int:
 
 def colaborador(url: str, nombre: str = "Tienda ficticia", **valores) -> int:
     """Un colaborador de la web (009), sin ficha en el área."""
-    slug = valores.pop("slug", nombre.lower().replace(" ", "-"))
-    fila = {"tipo": "colaborador", "slug": slug, "nombre": nombre, "logo": LOGO, **valores}
+    fila = {"tipo": "colaborador", "slug": uuid4().hex, "nombre": nombre, "logo": LOGO, **valores}
     return _insertar(url, "entidades", **fila)
 
 

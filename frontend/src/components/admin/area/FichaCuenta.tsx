@@ -15,6 +15,7 @@ import { Ayuda, descritoPor } from '@/area/componentes/Campo';
 import { fechaHoraPeninsular, numeroSocio } from '@/area/lib/formato';
 import { primerCampoConError } from '@/area/lib/validacion';
 import { enviarPanel, type CuentaPanelFicha, type RegistroAuditoria, type SocioFicha } from './lib/api';
+import { rutaEmpresa } from './lib/ventajas';
 import { claseEstado, claseMembresia, errorMotivo, ESTADOS_CUENTA, ESTADOS_MEMBRESIA, fechaHora, MOTIVO_MAX, nombreAccion, nombreCuenta } from './lib/formato';
 import { Cargando, ErrorCarga, useDatosPanel } from './comun';
 import { INVITACION_PENDIENTE } from './Cuentas';
@@ -104,6 +105,17 @@ export function MembresiaDeCuenta({ c, onRegistrar }: { c: CuentaPanelFicha; onR
   );
 }
 
+/** Sobre qué es una acción, enlazado a su ficha si la tiene. */
+function SobreQue({ a }: { a: RegistroAuditoria }) {
+  const { entidad, entidad_id: id } = a;
+  if (entidad === 'cuenta') return <a href={`/admin/area-penasagra/cuentas/${id}`}>Cuenta n.º {id}</a>;
+  if (entidad === 'socio') return <a href={`/admin/area-penasagra/socios/${id}`}>Ficha de socio {id}</a>;
+  if (entidad === 'empresa') return <a href={rutaEmpresa(id)}>Empresa {id}</a>;
+  // Una ventaja se abre dentro de su empresa, que consta en los datos de la acción (feature 018).
+  if (entidad === 'ventaja' && typeof a.datos.empresa === 'number') return <a href={`${rutaEmpresa(a.datos.empresa)}/${id}`}>Ventaja {id}</a>;
+  return `${entidad} ${id}`;
+}
+
 export function TablaAuditoria({ filas, etiqueta, conEntidad = false }: { filas: RegistroAuditoria[]; etiqueta: string; conEntidad?: boolean }) {
   // La tabla se desplaza en horizontal en pantallas estrechas: la zona se puede enfocar para
   // recorrerla con el teclado aunque sus filas no tengan enlaces (WCAG 2.1.1, axe
@@ -129,13 +141,7 @@ export function TablaAuditoria({ filas, etiqueta, conEntidad = false }: { filas:
               </td>
               {conEntidad && (
                 <td>
-                  {a.entidad === 'cuenta' ? (
-                    <a href={`/admin/area-penasagra/cuentas/${a.entidad_id}`}>Cuenta n.º {a.entidad_id}</a>
-                  ) : a.entidad === 'socio' ? (
-                    <a href={`/admin/area-penasagra/socios/${a.entidad_id}`}>Ficha de socio {a.entidad_id}</a>
-                  ) : (
-                    `${a.entidad} ${a.entidad_id}`
-                  )}
+                  <SobreQue a={a} />
                 </td>
               )}
               <td>{a.actor}</td>

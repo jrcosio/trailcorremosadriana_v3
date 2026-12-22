@@ -29,7 +29,21 @@
     Constitution Check sin violaciones.
   - `checklist` ✅: seguridad y privacidad (24). La revisión del autor corrigió antes en la spec 5 huecos.
   - `tasks` ✅ (46 tareas en 10 fases) y `analyze` ✅ (0 críticos; una contradicción y 3 huecos corregidos).
-  - `implement` 🔄. **Siguiente acción**: la base (T005–T008).
+  - `implement` 🔄, T001–T040 hechas:
+    - Base ✅: migración `0016_ventajas` (`fichas_colaborador` y `ventajas`), la regla de visibilidad en un
+      solo sitio y el servicio.
+    - US1 y US2 ✅: sección «Empresas y ventajas» del panel, con alta, ficha, dos interruptores
+      independientes (logotipo en la web y habilitada en el área), editor de ventajas y vista previa.
+    - US3 y US5 ✅: las ventajas debajo del carnet, solo para socios vigentes y de su modalidad; invitación
+      para quien no lo es, sin datos.
+    - US4 y US6 ✅: retirada en la consulta siguiente por las cuatro vías; `/api/content` no cambia.
+    - US7 ✅: listados con búsqueda, filtros y páginas; números en el resumen; un colaborador con ficha no se
+      borra desde «Colaboradores» y se explica.
+    - Pruebas: vitest 1049, ruff y typecheck correctos; en la suite de pytest, 2015 correctas y una lista
+      exacta del resumen por ampliar, ya corregida (la suite entera se repite en T043).
+    - `verificar-area-ventajas.mjs` ✅: los trece puntos del quickstart sin fallos en 37 s, axe 0 en 85
+      vistas y datos como estaban.
+  - **Siguiente acción**: regresión (T041), documentación (T042) y suite completa (T043).
 - **017-avisos-vencimiento ✅** (rama `017-avisos-vencimiento`, fusionada en `main` con `--no-ff` y
   subida a `origin` el 2026-12-22): recordatorios de la cuota, su histórico y las tareas programadas del
   servidor. Ciclo SDD completo:

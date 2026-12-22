@@ -256,7 +256,7 @@ archivar una con ventajas y recuperarla con todo su contenido.
 - **Nombre repetido**: dos empresas pueden llamarse igual; cada una conserva su propia identidad.
 - **Patrocinador**: solo los colaboradores tienen ficha en el área; un patrocinador no se ofrece.
 - **Área apagada**: ninguna de las rutas nuevas responde y la web pública no cambia. Un colaborador con
-  ficha sigue sin poder borrarse: su logotipo se retira de la web como siempre, quitándole «Publicado».
+  ficha sigue sin poder borrarse: su logotipo se retira de la web como siempre, desactivando «Visible en la web».
 - **Sesión caducada** al guardar: el panel vuelve al acceso, como en las demás secciones.
 
 ## Requirements *(mandatory)*

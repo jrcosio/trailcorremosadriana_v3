@@ -3,7 +3,7 @@
  * sus estados, error con reintento y paginación. Usan las clases del panel.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, LoaderCircle, RotateCw } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, LoaderCircle, RotateCw } from 'lucide-react';
 import { pedirPanel, rangoPagina, type Pagina, type Resultado } from './lib/api';
 
 export type Carga<T> = { tipo: 'carga' } | { tipo: 'ok'; datos: T } | { tipo: 'error'; mensaje: string; noExiste?: boolean };
@@ -97,4 +97,43 @@ export function Paginacion({ total, limite, desplazamiento, mostrados, onCambiar
 /** Parámetros de la dirección actual (filtros enlazables desde el resumen y la ficha). */
 export function parametrosIniciales(): URLSearchParams {
   return new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
+}
+
+export type AvisoGuardado = { tipo: 'ok' | 'conflicto' | 'error'; texto: string };
+
+/** El 409 de versión de la API; cualquier otro 409 dice su propio motivo. */
+const CONFLICTO_VERSION = 'Otra persona ha modificado estos datos. Recarga la página antes de guardar.';
+
+/** Qué se dice cuando no se ha podido guardar (feature 018, FR-007 y FR-018). */
+export function avisoSinGuardar(r: Exclude<Resultado<unknown>, { tipo: 'ok' }>): AvisoGuardado {
+  if (r.tipo === 'no_disponible') return { tipo: 'error', texto: 'Esto ya no existe.' };
+  if (r.tipo === 'conflicto' && r.mensaje === CONFLICTO_VERSION) return { tipo: 'conflicto', texto: 'Otra persona ha guardado cambios mientras editabas. No se ha sobrescrito nada: recarga para ver los datos actuales y vuelve a hacer tus cambios.' };
+  return { tipo: 'error', texto: r.mensaje };
+}
+
+/** Resultado de guardar, con el foco puesto en él y, ante un conflicto, el botón de recargar. */
+export function AvisoGuardar({ aviso, onRecargar }: { aviso: AvisoGuardado | null; onRecargar: () => void }) {
+  const caja = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (aviso) caja.current?.focus();
+  }, [aviso]);
+  return (
+    <div ref={caja} tabIndex={-1} className="area-admin-aviso-accion">
+      {aviso?.tipo === 'ok' && (
+        <p className="success-message" role="status">
+          <Check size={16} aria-hidden="true" /> {aviso.texto}
+        </p>
+      )}
+      {aviso && aviso.tipo !== 'ok' && (
+        <div className="error-message area-admin-error" role="alert">
+          <span>{aviso.texto}</span>
+          {aviso.tipo === 'conflicto' && (
+            <button type="button" className="button secondary" onClick={onRecargar}>
+              <RotateCw size={16} aria-hidden="true" /> Recargar los datos
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
 }

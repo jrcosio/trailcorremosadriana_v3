@@ -17,7 +17,7 @@ const base = process.argv[2] ?? 'http://localhost:8080';
 const pantallasActivas = (await fetch(base + '/pantallas')).status === 200;
 const areaActiva = (await fetch(base + '/api/area/sesion')).status === 200;
 const NO_ENCONTRADA = 'Este sendero no está en el mapa.';
-const ADMIN = ['/area-penasagra', '/area-penasagra/socios', '/area-penasagra/cuentas', '/area-penasagra/pagos', '/area-penasagra/incidencias', '/area-penasagra/planes', '/area-penasagra/auditoria', '/area-penasagra/avisos', '/area-penasagra/ajustes', '/area-penasagra/ajustes/vencimiento', '', '/noticias', '/noticias/nuevo', '/noticias/proxima-edicion', '/clasificaciones', '/clasificaciones/nuevo', '/galeria', '/galeria/nuevo', '/galeria/edicion-2026', '/recorridos', '/recorridos/nuevo', '/recorridos/trail-27k', '/patrocinadores', '/patrocinadores/nuevo', '/colaboradores', '/colaboradores/nuevo', '/inscripciones', '/evento', '/reglamento', '/ajustes'];
+const ADMIN = ['/area-penasagra', '/area-penasagra/socios', '/area-penasagra/cuentas', '/area-penasagra/pagos', '/area-penasagra/incidencias', '/area-penasagra/planes', '/area-penasagra/ventajas', '/area-penasagra/ventajas/nueva', '/area-penasagra/auditoria', '/area-penasagra/avisos', '/area-penasagra/ajustes', '/area-penasagra/ajustes/vencimiento', '', '/noticias', '/noticias/nuevo', '/noticias/proxima-edicion', '/clasificaciones', '/clasificaciones/nuevo', '/galeria', '/galeria/nuevo', '/galeria/edicion-2026', '/recorridos', '/recorridos/nuevo', '/recorridos/trail-27k', '/patrocinadores', '/patrocinadores/nuevo', '/colaboradores', '/colaboradores/nuevo', '/inscripciones', '/evento', '/reglamento', '/ajustes'];
 // [ruta, texto que debe aparecer]
 const RUTAS = [
   ['/', 'PEÑASAGRA'],
@@ -161,6 +161,13 @@ const API_AREA = {
   '/api/admin/area/plantillas/vencimiento': 401,
   'POST /api/admin/area/avisos/1/reintentar': 403,
   'POST /api/admin/area/socios/1/avisos': 403,
+  // Feature 018 · US1 a US3: las ventajas del socio, y las empresas y ventajas del panel.
+  '/api/area/yo/ventajas': 401,
+  '/api/admin/area/empresas': 401,
+  '/api/admin/area/empresas/disponibles': 401,
+  '/api/admin/area/ventajas': 401,
+  'POST /api/admin/area/empresas': 403,
+  'POST /api/admin/area/ventajas': 403,
 };
 for (const [clave, encendida] of Object.entries(API_AREA)) {
   const [metodo, ruta] = clave.includes(' ') ? clave.split(' ') : ['GET', clave];

@@ -43,6 +43,6 @@ ficticios señalados como tales y lo deja todo como estaba. Comprueba:
 
 ## A mano, en dos minutos
 
-Con una cuenta socia (alta manual desde el panel): **Empresas y ventajas → Nueva empresa**, rellenarla,
+Con una cuenta socia (alta manual desde el panel): **Empresas y ventajas → Añadir empresa**, rellenarla,
 **Habilitada en el área** y guardar; **Nueva ventaja**, guardar y **Guardar y publicar**. Al recargar
 `/area-penasagra` con la sesión del socio, aparece bajo el carnet.

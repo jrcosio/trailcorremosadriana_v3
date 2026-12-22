@@ -1,6 +1,7 @@
 """Patrocinadores y colaboradores con versión; cada sección es independiente (feature 009)."""
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.models import Entidad
@@ -9,6 +10,10 @@ from app.services.errores import Conflicto, NoEncontrado
 
 SECCIONES = {"patrocinadores": "patrocinador", "colaboradores": "colaborador"}
 NO_EXISTE = "La entidad no existe."
+CON_FICHA_EN_EL_AREA = (
+    "No se puede eliminar: tiene una ficha en el Área Peñasagra. Archívala allí, en «Empresas y "
+    "ventajas», y desactiva aquí «Visible en la web» si no debe salir en la portada."
+)
 
 
 def a_item(e: Entidad, privado: bool) -> dict:
@@ -65,4 +70,9 @@ def borrar(db: Session, tipo: str, slug: str, version: int) -> None:
         db.rollback()
         raise Conflicto
     db.delete(entidad)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        # Feature 018 · FR-009: su ficha y sus ventajas del Área Peñasagra dependen de él.
+        db.rollback()
+        raise Conflicto(CON_FICHA_EN_EL_AREA) from exc

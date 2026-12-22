@@ -17,11 +17,14 @@
  * Feature 017 · US8 (FR-037–FR-039, research R13): arriba, una alerta por cada proceso que lleva
  * demasiado sin terminar bien; bloque «Avisos y procesos» con los avisos en cola y fallidos y la
  * última vez que funcionó cada uno; y los cobros fallidos entre las cuotas del periodo.
+ *
+ * Feature 018 · US7 (FR-029): cuántas empresas están habilitadas y cuántas ventajas se ven ahora.
  */
 import { useState, type FormEvent } from 'react';
-import { Activity, BellRing, CalendarClock, CalendarRange, CalendarX, ChevronRight, CircleAlert, CirclePause, CircleX, ClipboardPen, CreditCard, Gift, Hourglass, IdCard, MailCheck, MailWarning, Receipt, Send, UserCheck, UserMinus, UserPlus, UserX, Users, type LucideIcon } from 'lucide-react';
+import { Activity, BellRing, CalendarClock, CalendarRange, CalendarX, ChevronRight, CircleAlert, CirclePause, CircleX, ClipboardPen, CreditCard, Gift, Hourglass, IdCard, MailCheck, MailWarning, Receipt, Send, Store, TicketPercent, UserCheck, UserMinus, UserPlus, UserX, Users, type LucideIcon } from 'lucide-react';
 import { euros } from '@/area/lib/formato';
-import { consulta, type Indicador, type IndicadorPagos, type OrigenAnualidad, type ProcesoPanel, type ResumenArea, type ResumenAvisos, type ResumenCuotas, type ResumenSocios } from './lib/api';
+import { consulta, type Indicador, type IndicadorPagos, type OrigenAnualidad, type ProcesoPanel, type ResumenArea, type ResumenAvisos, type ResumenCuotas, type ResumenSocios, type ResumenVentajas } from './lib/api';
+import { RUTA_VENTAJAS } from './lib/ventajas';
 import { ESTADOS_PAGOS, fechaHora } from './lib/formato';
 import { Cargando, ErrorCarga, useDatosPanel } from './comun';
 import { RUTA_AVISOS } from './Avisos';
@@ -38,9 +41,9 @@ export function enlaceIndicador(i: Indicador): string {
   return RUTA_SOCIOS + consulta(i.filtro);
 }
 
-/** Dirección del listado (pagos, socios, incidencias o avisos) que reproduce un indicador. */
+/** Dirección del listado (pagos, socios, incidencias, avisos o ventajas) que reproduce un indicador. */
 export function enlaceCuotas(i: IndicadorPagos): string {
-  const rutas = { socios: RUTA_SOCIOS, incidencias: RUTA_INCIDENCIAS, avisos: RUTA_AVISOS, pagos: RUTA_PAGOS };
+  const rutas = { socios: RUTA_SOCIOS, incidencias: RUTA_INCIDENCIAS, avisos: RUTA_AVISOS, ventajas: RUTA_VENTAJAS, pagos: RUTA_PAGOS };
   const ruta = rutas[i.listado ?? 'pagos'];
   const filtro: Record<string, string | number> = {};
   for (const [clave, valor] of Object.entries(i.filtro)) filtro[clave] = String(valor);
@@ -256,6 +259,23 @@ export function AvisosYProcesos({ avisos, procesos }: { avisos: ResumenAvisos; p
   );
 }
 
+/** Lo que la asociación ofrece ahora mismo a los socios (FR-029). */
+export function EmpresasYVentajas({ v }: { v: ResumenVentajas }) {
+  return (
+    <section className="admin-card area-admin-procesos" aria-labelledby="ventajas-titulo">
+      <div className="admin-card-head">
+        <h3 id="ventajas-titulo">Empresas y ventajas</h3>
+        <TicketPercent size={20} aria-hidden="true" />
+      </div>
+      <p>Lo que los socios encuentran ahora debajo de su carnet.</p>
+      <div className="admin-stat-grid area-admin-avisos-grid">
+        <TarjetaCuotas titulo="Empresas habilitadas" indicador={v.empresas_habilitadas} Icono={Store} />
+        <TarjetaCuotas titulo="Ventajas a la vista" indicador={v.visibles} Icono={TicketPercent} />
+      </div>
+    </section>
+  );
+}
+
 export function VistaResumen({ r, onPeriodo }: { r: ResumenArea; onPeriodo?: (p: Periodo) => void }) {
   const tarjetas = [
     ['Cuentas registradas', r.cuentas.total, Users, CUENTAS],
@@ -274,6 +294,7 @@ export function VistaResumen({ r, onPeriodo }: { r: ResumenArea; onPeriodo?: (p:
       </div>
       <AltasDelPeriodo s={r.socios} onPeriodo={onPeriodo} />
       {r.cuotas && <CuotasDelPeriodo c={r.cuotas} periodo={r.socios.periodo} />}
+      <EmpresasYVentajas v={r.ventajas} />
       <AvisosYProcesos avisos={r.avisos} procesos={r.procesos} />
       <div className="admin-stat-grid">
         {tarjetas.map(([titulo, n, Icono, href]) => (

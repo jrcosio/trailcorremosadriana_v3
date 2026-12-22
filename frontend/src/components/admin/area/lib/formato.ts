@@ -80,6 +80,17 @@ const ACCIONES: Record<string, string> = {
   'aviso.reintentado': 'Aviso reintentado',
   'aviso.reenviado': 'Aviso reenviado',
   'ajustes.modificados': 'Ajustes del área modificados',
+  // Feature 018 (FR-030).
+  'empresa.creada': 'Empresa añadida al área',
+  'empresa.actualizada': 'Empresa modificada',
+  'empresa.habilitada': 'Empresa habilitada en el área',
+  'empresa.deshabilitada': 'Empresa deshabilitada en el área',
+  'empresa.archivada': 'Empresa archivada',
+  'empresa.recuperada': 'Empresa recuperada',
+  'ventaja.creada': 'Ventaja creada',
+  'ventaja.actualizada': 'Ventaja modificada',
+  'ventaja.publicada': 'Ventaja publicada',
+  'ventaja.despublicada': 'Ventaja despublicada',
 };
 
 /** Nombre legible de una acción auditada; si no se conoce, su código. */

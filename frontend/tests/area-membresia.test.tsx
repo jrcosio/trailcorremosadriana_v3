@@ -79,10 +79,10 @@ describe('fechas peninsulares (Europe/Madrid)', () => {
 });
 
 describe('panel: secciones del Área Peñasagra (feature 014)', () => {
-  it('Socios y Planes en su sitio (la 015 añade Cuotas y pagos e Incidencias entre Cuentas y Planes; la 017, Avisos y Ajustes al final)', () => {
-    const menus = SECCIONES_AREA.map((s) => s.menu).filter((m) => !['Cuotas y pagos', 'Incidencias', 'Avisos', 'Ajustes del área'].includes(m));
+  it('Socios y Planes en su sitio (la 015 añade Cuotas y pagos e Incidencias entre Cuentas y Planes; la 017, Avisos y Ajustes al final; la 018, Empresas y ventajas)', () => {
+    const menus = SECCIONES_AREA.map((s) => s.menu).filter((m) => !['Cuotas y pagos', 'Incidencias', 'Empresas y ventajas', 'Avisos', 'Ajustes del área'].includes(m));
     expect(menus).toEqual(['Resumen', 'Socios', 'Cuentas', 'Planes', 'Auditoría']);
-    expect(CON_FICHA.filter((r) => r !== 'pagos' && r !== 'ajustes')).toEqual(['socios', 'cuentas', 'planes']);
+    expect(CON_FICHA.filter((r) => !['pagos', 'ventajas', 'ajustes'].includes(r))).toEqual(['socios', 'cuentas', 'planes']);
     expect(seccionArea('socios')?.titulo).toBe('Socios');
     expect(seccionArea('planes')?.titulo).toBe('Planes');
   });
@@ -420,9 +420,12 @@ describe('Carnet (US2, FR-018–FR-020)', () => {
   });
 });
 
+// Feature 018: el directorio se pide aparte; aquí, sin ninguna ventaja.
+const SIN_VENTAJAS = { tipo: 'ok' as const, datos: { empresas: [] } };
+
 describe('Inicio según la membresía (US2, FR-022)', () => {
-  it('activa: el carnet y el hueco «Aún no hay ventajas publicadas»', () => {
-    const html = renderToStaticMarkup(<CarnetDelSocio carnet={{ tipo: 'ok', datos: CARNET }} />);
+  it('activa: el carnet y, sin ninguna ventaja, «Aún no hay ventajas publicadas»', () => {
+    const html = renderToStaticMarkup(<CarnetDelSocio ventajas={SIN_VENTAJAS} carnet={{ tipo: 'ok', datos: CARNET }} />);
     expect(html).toContain('class="area-carnet"');
     expect(texto(html)).toContain('Ventajas');
     expect(texto(html)).toContain('Aún no hay ventajas publicadas.');
@@ -430,20 +433,20 @@ describe('Inicio según la membresía (US2, FR-022)', () => {
   });
 
   it('activa: las cinco variantes de la petición del carnet (FR-052)', () => {
-    const carga = renderToStaticMarkup(<CarnetDelSocio carnet={null} />);
+    const carga = renderToStaticMarkup(<CarnetDelSocio ventajas={SIN_VENTAJAS} carnet={null} />);
     expect(carga).toContain('aria-busy="true"');
     expect(carga).toContain('Cargando tu carnet…');
     expect(carga).toContain('Aún no hay ventajas publicadas.');
-    const error = renderToStaticMarkup(<CarnetDelSocio carnet={{ tipo: 'red', mensaje: 'Sin conexión.' }} onReintentar={nada} />);
+    const error = renderToStaticMarkup(<CarnetDelSocio ventajas={SIN_VENTAJAS} carnet={{ tipo: 'red', mensaje: 'Sin conexión.' }} onReintentar={nada} />);
     expect(error).toContain('role="alert"');
     expect(error).toContain('Sin conexión.');
     expect(error).toContain('>Reintentar</button>');
-    const caducada = renderToStaticMarkup(<CarnetDelSocio carnet={{ tipo: 'sin_sesion', mensaje: '' }} />);
+    const caducada = renderToStaticMarkup(<CarnetDelSocio ventajas={SIN_VENTAJAS} carnet={{ tipo: 'sin_sesion', mensaje: '' }} />);
     expect(caducada).toContain('Volver a entrar');
-    const denegado = renderToStaticMarkup(<CarnetDelSocio carnet={{ tipo: 'denegado', mensaje: 'No tienes una membresía activa.' }} />);
+    const denegado = renderToStaticMarkup(<CarnetDelSocio ventajas={SIN_VENTAJAS} carnet={{ tipo: 'denegado', mensaje: 'No tienes una membresía activa.' }} />);
     expect(denegado).toContain('No tienes una membresía activa.');
     expect(denegado).not.toContain('class="area-carnet"');
-    const apagada = renderToStaticMarkup(<CarnetDelSocio carnet={{ tipo: 'no_disponible' }} />);
+    const apagada = renderToStaticMarkup(<CarnetDelSocio ventajas={SIN_VENTAJAS} carnet={{ tipo: 'no_disponible' }} />);
     expect(apagada).toContain('Esta sección no está disponible.');
   });
 
@@ -1215,6 +1218,7 @@ const RESUMEN: ResumenArea = {
   // Feature 017 · US8 (se prueba en area-avisos.test.tsx).
   avisos: { en_cola: { total: 0, filtro: { estado: 'pendiente' }, listado: 'avisos' }, fallidos: { total: 0, filtro: { estado: 'fallido' }, listado: 'avisos' } },
   procesos: [],
+  ventajas: { empresas_habilitadas: { total: 0, filtro: {} }, visibles: { total: 0, filtro: {} } },
 };
 
 describe('US8: bloque «Socios» del resumen (FR-041, research R15)', () => {

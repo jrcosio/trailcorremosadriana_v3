@@ -18,6 +18,9 @@
  *
  * Feature 016 (FR-021): si hay renovación automática, su próximo cargo, hasta cuándo es socio si la
  * desactivó, o el aviso de un cobro fallido, con el enlace a Mi membresía.
+ *
+ * Feature 018: bajo el carnet, las ventajas que puede usar (US3), pedidas aparte; quien no es socio
+ * ve en su lugar una invitación (US5).
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { MailWarning } from 'lucide-react';
@@ -27,6 +30,7 @@ import Estado from '../componentes/Estado';
 import AccionesPagoAbierto, { AvisoAnulacion, avisoAnulacion } from '../componentes/PagoAbierto';
 import { CabeceraArea, CuerpoArea, ErrorFormulario } from '../componentes/Pagina';
 import Reenvio from '../componentes/Reenvio';
+import Ventajas from '../componentes/Ventajas';
 import { enviar, pedir, MENSAJE_RED, type Resultado } from '../lib/api';
 import { INICIO_AREA } from '../lib/destino';
 import type { Carnet as DatosCarnet, CuentaYo, Membresia, PlanArea } from '../lib/cuenta';
@@ -35,6 +39,7 @@ import { pago as pedirPago, RUTA_MIS_PAGOS, rutaResultado, type PagoCorredor, ty
 import { RUTA_MEMBRESIA, TEXTOS_RENOVACION, textoIntento, type Renovacion } from '../lib/renovacion';
 import { almacenLocal, guardarPista, type EstadoSesion } from '../lib/sesion';
 import { TEXTOS } from '../lib/textos';
+import type { Directorio } from '../lib/ventajas';
 
 export type { CuentaYo };
 
@@ -270,23 +275,60 @@ export function AvisoSuspension() {
   );
 }
 
-/** Hueco de las ventajas (llegan en la 018): nada inventado (FR-022, FR-023). */
-export function HuecoVentajas() {
+/**
+ * Las ventajas del socio (feature 018 · US3, FR-019 y FR-022), con sus propias variantes de carga y
+ * error: si fallan, el carnet se sigue viendo.
+ */
+export function VentajasDelSocio({ ventajas, onReintentar }: { ventajas: Resultado<Directorio> | null; onReintentar?: () => void }) {
+  const variante = VarianteCarga({ resultado: ventajas, cargando: TEXTOS.cargandoVentajas, onReintentar });
+  const empresas = ventajas?.tipo === 'ok' ? ventajas.datos.empresas : [];
   return (
     <section className="area-formulario area-ventajas" aria-labelledby="ventajas">
       <h2 id="ventajas">{TEXTOS.ventajas}</h2>
-      <p>{TEXTOS.sinVentajas}</p>
+      {variante ??
+        (empresas.length ? (
+          <>
+            <p>{TEXTOS.ventajasTexto}</p>
+            <Ventajas empresas={empresas} />
+          </>
+        ) : (
+          <p>{TEXTOS.sinVentajas}</p>
+        ))}
     </section>
   );
 }
 
+/**
+ * Lo que ve quien no es socio en lugar de las ventajas (feature 018 · US5, FR-023 y FR-024). Es un
+ * texto fijo: no se pide nada al servidor. Con un pago o un cobro en marcha no se ofrece otro, y
+ * con la membresía suspendida no aparece: su aviso ya remite a la asociación.
+ */
+export function InvitacionVentajas({ membresia, enCobro = false }: { membresia: Membresia; enCobro?: boolean }) {
+  if (membresia.estado === 'activa' || membresia.estado === 'suspendida') return null;
+  const pagando = enCobro || membresia.pago_abierto_id !== null || membresia.estado === 'pendiente';
+  const texto = pagando ? TEXTOS.ventajasTrasElPago : membresia.estado === 'caducada' ? TEXTOS.ventajasAlRenovar : TEXTOS.ventajasParaSocios;
+  return (
+    <section className="area-formulario area-ventajas" aria-labelledby="ventajas">
+      <h2 id="ventajas">{TEXTOS.ventajas}</h2>
+      <p>{texto}</p>
+      {!pagando && (
+        <a className="text-link" href={RUTA_MEMBRESIA}>
+          {TEXTOS.irAMiMembresiaEnlace}
+        </a>
+      )}
+    </section>
+  );
+}
+
+type PropsCarnet = { carnet: Resultado<DatosCarnet> | null; onReintentar?: () => void; ventajas: Resultado<Directorio> | null; onReintentarVentajas?: () => void };
+
 /** Carnet del socio vigente con sus variantes de carga y error, y debajo, las ventajas. */
-export function CarnetDelSocio({ carnet, onReintentar }: { carnet: Resultado<DatosCarnet> | null; onReintentar?: () => void }) {
+export function CarnetDelSocio({ carnet, onReintentar, ventajas, onReintentarVentajas }: PropsCarnet) {
   const variante = VarianteCarga({ resultado: carnet, cargando: TEXTOS.cargandoCarnet, onReintentar });
   return (
     <div className="area-membresia">
       {variante ?? (carnet?.tipo === 'ok' && <Carnet carnet={carnet.datos} />)}
-      <HuecoVentajas />
+      <VentajasDelSocio ventajas={ventajas} onReintentar={onReintentarVentajas} />
     </div>
   );
 }
@@ -305,7 +347,8 @@ function usePeticion<T>(url: string | null): [Resultado<T> | null, () => void] {
 
 function BloqueActiva() {
   const [carnet, recargar] = usePeticion<DatosCarnet>('/api/area/yo/carnet');
-  return <CarnetDelSocio carnet={carnet} onReintentar={recargar} />;
+  const [ventajas, recargarVentajas] = usePeticion<Directorio>('/api/area/yo/ventajas');
+  return <CarnetDelSocio carnet={carnet} onReintentar={recargar} ventajas={ventajas} onReintentarVentajas={recargarVentajas} />;
 }
 
 function BloqueSinMembresia() {
@@ -393,18 +436,14 @@ export function PagoPendiente({ pagoId }: { pagoId: number | null }) {
 
 /** El bloque según `yo.membresia.estado` (research R19; `pendiente`, feature 015 R9). */
 function BloqueSegunEstado({ membresia, enCobro = false }: { membresia: Membresia; enCobro?: boolean }) {
-  switch (membresia.estado) {
-    case 'activa':
-      return <BloqueActiva />;
-    case 'caducada':
-      return <Renovar membresia={membresia} enCobro={enCobro} />;
-    case 'suspendida':
-      return <AvisoSuspension />;
-    case 'pendiente':
-      return <PagoPendiente pagoId={membresia.pago_abierto_id} />;
-    default:
-      return <BloqueSinMembresia />;
-  }
+  if (membresia.estado === 'activa') return <BloqueActiva />;
+  if (membresia.estado === 'suspendida') return <AvisoSuspension />;
+  return (
+    <div className="area-membresia">
+      {membresia.estado === 'caducada' ? <Renovar membresia={membresia} enCobro={enCobro} /> : membresia.estado === 'pendiente' ? <PagoPendiente pagoId={membresia.pago_abierto_id} /> : <BloqueSinMembresia />}
+      <InvitacionVentajas membresia={membresia} enCobro={enCobro} />
+    </div>
+  );
 }
 
 /**

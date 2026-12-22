@@ -51,13 +51,13 @@ con axe.
 
 **Independent Test**: completar la ficha de un colaborador que ya existe, habilitarlo y ver que la web pública no cambia; y al revés.
 
-- [ ] T009 [US1] Escribir en `backend/app/services/ventajas.py` `disponibles`, `crear_empresa` (las dos formas de R10, con la entidad bloqueada), `ficha_empresa`, `listar_empresas` (sin filtros todavía) y `actualizar_empresa` con las dos versiones, el orden de bloqueo de R2 y la auditoría de R11; validar según `data-model.md` `fichas_colaborador.descripcion`, `fichas_colaborador.direccion`, `fichas_colaborador.contacto_correo`, `fichas_colaborador.contacto_telefono` y `fichas_colaborador.orden`; añadir el servicio a §7 de `docs/socios/BASE_COMUN.md`
-- [ ] T010 [US1] Crear `backend/app/schemas/area_ventajas.py` y `backend/app/api/admin_area_ventajas.py` con las rutas de empresas de `contracts/ventajas.openapi.yaml`, y registrar el router y las etiquetas de los campos en `backend/app/main.py`
-- [ ] T011 [US1] Pruebas en `backend/tests/test_ventajas_empresas.py`: las dos altas, patrocinador y ficha repetida, los dos interruptores por separado (FR-005), errores con el nombre del campo, versiones de ficha y web, cambio parcial sin efecto que no sube la versión, permisos (FR-031) y auditoría sin valores (FR-030)
-- [ ] T012 [US1] Añadir a `frontend/src/components/admin/area/secciones.ts`, `AreaAdmin.tsx` y `lib/` la sección «Empresas y ventajas» con sus rutas (R12) y sus tipos, y actualizar las listas de secciones de las pruebas y recorridos anteriores
-- [ ] T013 [US1] Crear `frontend/src/components/admin/area/EmpresasVentajas.tsx` (listado de empresas), `AltaEmpresa.tsx`, `FichaEmpresa.tsx` y `CampoImagen.tsx`, con sus estilos en `frontend/src/styles/area.css`, el aviso de quién ve el contacto (FR-003) y a quién afecta cada interruptor (FR-005)
-- [ ] T014 [US1] Pruebas en `frontend/tests/area-ventajas.test.tsx`: listado, alta, ficha, conflicto, vacío, error y textos
-- [ ] T015 [US1] Seguimiento y commit de US1
+- [X] T009 [US1] Escribir en `backend/app/services/ventajas.py` `disponibles`, `crear_empresa` (las dos formas de R10, con la entidad bloqueada), `ficha_empresa`, `listar_empresas` (sin filtros todavía) y `actualizar_empresa` con las dos versiones, el orden de bloqueo de R2 y la auditoría de R11; validar según `data-model.md` `fichas_colaborador.descripcion`, `fichas_colaborador.direccion`, `fichas_colaborador.contacto_correo`, `fichas_colaborador.contacto_telefono` y `fichas_colaborador.orden`; añadir el servicio a §7 de `docs/socios/BASE_COMUN.md`
+- [X] T010 [US1] Crear `backend/app/schemas/area_ventajas.py` y `backend/app/api/admin_area_ventajas.py` con las rutas de empresas de `contracts/ventajas.openapi.yaml`, y registrar el router y las etiquetas de los campos en `backend/app/main.py`
+- [X] T011 [US1] Pruebas en `backend/tests/test_ventajas_empresas.py`: las dos altas, patrocinador y ficha repetida, los dos interruptores por separado (FR-005), errores con el nombre del campo, versiones de ficha y web, cambio parcial sin efecto que no sube la versión, permisos (FR-031) y auditoría sin valores (FR-030)
+- [X] T012 [US1] Añadir a `frontend/src/components/admin/area/secciones.ts`, `AreaAdmin.tsx` y `lib/` la sección «Empresas y ventajas» con sus rutas (R12) y sus tipos, y actualizar las listas de secciones de las pruebas y recorridos anteriores
+- [X] T013 [US1] Crear `frontend/src/components/admin/area/EmpresasVentajas.tsx` (listado de empresas), `AltaEmpresa.tsx`, `FichaEmpresa.tsx` y `CampoImagen.tsx`, con sus estilos en `frontend/src/styles/area.css`, el aviso de quién ve el contacto (FR-003) y a quién afecta cada interruptor (FR-005)
+- [X] T014 [US1] Pruebas en `frontend/tests/area-ventajas.test.tsx`: listado, alta, ficha, conflicto, vacío, error y textos
+- [X] T015 [US1] Seguimiento y commit de US1
 
 ---
 
@@ -67,12 +67,12 @@ con axe.
 
 **Independent Test**: crear una ventaja vigente, verla en la vista previa, publicarla y ver su estado «Visible».
 
-- [ ] T016 [US2] Escribir en `backend/app/services/ventajas.py` `crear_ventaja`, `actualizar_ventaja`, `editor`, `listar_ventajas` (por empresa) y `vista_previa`; validar según `data-model.md` `ventajas.titulo`, `ventajas.descripcion`, `ventajas.tipo_beneficio`, `ventajas.valor`, `ventajas.condiciones`, `ventajas.codigo`, `ventajas.ambito`, `ventajas.imagen`, `ventajas.plan_id`, `ventajas.inicio`, `ventajas.fin` y `ventajas.orden`
-- [ ] T017 [US2] Añadir las rutas de ventajas a `backend/app/schemas/area_ventajas.py` y `backend/app/api/admin_area_ventajas.py`, con sus etiquetas en `backend/app/main.py`
-- [ ] T018 [US2] Pruebas en `backend/tests/test_ventajas_panel.py`: alta en borrador, los cuatro tipos, fechas y un solo día, imagen no admitida, modalidad, publicar y despublicar repetidos, estado y motivo, versión, empresa que no cambia, empresa archivada, vista previa, permisos, auditoría sin código (FR-036) y ningún correo al publicar (FR-034)
-- [ ] T019 [US2] Crear `frontend/src/area/lib/ventajas.ts` y `frontend/src/area/componentes/Ventajas.tsx` (R13): grupo por empresa, detalle con `<details>` y «Ver código» (FR-019 a FR-021)
-- [ ] T020 [US2] Crear `frontend/src/components/admin/area/EditorVentaja.tsx` con la vista previa y la lista de ventajas en `FichaEmpresa.tsx`, con el aviso de no poner el código en la imagen (FR-033); pruebas en `frontend/tests/area-ventajas.test.tsx`
-- [ ] T021 [US2] Seguimiento y commit de US2
+- [X] T016 [US2] Escribir en `backend/app/services/ventajas.py` `crear_ventaja`, `actualizar_ventaja`, `editor`, `listar_ventajas` (por empresa) y `vista_previa`; validar según `data-model.md` `ventajas.titulo`, `ventajas.descripcion`, `ventajas.tipo_beneficio`, `ventajas.valor`, `ventajas.condiciones`, `ventajas.codigo`, `ventajas.ambito`, `ventajas.imagen`, `ventajas.plan_id`, `ventajas.inicio`, `ventajas.fin` y `ventajas.orden`
+- [X] T017 [US2] Añadir las rutas de ventajas a `backend/app/schemas/area_ventajas.py` y `backend/app/api/admin_area_ventajas.py`, con sus etiquetas en `backend/app/main.py`
+- [X] T018 [US2] Pruebas en `backend/tests/test_ventajas_panel.py`: alta en borrador, los cuatro tipos, fechas y un solo día, imagen no admitida, modalidad, publicar y despublicar repetidos, estado y motivo, versión, empresa que no cambia, empresa archivada, vista previa, permisos, auditoría sin código (FR-036) y ningún correo al publicar (FR-034)
+- [X] T019 [US2] Crear `frontend/src/area/lib/ventajas.ts` y `frontend/src/area/componentes/Ventajas.tsx` (R13): grupo por empresa, detalle con `<details>` y «Ver código» (FR-019 a FR-021)
+- [X] T020 [US2] Crear `frontend/src/components/admin/area/EditorVentaja.tsx` con la vista previa y la lista de ventajas en `FichaEmpresa.tsx`, con el aviso de no poner el código en la imagen (FR-033); pruebas en `frontend/tests/area-ventajas.test.tsx`
+- [X] T021 [US2] Seguimiento y commit de US2
 
 ---
 
@@ -82,10 +82,10 @@ con axe.
 
 **Independent Test**: con una ventaja para todos y otra para Colaborador, comparar lo que recibe cada modalidad.
 
-- [ ] T022 [US3] Escribir `directorio` en `backend/app/services/ventajas.py` (R5) y `GET /api/area/yo/ventajas` en `backend/app/api/area_ventajas.py`, con el mismo `ahora` para la membresía y las fechas, y registrarlo en `backend/app/main.py`
-- [ ] T023 [US3] Pruebas en `backend/tests/test_ventajas_visibilidad.py`: las 72 combinaciones de SC-003 comparadas con una regla escrita aparte y con el estado del panel, la modalidad de la anualidad vigente y no la de renovar, plan oculto, orden (FR-022) y empresa sin ventajas visibles
-- [ ] T024 [US3] Sustituir el hueco de las ventajas en `frontend/src/area/pantallas/Inicio.tsx` por el directorio, con carga independiente del carnet (R14) y sus textos en `frontend/src/area/lib/textos.ts`; pruebas en `frontend/tests/area-ventajas.test.tsx` y ajuste de `frontend/tests/area-membresia.test.tsx` y `frontend/scripts/verificar-area-membresia.mjs`
-- [ ] T025 [US3] Seguimiento y commit de US3
+- [X] T022 [US3] Escribir `directorio` en `backend/app/services/ventajas.py` (R5) y `GET /api/area/yo/ventajas` en `backend/app/api/area_ventajas.py`, con el mismo `ahora` para la membresía y las fechas, y registrarlo en `backend/app/main.py`
+- [X] T023 [US3] Pruebas en `backend/tests/test_ventajas_visibilidad.py`: las 72 combinaciones de SC-003 comparadas con una regla escrita aparte y con el estado del panel, la modalidad de la anualidad vigente y no la de renovar, plan oculto, orden (FR-022) y empresa sin ventajas visibles
+- [X] T024 [US3] Sustituir el hueco de las ventajas en `frontend/src/area/pantallas/Inicio.tsx` por el directorio, con carga independiente del carnet (R14) y sus textos en `frontend/src/area/lib/textos.ts`; pruebas en `frontend/tests/area-ventajas.test.tsx` y ajuste de `frontend/tests/area-membresia.test.tsx` y `frontend/scripts/verificar-area-membresia.mjs`
+- [X] T025 [US3] Seguimiento y commit de US3
 
 ---
 
@@ -95,10 +95,10 @@ con axe.
 
 **Independent Test**: retirar una ventaja a la vista por cada una de las cuatro vías.
 
-- [ ] T026 [US4] Completar en `backend/app/services/ventajas.py` y en `FichaEmpresa.tsx` archivar y recuperar (R9), con la confirmación que dice que la web pública no cambia (FR-008), y «Despublicar» en `EditorVentaja.tsx` sin perder lo no guardado
-- [ ] T027 [US4] Pruebas en `backend/tests/test_ventajas_retirada.py`: las cuatro vías (SC-002), inicio y fin en los cambios de hora, recuperar sin habilitar, habilitar una archivada, y socio que caduca o es suspendido (403 sin datos)
-- [ ] T028 [US4] Pruebas en `backend/tests/test_ventajas_concurrencia.py`: dos ediciones de la misma ventaja y de la misma empresa (SC-006), dos altas del mismo colaborador, alta y borrado a la vez, archivar mientras se crea una ventaja, y edición desde «Colaboradores» a la vez que desde la ficha
-- [ ] T029 [US4] Seguimiento y commit de US4
+- [X] T026 [US4] Completar en `backend/app/services/ventajas.py` y en `FichaEmpresa.tsx` archivar y recuperar (R9), con la confirmación que dice que la web pública no cambia (FR-008), y «Despublicar» en `EditorVentaja.tsx` sin perder lo no guardado
+- [X] T027 [US4] Pruebas en `backend/tests/test_ventajas_retirada.py`: las cuatro vías (SC-002), inicio y fin en los cambios de hora, recuperar sin habilitar, habilitar una archivada, y socio que caduca o es suspendido (403 sin datos)
+- [X] T028 [US4] Pruebas en `backend/tests/test_ventajas_concurrencia.py`: dos ediciones de la misma ventaja y de la misma empresa (SC-006), dos altas del mismo colaborador, alta y borrado a la vez, archivar mientras se crea una ventaja, y edición desde «Colaboradores» a la vez que desde la ficha
+- [X] T029 [US4] Seguimiento y commit de US4
 
 ---
 
@@ -108,9 +108,9 @@ con axe.
 
 **Independent Test**: entrar con una cuenta gratuita y con un antiguo socio; ninguna respuesta contiene ventajas.
 
-- [ ] T030 [US5] Añadir la invitación a `frontend/src/area/pantallas/Inicio.tsx` según el estado de la membresía (R15), sin llamar al servidor; pruebas en `frontend/tests/area-ventajas.test.tsx`: los cinco estados, sin nombrar empresas ni números (FR-024)
-- [ ] T031 [US5] Pruebas en `backend/tests/test_ventajas_privacidad.py`: 403 o 401 sin datos (SC-004) para cada caso de FR-025 (cuenta gratuita, caducada, membresía y cuenta suspendidas, pago sin terminar, sesión del panel y sin sesión)
-- [ ] T032 [US5] Seguimiento y commit de US5
+- [X] T030 [US5] Añadir la invitación a `frontend/src/area/pantallas/Inicio.tsx` según el estado de la membresía (R15), sin llamar al servidor; pruebas en `frontend/tests/area-ventajas.test.tsx`: los cinco estados, sin nombrar empresas ni números (FR-024)
+- [X] T031 [US5] Pruebas en `backend/tests/test_ventajas_privacidad.py`: 403 o 401 sin datos (SC-004) para cada caso de FR-025 (cuenta gratuita, caducada, membresía y cuenta suspendidas, pago sin terminar, sesión del panel y sin sesión)
+- [X] T032 [US5] Seguimiento y commit de US5
 
 ---
 
@@ -120,8 +120,8 @@ con axe.
 
 **Independent Test**: `/api/content` es idéntico antes y después de crear fichas y ventajas.
 
-- [ ] T033 [US6] Pruebas en `backend/tests/test_ventajas_privacidad.py`: `/api/content` y `?admin=1` idénticos con y sin fichas y ventajas (SC-005), empresa nueva sin publicar, ningún código en registros ni errores (FR-036), área apagada (404) e imagen de una ventaja que `limpiar-archivos` no borra
-- [ ] T034 [US6] Seguimiento y commit de US6
+- [X] T033 [US6] Pruebas en `backend/tests/test_ventajas_privacidad.py`: `/api/content` y `?admin=1` idénticos con y sin fichas y ventajas (SC-005), empresa nueva sin publicar, ningún código en registros ni errores (FR-036), área apagada (404) e imagen de una ventaja que `limpiar-archivos` no borra
+- [X] T034 [US6] Seguimiento y commit de US6
 
 ---
 
@@ -131,17 +131,17 @@ con axe.
 
 **Independent Test**: cambiar el orden y verlo en el directorio; filtrar, archivar y recuperar.
 
-- [ ] T035 [US7] Añadir a `backend/app/services/ventajas.py` y a sus rutas la búsqueda, los filtros y las páginas de los dos listados (R16), y el bloque `ventajas` del resumen en `backend/app/api/admin_area_socios.py`
-- [ ] T036 [US7] Traducir en `backend/app/services/entidades.py` el borrado de un colaborador con ficha en un 409 que remite al área (R8, FR-009)
-- [ ] T037 [US7] Pruebas en `backend/tests/test_ventajas_listados.py`: búsqueda sin comodines ni código, filtros, páginas, orden, resumen con el mismo total que su listado (SC-009), borrado con ficha, y 100 empresas con 500 ventajas en menos de un segundo (SC-008)
-- [ ] T038 [US7] Añadir a `frontend/src/components/admin/area/EmpresasVentajas.tsx` los filtros en la dirección, las páginas y la vista de todas las ventajas, y a `Resumen.tsx` y `FichaCuenta.tsx` sus enlaces; pruebas en `frontend/tests/area-ventajas.test.tsx`
-- [ ] T039 [US7] Seguimiento y commit de US7
+- [X] T035 [US7] Añadir a `backend/app/services/ventajas.py` y a sus rutas la búsqueda, los filtros y las páginas de los dos listados (R16), y el bloque `ventajas` del resumen en `backend/app/api/admin_area_socios.py`
+- [X] T036 [US7] Traducir en `backend/app/services/entidades.py` el borrado de un colaborador con ficha en un 409 que remite al área (R8, FR-009)
+- [X] T037 [US7] Pruebas en `backend/tests/test_ventajas_listados.py`: búsqueda sin comodines ni código, filtros, páginas, orden, resumen con el mismo total que su listado (SC-009), borrado con ficha, y 100 empresas con 500 ventajas en menos de un segundo (SC-008)
+- [X] T038 [US7] Añadir a `frontend/src/components/admin/area/EmpresasVentajas.tsx` los filtros en la dirección, las páginas y la vista de todas las ventajas, y a `Resumen.tsx` y `FichaCuenta.tsx` sus enlaces; pruebas en `frontend/tests/area-ventajas.test.tsx`
+- [X] T039 [US7] Seguimiento y commit de US7
 
 ---
 
 ## Phase 10: Polish & Cross-Cutting
 
-- [ ] T040 Escribir `frontend/scripts/verificar-area-ventajas.mjs` con los trece puntos de `quickstart.md` y ejecutarlo: 0 fallos, axe 0, sin desbordamiento, los estados de FR-037 y datos como estaban; medir SC-001 y SC-007 en el recorrido
+- [X] T040 Escribir `frontend/scripts/verificar-area-ventajas.mjs` con los trece puntos de `quickstart.md` y ejecutarlo: 0 fallos, axe 0, sin desbordamiento, los estados de FR-037 y datos como estaban; medir SC-001 y SC-007 en el recorrido
 - [ ] T041 Regresión: `verificar-rutas`, `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-logo` y los `verificar-area-*.mjs` anteriores; capturas de antes y después (FR-038, SC-010)
 - [ ] T042 [P] Documentación: `docs/operacion.md`, `docs/desarrollo.md`, `docs/arquitectura.md` y el mapa de pantallas
 - [ ] T043 Suite completa: pytest, ruff, typecheck, vitest y build, con sus resultados en el seguimiento

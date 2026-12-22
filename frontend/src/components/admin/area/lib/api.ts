@@ -34,8 +34,8 @@ export async function pedirPanel<T>(url: string, init: RequestInit = {}): Promis
   }
 }
 
-export function enviarPanel<T>(url: string, cuerpo: unknown = {}): Promise<Resultado<T>> {
-  return pedirPanel<T>(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
+export function enviarPanel<T>(url: string, cuerpo: unknown = {}, metodo: 'POST' | 'PATCH' = 'POST'): Promise<Resultado<T>> {
+  return pedirPanel<T>(url, { method: metodo, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) });
 }
 
 // ── Datos del panel (contracts/admin-area.openapi.yaml) ─────────────────────────────────────
@@ -113,6 +113,8 @@ export type ResumenArea = {
   /** Feature 017 · US8 (FR-037–FR-039). */
   avisos: ResumenAvisos;
   procesos: ProcesoPanel[];
+  /** Feature 018 · US7 (FR-029). */
+  ventajas: ResumenVentajas;
 };
 
 // ── Socios, anualidades, planes e invitaciones (feature 014; contracts/admin-socios.openapi.yaml) ──
@@ -369,7 +371,7 @@ export type PaginaIncidencias = { total: number; incidencias: IncidenciaPago[] }
 export type EstadoFiltroPago = EstadoPago | 'abierto' | 'en_revision' | 'cobrado';
 
 /** Indicador de dinero o de avisos del resumen: su total, su importe y el listado que lo reproduce. */
-export type IndicadorPagos = { total: number; importe_centimos?: number; filtro: Record<string, string | number | boolean>; listado?: 'pagos' | 'socios' | 'incidencias' | 'avisos' };
+export type IndicadorPagos = { total: number; importe_centimos?: number; filtro: Record<string, string | number | boolean>; listado?: 'pagos' | 'socios' | 'incidencias' | 'avisos' | 'ventajas' };
 
 export type ResumenCuotas = {
   cobradas: IndicadorPagos;
@@ -434,3 +436,6 @@ export type PlantillaPanel = PlantillaFila & { bloques: BloquePlantilla[]; pie: 
 /** Un proceso periódico y su alerta, si lleva demasiado sin terminar bien (FR-037, FR-038). */
 export type ProcesoPanel = { nombre: string; titulo: string; ultimo_exito_en: string | null; ultimo_error: string | null; retrasado: boolean; alerta: string | null };
 export type ResumenAvisos = { en_cola: IndicadorPagos; fallidos: IndicadorPagos };
+
+/** Empresas habilitadas y ventajas que se ven ahora; lo demás, en `lib/ventajas.ts` (feature 018). */
+export type ResumenVentajas = { empresas_habilitadas: IndicadorPagos; visibles: IndicadorPagos };
