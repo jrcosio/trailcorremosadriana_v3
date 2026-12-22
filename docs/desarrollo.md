@@ -262,6 +262,10 @@ ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-avisos.mjs
 # las mira como socio y lo deja todo como estaba, también los archivos subidos. Reinicia la API: no se
 # lanza a la vez que otra verificación (40 s)
 ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-ventajas.mjs
+# Pasaporte (019), con compose.dev.yaml: crea una prueba ficticia en dos ediciones con su clasificación, la
+# vincula, la corrige y la borra, y deja los datos como estaban. Reinicia la API: no se lanza a la vez que
+# otra verificación (1 min). Con CAPTURAS=<carpeta> guarda además cada pantalla a 360 y 1440 px
+ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-pasaporte.mjs
 ```
 
 Copia y restauración (solo en un entorno de pruebas): `infra/scripts/verificar-copia.sh`.

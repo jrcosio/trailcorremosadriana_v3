@@ -25,6 +25,10 @@ Fuentes (consultadas en `datos_iniciales/`, que no se versiona):
 |---|---|---|
 | `frontend/public/fonts/barlow-{0,1,2}.woff2`, `barlow.css` | Barlow Condensed 600/700/800 | SIL Open Font License 1.1 (`fonts/licencias/Barlow_Condensed_OFL.txt`) |
 | `frontend/public/fonts/manrope-{0..4}.woff2`, `manrope.css` | Manrope 400–800 | SIL Open Font License 1.1 (`fonts/licencias/Manrope_OFL.txt`) |
+| `backend/app/recursos/diploma/*.ttf` (feature 019) | Barlow Condensed 700/800 y Manrope 500/800 | SIL Open Font License 1.1 (`Barlow_Condensed_OFL.txt` y `Manrope_OFL.txt`, en la misma carpeta) |
+
+**Diploma (feature 019, research R14).** Los TTF del PDF salen de los WOFF2 anteriores, descomprimidos sin
+pérdida. `logo.png` es el logotipo oficial de la cabecera, convertido una vez a PNG.
 
 **Formato (feature 011, DISCREPANCIAS C4).** Los archivos de PROP tenían extensión `.woff2` pero
 contenían TrueType.
