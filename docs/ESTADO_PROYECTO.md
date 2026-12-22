@@ -25,7 +25,11 @@
   - `clarify` ✅: sin preguntas. Las cuatro decisiones de la ficha §13 se cierran con su recomendación (qué
     ve quien no es socio, imagen opcional, código tras «Ver código» y sin aviso al publicar). El
     propietario puede cambiarlas.
-  - **Siguiente acción**: `plan`.
+  - `plan` ✅: `research.md` (R1–R20), `data-model.md`, dos contratos, `quickstart.md` y `plan.md`, con el
+    Constitution Check sin violaciones.
+  - `checklist` ✅: seguridad y privacidad (24). La revisión del autor corrigió antes en la spec 5 huecos.
+  - `tasks` ✅ (46 tareas en 10 fases) y `analyze` ✅ (0 críticos; una contradicción y 3 huecos corregidos).
+  - `implement` 🔄. **Siguiente acción**: la base (T005–T008).
 - **017-avisos-vencimiento ✅** (rama `017-avisos-vencimiento`, fusionada en `main` con `--no-ff` y
   subida a `origin` el 2026-12-22): recordatorios de la cuota, su histórico y las tareas programadas del
   servidor. Ciclo SDD completo:

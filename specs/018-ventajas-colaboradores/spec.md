@@ -255,7 +255,8 @@ archivar una con ventajas y recuperarla con todo su contenido.
 - **Dos fichas para el mismo colaborador**: no es posible; la segunda alta recibe un aviso.
 - **Nombre repetido**: dos empresas pueden llamarse igual; cada una conserva su propia identidad.
 - **Patrocinador**: solo los colaboradores tienen ficha en el área; un patrocinador no se ofrece.
-- **Área apagada**: ninguna de las rutas nuevas responde y la web pública no cambia.
+- **Área apagada**: ninguna de las rutas nuevas responde y la web pública no cambia. Un colaborador con
+  ficha sigue sin poder borrarse: su logotipo se retira de la web como siempre, quitándole «Publicado».
 - **Sesión caducada** al guardar: el panel vuelve al acceso, como en las demás secciones.
 
 ## Requirements *(mandatory)*
@@ -270,7 +271,7 @@ archivar una con ventajas y recuperarla con todo su contenido.
 - **FR-002**: Una empresa creada desde el área MUST quedar como colaborador de la web **sin publicar**.
 - **FR-003**: La ficha MUST guardar, todo opcional: descripción (hasta 1.000 caracteres), dirección (200),
   correo y teléfono de contacto. MUST guardar además su orden y si está habilitada en el área. Una ficha
-  nueva MUST nacer sin habilitar.
+  nueva MUST nacer sin habilitar. El editor MUST avisar de que los socios verán la dirección y el contacto.
 - **FR-004**: El nombre, el logotipo y el enlace MUST ser los del colaborador de la web, sin copia: un
   cambio en cualquiera de las dos secciones se ve en la otra.
 - **FR-005**: «Logotipo en la web pública» y «Habilitada en el área» MUST ser dos interruptores
@@ -312,7 +313,8 @@ archivar una con ventajas y recuperarla con todo su contenido.
 
 - **FR-019**: El socio vigente MUST ver bajo su carnet las ventajas que le corresponden, agrupadas por
   empresa: nombre, imagen de la ventaja o logotipo, y enlace web si existe; y de cada ventaja el título, el
-  beneficio y hasta cuándo vale.
+  beneficio y hasta cuándo vale. El enlace MUST abrirse aparte y sin decir a esa web desde qué página se
+  llega.
 - **FR-020**: El detalle de cada ventaja MUST mostrar las condiciones, la vigencia y, si existen, la
   descripción de la ventaja y de la empresa, dónde se aplica, la dirección y el contacto. Teléfono y
   correo MUST poder pulsarse.
@@ -325,8 +327,8 @@ archivar una con ventajas y recuperarla con todo su contenido.
 **Quien no es socio**
 
 - **FR-023**: Quien no es socio vigente MUST ver, en lugar del directorio, que las ventajas son para
-  socios: con enlace a Mi membresía para darse de alta o renovar. Con un pago sin terminar o la membresía
-  suspendida MUST no ofrecerse otro pago.
+  socios: con enlace a Mi membresía para darse de alta o renovar. Con un pago sin terminar MUST no
+  ofrecerse otro. Con la membresía suspendida MUST no aparecer nada: la pantalla ya remite a la asociación.
 - **FR-024**: La invitación MUST no nombrar empresas ni decir cuántas ventajas hay.
 - **FR-025**: El servidor MUST denegar el directorio a quien no sea socio vigente en ese instante: cuenta
   gratuita, cuota caducada, membresía o cuenta suspendida, y sesión del panel. La respuesta MUST no
@@ -335,11 +337,13 @@ archivar una con ventajas y recuperarla con todo su contenido.
 **Panel**
 
 - **FR-026**: El panel MUST tener la sección «Empresas y ventajas» en el grupo «Área Peñasagra», con dos
-  listados: empresas y ventajas. Los dos MUST buscar por texto, filtrar por estado y paginarse.
+  listados: empresas y ventajas. Los dos MUST buscar por el nombre de la empresa (y el de ventajas, también
+  por su título, nunca por su código), filtrar por estado y paginarse.
 - **FR-027**: El listado de empresas MUST mostrar nombre, logotipo, estado, si sale en la web y cuántas
   ventajas tiene y cuántas se ven. Sin filtro, MUST dejar fuera las archivadas.
 - **FR-028**: El listado de ventajas MUST mostrar título, empresa, beneficio, modalidad, vigencia y estado.
-  La ficha de una empresa MUST mostrar las suyas.
+  La ficha de una empresa MUST mostrar las suyas. Los listados MUST decir como mucho si hay código, nunca
+  cuál: solo aparece en el editor y en su vista previa.
 - **FR-029**: El resumen del área MUST mostrar cuántas empresas están habilitadas y cuántas ventajas se ven
   ahora. Cada número MUST enlazar al listado que lo reproduce, con el mismo total.
 - **FR-030**: Crear, editar, habilitar, archivar, recuperar, publicar y despublicar MUST quedar en la
@@ -405,6 +409,8 @@ archivar una con ventajas y recuperarla con todo su contenido.
   tiene relación con las empresas colaboradoras; el panel lo distingue al elegirla.
 - **Dónde se editan los datos compartidos**: el nombre, el logotipo, el enlace y su publicación se pueden
   cambiar desde la ficha del área y desde «Colaboradores». El orden en la web solo se cambia allí.
+- **Contacto**: es el profesional de la empresa. Si es el de una persona, la asociación se asegura antes de
+  que acepta que lo vean los socios.
 - **Ventajas sin borrado**: una creada por error se queda en borrador, que ningún socio ve. La ficha de la
   feature no prevé borrarlas.
 - **Fuera de alcance**: planes de pago para empresas (P17), canje o validación de códigos en el comercio,
