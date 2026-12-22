@@ -27,7 +27,8 @@
     Constitution Check sin violaciones.
   - `checklist` ✅: seguridad y privacidad (24). La revisión del autor corrigió antes en la spec 8 huecos;
     uno existía ya: el registro de acceso de la API guarda lo que se busca en el panel.
-  - **Siguiente acción**: `tasks`, `analyze` e `implement`.
+  - `tasks` ✅ (61 tareas en 13 fases) y `analyze` ✅ (0 críticos; 4 huecos de cobertura corregidos).
+  - **Siguiente acción**: `implement`, desde la fase 2 (T005–T010).
 - **016-renovacion-automatica ✅** (rama `016-renovacion-automatica`, fusionada en `main` con
   `--no-ff` y subida a `origin` el 2026-12-22): suscripción anual, portal de Stripe, reembolsos y
   conciliación.
