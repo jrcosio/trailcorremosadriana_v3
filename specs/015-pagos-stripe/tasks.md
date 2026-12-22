@@ -623,7 +623,13 @@ pruebas», sin declararla terminada. Nunca se hace un cargo real.
 
 ## Phase 14: Cierre
 
-- [ ] T104 Retirar la cuenta `verificacion015` (`DELETE FROM administradores WHERE usuario='verificacion015'`) y su contraseña del *scratchpad*; marcar la 015 como ✅ (o «a falta de la validación en modo de pruebas» si T101–T103 siguen bloqueadas) en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`, con el punto de continuidad a la 016; commit `docs(015): cierre`; merge `--no-ff` a `main`. **Sin push**
+- [X] T104 Retirar la cuenta `verificacion015` (`DELETE FROM administradores WHERE usuario='verificacion015'`) y su contraseña del *scratchpad*; marcar la 015 como ✅ (o «a falta de la validación en modo de pruebas» si T101–T103 siguen bloqueadas) en `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`, con el punto de continuidad a la 016; commit `docs(015): cierre`; merge `--no-ff` a `main`. **Sin push**
+  Evidencia (2026-12-22):
+  - `verificacion015` retirada: `administradores` queda solo con `admin`. Sus 155 sesiones se borraron en cascada, y 1 archivo de prueba quedó con `subido_por` vacío.
+  - La contraseña se borró del *scratchpad*.
+  - La base queda sin cuentas del área, socios ni pagos.
+  - 015 ✅ en los dos roadmaps y en `ESTADO_PROYECTO.md`, con el punto de continuidad en la 016.
+  - Merge `--no-ff` a `main`, sin push.
 
 ---
 

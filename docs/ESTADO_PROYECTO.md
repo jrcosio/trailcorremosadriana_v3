@@ -1,16 +1,27 @@
 # Estado del proyecto
 
-Última actualización: 2026-12-21
+Última actualización: 2026-12-22
 
 ## Punto de continuidad
 
-- **Estado**: features 001–011, 013 y 014 terminadas y fusionadas en `main` (la 013 y la 014, el
-  2026-12-21). Repositorio publicado en `origin` (GitHub) a petición del propietario: `main` y
-  las ramas de feature el 2026-11-20; `main`, `013-area-cuentas` y `014-membresia-carnet`, el
-  2026-12-21.
-- **Feature activa**: **015-pagos-stripe** (rama `015-pagos-stripe`, `.specify/feature.json` →
-  `specs/015-pagos-stripe`): cuota anual con pago único en Stripe (Checkout, webhook, Mis pagos,
-  Cuotas y pagos e incidencias en el panel). Ciclo SDD en curso:
+- **Estado**: features 001–011 y 013–015 terminadas y fusionadas en `main`. La 013 y la 014 se
+  fusionaron el 2026-12-21 y la 015, el 2026-12-22, sin push. Repositorio publicado en `origin`
+  (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
+  `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21.
+- **Siguiente feature**: **016-renovacion-automatica** (suscripción anual, portal de Stripe y
+  conciliación), sin empezar.
+  - Se lanza como indica el §3 de `docs/socios/ROADMAP.md`, sobre los pagos de la 015.
+  - Necesita de la asociación:
+    - la cuota real de cada modalidad;
+    - en Stripe, los precios recurrentes;
+    - la política de reembolsos (`docs/socios/ROADMAP.md` §5).
+  - Para validarla en modo de pruebas sirve el *sandbox* de la 015: Stripe CLI,
+    `.env.stripe-pruebas` y los precios de pruebas.
+  - `.specify/feature.json` sigue apuntando a `specs/015-pagos-stripe` hasta que
+    `/speckit-specify` cree la 016.
+- **015-pagos-stripe ✅** (rama `015-pagos-stripe`, fusionada en `main` con `--no-ff` el
+  2026-12-22, sin push): cuota anual con pago único en Stripe (Checkout, webhook, Mis pagos,
+  Cuotas y pagos e incidencias en el panel). Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio (`2954815`). Línea base: pytest 913, vitest 606,
     ruff (158 archivos), typecheck y build (fragmento principal 303,72 kB). La primera pasada de
     pytest dio 2 errores porque un `docker compose run` sin `compose.dev.yaml` recreó la base a
@@ -23,8 +34,8 @@
     - `capturas/antes-015-area`: inicio del área con sesión, Resumen, Planes y editor del plan a
       360, 768, 1024 y 1440 px (las pantallas existentes que cambian).
 
-    Las verificaciones del panel usan una cuenta temporal `verificacion015`, que se retira al
-    cerrar la feature.
+    Las verificaciones del panel usaron una cuenta temporal `verificacion015`, retirada en el
+    cierre (T104).
   - `specify` ✅: `spec.md` con US1–US9, FR-001–FR-061 y SC-001–SC-012. MVP: US1–US4 (pagar,
     conceder una sola vez, «Verificando el pago» y renovar sin perder días).
   - `clarify` ✅: tres decisiones del propietario, preguntadas antes de especificar y registradas
@@ -294,6 +305,12 @@
 
         Está anotado en research R1 y R24 y en `docs/operacion.md` §17.
       - Todo quedó como estaba. En Stripe solo quedan los datos del *sandbox*.
+  - **Cierre ✅** (T104):
+    - cuenta temporal `verificacion015` retirada de la base local, con sus 155 sesiones en
+      cascada (1 archivo de prueba queda con `subido_por` vacío), y su contraseña borrada del
+      *scratchpad*;
+    - la base queda sin cuentas del área, socios ni pagos, como antes de la feature;
+    - 015 ✅ en los dos roadmaps y merge `--no-ff` a `main`, sin push.
 - **014-membresia-carnet ✅** (rama `014-membresia-carnet`, fusionada en `main` con `--no-ff` el
   2026-12-21, y subida a `origin` el mismo día): planes, anualidades, carnet y verificador. Ciclo
   SDD completo:
@@ -1206,9 +1223,12 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Cerrar la **015-pagos-stripe** (T104): US1–US9, el pulido, `converge` y la validación con
-     Stripe en modo de pruebas están hechos. Falta retirar `verificacion015` y fusionar en `main`
-     con `--no-ff`, sin push.
+  1. Empezar la **016-renovacion-automatica** cuando el propietario lo pida, con el ciclo del §3
+     de `docs/socios/ROADMAP.md`. Lo que necesita de la asociación figura en ese roadmap, §5.
+     Antes de encender los pagos en producción, la asociación ha de aprobar:
+     - la cuota real de cada modalidad;
+     - en el modo real de Stripe: los precios de pago único, la clave restringida y el webhook,
+       con la versión `2026-12-16.endive` (`docs/operacion.md` §17).
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
      apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.
@@ -1221,10 +1241,10 @@
 
 | Estado | Features |
 |---|---|
-| Terminadas | 0, 001–011, 013 y 014 |
-| Activa | 015-pagos-stripe (Área Peñasagra: cuota con pago único en Stripe) |
+| Terminadas | 0, 001–011 y 013–015 |
+| Siguiente | 016-renovacion-automatica (Área Peñasagra: suscripción anual, portal y conciliación) |
 | En pausa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
-| Pendientes | 016–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
+| Pendientes | 017–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
 
 ## Decisiones tomadas
 
@@ -1512,6 +1532,7 @@
 | 2026-12-22 | 015 | Pulido (T092–T098): `test_pagos_privacidad`, pytest completo, ruff, vitest, typecheck, build, `verificar-area-pagos.mjs`, `verificar-area-membresia.mjs`, `verificar-area-cuentas.mjs`, `verificar-rutas.mjs`, `verificar-accesibilidad.mjs`, `verificar-panel.mjs --comparar capturas/panel-antes-015.json`, `verificar-panel-aa.mjs`, `verificar-logo.mjs --comparar capturas/logo-antes-015.json`, `verificar-area-worker.mjs`, `verificar-cierre.mjs`, capturas `despues-015`, `despues-015-area` y, con `AREA_ACTIVA=no`, `verificar-rutas`, `verificar-panel --comparar capturas/panel-antes-013.json`, `verificar-logo --comparar capturas/logo-antes-013.json` y `despues-015-apagada`; registro de `api` durante la pasada de pagos, `git grep` e imagen `runtime` | Privacidad: el SDK de Stripe registraba respuestas enteras a nivel INFO/DEBUG → registrador fijo en WARNING; ningún secreto ni dato personal en registros, metadatos, filas ni auditoría. Navegador: pagos **53/53**, membresía 51/51, cuentas 57/57, rutas 89/91 (los 2 fallos conocidos de `/noticias`), axe 0 en 25 rutas y en 96 vistas del panel, sin desbordamiento, panel 3 OK, logotipo 0 px en 90 vistas, worker 5/5, cierre 7/7. Capturas: `despues-015` **44/44 idénticas**; en el área cambian solo el bloque de membresía del inicio, el de cuotas del Resumen, la tarjeta «Pago en línea» del editor y la barra lateral. Área apagada: todo lo de pagos en 404, panel como antes de la 013, logotipo 0 px, 44/44 idénticas a `antes-013`. Registro de 5 contenedores `api` (516 líneas): 0 claves, errores de Stripe con `[oculto]`; Git solo con valores de ejemplo; la imagen sin `tests/`. pytest **1277**, 0 avisos; vitest **831**; `index` 304,99 kB. Una clave de límite que dejó una pasada interrumpida se retiró (`limites_login` vacía) |
 | 2026-12-22 | 015 | `converge` (T099) y sus ajustes (T105–T110): `test_pagos_concurrencia` (también sin el ajuste), `test_admin_pagos`, `test_pagos_configuracion`, `test_pagos_consulta`, `test_pagos_anular`, `test_pagos_checkout`, `test_pagos_webhook`, `test_pagos_discrepancias` y `test_pagos_privacidad`; vitest de pagos; las cuatro pruebas concurrentes 15 veces con el aviso de Pydantic como error | Sin el ajuste T105 las tres pruebas de concurrencia fallan (`UniqueViolation` en `uq_anualidades_pago_id` en la consulta y en la anulación; 201 con la página de un pago sustituido); con él, 3/3. Pagos: **278 passed**; vitest de pagos 114. Concurrentes: 15 de 15 vueltas limpias (antes, una de cada seis con el aviso) |
 | 2026-12-22 | 015 | Validación con Stripe en modo de pruebas (T101–T103): `verificar-area-pagos.mjs --stripe` en el *sandbox* de la asociación con `stripe listen --latest`, registro de los contenedores `api` durante la pasada, estado de la base tras ella, `test_pagos_pasarela`, pytest completo, ruff y `verificar-area-pagos.mjs` (nivel 1) | **21/21** con la tarjeta 4242: precios desde el panel (rechazo de otro importe y de un precio inexistente), alta con «Pago confirmado» y el n.º 0001 en 0,1 s, recibo de Stripe, tres `stripe events resend` sin cambios, renovación encadenada con su correo y el tercer intento en 409, «Atrás», «Continuar el pago» a la misma página, «Anularlo» con la sesión `expired` en Stripe, caducidad por la CLI, aviso perdido confirmado solo por `revisar-pagos` (la segunda, 0 revisados), metadatos y cliente sin datos personales, y la API `2026-12-16.endive` aceptada y en los avisos. Hallazgo: `payment_method_types` ya no se admite → `allowed_payment_method_types`. Registro: 134 líneas, 0 claves, sin errores. Base tras la pasada: planes sin importe ni precio, 0 pagos, cuentas, avisos, socios y claves de límite; la API en «desactivados». pytest **1277**, 0 avisos; ruff correcto; nivel 1 **53/53** |
+| 2026-12-22 | 015 | Cierre (T104): retirar `verificacion015` y comprobar | `administradores` solo con `admin`; sus 155 sesiones borradas en cascada; 1 archivo de prueba más con `subido_por` vacío; base sin cuentas del área, socios ni pagos; `git merge --no-ff` a `main` |
 
 ## Bloqueos
 
