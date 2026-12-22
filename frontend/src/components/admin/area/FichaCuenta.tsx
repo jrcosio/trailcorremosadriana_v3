@@ -16,6 +16,7 @@ import { fechaHoraPeninsular, numeroSocio } from '@/area/lib/formato';
 import { primerCampoConError } from '@/area/lib/validacion';
 import { enviarPanel, type CuentaPanelFicha, type RegistroAuditoria, type SocioFicha } from './lib/api';
 import { rutaEmpresa } from './lib/ventajas';
+import { rutaVinculo } from './lib/vinculaciones';
 import { claseEstado, claseMembresia, errorMotivo, ESTADOS_CUENTA, ESTADOS_MEMBRESIA, fechaHora, MOTIVO_MAX, nombreAccion, nombreCuenta } from './lib/formato';
 import { Cargando, ErrorCarga, useDatosPanel } from './comun';
 import { INVITACION_PENDIENTE } from './Cuentas';
@@ -113,6 +114,8 @@ function SobreQue({ a }: { a: RegistroAuditoria }) {
   if (entidad === 'empresa') return <a href={rutaEmpresa(id)}>Empresa {id}</a>;
   // Una ventaja se abre dentro de su empresa, que consta en los datos de la acción (feature 018).
   if (entidad === 'ventaja' && typeof a.datos.empresa === 'number') return <a href={`${rutaEmpresa(a.datos.empresa)}/${id}`}>Ventaja {id}</a>;
+  // Feature 019: tras la baja de la cuenta la solicitud ya no existe, y su ficha lo dice.
+  if (entidad === 'solicitud_vinculo') return <a href={rutaVinculo(id)}>Vinculación {id}</a>;
   return `${entidad} ${id}`;
 }
 

@@ -1,6 +1,6 @@
 # Arquitectura
 
-Estado a 2026-12-22 (features 001–011, ajustes de la 012 y features 013 a 018 del Área Peñasagra). Las decisiones detalladas y sus alternativas están en el
+Estado a 2026-12-22 (features 001–011, ajustes de la 012 y features 013 a 019 del Área Peñasagra). Las decisiones detalladas y sus alternativas están en el
 `research.md` de cada feature (`specs/NNN-*/`). Operación y despliegue: `docs/operacion.md`.
 
 ## Procesos
@@ -128,6 +128,9 @@ repositorio.
     - El estado sale de la pista de `localStorage` y se confirma con `GET /api/area/sesion`.
     - Forma compacta (icono con nombre accesible) en 1001–1089 y 1201–1251 px, donde el texto no
       deja el hueco mínimo junto al logotipo. Lo vigila `verificar-logo.mjs --area`.
+  - A-012: editor de una clasificación en el móvil (decisión P4; feature 019, US6).
+    - La columna del CSV lleva `min-width: 0`: la tabla se desplaza en su zona y la página deja de
+      medir 812 px a 360. De 768 px en adelante no cambia.
 - **Textos del panel por sección** (decisión P13; feature 012, US11): `src/lib/textosPanel.ts`
   da el nombre de la lista y del elemento de cada sección, con tilde, artículo y género. De ahí
   salen el buscador, el enlace de vuelta, el bloque del formulario, la lista vacía y el nombre
@@ -424,6 +427,41 @@ detalladas en `specs/018-ventajas-colaboradores/research.md`.
   `EditorVentaja.tsx` y `CampoImagen.tsx`. El inicio pide las ventajas aparte del carnet: si fallan, el
   carnet se ve.
 - **Verificación**: `frontend/scripts/verificar-area-ventajas.mjs`.
+
+## Área Peñasagra: Pasaporte del corredor (feature 019)
+
+Séptima feature del área, sobre las clasificaciones (006) y las cuentas (013). Decisiones detalladas en
+`specs/019-pasaporte/research.md`.
+
+- **Principio**: solo una decisión humana crea o confirma una vinculación. Los datos deportivos no se copian:
+  se leen de la clasificación publicada en cada petición. La copia que guarda el expediente sirve para
+  contrastar cuando la clasificación cambia.
+- **Datos** (migración `0017_pasaporte`, aditiva y con `downgrade`):
+  - `solicitudes_vinculo`: quién pide qué resultado y cómo se resolvió. Apunta a la prueba de la edición
+    (`carrera_edicion_id`), que sobrevive a borrar y volver a subir la clasificación;
+  - `aclaraciones_vinculo`: las preguntas y sus respuestas;
+  - `vinculos_resultado`: la fila adjudicada. Dos índices únicos: una fila, una cuenta; y una vinculación
+    viva por cuenta y prueba. En revisión no retiene ninguna fila;
+  - `ajustes_area.pasaporte_acceso`: `cerrado` (inicial), `cuentas` o `socios`.
+- **Servicios**:
+  - `vinculos.py`: solicitar, responder, decidir, confirmar y retirar. `invalidar` deja en revisión lo que
+    apuntaba a una clasificación; `clasificaciones.py` la llama en su misma transacción al sustituir, cambiar
+    de prueba o borrar, también con el área apagada;
+  - `pasaporte.py`: el acceso, el historial, las estadísticas y las marcas, que se calculan en el servidor;
+  - `diploma.py`: el PDF, con ReportLab y las tipografías de `app/recursos/diploma/`. No se guarda.
+- **Puesto de categoría**: `clasificaciones.puesto_categoria_sql`, junto al podio y con sus mismos empates
+  (P12).
+- **Privacidad**: quien solicita nunca sabe si el resultado es de otra cuenta. El comentario, las preguntas y
+  los motivos no van a Auditoría ni a los listados. La baja de la cuenta borra sus expedientes. `/api/content`
+  no cambia.
+- **Orden de los bloqueos**: cuenta → clasificación → solicitud → vinculación.
+- **API**: `/api/area/pasaporte/opciones`, `/api/area/yo/pasaporte`, `/api/area/yo/vinculos` y
+  `/api/area/yo/participaciones/{id}/diploma`; en `/api/admin/area`, `/vinculos` y `/vinculos-resultado`.
+  `GET /api/area/sesion` dice si el Pasaporte está abierto. Contratos en `specs/019-pasaporte/contracts/`.
+- **Frontend**: `area/pantallas/Pasaporte.tsx` y `VincularParticipacion.tsx`; en `components/admin/area/`,
+  `Vinculaciones.tsx` y `FichaVinculacion.tsx`; y `components/admin/VinculosClasificacion.tsx`, los avisos en
+  la sección de Clasificaciones, que solo pide datos con el área encendida.
+- **Verificación**: `frontend/scripts/verificar-area-pasaporte.mjs`.
 
 ## Cierre para el lanzamiento (feature 011)
 

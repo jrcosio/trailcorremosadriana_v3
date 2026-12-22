@@ -54,12 +54,13 @@ Cada ficha describe objetivo, composición, datos, acciones, estados y criterios
 | Reglamento | `/admin/reglamento` | [Abrir](screens/admin/23-reglamento.md) |
 | Contacto y ajustes | `/admin/ajustes` | [Abrir](screens/admin/24-ajustes.md) |
 
-## Área Peñasagra (features 013 a 017)
+## Área Peñasagra (features 013 a 019)
 
-Añadidas por las features 013 a 017 (decisión P14). No tienen ficha en este paquete: su referencia
+Añadidas por las features 013 a 019 (decisión P14). No tienen ficha en este paquete: su referencia
 es la especificación de cada una (`specs/013-area-cuentas/spec.md`,
 `specs/014-membresia-carnet/spec.md`, `specs/015-pagos-stripe/spec.md`,
-`specs/016-renovacion-automatica/spec.md` y `specs/017-avisos-vencimiento/spec.md`, por historia) y las láminas del área. Solo existen con el
+`specs/016-renovacion-automatica/spec.md`, `specs/017-avisos-vencimiento/spec.md`,
+`specs/018-ventajas-colaboradores/spec.md` y `specs/019-pasaporte/spec.md`, por historia) y las láminas del área. Solo existen con el
 área encendida (`AREA_ACTIVA=si`); apagada, todas responden 404. Son `noindex` y `robots.txt`
 las excluye.
 
@@ -79,15 +80,19 @@ las excluye.
 | Mi membresía · renovación manual o automática, con su aceptación, y el bloque «Renovación» (activa, desactivada, cobro fallido, cobrando o sin terminar) | `/area-penasagra/membresia` | 016 US1–US6 (decisiones P28 y P29) · [lámina 03](../socios/imagen_mockup/03-cuotas.png) |
 | Resultado del pago: «Verificando el pago», confirmado, no completado, en revisión o revisado | `/area-penasagra/pagos/resultado?pago=:id` | 015 US3 y US8 |
 | Mis pagos, con «Ver recibo» | `/area-penasagra/pagos` | 015 US5 · [lámina 03](../socios/imagen_mockup/03-cuotas.png) |
+| Mi Pasaporte: resumen, participaciones con «Descargar diploma», marcas por recorrido y solicitudes con su estado (o por qué no se puede usar) | `/area-penasagra/pasaporte` | 019 US1, US4, US5, US6 y US8 · [lámina 05](../socios/imagen_mockup/05-pasaporte.png) |
+| Vincular una participación: edición, prueba, dorsal e información privada | `/area-penasagra/pasaporte/vincular` | 019 US1 · [lámina 05](../socios/imagen_mockup/05-pasaporte.png) |
+| Inicio del área · aviso de que hay preguntas por responder, y «Pasaporte» como enlace si está abierto | `/area-penasagra` | 019 US8 y US9 |
+| Clasificaciones · enlace al Pasaporte, solo si está abierto | `/clasificaciones` | 019 US9 |
 | Verificador del carnet, sin cabecera ni pie: «Socio activo», «Membresía no activa», «No se ha podido verificar» o el límite | `/verificar/:codigo` (43 caracteres) | 014 US3 · [lámina 04](../socios/imagen_mockup/04-verificar.png) |
 
 Las referencias sin número de feature son de la 013.
 
-En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (013 US8; la 014 añade Socios y Planes; la 015, Cuotas y pagos e Incidencias, y la 017, Avisos y Ajustes del área):
+En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (013 US8; la 014 añade Socios y Planes; la 015, Cuotas y pagos e Incidencias; la 017, Avisos y Ajustes del área; la 018, Empresas y ventajas, y la 019, Vinculaciones):
 
 | Pantalla | URL | Referencia |
 |---|---|---|
-| Resumen del área (con el bloque de socios, las altas y las cuotas del periodo, el estado de los pagos, las empresas y ventajas a la vista, los avisos y la salud de los procesos, con su alerta) | `/admin/area-penasagra` | 013 US8, 014 US8, 015 US7 y US9, 017 US8 y 018 US7 |
+| Resumen del área (con el bloque de socios, las altas y las cuotas del periodo, el estado de los pagos, las empresas y ventajas a la vista, las vinculaciones que esperan, los avisos y la salud de los procesos, con su alerta) | `/admin/area-penasagra` | 013 US8, 014 US8, 015 US7 y US9, 017 US8, 018 US7 y 019 US2 |
 | Socios · listado (filtros en la dirección y exportación CSV) | `/admin/area-penasagra/socios` | 014 US5 |
 | Socios · ficha (anualidades, renovación automática con «Resincronizar», sus avisos con «Reenviar un aviso», suspender, reactivar, regenerar el carnet y revocar) | `/admin/area-penasagra/socios/:id` | 014 US1, US5, US6 y US9, 016 US8 y 017 US6 |
 | Cuentas · listado (con «Crear cuenta e invitar») | `/admin/area-penasagra/cuentas` | 013 US8 y 014 US10 |
@@ -101,9 +106,11 @@ En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (013 US8; la 014 añ
 | Empresas y ventajas · añadir una empresa (un colaborador que ya está o una nueva) | `/admin/area-penasagra/ventajas/nueva` | 018 US1 |
 | Empresas y ventajas · ficha de la empresa (dos interruptores, sus ventajas y «Archivar la empresa») | `/admin/area-penasagra/ventajas/:id` | 018 US1 y US4 · [lámina 12](../socios/imagen_mockup/12-editores.png) |
 | Empresas y ventajas · editor de una ventaja, con vista previa y publicación | `/admin/area-penasagra/ventajas/:id/nueva` y `/admin/area-penasagra/ventajas/:id/:ventaja` | 018 US2 |
+| Vinculaciones · listado (filtros en la dirección) | `/admin/area-penasagra/vinculaciones` | 019 US2 · [lámina 11](../socios/imagen_mockup/11-operaciones.png) |
+| Vinculaciones · expediente: lo que pide la persona, la fila oficial, lo que ha cambiado y la decisión | `/admin/area-penasagra/vinculaciones/:id` | 019 US2, US3, US7 y US8 · [lámina 11](../socios/imagen_mockup/11-operaciones.png) |
 | Auditoría | `/admin/area-penasagra/auditoria` | 013 US8 |
 | Avisos (en cola, fallidos, enviados y omitidos; filtros en la dirección y «Reintentar») | `/admin/area-penasagra/avisos` | 017 US6 |
-| Ajustes del área (días de aviso, aviso al caducar, horas de la alerta y lista de plantillas) | `/admin/area-penasagra/ajustes` | 017 US7 |
+| Ajustes del área (días de aviso, aviso al caducar, horas de la alerta, quién puede usar el Pasaporte y lista de plantillas) | `/admin/area-penasagra/ajustes` | 017 US7 y 019 |
 | Ajustes del área · plantilla (solo lectura, con datos de ejemplo) | `/admin/area-penasagra/ajustes/:plantilla` | 017 US7 |
 
 Sus vistas de diseño (`/pantallas/admin/area-penasagra/…`) muestran un aviso y no llaman a la API.

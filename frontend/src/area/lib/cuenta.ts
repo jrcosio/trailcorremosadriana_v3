@@ -27,6 +27,8 @@ export type CuentaYo = {
   membresia: Membresia;
   /** Feature 016 (FR-021): la renovación automática, o nulo si no hay nada que decir de ella. */
   renovacion: Renovacion | null;
+  /** Feature 019 (R17): si está abierto y cuántas solicitudes esperan su respuesta. */
+  pasaporte: { abierto: boolean; por_responder: number };
   puede: { editar_perfil: boolean; cambiar_password: boolean };
 };
 

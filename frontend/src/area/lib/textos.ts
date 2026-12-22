@@ -278,6 +278,12 @@ export const DESTINOS: readonly Destino[] = [
   { titulo: 'Asociación', descripcion: 'Impacto, boletín y documentación de la asociación.' },
 ];
 
+/** Con el Pasaporte abierto (feature 019, R18), su destino es un enlace. */
+export function destinosCon(pasaporteAbierto: boolean): readonly Destino[] {
+  if (!pasaporteAbierto) return DESTINOS;
+  return DESTINOS.map((d) => (d.titulo === 'Pasaporte' ? { ...d, href: '/area-penasagra/pasaporte' } : d));
+}
+
 // ── Pagos de la cuota (feature 015; data-model «Estado en palabras» y «Valores derivados») ──
 
 /** Estado de un pago en palabras, igual en el área y en el panel (BASE_COMUN §3). */

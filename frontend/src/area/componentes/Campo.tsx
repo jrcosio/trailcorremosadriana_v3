@@ -2,7 +2,7 @@
  * Campo de formulario del área (feature 013, R18, FR-050): etiqueta asociada, ayuda y error
  * anunciados con `aria-describedby`, y `aria-invalid` cuando el valor no es válido.
  */
-import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from 'react';
+import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
 
 export type PropsCampo = Omit<InputHTMLAttributes<HTMLInputElement>, 'id'> & {
   id: string;
@@ -80,6 +80,28 @@ export function Selector({ id, etiqueta, error, ayuda, opcional, children, ...se
       <select id={id} aria-invalid={error ? true : undefined} aria-describedby={descritoPor(id, Boolean(ayuda), Boolean(error))} {...select}>
         {children}
       </select>
+      <Ayuda id={id} ayuda={ayuda} error={error} />
+    </div>
+  );
+}
+
+type PropsAreaTexto = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'id'> & {
+  id: string;
+  etiqueta: string;
+  error?: string | null;
+  ayuda?: ReactNode;
+  opcional?: boolean;
+};
+
+/** Texto de varias líneas con su etiqueta, ayuda y error (Pasaporte, feature 019). */
+export function AreaTexto({ id, etiqueta, error, ayuda, opcional, ...area }: PropsAreaTexto) {
+  return (
+    <div className="area-campo">
+      <label htmlFor={id}>
+        {etiqueta}
+        {opcional && <span className="area-opcional"> (opcional)</span>}
+      </label>
+      <textarea id={id} aria-invalid={error ? true : undefined} aria-describedby={descritoPor(id, Boolean(ayuda), Boolean(error))} {...area} />
       <Ayuda id={id} ayuda={ayuda} error={error} />
     </div>
   );

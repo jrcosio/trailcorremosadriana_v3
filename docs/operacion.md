@@ -732,3 +732,42 @@ ninguna tarea: el cambio vale desde la siguiente vez que el socio abre su inicio
 - **El contacto de la empresa** (correo, teléfono y dirección) lo ven los socios: hay que poner solo el
   que la empresa quiera dar.
 - Las altas y los cambios quedan en Auditoría.
+
+## 21. Área Peñasagra: Pasaporte del corredor (feature 019)
+
+El Pasaporte reúne los resultados de una persona en el trail, con sus estadísticas y sus diplomas. Un
+resultado entra en él solo cuando alguien de la organización comprueba que es suyo. No hay variables ni
+tareas nuevas: solo la migración `0017_pasaporte`, que `deploy.sh` aplica como las demás.
+
+**Nace cerrado.** Se abre en **Área Peñasagra → Ajustes**, en «Quién puede usar el Pasaporte», cuando la
+asociación haya decidido quién revisa y con qué datos se comprueba cada solicitud:
+
+| Acceso | Qué pasa |
+|---|---|
+| Cerrado | Nadie lo usa: en el área se anuncia como «Próximamente». Lo ya vinculado se conserva |
+| Abierto a todas las cuentas | Cualquiera con el correo verificado, sea socio o no |
+| Solo para socios | Quien ha sido socio consulta y descarga; para pedir más, su membresía tiene que estar activa |
+
+**Revisar una solicitud** (Área Peñasagra → Vinculaciones; el Resumen dice cuántas esperan):
+
+1. Compara lo que escribió la persona con la fila oficial. Que coincidan el nombre, el dorsal o el club no
+   basta, porque son públicos: hay que mirar un dato de la organización, como la inscripción.
+2. Elige la fila, marca que lo has comprobado y aprueba. Un resultado solo puede ser de una cuenta: si ya es
+   de otra, el panel dice de cuál.
+3. Si falta algo, «Pedir una aclaración». La persona ve la pregunta en su Pasaporte y contesta ahí. **No se
+   envía ningún correo**: la solicitud espera a que entre.
+4. Si no se puede acreditar, «Rechazar». La persona lee el motivo y puede volver a pedirlo.
+
+La pregunta y el motivo los lee quien lo pidió: no deben llevar datos de otras personas. La nota interna solo
+la ve la administración. En Auditoría queda quién decidió, sin el dorsal ni los textos.
+
+**Al corregir una clasificación** (sustituir el CSV, cambiarla de prueba o borrarla, desde el panel o con
+`app.cli`), los resultados que ya estaban vinculados a ella pasan a «En revisión»: dejan de contar y su diploma
+no se puede descargar hasta que alguien confirma la fila nueva. El panel avisa antes de guardar y dice después
+cuántos hay. Nada se revincula solo, aunque el dorsal siga igual. **Despublicar** una clasificación solo oculta
+sus resultados mientras no esté publicada; al publicarla otra vez, vuelven sin revisar nada.
+
+- **Retirar la vinculación**: si se aprobó por error. El resultado queda libre y la persona ve el motivo.
+- **Diploma**: se genera en cada descarga con los datos oficiales de ese momento; no se guarda ninguno. Lleva el
+  diseño común, sin firmas ni cargos, hasta que la asociación dé una plantilla oficial.
+- **Baja de una cuenta**: borra sus solicitudes y sus vinculaciones. La clasificación pública no cambia.

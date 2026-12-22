@@ -23,6 +23,8 @@ El PNG de la silueta se utiliza mediante máscara alfa CSS para darle color nara
 
 Se han incorporado los textos OFL recuperados de los directorios oficiales de Barlow Condensed y Manrope en el repositorio Google Fonts, dentro de `public/fonts/licencias/`. Conservarlos al redistribuir las fuentes. Algunas extensiones heredadas de fuentes son `.woff2` aunque sus CSS declaran formato truetype; comprobar formato antes de reconvertir u optimizar, conservando la apariencia.
 
+El diploma en PDF del Pasaporte (feature 019) usa las mismas dos tipografías en formato TrueType, obtenidas al descomprimir los WOFF2 de la web, y una copia en PNG del logotipo de la carrera. Están en `backend/app/recursos/diploma/` junto a sus textos OFL. Lo dibuja ReportLab (licencia BSD).
+
 La copia conserva los avisos de licencia de los componentes vendorizados: `scripts/vite/sites-vite-plugin.LICENSE` y `vendor/shadcn-tailwind-4.13.0.LICENSE.md`, además de las dependencias de `package-lock.json`.
 
 Las fotografías y logos se incluyen como materiales aportados/reutilizados del proyecto del propietario; no se otorga mediante este paquete una licencia genérica a terceros. Confirmar autorizaciones de publicación e imagen de la edición correspondiente antes de un nuevo lanzamiento. No inventar una autorización de reutilización comercial fuera de la web de la carrera.

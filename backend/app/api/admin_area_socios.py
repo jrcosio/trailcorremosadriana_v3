@@ -31,6 +31,7 @@ from app.schemas.area_membresia import (
     socio_ficha,
     socio_fila,
 )
+from app.schemas.area_pasaporte import resumen_pasaporte
 from app.schemas.area_renovacion import suscripcion_panel
 from app.schemas.area_ventajas import resumen_ventajas
 from app.services import (
@@ -47,6 +48,7 @@ from app.services import (
     pagos,
     renovacion,
     ventajas,
+    vinculos,
 )
 from app.services.cuentas import obtener_cuenta
 from app.services.errores import NoEncontrado
@@ -168,6 +170,12 @@ def resumen(
         "cuotas": cuotas,
         # Feature 018 · US7 (FR-029).
         "ventajas": resumen_ventajas(ventajas.resumen(db, ahora)),
+        # Feature 019 (FR-047).
+        "pasaporte": resumen_pasaporte(
+            ajustes_area.leer(db).pasaporte_acceso,
+            vinculos.contar(db, "pendiente"),
+            vinculos.contar(db, "en_revision"),
+        ),
         # Feature 017 · US8 (FR-037–FR-039).
         "avisos": resumen_avisos(
             avisos_panel.contar(db, "pendiente"), avisos_panel.contar(db, "fallido")

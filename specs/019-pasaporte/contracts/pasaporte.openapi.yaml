@@ -1,0 +1,441 @@
+openapi: 3.1.0
+info:
+  title: Área Peñasagra · Pasaporte (feature 019)
+  version: 1.0.0
+  description: >
+    Corredor: `/api/area/...`, con cuenta y correo verificado. Panel: `/api/admin/area/...`, lecturas con
+    `requiere_admin` y escrituras con `requiere_escritura` (Origin → sesión → CSRF). Con el área apagada, 404.
+    Una cookie de corredor da 401 en el panel, y la del panel, 401 en el área. Errores `{"error": "…"}`;
+    validación con 400. `GET /api/content` y `/api/clasificaciones/...` no cambian.
+paths:
+  /api/area/sesion:
+    get:
+      summary: Existente (013). Añade `pasaporte`, también sin sesión (R18)
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {type: object, properties: {pasaporte: {type: boolean, description: Abierto a cuentas o a socios}}}
+  /api/area/yo:
+    get:
+      summary: Existente (013). Añade `pasaporte` (R17)
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pasaporte:
+                    type: object
+                    required: [abierto, por_responder]
+                    properties:
+                      abierto: {type: boolean}
+                      por_responder: {type: integer, description: Solicitudes que esperan una respuesta; 0 si está cerrado}
+  /api/area/pasaporte/opciones:
+    get:
+      summary: Ediciones y pruebas con clasificación publicada, lo más reciente primero (FR-005)
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ediciones]
+                properties:
+                  ediciones:
+                    type: array
+                    items:
+                      type: object
+                      required: [anio, pruebas]
+                      properties:
+                        anio: {type: string}
+                        pruebas:
+                          type: array
+                          items:
+                            type: object
+                            required: [clasificacion, prueba, km, ya_pedida]
+                            properties:
+                              clasificacion: {type: string}
+                              prueba: {type: string}
+                              km: {type: [number, 'null']}
+                              ya_pedida: {type: boolean, description: Esta cuenta tiene una solicitud abierta o una vinculación de esa prueba}
+        '403': {description: Sin verificar, Pasaporte cerrado o no es socio vigente con «solo socios»}
+  /api/area/yo/pasaporte:
+    get:
+      summary: Historial, resumen y marcas (FR-024 a FR-031)
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Pasaporte'}}}}
+        '403': {description: Sin verificar}
+  /api/area/yo/vinculos:
+    get:
+      summary: Mis solicitudes; primero las abiertas, después las más recientes (FR-010)
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [solicitudes]
+                properties: {solicitudes: {type: array, items: {$ref: '#/components/schemas/MiSolicitud'}}}
+        '403': {description: Sin verificar, Pasaporte cerrado o nunca ha sido socio con «solo socios»}
+    post:
+      summary: Solicitar la vinculación (FR-005 a FR-009)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [clasificacion, dorsal]
+              properties:
+                clasificacion: {type: string, maxLength: 100}
+                dorsal: {type: string, minLength: 1, maxLength: 30}
+                comentario: {type: string, maxLength: 1000, default: ''}
+      responses:
+        '201': {content: {application/json: {schema: {$ref: '#/components/schemas/MiSolicitud'}}}}
+        '400': {description: Dato no válido; clasificación sin publicar; dorsal que no está en ella}
+        '403': {description: Sin verificar, Pasaporte cerrado o no es socio vigente con «solo socios»}
+        '409': {description: Ya hay una solicitud abierta o una vinculación de esa prueba, o 10 solicitudes abiertas}
+        '429': {description: Más de 10 envíos en una hora, con `Retry-After`}
+  /api/area/yo/vinculos/{id}/respuesta:
+    post:
+      summary: Responder a la aclaración (US8). La solicitud vuelve a pendiente
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [respuesta, version]
+              properties:
+                respuesta: {type: string, minLength: 1, maxLength: 1000}
+                version: {type: integer}
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/MiSolicitud'}}}}
+        '404': {description: No existe o es de otra cuenta}
+        '409': {description: Ya no espera respuesta, o la versión es anterior}
+        '429': {description: Más de 10 envíos en una hora}
+  /api/area/yo/participaciones/{id}/diploma:
+    get:
+      summary: Diploma en PDF (US5; R14, R15). Se comprueba todo en cada descarga
+      responses:
+        '200':
+          description: '`Cache-Control: private, no-store`; `Content-Disposition: attachment`'
+          content: {application/pdf: {}}
+        '403': {description: Sin verificar, Pasaporte cerrado o nunca ha sido socio con «solo socios»}
+        '404': {description: No existe o es de otra cuenta}
+        '409': {description: En revisión, clasificación sin publicar o prueba sin terminar; el mensaje dice cuál}
+        '429': {description: Más de 30 descargas en una hora}
+  /api/admin/area/vinculos:
+    get:
+      summary: Solicitudes paginadas (FR-014; R20)
+      parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 100}, description: Nombre o correo de la cuenta, o dorsal}
+        - {name: situacion, in: query, schema: {enum: [por_atender, pendiente, requiere_informacion, aprobada, en_revision, rechazada, todas], default: por_atender}}
+        - {name: limite, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
+        - {name: desplazamiento, in: query, schema: {type: integer, minimum: 0, default: 0}}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [elementos, total, limite, desplazamiento]
+                properties:
+                  elementos: {type: array, items: {$ref: '#/components/schemas/SolicitudFila'}}
+                  total: {type: integer}
+                  limite: {type: integer}
+                  desplazamiento: {type: integer}
+  /api/admin/area/vinculos/{id}:
+    get:
+      summary: Ficha de la solicitud con la fila candidata (FR-015)
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Solicitud'}}}}
+        '404': {description: No existe}
+    patch:
+      summary: Aprobar, pedir aclaración o rechazar (FR-016, FR-018 a FR-020)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [decision, version]
+              properties:
+                decision: {enum: [aprobar, pedir_aclaracion, rechazar]}
+                resultado_id: {type: integer, description: Obligatorio al aprobar}
+                evidencia: {type: boolean, description: '`true` obligatorio al aprobar'}
+                motivo: {type: string, description: '3–500; obligatorio al pedir aclaración y al rechazar. Lo lee el solicitante'}
+                nota_interna: {type: string, maxLength: 500, description: Si no llega se conserva la que había; vacía la borra.}
+                version: {type: integer}
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Solicitud'}}}}
+        '400': {description: Falta la fila, la evidencia o el texto}
+        '404': {description: No existe}
+        '409': {description: Ya resuelta, versión anterior, fila adjudicada a otra cuenta, fila que ya no está o clasificación sin publicar}
+  /api/admin/area/vinculos/{id}/filas:
+    get:
+      summary: Buscar otra fila de la misma clasificación (FR-015, FR-038)
+      parameters:
+        - {name: q, in: query, required: true, schema: {type: string, minLength: 1, maxLength: 100}, description: 'Dorsal, nombre o club, sin tildes ni mayúsculas'}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [filas, total]
+                properties:
+                  filas: {type: array, maxItems: 20, items: {$ref: '#/components/schemas/Fila'}}
+                  total: {type: integer}
+        '404': {description: No existe}
+  /api/admin/area/vinculos-resultado:
+    get:
+      summary: Recuento para el aviso de Clasificaciones (FR-039; R19)
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [en_revision, vigentes]
+                properties:
+                  en_revision: {type: integer}
+                  vigentes:
+                    type: object
+                    description: Cuántas vigentes por identificador de clasificación; solo las que tienen alguna
+                    additionalProperties: {type: integer}
+  /api/admin/area/vinculos-resultado/{id}/confirmar:
+    post:
+      summary: Confirmar la fila tras una corrección (US7)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [resultado_id, evidencia, version]
+              properties:
+                resultado_id: {type: integer}
+                evidencia: {type: boolean}
+                version: {type: integer, description: La de la vinculación}
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Solicitud'}}}}
+        '400': {description: Falta la evidencia}
+        '404': {description: No existe}
+        '409': {description: No está en revisión, versión anterior, fila de otra cuenta, fila que ya no está o clasificación sin publicar}
+  /api/admin/area/vinculos-resultado/{id}/retirar:
+    post:
+      summary: Retirar una vinculación vigente o en revisión (FR-022)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [motivo, version]
+              properties:
+                motivo: {type: string, description: 3–500; lo lee el solicitante}
+                version: {type: integer}
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Solicitud'}}}}
+        '400': {description: Falta el motivo}
+        '404': {description: No existe}
+        '409': {description: Versión anterior}
+  /api/admin/area/ajustes:
+    get:
+      summary: Existente (017). Añade `pasaporte_acceso`
+      responses: {'200': {description: Sin otro cambio}}
+    patch:
+      summary: Existente (017). Admite `pasaporte_acceso`
+      responses: {'200': {description: Sin otro cambio}}
+  /api/admin/area/resumen:
+    get:
+      summary: Existente (014). Añade `pasaporte` (FR-047)
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  pasaporte:
+                    type: object
+                    required: [acceso, pendientes, en_revision]
+                    properties:
+                      acceso: {enum: [cerrado, cuentas, socios]}
+                      pendientes: {$ref: '#/components/schemas/Indicador'}
+                      en_revision: {$ref: '#/components/schemas/Indicador'}
+components:
+  schemas:
+    Indicador:
+      type: object
+      description: El de la 015 y la 017
+      required: [total, filtro, listado]
+      properties:
+        total: {type: integer}
+        filtro: {type: object}
+        listado: {const: vinculaciones}
+    Pasaporte:
+      type: object
+      required: [acceso, disponible, puede_solicitar]
+      description: Con `disponible` falso no hay nada más
+      properties:
+        acceso: {enum: [cerrado, cuentas, socios]}
+        disponible: {type: boolean}
+        puede_solicitar: {type: boolean}
+        resumen:
+          type: object
+          required: [ediciones, pruebas, km, sin_km, desnivel, sin_desnivel]
+          properties:
+            ediciones: {type: integer}
+            pruebas: {type: integer}
+            km: {type: [number, 'null']}
+            sin_km: {type: integer}
+            desnivel: {type: [integer, 'null']}
+            sin_desnivel: {type: integer}
+        participaciones:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: integer}
+              anio: {type: integer}
+              prueba: {type: string}
+              km: {type: [number, 'null']}
+              desnivel: {type: [integer, 'null']}
+              dorsal: {type: string}
+              tiempo: {type: string}
+              puesto: {type: [integer, 'null']}
+              categoria: {type: string}
+              puesto_categoria: {type: [integer, 'null']}
+              ritmo: {type: [number, 'null'], description: Segundos por kilómetro}
+              estado: {type: string}
+              terminada: {type: boolean}
+              diploma: {type: boolean}
+        en_pausa:
+          type: array
+          items:
+            type: object
+            properties:
+              id: {type: integer}
+              anio: {type: integer}
+              prueba: {type: string}
+              dorsal: {type: string}
+              causa: {enum: [en_revision, sin_publicar]}
+        marcas:
+          type: array
+          items:
+            type: object
+            properties:
+              prueba: {type: string}
+              km: {type: number}
+              mejor: {type: object, properties: {anio: {type: integer}, tiempo: {type: string}}}
+              evolucion:
+                type: array
+                description: De la más antigua a la más reciente
+                items:
+                  type: object
+                  properties:
+                    anio: {type: integer}
+                    tiempo: {type: string}
+                    diferencia: {type: [integer, 'null'], description: Segundos respecto a la anterior; nulo en la primera}
+    Aclaracion:
+      type: object
+      properties:
+        pregunta: {type: string}
+        pedida_en: {type: string, format: date-time}
+        respuesta: {type: [string, 'null']}
+        respondida_en: {type: [string, 'null'], format: date-time}
+    MiSolicitud:
+      type: object
+      description: Sin nota interna ni quién la resolvió
+      properties:
+        id: {type: integer}
+        anio: {type: integer}
+        prueba: {type: string}
+        dorsal: {type: string}
+        comentario: {type: string}
+        estado: {enum: [pendiente, requiere_informacion, aprobada, rechazada]}
+        en_revision: {type: boolean, description: Aprobada, con la vinculación en revisión}
+        motivo: {type: [string, 'null'], description: Solo si está rechazada}
+        aclaraciones: {type: array, items: {$ref: '#/components/schemas/Aclaracion'}}
+        creado_en: {type: string, format: date-time}
+        resuelta_en: {type: [string, 'null'], format: date-time}
+        version: {type: integer}
+    SolicitudFila:
+      type: object
+      properties:
+        id: {type: integer}
+        situacion: {enum: [pendiente, requiere_informacion, aprobada, en_revision, rechazada]}
+        anio: {type: integer}
+        prueba: {type: string}
+        dorsal: {type: string}
+        cuenta: {type: object, properties: {id: {type: integer}, nombre: {type: string}, correo: {type: string}, estado: {type: string}}}
+        creado_en: {type: string, format: date-time}
+        respondida: {type: boolean, description: Pendiente, con alguna aclaración contestada}
+    Fila:
+      type: object
+      properties:
+        id: {type: integer}
+        puesto: {type: [integer, 'null']}
+        dorsal: {type: string}
+        nombre: {type: string}
+        tiempo: {type: string}
+        categoria: {type: string}
+        club: {type: string}
+        sexo: {type: string}
+        estado: {type: string}
+        vinculada:
+          type: [object, 'null']
+          properties: {solicitud_id: {type: integer}, cuenta: {type: string}}
+    Solicitud:
+      type: object
+      properties:
+        id: {type: integer}
+        situacion: {enum: [pendiente, requiere_informacion, aprobada, en_revision, rechazada]}
+        estado: {type: string}
+        version: {type: integer}
+        anio: {type: integer}
+        prueba: {type: string}
+        dorsal: {type: string}
+        comentario: {type: string}
+        nota_interna: {type: [string, 'null']}
+        motivo: {type: [string, 'null']}
+        creado_en: {type: string, format: date-time}
+        resuelta_en: {type: [string, 'null'], format: date-time}
+        resuelta_por: {type: [string, 'null']}
+        cuenta:
+          type: object
+          properties: {id: {type: integer}, nombre: {type: string}, apellidos: {type: string}, correo: {type: string}, telefono: {type: string}, estado: {type: string}}
+        aclaraciones:
+          type: array
+          items:
+            allOf:
+              - {$ref: '#/components/schemas/Aclaracion'}
+              - {type: object, properties: {pedida_por: {type: [string, 'null']}}}
+        clasificacion:
+          type: [object, 'null']
+          description: La que hay ahora para esa prueba y edición
+          properties: {id: {type: string}, titulo: {type: string}, publicada: {type: boolean}, importada_en: {type: string, format: date-time}}
+        candidata:
+          oneOf: [{$ref: '#/components/schemas/Fila'}, {type: 'null'}]
+          description: La fila con el dorsal pedido o, en revisión, con el de la copia
+        otras:
+          type: array
+          description: Otras solicitudes vivas sobre el mismo dorsal de esa prueba y edición
+          items: {type: object, properties: {id: {type: integer}, cuenta: {type: string}, situacion: {type: string}}}
+        vinculo:
+          type: [object, 'null']
+          properties:
+            id: {type: integer}
+            estado: {enum: [vigente, en_revision]}
+            version: {type: integer}
+            copia:
+              type: object
+              properties: {dorsal: {type: string}, nombre: {type: string}, tiempo: {type: string}, puesto: {type: [integer, 'null']}, categoria: {type: string}, estado: {type: string}}
+            importada_en_origen: {type: string, format: date-time}
+            aprobado_por: {type: [string, 'null']}
+            aprobado_en: {type: string, format: date-time}
+            en_revision_desde: {type: [string, 'null'], format: date-time}

@@ -84,7 +84,7 @@ de su feature, pero las tablas, los estados y los prefijos de esta sección no s
 | configuración del área | `ajustes_area` (fila única) | 017 |
 | partner_companies | `fichas_colaborador` (FK única a `entidades`) | 018 |
 | partner_offers | `ventajas` | 018 |
-| solicitud de participación | `solicitudes_vinculo` | 019 |
+| solicitud de participación | `solicitudes_vinculo`, con sus preguntas y respuestas en `aclaraciones_vinculo` | 019 |
 | vínculo aprobado | `vinculos_resultado` | 019 |
 | archivo privado | `archivos_privados` | 020 |
 | quedada, inscripción | `quedadas`, `inscripciones_quedada` | 020 |
@@ -115,6 +115,7 @@ Estados (texto en minúsculas, con `CHECK` en la tabla):
 | Tipo de beneficio (018) | `porcentaje`, `importe`, `regalo`, `condicion` |
 | Solicitud de vínculo | `pendiente`, `requiere_informacion`, `aprobada`, `rechazada` |
 | Vínculo | `vigente`, `en_revision` |
+| Acceso al Pasaporte (019, ajuste) | `cerrado` (por defecto), `cuentas`, `socios` |
 | Quedada | `publicada`, `cancelada` (completa, plazo cerrado y realizada se derivan) |
 | Campaña | `borrador`, `abierta`, `cerrada` |
 | Pedido, estado económico | `pendiente_pago`, `confirmado`, `expirado`, `cancelado` |
@@ -203,7 +204,9 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
   `huella("area:verificar:" + ip)` (enlaces del correo, 013), `huella("area:verificar-carnet:" + ip)`
   (verificador del carnet, 014) y `huella("area:pago:" + cuenta_id)` (inicio de pagos, 10 por
   hora, 015) y `huella("area:renovacion:" + cuenta_id)` (desactivar, reanudar y abrir el portal,
-  20 por hora, 016). La clave del panel (`huella(ip)`) no se toca.
+  20 por hora, 016), `huella("area:vinculo:" + cuenta_id)` (solicitudes y respuestas del
+  Pasaporte, 10 por hora, 019) y `huella("area:diploma:" + cuenta_id)` (descargas, 30 por hora,
+  019). La clave del panel (`huella(ip)`) no se toca.
 - Las respuestas de registro, reenvío y recuperación son **uniformes**: no revelan si un correo
   existe.
 - Tokens de un solo uso (`tokens_cuenta`): por propósito (`verificar_correo`, `restablecer`,
@@ -232,8 +235,8 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
 - Recursos editables: `version` entera con `server_default="1"`.
 - Migraciones Alembic a mano, `NNNN_nombre.py`, sobre la cabeza vigente
   (`0011_area_cuentas` tras la 013; `0012_membresia` tras la 014; `0013_pagos` tras la 015;
-  `0014_suscripciones` tras la 016; `0015_avisos` tras la 017; `0016_ventajas` tras la 018), con
-  `downgrade` completo y nombres con `op.f(...)`. Solo aditivas:
+  `0014_suscripciones` tras la 016; `0015_avisos` tras la 017; `0016_ventajas` tras la 018;
+  `0017_pasaporte` tras la 019), con `downgrade` completo y nombres con `op.f(...)`. Solo aditivas:
   ninguna migración del área modifica ni borra datos de las tablas existentes. Se prueban sobre
   una base **poblada**.
 - No se borra historial: perfil, resultados vinculados, pagos, anualidades, pedidos y auditoría
@@ -244,7 +247,10 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
   PostgreSQL real con dos conexiones.
 - En los pagos de la cuota, el orden de bloqueo es siempre cuenta → suscripción → pago (016): dos
   órdenes distintos acaban en interbloqueos. En las ventajas: colaborador (`entidades`) → ficha →
-  ventaja (018).
+  ventaja (018). En el Pasaporte: cuenta → clasificación → solicitud → vínculo (019).
+- Los `id` de `resultados` **cambian en cada importación**. Nada los guarda como referencia
+  estable: quien apunte a una fila pasa por `services/vinculos.py`, que la suelta en la misma
+  transacción que la sustituye (019).
 - Un día de calendario se guarda como el instante en que empieza (`services/fechas.py:inicio_de_dia`) y su
   fin, como el inicio del día siguiente (018). Nunca se suman 24 horas.
 - Los handlers son `def` (síncronos) como en el resto del backend; si uno es `async`, la base de
@@ -268,6 +274,7 @@ Cada uno lo crea una feature y los demás lo **reutilizan**; nadie crea un segun
 | Ajustes del área | 017 | `services/ajustes_area.py` sobre `ajustes_area` (una fila, con `version`): `leer(db)` y `guardar(db, cambios, version, admin_id)`, con auditoría. Pantalla `Ajustes.tsx`. Una feature con ajustes propios añade su columna y su bloque allí. |
 | Proceso periódico | 017 | Órdenes por lotes en `app.cli` (`procesar-avisos`, `conciliar-pagos`) lanzadas por `cron` en el host. Las instala `infra/scripts/tareas.sh`, que llama `deploy.sh`. `services/lotes.py` da el bloqueo entre ejecuciones (*advisory lock*), el registro en `procesos` y la salud del resumen; una orden nueva lo reutiliza y añade allí su línea. |
 | Ventajas | 018 | `services/ventajas.py`: `estado_sql(ahora)` es la única regla que decide si una ventaja se ve. La usan los listados, los recuentos, la vista previa y `directorio(db, cuenta_id, ahora)`, lo único que sale hacia un socio. `fichas_colaborador` se apoya en `entidades` sin copiar nada, así que un colaborador con ficha no se borra. Nada de esto sale por la API pública. |
+| Pasaporte | 019 | `services/vinculos.py`: solicitudes, decisiones y vinculaciones. Solo una decisión humana crea o confirma una, e `invalidar` las deja en revisión desde `services/clasificaciones.py` cuando se sustituye, se borra o se cambia de prueba una clasificación; quien añada otra forma de tocar sus filas la llama. `services/pasaporte.py`: `acceso(db, cuenta_id, ahora)` (el ajuste `pasaporte_acceso`), `historial` y `para_diploma`. `services/diploma.py` dibuja el PDF con ReportLab, sin guardarlo. |
 | Archivos privados | 020 | Tabla `archivos_privados`, prefijo reservado en el almacenamiento, `GET /api/area/archivos/{id}` que **revalida el permiso del recurso padre** en cada descarga y responde `Cache-Control: private, no-store`. Nunca pasan por `/media` ni por `archivos`. Los reutilizan 021 y 023. |
 
 ## 8. Frontend

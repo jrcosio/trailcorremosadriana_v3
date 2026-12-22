@@ -348,3 +348,21 @@
 .sidebar-label.sidebar-label-area {
   margin-top: 28px;
 }
+
+/*
+ * A-012 (feature 019, US6, FR-049; decisión P4): editor de una clasificación en el móvil. La tabla
+ * del CSV ya se desplaza dentro de su zona, pero su columna crecía con ella y a 360 px la página
+ * medía 812. Con `min-width: 0` la columna mide lo que la pantalla; de 768 px en adelante no cambia.
+ */
+.admin-editor .classification-import {
+  min-width: 0;
+}
+/* Aviso de los resultados del Pasaporte que hay que volver a comprobar (FR-039). */
+.info-bar.aviso-vinculos {
+  margin-bottom: 24px;
+}
+.info-bar.aviso-vinculos a {
+  color: var(--orange-dark);
+  font-weight: 700;
+  text-decoration: underline;
+}

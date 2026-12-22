@@ -125,6 +125,9 @@ class AjustesArea(Base):
             name="dias_validos",
         ),
         CheckConstraint("horas_alerta BETWEEN 2 AND 72", name="horas_validas"),
+        CheckConstraint(
+            "pasaporte_acceso IN ('cerrado', 'cuentas', 'socios')", name="pasaporte_acceso_valido"
+        ),
     )
 
     id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=False)
@@ -133,6 +136,10 @@ class AjustesArea(Base):
     )
     aviso_caducidad: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default="true")
     horas_alerta: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="3")
+    # Feature 019 (R10): quién usa el Pasaporte. Nace cerrado hasta que la asociación lo confirme.
+    pasaporte_acceso: Mapped[str] = mapped_column(
+        String(10), nullable=False, server_default="cerrado"
+    )
     version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
     actualizado_en: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=AHORA, onupdate=AHORA

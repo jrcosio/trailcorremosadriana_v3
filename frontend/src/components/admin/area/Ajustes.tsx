@@ -3,10 +3,13 @@
  * aviso de caducidad y las horas para la alerta, con la `version` leída (409 si otra persona guardó
  * antes). El horario de envío (decisión P32) y las plantillas de los correos se consultan, pero no se
  * editan. Cambiar los días solo afecta a los avisos que aún no se han creado.
+ *
+ * Feature 019 (FR-001): quién puede usar el Pasaporte. Nace cerrado y se abre aquí.
  */
 import { useEffect, useRef, useState, type FormEvent, type Ref } from 'react';
 import { Check, Clock, LoaderCircle, RotateCw, Save } from 'lucide-react';
 import { Ayuda, descritoPor } from '@/area/componentes/Campo';
+import type { AccesoPasaporte } from '@/area/lib/pasaporte';
 import { pedirPanel, type AjustesPanel, type PlantillaFila } from './lib/api';
 import { Cargando, ErrorCarga, useDatosPanel } from './comun';
 
@@ -20,13 +23,20 @@ export const ERROR_HORAS = `Escribe un número entero de ${HORAS_MIN} a ${HORAS_
 export const SIN_RECORDATORIOS = 'Sin recordatorios: no se avisará a nadie antes de que termine su cuota ni antes de un cargo.';
 export const CONFLICTO_AJUSTES =
   'Otra persona ha guardado estos ajustes mientras los editabas. No se ha sobrescrito nada: recárgalos para ver los actuales y vuelve a hacer tus cambios.';
-export const AJUSTES_GUARDADOS = 'Ajustes guardados. Se aplican a los avisos que aún no se han creado.';
+export const AJUSTES_GUARDADOS = 'Ajustes guardados. Los de los avisos se aplican a los que aún no se han creado.';
 
-export type FormularioAjustes = { dias: string; caducidad: boolean; horas: string };
+/** Quién usa el Pasaporte, y qué supone (feature 019, FR-001 a FR-003). */
+export const ACCESOS_PASAPORTE: readonly [AccesoPasaporte, string, string][] = [
+  ['cerrado', 'Cerrado', 'Nadie lo usa: en el área se anuncia como «Próximamente». Lo ya vinculado se conserva.'],
+  ['cuentas', 'Abierto a todas las cuentas', 'Cualquier corredor con el correo verificado, sea socio o no.'],
+  ['socios', 'Solo para socios', 'Quien ha sido socio consulta su historial y sus diplomas; para pedir más, su membresía tiene que estar activa.'],
+];
+
+export type FormularioAjustes = { dias: string; caducidad: boolean; horas: string; pasaporte: AccesoPasaporte };
 export type ErroresAjustes = { dias?: string; horas?: string };
 
 export function formularioDeAjustes(a: AjustesPanel): FormularioAjustes {
-  return { dias: a.dias_aviso.join(', '), caducidad: a.aviso_caducidad, horas: String(a.horas_alerta) };
+  return { dias: a.dias_aviso.join(', '), caducidad: a.aviso_caducidad, horas: String(a.horas_alerta), pasaporte: a.pasaporte_acceso };
 }
 
 /** «30, 7, 1» → [30, 7, 1], de mayor a menor; vacío, ninguno; nulo si algo no vale (FR-033). */
@@ -76,58 +86,75 @@ export function VistaAjustes({ a, f, errores = {}, enviando = false, aviso = nul
   const dias = leerDias(f.dias);
   return (
     <form className="admin-editor area-admin-ajustes" noValidate onSubmit={onGuardar}>
-      <section className="admin-card">
-        <h3>Avisos automáticos</h3>
-        <div className="editor-fields">
-          <div className="area-campo wide">
-            <label htmlFor="ajustes-dias">Días de aviso antes del fin de la cuota</label>
-            <input
-              id="ajustes-dias"
-              inputMode="text"
-              autoComplete="off"
-              placeholder="Ninguno"
-              maxLength={40}
-              value={f.dias}
-              aria-invalid={errores.dias ? true : undefined}
-              aria-describedby={descritoPor('ajustes-dias', true, Boolean(errores.dias))}
-              onChange={(e) => onCambio({ dias: e.target.value })}
-            />
-            <Ayuda
-              id="ajustes-dias"
-              ayuda={
-                <>
-                  Hasta cinco días, separados por comas. Sirven para la cuota que termina y para el próximo cargo. Déjalo vacío para no enviar recordatorios.
-                  {dias && <strong className="area-admin-dias"> {resumenDias(dias)}</strong>}
-                </>
-              }
-              error={errores.dias}
-            />
+      <div className="area-admin-columna">
+        <section className="admin-card">
+          <h3>Avisos automáticos</h3>
+          <div className="editor-fields">
+            <div className="area-campo wide">
+              <label htmlFor="ajustes-dias">Días de aviso antes del fin de la cuota</label>
+              <input
+                id="ajustes-dias"
+                inputMode="text"
+                autoComplete="off"
+                placeholder="Ninguno"
+                maxLength={40}
+                value={f.dias}
+                aria-invalid={errores.dias ? true : undefined}
+                aria-describedby={descritoPor('ajustes-dias', true, Boolean(errores.dias))}
+                onChange={(e) => onCambio({ dias: e.target.value })}
+              />
+              <Ayuda
+                id="ajustes-dias"
+                ayuda={
+                  <>
+                    Hasta cinco días, separados por comas. Sirven para la cuota que termina y para el próximo cargo. Déjalo vacío para no enviar recordatorios.
+                    {dias && <strong className="area-admin-dias"> {resumenDias(dias)}</strong>}
+                  </>
+                }
+                error={errores.dias}
+              />
+            </div>
           </div>
-        </div>
-        <label className="switch-label">
-          <div>
-            <strong>Aviso de membresía caducada</strong>
-            <p>Se envía cuando termina la cuota y la persona no ha renovado.</p>
+          <label className="switch-label">
+            <div>
+              <strong>Aviso de membresía caducada</strong>
+              <p>Se envía cuando termina la cuota y la persona no ha renovado.</p>
+            </div>
+            <input type="checkbox" role="switch" checked={f.caducidad} onChange={(e) => onCambio({ caducidad: e.target.checked })} />
+          </label>
+          <div className="editor-fields">
+            <div className="area-campo">
+              <label htmlFor="ajustes-horas">Horas para la alerta de los procesos</label>
+              <input
+                id="ajustes-horas"
+                inputMode="numeric"
+                autoComplete="off"
+                maxLength={3}
+                value={f.horas}
+                aria-invalid={errores.horas ? true : undefined}
+                aria-describedby={descritoPor('ajustes-horas', true, Boolean(errores.horas))}
+                onChange={(e) => onCambio({ horas: e.target.value })}
+              />
+              <Ayuda id="ajustes-horas" ayuda={`De ${HORAS_MIN} a ${HORAS_MAX}. Si los avisos o el correo pasan ese tiempo sin funcionar, el resumen del área lo avisa.`} error={errores.horas} />
+            </div>
           </div>
-          <input type="checkbox" role="switch" checked={f.caducidad} onChange={(e) => onCambio({ caducidad: e.target.checked })} />
-        </label>
-        <div className="editor-fields">
-          <div className="area-campo">
-            <label htmlFor="ajustes-horas">Horas para la alerta de los procesos</label>
-            <input
-              id="ajustes-horas"
-              inputMode="numeric"
-              autoComplete="off"
-              maxLength={3}
-              value={f.horas}
-              aria-invalid={errores.horas ? true : undefined}
-              aria-describedby={descritoPor('ajustes-horas', true, Boolean(errores.horas))}
-              onChange={(e) => onCambio({ horas: e.target.value })}
-            />
-            <Ayuda id="ajustes-horas" ayuda={`De ${HORAS_MIN} a ${HORAS_MAX}. Si los avisos o el correo pasan ese tiempo sin funcionar, el resumen del área lo avisa.`} error={errores.horas} />
-          </div>
-        </div>
-      </section>
+        </section>
+        <section className="admin-card" aria-labelledby="ajustes-pasaporte">
+          <h3 id="ajustes-pasaporte">Pasaporte</h3>
+          <fieldset className="area-admin-reenviables area-admin-acceso">
+            <legend>Quién puede usarlo</legend>
+            {ACCESOS_PASAPORTE.map(([valor, titulo, texto]) => (
+              <label key={valor}>
+                <input type="radio" name="ajustes-pasaporte" value={valor} checked={f.pasaporte === valor} onChange={() => onCambio({ pasaporte: valor })} />
+                <span>
+                  <strong>{titulo}</strong>
+                  <small>{texto}</small>
+                </span>
+              </label>
+            ))}
+          </fieldset>
+        </section>
+      </div>
       <aside className="admin-card publish-card area-admin-estado">
         <h3>Horario de envío</h3>
         <p>
@@ -244,7 +271,7 @@ export default function Ajustes({ onSinSesion }: { onSinSesion: () => void }) {
     const r = await pedirPanel<AjustesPanel>('/api/admin/area/ajustes', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ dias_aviso: leerDias(formulario.dias), aviso_caducidad: formulario.caducidad, horas_alerta: leerHoras(formulario.horas), version: actuales.version }),
+      body: JSON.stringify({ dias_aviso: leerDias(formulario.dias), aviso_caducidad: formulario.caducidad, horas_alerta: leerHoras(formulario.horas), pasaporte_acceso: formulario.pasaporte, version: actuales.version }),
     });
     setEnviando(false);
     if (r.tipo === 'ok') {

@@ -810,6 +810,9 @@ def dar_de_baja(db: Session, cuenta: Cuenta, password: str, motivo: str | None =
     Feature 014 · US4 (FR-047, research R8 y R13): si la cuenta es de un socio, su carnet vigente
     se revoca en la misma transacción (`carnet.revocado`, causa `baja`). El número y las
     anualidades se conservan.
+
+    Feature 019 (FR-046): se borran sus solicitudes y vinculaciones del Pasaporte, que la unen a un
+    nombre publicado. La clasificación no cambia y sus filas quedan libres.
     """
     motivo_n = comprobar_baja(cuenta, password, motivo)
     ahora = _ahora()
@@ -836,6 +839,10 @@ def dar_de_baja(db: Session, cuenta: Cuenta, password: str, motivo: str | None =
         db, "cuenta", cuenta.id, "cuenta.baja", "cuenta", cuenta.id, motivo=motivo_n or None
     )
     _revocar_carnet_por_baja(db, cuenta.id, ahora)
+    # Importación local, como en `_revocar_carnet_por_baja`: `vinculos` usa `membresia`.
+    from app.services import vinculos
+
+    vinculos.borrar_de_cuenta(db, cuenta.id)
 
 
 def _revocar_carnet_por_baja(db: Session, cuenta_id: int, ahora: datetime) -> None:
