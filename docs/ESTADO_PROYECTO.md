@@ -24,6 +24,11 @@
   - `clarify` ✅: sin preguntas. Las seis decisiones de la ficha §13 se cierran con su recomendación. El
     Pasaporte **nace cerrado** hasta que la asociación confirme quién lo usa y cómo se revisa; se abre desde
     Ajustes. El propietario puede cambiarlas.
+  - `plan` ✅: `research.md` (R1–R22), `data-model.md`, dos contratos, `quickstart.md` y `plan.md`, con el
+    Constitution Check sin violaciones. Una dependencia nueva: `reportlab`, para el diploma.
+  - `checklist` ✅: seguridad y privacidad (24). La revisión del autor corrigió antes en la spec 4 huecos.
+  - `tasks` ✅ (54 tareas en 12 fases) y `analyze` ✅ (0 críticos; los 50 FR y los 11 SC tienen tarea; se
+    añadieron las pruebas que faltaban de FR-003, FR-013, FR-037 y SC-007).
 - **018-ventajas-colaboradores ✅** (rama `018-ventajas-colaboradores`, fusionada en `main` con `--no-ff` y
   subida a `origin` el 2026-12-22): empresas colaboradoras y ventajas para socios. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`d4bfb40`). Línea base, la del cierre de la 017: pytest 1858,
