@@ -451,10 +451,10 @@ siguen y que quien procede ha recibido su correo.
 - **FR-007**: Sin anualidad pagada por delante, el primer cargo MUST hacerse al contratar y seguir el
   recorrido de la 015: pago pendiente, «Verificando el pago», continuar y anular. Anularlo MUST no
   dejar ninguna renovación.
-- **FR-008**: Con una anualidad pagada, vigente o futura, la automática MUST empezar en el fin de la
-  última, sin cobrar nada antes, y la pantalla y la página de Stripe MUST decirlo. MUST rechazarse,
-  con la explicación y la alternativa, si faltan menos de 48 horas para ese fin o si Stripe no admite
-  una fecha tan lejana.
+- **FR-008**: Con una anualidad vigente o futura no revocada, de cualquier origen (también manual o de
+  cortesía), la automática MUST empezar en el fin de la última, sin cobrar nada antes, y la pantalla y
+  la página de Stripe MUST decirlo. MUST rechazarse, con la explicación y la alternativa, si faltan
+  menos de 48 horas para ese fin o más de un año, que es el máximo de Stripe.
 - **FR-009**: Solo se MUST admitir tarjeta (P25). Los metadatos enviados a Stripe MUST ser
   identificadores internos, nunca el nombre, el correo ni otro dato personal.
 
@@ -480,7 +480,8 @@ siguen y que quien procede ha recibido su correo.
   del objeto en Stripe, no según el orden de llegada. Si Stripe no responde, el aviso MUST responderse
   con error para que lo repita, sin dejar nada a medias.
 - **FR-017**: Al conceder la anualidad, MUST enviarse un único correo de alta o de renovación con el
-  número, la modalidad, la vigencia, el importe, y la fecha y el importe del próximo cargo.
+  número, la modalidad, la vigencia, el importe, y la fecha y el importe del próximo cargo. Activar sin
+  cobro inmediato, o volver a activarla, MUST confirmarse con un correo con esa fecha y ese importe.
 - **FR-018**: Un pago automático MUST figurar en Mis pagos y en «Cuotas y pagos» con «Renovación
   automática», con su recibo cuando exista.
 
@@ -500,23 +501,29 @@ siguen y que quien procede ha recibido su correo.
   darse por hecho solo cuando Stripe lo confirme. MUST conservar la anualidad, el número y el carnet, y
   enviar un correo.
 - **FR-023**: Cada cambio de la renovación MUST llevar la versión que vio la persona. Si ha cambiado
-  desde entonces, MUST responder 409 sin aplicar nada y mostrar el estado actual.
-- **FR-024**: Lo que desactivó la propia persona MUST poder deshacerse antes de que termine el periodo,
-  con una aceptación nueva y sin cobro inmediato, si el importe sigue siendo el del plan y no hay otra
+  desde entonces, MUST responder 409 sin aplicar nada y mostrar el estado actual. Cada cuenta MUST tener
+  un límite de 20 operaciones por hora entre cambios de la renovación y aperturas del portal (429).
+- **FR-024**: Lo que desactivó la propia persona MUST poder deshacerse hasta una hora antes del fin del
+  periodo, con una aceptación nueva y sin cobro inmediato, si el importe sigue siendo el del plan y no hay otra
   anualidad pagada por delante. En los demás casos MUST contratarse de nuevo.
 - **FR-025**: El portal MUST abrirse solo para el cliente de Stripe de la cuenta en sesión y volver a Mi
   membresía. El servidor MUST comprobar la configuración del portal y no abrirlo si permite cambiar de
-  plan, de cantidad, pausar o cancelar al instante.
+  plan, de cantidad, pausar o cancelar al instante. MUST estar disponible también con la membresía
+  suspendida o caducada. La dirección del portal da acceso a quien la tenga: MUST no guardarse, no
+  escribirse en registros y no quedar en ninguna caché.
 - **FR-026**: Al volver del portal o de Stripe, Mi membresía MUST mostrar el estado real, aunque el
   aviso no haya llegado, consultando a Stripe como mucho una vez cada pocos segundos por cuenta.
 
 **Cobro fallido**
 
-- **FR-027**: Un cobro fallido MUST registrar el pago como fallido, abrir una incidencia y enviar un
-  correo, una sola vez por factura, sin ampliar ni reducir ninguna vigencia.
+- **FR-027**: Un cobro fallido de una renovación MUST registrar el pago como fallido, abrir una
+  incidencia y enviar un correo, una sola vez por factura, sin ampliar ni reducir ninguna vigencia. Una
+  tarjeta rechazada al contratar no lo es: la resuelve la página de Stripe. Los correos sobre cobros
+  MUST enlazar solo al área, nunca a Stripe.
 - **FR-028**: Si la misma factura se paga después, MUST concederse la anualidad con FR-011–FR-013, el
   mismo pago MUST pasar a pagado y la incidencia MUST cerrarse sola con una nota.
-- **FR-029**: Si Stripe da por terminada la suscripción por falta de pago, la renovación MUST figurar
+- **FR-029**: Si Stripe agota los intentos, tanto si termina la suscripción como si la deja sin pagar, la
+  suscripción MUST cancelarse, si no lo estaba, y la renovación MUST figurar
   desactivada por ese motivo y MUST poder contratarse de nuevo.
 
 **Cambio de modo**
@@ -528,7 +535,9 @@ siguen y que quien procede ha recibido su correo.
   desactiva y se contrata la otra al renovar.
 - **FR-032**: Empezar otra operación MUST cerrar antes en Stripe la activación sin terminar. Dos
   operaciones simultáneas MUST dejar un único estado coherente y nunca dos renovaciones activas.
-- **FR-033**: Desactivar con un cobro fallido pendiente MUST detener también ese cobro en Stripe.
+  Reintentar tras un fallo de Stripe MUST reutilizar la misma operación.
+- **FR-033**: Cancelar una suscripción con un cobro pendiente, lo pida la persona, la asociación o el
+  sistema, MUST detener también ese cobro en Stripe.
 
 **Desactivación por la asociación o el sistema**
 
@@ -538,11 +547,12 @@ siguen y que quien procede ha recibido su correo.
 - **FR-035**: Cambiar el importe de un plan MUST desactivar las renovaciones aceptadas por un importe
   distinto y avisar por correo del importe nuevo, de la vigencia y de cómo renovar (P29). El editor MUST
   decir antes de guardar a cuántos socios afecta. Una operación abierta que se complete con el importe
-  anterior MUST seguir la misma regla.
+  anterior MUST seguir la misma regla. Dejar el plan sin importe MUST no desactivar ninguna.
 - **FR-036**: Una renovación desactivada por la asociación o el sistema MUST no poder reanudarse: exige
   contratar y aceptar de nuevo.
-- **FR-037**: La baja de la cuenta MUST cancelar antes la renovación. Si Stripe no lo confirma, MUST no
-  completarse y MUST explicarse (503). MUST conservar pagos y anualidades.
+- **FR-037**: La baja de la cuenta MUST cancelar antes la renovación y cerrar la activación sin terminar.
+  Si Stripe no lo confirma, MUST no completarse y MUST explicarse (503). MUST conservar pagos,
+  anualidades y aceptaciones.
 - **FR-038**: Las cancelaciones de FR-034 y FR-035 MUST quedar registradas a la vez que el hecho que las
   causa. Si Stripe no responde, MUST quedar pendientes, visibles en el panel, y completarse con la
   conciliación o la resincronización, sin deshacer el hecho.
@@ -553,23 +563,25 @@ siguen y que quien procede ha recibido su correo.
 
 - **FR-040**: El sistema MUST reflejar en cada pago el importe reembolsado real de Stripe y su estado
   («Reembolsado en parte», «Reembolsado», «En disputa» o disputa perdida), sin sumar dos veces un mismo
-  reembolso.
+  reembolso. Con un reembolso y una disputa a la vez, MUST prevalecer la disputa abierta o perdida.
 - **FR-041**: Un reembolso total, de una vez o acumulado, MUST revocar la anualidad de ese pago al
   momento, con el motivo, y abrir una incidencia (P30). Si estaba vigente o por empezar, MUST
   desactivar la renovación (FR-034).
 - **FR-042**: Un reembolso parcial MUST abrir una incidencia y no cambiar la anualidad (P30).
 - **FR-043**: Una disputa MUST abrir una incidencia y no cambiar la anualidad ni la renovación. Al
-  ganarse, el pago MUST volver a su estado anterior; al perderse, MUST constar.
+  ganarse, el pago MUST volver a su estado anterior; al perderse, MUST constar. El neto del resumen
+  MUST restar solo los reembolsos, no las disputas, que se ven en sus incidencias.
 - **FR-044**: Un reembolso que falla después MUST corregir el importe y abrir una incidencia. MUST no
   restaurar la anualidad.
-- **FR-045**: El panel MUST no ofrecer ninguna forma de reembolsar, cobrar ni marcar un pago. Los
+- **FR-045**: El panel MUST no ofrecer ninguna forma de reembolsar, cobrar ni marcar un pago, ni de
+  activar o desactivar por sí sola una renovación: solo como efecto de FR-034 y FR-035. Los
   reembolsos y disputas de cobros ajenos a la cuota MUST ignorarse.
 
 **Panel, resincronización y conciliación**
 
 - **FR-046**: La ficha del socio MUST mostrar el estado de la renovación, el importe y la fecha de la
-  aceptación, el próximo cargo, el motivo de la desactivación y si hay una cancelación pendiente en
-  Stripe. «Cuotas y pagos» MUST poder filtrar por renovación.
+  aceptación, el próximo cargo, el motivo de la desactivación, si hay una cancelación pendiente en
+  Stripe y la referencia de la suscripción, para soporte. «Cuotas y pagos» MUST poder filtrar por renovación.
 - **FR-047**: «Resincronizar» MUST consultar en Stripe la suscripción, las facturas, los reembolsos y
   las disputas de esa cuenta, aplicarlos con las mismas reglas y mostrar los cambios. MUST auditarse
   con quién la lanzó y qué cambió. Repetirla sin novedades MUST no cambiar nada.
@@ -577,7 +589,8 @@ siguen y que quien procede ha recibido su correo.
   recurrente, comprobado en Stripe: activo, anual, en euros, del mismo entorno y por el importe del
   plan. Si algo no cuadra, MUST rechazarse nombrando el problema.
 - **FR-049**: Una orden de operador MUST conciliar los pagos pendientes, las cancelaciones pendientes,
-  las suscripciones con un cargo vencido o en un estado dudoso, y los reembolsos y disputas recientes.
+  las suscripciones con un cargo vencido o en un estado dudoso, y los reembolsos y disputas de los
+  últimos 30 días.
   MUST consultar solo lo necesario, no hacer cobros y dar un resumen sin datos personales.
 - **FR-050**: La conciliación MUST poder repetirse o coincidir con avisos sin duplicar nada. Un fallo en
   una operación MUST no impedir las demás y MUST reflejarse en el resumen y en el código de salida. Se
@@ -588,11 +601,12 @@ siguen y que quien procede ha recibido su correo.
 - **FR-051**: Las rutas nuevas del corredor y del panel MUST exigir su sesión, CSRF y Origin, y no
   aceptarse la cookie de un ámbito en el otro. Ninguna respuesta MUST incluir identificadores de Stripe
   al corredor, salvo la dirección a la que se le lleva.
-- **FR-052**: Cada aceptación, activación, desactivación, cobro fallido, revocación por reembolso y
-  resincronización MUST quedar en la auditoría con su actor (cuenta, sistema o administrador), sin
+- **FR-052**: Cada aceptación, activación, desactivación, cobro fallido, reembolso, disputa, revocación
+  y resincronización MUST quedar en la auditoría con su actor (cuenta, sistema o administrador), sin
   secretos, datos de tarjeta ni correos.
 - **FR-053**: Los datos de tarjeta, los secretos y los errores de Stripe MUST tratarse como en la 015
-  (FR-053 y FR-054 de esa feature).
+  (FR-053 y FR-054 de esa feature). La aplicación MUST no recibir ni guardar los datos de facturación
+  que la persona escribe en el portal.
 - **FR-054**: Con el área apagada, las rutas nuevas MUST responder 404. `GET /api/content` MUST no
   incluir nada de renovaciones.
 - **FR-055**: Las pantallas nuevas o ampliadas MUST resolver los cinco estados del área, funcionar con
@@ -660,5 +674,6 @@ siguen y que quien procede ha recibido su correo.
   qué ha ocurrido y lo cierre con su nota.
 - **Suscripciones creadas a mano en Stripe**: no se admiten como altas; se tratan como desconocidas.
 - **Clave restringida**: necesita más permisos que en la 015 (suscripciones, facturas y portal, con
-  escritura; disputas, con lectura). Se documenta en la guía de operación.
-- **Validación obligatoria**: la feature no se da por terminada sin el recorrido de SC-010.
+  escritura; disputas y reembolsos, solo con lectura). Se documenta en la guía de operación.
+- **Validación obligatoria**: la feature no se da por terminada sin el recorrido de SC-010. Los relojes
+  de prueba se preparan desde fuera; la aplicación no tiene ningún ajuste ni variable para ellos.
