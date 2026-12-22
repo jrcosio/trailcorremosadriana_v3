@@ -117,6 +117,8 @@ function limpiar() {
       `DELETE FROM auditoria WHERE id > ${auditoriaPrevia} AND ((entidad = 'incidencia' AND entidad_id IN (SELECT id::text FROM i016)) OR (entidad = 'pago' AND entidad_id IN (SELECT id::text FROM p016)) OR (entidad = 'socio' AND entidad_id IN (SELECT id::text FROM s016)) OR (entidad = 'cuenta' AND entidad_id IN (SELECT id::text FROM c016)) OR (entidad IN ('suscripcion', 'renovacion') AND entidad_id IN (SELECT id::text FROM r016)) OR (actor_tipo = 'cuenta' AND actor_id IN (SELECT id FROM c016)))`,
       'DELETE FROM incidencias_pago WHERE id IN (SELECT id FROM i016)',
       'DELETE FROM eventos_stripe WHERE id IN (SELECT id FROM e016)',
+      // Feature 017: cada cuota deja su aviso, que apunta a la anualidad, al pago y a la suscripción.
+      'DELETE FROM avisos WHERE cuenta_id IN (SELECT id FROM c016)',
       'DELETE FROM carnets WHERE socio_id IN (SELECT id FROM s016)',
       'DELETE FROM anualidades WHERE socio_id IN (SELECT id FROM s016)',
       'DELETE FROM pagos WHERE id IN (SELECT id FROM p016)',

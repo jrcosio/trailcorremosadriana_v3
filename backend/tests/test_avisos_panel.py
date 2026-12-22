@@ -257,6 +257,9 @@ def test_una_confirmacion_de_una_anualidad_revocada_ya_no_sale(panel):
     assert a["estado"] == "fallido"
     consultar(panel.base, "UPDATE anualidades SET revocada_en = now(), motivo_revocacion = 'x'")
     assert _reintentar(panel, a["id"]).json()["aviso"]["motivo_texto"] == "La anualidad se revocó"
+    # Tampoco queda un correo fallido que nadie puede resolver, ni sus datos.
+    correos = panel.cliente.get(f"{BASE}/resumen").json()["correos"]
+    assert correos == {"pendientes": 0, "fallidos": 0}
 
 
 @pytest.mark.parametrize("estado", ["enviado", "pendiente", "omitido"])
@@ -344,7 +347,7 @@ def test_dos_reenvios_a_la_vez_crean_uno(panel):
 def test_un_aviso_que_no_procede_no_se_reenvia(panel):
     for tipo in ("caducada", "proximo_cargo", "cobro_fallido", "renovacion_activada"):
         r = _reenviar(panel, tipo)
-        assert r.status_code == 409 and "no procede ahora" in r.json()["error"], tipo
+        assert r.status_code == 409 and "ya no procede" in r.json()["error"], tipo
     assert _reenviar(panel, "otro").json() == {"error": "Revisa el campo «tipo»."}
     assert _reenviar(panel, "vencimiento", socio=999).status_code == 404
     assert panel.avisos() == []

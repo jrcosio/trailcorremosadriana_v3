@@ -119,6 +119,8 @@ function limpiar() {
       "DELETE FROM auditoria WHERE entidad = 'incidencia' AND entidad_id IN (SELECT id::text FROM i015)",
       'DELETE FROM incidencias_pago WHERE id IN (SELECT id FROM i015)',
       `DELETE FROM eventos_stripe WHERE pago_id IN (SELECT id FROM p015) OR stripe_event_id LIKE ${literal(`%${sufijo}%`)}`,
+      // Feature 017: cada cuota deja su aviso, que apunta a la anualidad, al pago y a la suscripción.
+      'DELETE FROM avisos WHERE cuenta_id IN (SELECT id FROM c015)',
       'DELETE FROM carnets WHERE socio_id IN (SELECT id FROM s015)',
       'DELETE FROM anualidades WHERE socio_id IN (SELECT id FROM s015)',
       'DELETE FROM pagos WHERE id IN (SELECT id FROM p015)',

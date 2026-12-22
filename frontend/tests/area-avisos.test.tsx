@@ -264,7 +264,7 @@ describe('US7: plantillas en solo lectura (FR-036)', () => {
     expect(html).toContain('https://ejemplo.test/area-penasagra/membresia');
     // Los enlaces de ejemplo no se pueden pulsar.
     expect(html).not.toContain('href="https://ejemplo.test');
-    expect(html).toMatch(/<footer><p>Corremos por Adriana\.<\/p><\/footer>/);
+    expect(html).toContain('<div class="area-admin-pie-ejemplo"><p>Corremos por Adriana.</p></div>');
     for (const etiqueta of ['<input', '<textarea', '<button']) expect(html).not.toContain(etiqueta);
   });
 });
@@ -289,7 +289,7 @@ describe('US8: salud de los procesos en el resumen (FR-037–FR-039)', () => {
     expect(html).toContain('<strong>1</strong><span>Avisos fallidos</span>');
     expect(html).toContain('<small>Último error: OperationalError</small>');
     expect(texto(html)).toContain('Última vez correcta: 10 ene 2027, 12:05');
-    expect(texto(html)).toContain('Todavía no se ha ejecutado bien ninguna vez.');
+    expect(texto(html)).toContain('Sin ejecuciones correctas todavía.');
     for (const i of Object.values(avisos)) expect(parametrosDeAvisos(filtrosAvisosDeUrl(new URL(enlaceCuotas(i), 'http://localhost').search))).toEqual(i.filtro);
   });
 });

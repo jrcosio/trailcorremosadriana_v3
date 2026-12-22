@@ -152,10 +152,10 @@ con axe y Mailpit detrás de Caddy, y los scripts del servidor con un `crontab` 
 - [X] T040 [US6] Escribir en `backend/app/services/avisos_panel.py` el listado con totales (R17), `reintentar`, `reenviables` y `reenviar` (R16), con bloqueo de la cuenta y auditoría
 - [X] T041 [US6] Crear `backend/app/schemas/area_avisos.py` y `backend/app/api/admin_area_avisos.py` según `contracts/admin-avisos.openapi.yaml`, añadir `avisos` a la ficha en `backend/app/api/admin_area_socios.py`, y registrar el router y las etiquetas de los campos en `backend/app/main.py`
 - [X] T042 [US6] Pruebas en `backend/tests/test_avisos_panel.py`: permisos (FR-040), filtros y totales, reintento que ya no procede, reintento a la dirección actual, un aviso enviado que no se reintenta (FR-016), dos reintentos y dos reenvíos a la vez, tipos que proceden, auditoría y ausencia de direcciones y contenido
-- [ ] T043 [US6] Crear `frontend/src/components/admin/area/Avisos.tsx` y su entrada en la barra lateral, con los tipos en `frontend/src/components/admin/area/lib/`
-- [ ] T044 [US6] Crear `frontend/src/components/admin/area/BloqueAvisos.tsx` con «Reenviar un aviso» y añadirlo a `FichaSocio.tsx`
-- [ ] T045 [US6] Pruebas en `frontend/tests/area-avisos.test.tsx`: pestañas, fila por resultado, vacío, error y textos
-- [ ] T046 [US6] Seguimiento y commit de US6
+- [X] T043 [US6] Crear `frontend/src/components/admin/area/Avisos.tsx` y su entrada en la barra lateral, con los tipos en `frontend/src/components/admin/area/lib/`
+- [X] T044 [US6] Crear `frontend/src/components/admin/area/BloqueAvisos.tsx` con «Reenviar un aviso» y añadirlo a `FichaSocio.tsx`
+- [X] T045 [US6] Pruebas en `frontend/tests/area-avisos.test.tsx`: pestañas, fila por resultado, vacío, error y textos
+- [X] T046 [US6] Seguimiento y commit de US6
 
 ---
 
@@ -167,8 +167,8 @@ con axe y Mailpit detrás de Caddy, y los scripts del servidor con un `crontab` 
 
 - [X] T047 [US7] Completar `backend/app/services/ajustes_area.py` con `guardar` (validación de `ajustes_area.dias_aviso` y `ajustes_area.horas_alerta` según `data-model.md`, versión y auditoría) y crear `backend/app/correo/ejemplos.py` (R15)
 - [X] T048 [US7] Añadir a `backend/app/api/admin_area_avisos.py` las rutas de ajustes y plantillas; pruebas en `backend/tests/test_avisos_ajustes.py`: límites, campo nombrado, 409, efecto solo en lo no creado y un ejemplo por cada plantilla
-- [ ] T049 [US7] Crear `frontend/src/components/admin/area/Ajustes.tsx` (ajustes, lista de plantillas y vista de una) y su entrada en la barra lateral; pruebas en `frontend/tests/area-avisos.test.tsx`
-- [ ] T050 [US7] Seguimiento y commit de US7
+- [X] T049 [US7] Crear `frontend/src/components/admin/area/Ajustes.tsx` (ajustes, lista de plantillas y vista de una) y su entrada en la barra lateral; pruebas en `frontend/tests/area-avisos.test.tsx`
+- [X] T050 [US7] Seguimiento y commit de US7
 
 ---
 
@@ -179,16 +179,16 @@ con axe y Mailpit detrás de Caddy, y los scripts del servidor con un `crontab` 
 **Independent Test**: con el último éxito de hace cuatro horas aparece la alerta; tras ejecutar la orden desaparece.
 
 - [X] T051 [US8] Añadir `salud` a `backend/app/services/lotes.py` (R13) y ampliar el resumen en `backend/app/api/admin_area_socios.py` con los procesos, los avisos y los pagos fallidos del periodo; pruebas en `backend/tests/test_avisos_resumen.py`: umbrales, nunca ejecutado, sin Stripe y SC-008
-- [ ] T052 [US8] Ampliar `frontend/src/components/admin/area/Resumen.tsx` con las alertas y «Avisos y procesos»; pruebas en `frontend/tests/area-avisos.test.tsx`
-- [ ] T053 [US8] Seguimiento y commit de US8
+- [X] T052 [US8] Ampliar `frontend/src/components/admin/area/Resumen.tsx` con las alertas y «Avisos y procesos»; pruebas en `frontend/tests/area-avisos.test.tsx`
+- [X] T053 [US8] Seguimiento y commit de US8
 
 ---
 
 ## Phase 13: Polish & Cross-Cutting
 
-- [ ] T054 Escribir `frontend/scripts/verificar-area-avisos.mjs` con los once puntos de `quickstart.md` y ejecutarlo: 0 fallos, axe 0, sin desbordamiento y datos como estaban
+- [X] T054 Escribir `frontend/scripts/verificar-area-avisos.mjs` con los once puntos de `quickstart.md` y ejecutarlo: 0 fallos, axe 0, sin desbordamiento y datos como estaban
 - [ ] T055 Regresión: `verificar-rutas`, `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-logo` y los `verificar-area-*.mjs` anteriores; capturas de antes y después
-- [ ] T056 Área apagada y privacidad: prueba en `backend/tests/test_avisos_privacidad.py` (rutas 404, orden sin efecto, `/api/content` y respuestas del corredor sin avisos, SC-011) y comprobación en navegador
+- [X] T056 Área apagada y privacidad: prueba en `backend/tests/test_avisos_privacidad.py` (rutas 404, orden sin efecto, `/api/content` y respuestas del corredor sin avisos, SC-011) y comprobación en navegador
 - [ ] T057 [P] Documentación: `docs/operacion.md` (tareas programadas, alerta y qué hacer), `docs/desarrollo.md`, `docs/arquitectura.md`, el mapa de pantallas y `docs/socios/BASE_COMUN.md`
 - [ ] T058 Suite completa: pytest, ruff, typecheck, vitest, build, `probar-tareas.sh` y shellcheck, con sus resultados en el seguimiento
 - [ ] T059 Revisión del código de la rama y corrección de los hallazgos, cada uno con su prueba

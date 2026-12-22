@@ -51,9 +51,9 @@ export function VistaPlantilla({ p }: { p: PlantillaPanel }) {
         <div className="area-admin-correo-ejemplo" role="group" aria-label="Texto del correo con datos de ejemplo">
           <Bloques bloques={p.bloques} />
           {p.pie.length > 0 && (
-            <footer>
+            <div className="area-admin-pie-ejemplo">
               <Bloques bloques={p.pie} />
-            </footer>
+            </div>
           )}
         </div>
       </section>

@@ -41,7 +41,12 @@
     - **servidor de US6, US7 y US8 ✅** (T040–T042, T047, T048 y T051): `services/avisos_panel.py`,
       `api/admin_area_avisos.py`, ajustes con versión, plantillas con ejemplos y salud de los procesos.
       pytest 1844 y ruff.
-  - **Siguiente acción**: las pantallas de US6–US8 (T043–T045, T049 y T052).
+    - **pantallas de US6, US7 y US8 ✅** (T043–T046, T049, T050, T052 y T053): `Avisos.tsx`,
+      `BloqueAvisos.tsx` en la ficha del socio, `Ajustes.tsx`, `Plantilla.tsx` y las alertas y «Avisos y
+      procesos» del resumen;
+    - **verificación** (T054 y T056): `verificar-area-avisos.mjs` sin fallos (65 vistas, axe 0),
+      `test_avisos_privacidad.py`, pytest 1849, vitest 1002 y ruff.
+  - **Siguiente acción**: regresión de lo anterior (T055), documentación y cierre.
 - **016-renovacion-automatica ✅** (rama `016-renovacion-automatica`, fusionada en `main` con
   `--no-ff` y subida a `origin` el 2026-12-22): suscripción anual, portal de Stripe, reembolsos y
   conciliación.

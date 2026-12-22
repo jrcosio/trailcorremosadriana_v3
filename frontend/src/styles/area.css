@@ -382,10 +382,10 @@ p.area-enlaces{font-size:.875rem}
 .area-admin-cuotas{margin-bottom:24px}
 .area-admin-cuotas>p{max-width:760px}
 .area-admin-estado-pagos{font-size:.875rem;margin-top:8px}
-.admin-stat-grid.area-admin-cuotas-grid{grid-template-columns:repeat(4,minmax(0,1fr));margin:22px 0}
+.admin-stat-grid.area-admin-cuotas-grid{grid-template-columns:repeat(5,minmax(0,1fr));margin:22px 0}
 .area-admin-cuotas-grid>a{background:#fafcfb}
 .area-admin-importes{max-width:560px}
-@media(max-width:1200px){.admin-stat-grid.area-admin-cuotas-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1200px){.admin-stat-grid.area-admin-cuotas-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.area-admin-cuotas-grid>a:first-child{grid-column:1/-1}}
 @media(max-width:560px){.admin-stat-grid.area-admin-cuotas-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}}
 /*
  * Feature 016 · Renovación automática (FR-055): la elección de la renovación y su aceptación en Mi
@@ -437,6 +437,7 @@ p.area-enlaces{font-size:.875rem}
 .area-dialogo .area-admin-reenviables+.error-message{margin-bottom:20px}
 .area-admin-ajustes{margin-bottom:25px}
 .area-admin-ajustes .switch-label{margin:26px 0 0}
+.area-admin-ajustes .switch-label+.editor-fields{margin-top:24px}
 .area-admin-dias{color:var(--forest)}
 .area-admin-icono-texto{vertical-align:-2px;margin-right:4px}
 .area-admin-ajustes .area-admin-aviso-accion>*{margin:16px 0 0}
@@ -445,7 +446,7 @@ p.area-enlaces{font-size:.875rem}
 .area-admin-nota-ejemplo{margin:22px 0}
 .area-admin-correo-ejemplo{max-width:680px;padding:24px;border:1px solid var(--line);border-radius:4px;background:#fff;color:var(--forest);font-size:.9375rem;line-height:1.7;overflow-wrap:anywhere}
 .area-admin-correo-ejemplo p{margin:0 0 14px;white-space:pre-line}
-.area-admin-correo-ejemplo footer{margin-top:22px;padding-top:16px;border-top:1px solid var(--line);font-size:.8125rem;color:var(--muted)}
+.area-admin-pie-ejemplo{margin-top:22px;padding-top:16px;border-top:1px solid var(--line);font-size:.8125rem;color:var(--muted)}
 .area-admin-correo-ejemplo p:last-child{margin-bottom:0}
 .area-admin-enlace-ejemplo{display:block;font-size:.8125rem;color:var(--muted)}
 .area-admin-procesos{margin-bottom:24px}

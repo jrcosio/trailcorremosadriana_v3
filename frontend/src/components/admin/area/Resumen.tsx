@@ -246,7 +246,7 @@ export function AvisosYProcesos({ avisos, procesos }: { avisos: ResumenAvisos; p
           <div key={p.nombre}>
             <dt>{p.titulo}</dt>
             <dd>
-              {p.ultimo_exito_en ? `Última vez correcta: ${fechaHora(p.ultimo_exito_en)}` : 'Todavía no se ha ejecutado bien ninguna vez.'}
+              {p.ultimo_exito_en ? `Última vez correcta: ${fechaHora(p.ultimo_exito_en)}` : 'Sin ejecuciones correctas todavía.'}
               {p.ultimo_error && <small>Último error: {p.ultimo_error}</small>}
             </dd>
           </div>

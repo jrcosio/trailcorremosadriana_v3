@@ -184,6 +184,9 @@ def reintentar(
             motivo = exc.motivo
     if motivo is not None:
         a.estado, a.motivo_omision, a.resuelto_en = "omitido", motivo, ahora
+        # Su correo deja de contar como fallido en el resumen: ya no hay nada que resolver.
+        if fila.correo is not None:
+            fila.correo.estado, fila.correo.datos = "cancelado", {}
         mensaje = YA_NO_PROCEDE.format(motivo=MOTIVOS_TEXTO[motivo])
     else:
         _a_la_cola(db, a, cuenta.correo, plantilla, datos)
