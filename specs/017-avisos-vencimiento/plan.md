@@ -18,7 +18,7 @@ antes de enviarlo:
 - panel: Avisos, Ajustes del área con las plantillas, el bloque de la ficha y la salud en el resumen;
 - `deploy.sh` programa `procesar-avisos` cada hora y `conciliar-pagos` cada día.
 
-Decisiones técnicas en [research.md](research.md) (R1–R19).
+Decisiones técnicas en [research.md](research.md) (R1–R20).
 
 ## Technical Context
 
@@ -61,7 +61,7 @@ plantillas, 3 pantallas nuevas y 2 ampliadas, y 1 script del servidor.
 | VI · Alcance | Proceso periódico y correo transaccional, los que permite P14. Sin envíos masivos (024) ni edición de plantillas. Los días y el horario son decisiones del propietario (P31, P32). Los datos de ejemplo van señalados como tales. | ✅ |
 | VII · Pagos y datos | Ningún aviso concede, cobra ni cambia una membresía, y la condición de socio no depende de que el lote se ejecute. La anualidad manual nunca se presenta como pago en línea. Los avisos sobreviven a reinicios. | ✅ |
 
-**Tras el diseño**: sin violaciones. Las desviaciones de la ficha están en R19.
+**Tras el diseño**: sin violaciones. Las desviaciones de la ficha están en R20.
 
 Cambios en `docs/socios/BASE_COMUN.md`, en el mismo commit: §3 (tipos de aviso), §6 (cabeza `0015`), §7
 (avisos, correo y proceso periódico) y §9 (`TAREAS_PROGRAMADAS`).
@@ -91,7 +91,7 @@ backend/
 ├── app/api/admin_area_avisos.py                  nuevo; admin_area_socios.py
 ├── app/schemas/area_avisos.py                    nuevo; area_membresia.py, area_cuenta.py
 ├── app/correo/plantillas.py, ejemplos.py         cuatro plantillas; ejemplos nuevo
-├── app/cli.py, app/main.py
+├── app/core/registros.py, app/cli.py, app/main.py
 └── tests/   test_avisos_*.py, test_lotes.py
 frontend/
 ├── src/components/admin/area/Avisos.tsx, Ajustes.tsx, BloqueAvisos.tsx   nuevos

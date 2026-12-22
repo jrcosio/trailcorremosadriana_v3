@@ -23,9 +23,11 @@
     retira en el cierre.
   - `specify` ✅: US1–US10, FR-001–FR-046 y SC-001–SC-012. MVP: US1–US4.
   - `clarify` ✅: P31 (30, 7 y 1 día antes, y al caducar) y P32 (de 9:00 a 21:00, hora peninsular).
-  - `plan` ✅: `research.md` (R1–R19), `data-model.md`, dos contratos, `quickstart.md` y `plan.md`, con el
+  - `plan` ✅: `research.md` (R1–R20), `data-model.md`, dos contratos, `quickstart.md` y `plan.md`, con el
     Constitution Check sin violaciones.
-  - **Siguiente acción**: `checklist` de seguridad y privacidad, `tasks`, `analyze` e `implement`.
+  - `checklist` ✅: seguridad y privacidad (24). La revisión del autor corrigió antes en la spec 8 huecos;
+    uno existía ya: el registro de acceso de la API guarda lo que se busca en el panel.
+  - **Siguiente acción**: `tasks`, `analyze` e `implement`.
 - **016-renovacion-automatica ✅** (rama `016-renovacion-automatica`, fusionada en `main` con
   `--no-ff` y subida a `origin` el 2026-12-22): suscripción anual, portal de Stripe, reembolsos y
   conciliación.

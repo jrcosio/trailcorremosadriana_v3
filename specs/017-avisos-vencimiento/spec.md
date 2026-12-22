@@ -380,8 +380,8 @@ que cada una genera un correo distinto que no habla de Stripe ni de un pago en l
 - **FR-005**: Los recordatorios MUST referirse al fin de la última anualidad no revocada y contigua. Con
   otra anualidad ya pagada a continuación, MUST no crearse ninguno de la anterior.
 - **FR-006**: MUST no crearse recordatorios ni avisos de caducidad para socios suspendidos, para cuentas
-  suspendidas o de baja, ni para quien tenga un pago de cuota cobrado y en revisión (015). Las anualidades manuales y de cortesía MUST recibir los mismos que las pagadas en
-  línea.
+  suspendidas o de baja, ni para quien tenga un pago de cuota cobrado y en revisión (015). Las
+  anualidades manuales y de cortesía MUST recibir los mismos que las pagadas en línea.
 - **FR-007**: Al terminar lo pagado sin una anualidad posterior válida, MUST enviarse un solo aviso de
   membresía caducada con la fecha, qué se conserva y cómo renovar. MUST no enviarse mientras un cargo
   automático se esté haciendo o reintentando, ni si la membresía terminó hace más de 30 días, contados
@@ -405,8 +405,9 @@ que cada una genera un correo distinto que no habla de Stripe ni de un pago en l
 - **FR-012**: Antes de cada intento de envío, MUST comprobarse de nuevo la situación. Si el aviso ya no
   procede, MUST no enviarse y MUST quedar omitido con el motivo: ya había renovado, renovación
   desactivada, renovación activada, socio suspendido, cuenta no activa, anualidad revocada, cobro
-  resuelto, pago en revisión o atrasado. Las confirmaciones y los cambios de la renovación son hechos y no caducan, salvo por una
-  cuenta que ya no está activa.
+  resuelto, pago en revisión o atrasado. Las confirmaciones y los cambios de la renovación son hechos y no
+  caducan, salvo por una cuenta que ya no está activa. Lo que cambie después de esa comprobación, con el
+  mensaje ya en manos del servidor de correo, no se puede evitar.
 - **FR-013**: Toda anualidad concedida MUST confirmarse con un solo correo, creado en la misma operación:
   la pagada en línea, con el texto de la 015 y la 016; la registrada a mano, con el importe y el medio; y
   la de cortesía, sin importe. Estas dos MUST decir que las registró la asociación y nunca mencionar un
@@ -438,7 +439,8 @@ que cada una genera un correo distinto que no habla de Stripe ni de un pago en l
 - **FR-023**: Los avisos en cola MUST sobrevivir a reinicios, despliegues y caídas de la base o del
   servidor de correo.
 - **FR-024**: Con el área apagada, la orden de los avisos MUST terminar bien sin hacer nada y sin contar
-  como una ejecución. La conciliación MUST seguir como en la 016.
+  como una ejecución. Lo que ya estaba en la cola MUST seguir la regla de la 013, que no cambia. La
+  conciliación MUST seguir como en la 016.
 
 **Avisos en el panel**
 
@@ -446,14 +448,17 @@ que cada una genera un correo distinto que no habla de Stripe ni de un pago en l
   enviados y omitidos) y filtros por tipo, socio y fechas, resueltos en el servidor.
 - **FR-026**: Cada aviso MUST mostrar el socio, el tipo con el día de aviso, cuándo tocaba, el resultado
   con su fecha, los intentos, el error, el próximo intento o el motivo de la omisión, y si es un reenvío.
-  MUST no mostrar el contenido ni la dirección.
+  MUST no mostrar el contenido ni la dirección; tampoco dentro del error, que MUST limitarse a la clase de
+  fallo y su código.
 - **FR-027**: «Reintentar» MUST valer solo para un aviso fallido y volver a crearlo con los datos y la
-  dirección actuales. Si ya no procede, MUST quedar omitido con su motivo y decirlo. MUST auditarse.
+  dirección actuales. Si ya no procede, MUST quedar omitido con su motivo y decirlo. MUST auditarse. Si dos administradores lo
+  reintentan a la vez, el segundo MUST recibir un 409 y salir un solo correo.
 - **FR-028**: La ficha del socio MUST mostrar el histórico de sus avisos y «Reenviar un aviso», que MUST
-  ofrecer solo los tipos que proceden en ese momento y pedir confirmación.
+  ofrecer solo los tipos que proceden en ese momento y pedir confirmación. A una cuenta suspendida o de
+  baja MUST no poder reenviársele nada.
 - **FR-029**: Un reenvío MUST salir con los datos actuales, quedar como reenvío, auditarse con quién lo
   pidió y no alterar la unicidad de los automáticos. Con otro reenvío del mismo tipo en cola para ese
-  socio, MUST rechazarse (409).
+  socio, MUST rechazarse (409), también si los dos se piden a la vez.
 - **FR-030**: El histórico MUST incluir también las confirmaciones de alta y renovación, la activación de
   la renovación automática y el cambio de cuota.
 - **FR-031**: El panel MUST no permitir redactar un correo ni enviar uno a varias personas (es de la 024).
@@ -468,7 +473,8 @@ que cada una genera un correo distinto que no habla de Stripe ni de un pago en l
 - **FR-034**: Cambiar los días MUST afectar solo a los avisos aún no creados.
 - **FR-035**: El horario de envío (P32) MUST mostrarse, sin poder editarse.
 - **FR-036**: El panel MUST mostrar cada plantilla de correo con su asunto, su texto con datos de ejemplo
-  señalados como tales y cuándo se envía, en solo lectura.
+  señalados como tales y cuándo se envía, en solo lectura. Los datos de ejemplo MUST ser fijos, nunca los
+  de una persona real.
 
 **Resumen y alerta**
 
@@ -487,8 +493,10 @@ que cada una genera un correo distinto que no habla de Stripe ni de un pago en l
 - **FR-040**: Las rutas nuevas MUST exigir la sesión del panel y, en las escrituras, CSRF y Origin. Una
   cookie de corredor MUST no abrirlas. Con el área apagada MUST responder 404.
 - **FR-041**: Reintentar, reenviar y cambiar los ajustes MUST quedar en la auditoría con su autor, sin
-  direcciones ni contenido.
+  direcciones ni contenido. Los avisos automáticos, enviados u omitidos, constan en el histórico y no en la
+  auditoría.
 - **FR-042**: Ni los registros ni la salida de las órdenes MUST contener nombres, direcciones ni enlaces.
+  Vale también para lo que se busca en el panel, que viaja en la dirección de la petición.
 - **FR-043**: La baja de una cuenta MUST omitir sus avisos en cola. El histórico MUST no guardar datos
   personales propios.
 - **FR-044**: `GET /api/content` y las respuestas del corredor MUST no incluir nada de los avisos.

@@ -184,7 +184,13 @@ estado de la membresía de la 014 (R1, R2) y el bloque de renovación de la 016 
 - `tareas.sh` se prueba con un `crontab` falso en el `PATH`.
 - Nada toca Stripe: el doble de la 016 basta. No hace falta repetir la validación en modo de pruebas.
 
-## R19 · Desviaciones de la ficha
+## R19 · El texto buscado, fuera del registro de acceso
+
+- **Decisión**: el filtro de `core/registros.py` (014) oculta también el valor de `q=` en las peticiones.
+- **Motivo**: uvicorn escribe la dirección completa de cada petición y en `q` se busca por nombre o correo
+  (FR-042). El arreglo es central y cubre también Socios, Cuentas y Pagos.
+
+## R20 · Desviaciones de la ficha
 
 - §6: `cuenta_id` en lugar de `socio_id` (R3), `clave` en lugar de dos índices parciales (R2), y las columnas
   `dias`, `suscripcion_id` y `reenvio`.
