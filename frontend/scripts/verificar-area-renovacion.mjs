@@ -2,6 +2,7 @@
 // Uso (desde frontend/, con el Compose de desarrollo en marcha y la migración 0014 aplicada):
 //   ADMIN_USUARIO=… ADMIN_PASSWORD=… node scripts/verificar-area-renovacion.mjs [url-base]
 //   Con CAPTURAS=<carpeta> guarda además cada vista a 360 y 1440 px, para revisarlas a ojo.
+//   Con --stripe recorre en su lugar Stripe en modo de pruebas, con relojes (nivel 2, más abajo).
 //
 // Todo es local y Stripe no se toca: `api` se recrea con credenciales ficticias
 // (`sk_test_verificacion`), que Stripe rechaza, y los estados se siembran por SQL. Comprueba:
@@ -21,16 +22,19 @@
 // Deja los datos como estaban: retira todo lo de `*-<sufijo>@example.test`, las claves nuevas de
 // `limites_login` y sus mensajes de Mailpit, y devuelve el contador de socios, los planes y la API.
 import AxeBuilder from '@axe-core/playwright';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync, spawn } from 'node:child_process';
 import { createHmac } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, statSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 import { ANCHOS, fallo, navegador, ok } from './comun.mjs';
 
 const argumentos = process.argv.slice(2);
 const base = argumentos.find((a) => !a.startsWith('--')) ?? 'http://localhost:8080';
 const origen = new URL(base).origin;
+const CON_STRIPE = argumentos.includes('--stripe');
+const ejecutar = promisify(execFile);
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://127.0.0.1:8025';
 const raiz = fileURLToPath(new URL('../..', import.meta.url));
 const sufijo = Date.now().toString(36);
@@ -50,6 +54,8 @@ if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true });
 const correoDe = (nombre) => `${nombre}-${sufijo}@example.test`;
 const literal = (texto) => `'${String(texto).replaceAll("'", "''")}'`;
 const patron = literal(`%-${sufijo}@example.test`);
+const creadas = [0]; // sus números: una baja anonimiza el correo
+const DE_LA_PASADA = () => `(correo LIKE ${patron} OR id IN (${creadas.join(',')}))`;
 
 // ── Docker: base de datos y la API con otras variables ───────────────────────────────────────
 
@@ -101,7 +107,7 @@ function limpiar() {
   psql(
     [
       'BEGIN',
-      `CREATE TEMP TABLE c016 AS SELECT id FROM cuentas WHERE correo LIKE ${patron}`,
+      `CREATE TEMP TABLE c016 AS SELECT id FROM cuentas WHERE ${DE_LA_PASADA()}`,
       'CREATE TEMP TABLE s016 AS SELECT id FROM socios WHERE cuenta_id IN (SELECT id FROM c016)',
       'CREATE TEMP TABLE r016 AS SELECT id FROM suscripciones WHERE cuenta_id IN (SELECT id FROM c016)',
       'CREATE TEMP TABLE p016 AS SELECT id FROM pagos WHERE cuenta_id IN (SELECT id FROM c016)',
@@ -147,7 +153,7 @@ async function nuevoContexto(opciones = {}) {
     const u = new URL(r.url());
     if (u.origin !== origen && !u.protocol.startsWith('data') && !simuladas.has(r.url())) externas.add(u.origin);
   });
-  ctx.on('page', (pg) => pg.on('pageerror', (e) => erroresJs.push(e.message)));
+  ctx.on('page', (pg) => pg.on('pageerror', (e) => pg.url().startsWith(origen) && erroresJs.push(e.message)));
   return ctx;
 }
 
@@ -165,6 +171,7 @@ async function crearCuenta(nombre) {
   if (r.status === 429 && borrarLimites()) r = await registrar();
   if (r.status !== 201) throw Error(`no se pudo crear ${correo}: ${r.status}`);
   const id = Number(psql(`UPDATE cuentas SET correo_verificado_en = now() WHERE correo = ${literal(correo)} RETURNING id`).split('\n')[0]);
+  creadas.push(id);
   return { id, correo, nombre };
 }
 
@@ -767,16 +774,540 @@ async function nivelSimulado() {
   else ok(`axe 0 incumplimientos A/AA y sin desbordamiento en ${vistas} vistas a ${TODOS_LOS_ANCHOS.join(', ')} px (SC-012)`);
 }
 
+// ── Nivel 2 · Stripe en modo de pruebas (T065, SC-010) ───────────────────────────────────────
+//
+// Con `--stripe`, en lugar de lo anterior. Necesita `.env.stripe-pruebas` en la raíz (permisos 600,
+// fuera de Git; no se lee: Compose lo pasa a `api`), con una clave restringida con los permisos de
+// docs/operacion.md §17; Stripe CLI con `stripe login` hecho; los cuatro precios de pruebas de
+// `APODOS`, y el portal configurado (docs/operacion.md §18). Si la API no dice «activos_pruebas» o
+// Stripe responde algo en modo real, no se sigue: nunca un cargo real.
+//
+// Cada cuenta tiene su cliente en su propio reloj de pruebas, y su año pasa en segundos. Al
+// terminar se borran los relojes, y con ellos sus clientes y suscripciones.
+
+const ARCHIVO_STRIPE = '.env.stripe-pruebas';
+const VERSION_STRIPE = '2026-12-16.endive';
+const EVENTOS = 'checkout.session.completed,checkout.session.expired,invoice.paid,invoice.payment_failed,customer.subscription.created,customer.subscription.updated,customer.subscription.deleted,charge.refunded,refund.updated,refund.failed,charge.dispute.created,charge.dispute.updated,charge.dispute.closed';
+const APODOS = { base: 'Cuota Base (pruebas)', colaborador: 'Cuota Colaborador (pruebas)', baseAnual: 'Cuota Base anual (pruebas)', colaboradorAnual: 'Cuota Colaborador anual (pruebas)' };
+const PAGINA_STRIPE = /^https:\/\/checkout\.stripe\.com\//;
+const PAGINA_PORTAL = /^https:\/\/billing\.stripe\.com\//;
+const enLaWeb = (u) => u.origin === origen;
+const TARJETA = '4242424242424242';
+const TARJETA_NUEVA = '5555555555554444';
+const TARJETA_DISPUTADA = '4000000000000259';
+const DIA = 86400;
+// Stripe deja la factura en borrador una hora antes de cobrarla: con dos y cuarto ya está cobrada.
+const COBRADA = 2 * 3600 + 900;
+const procesosPrevios = new Set(psql('SELECT nombre FROM procesos').split('\n').filter(Boolean));
+const inicioPasada = psql("SELECT to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')");
+const relojes = [];
+const ocultar = (texto) =>
+  String(texto)
+    .replace(/whsec_[A-Za-z0-9]+/g, 'whsec_[oculto]')
+    .replace(/\b(sk|rk)_(test|live)_[A-Za-z0-9]+/g, '[oculto]');
+const pausa = (ms) => new Promise((res) => setTimeout(res, ms));
+
+/** Una petición a la API de Stripe con Stripe CLI (su propia sesión, siempre en modo de pruebas). */
+async function stripe(metodo, ruta, datos = {}) {
+  const args = [metodo, ruta, '--stripe-version', VERSION_STRIPE, ...(metodo === 'get' ? [] : ['--confirm']), ...Object.entries(datos).flatMap(([k, v]) => ['-d', `${k}=${v}`])];
+  const { stdout, stderr } = await ejecutar('stripe', args, { maxBuffer: 1 << 24, timeout: 90000 }).catch((e) => e);
+  let r;
+  try {
+    r = JSON.parse(stdout);
+  } catch {
+    throw Error(`stripe ${metodo} ${ruta}: ${ocultar(stderr || stdout).slice(0, 300)}`);
+  }
+  if (r.error) throw Error(`stripe ${metodo} ${ruta}: ${ocultar(r.error.message)}`);
+  if (r.livemode) throw Error(`stripe ${metodo} ${ruta}: respuesta en modo real, no se sigue`);
+  return r;
+}
+
+/** El archivo es del propietario: se comprueba que existe, sus permisos y que Git lo ignora. */
+function comprobarArchivoStripe() {
+  let modo;
+  try {
+    modo = statSync(join(raiz, ARCHIVO_STRIPE)).mode & 0o777;
+  } catch {
+    throw Error(`falta ${ARCHIVO_STRIPE} en la raíz del repositorio`);
+  }
+  if (modo !== 0o600) throw Error(`${ARCHIVO_STRIPE} tiene permisos ${modo.toString(8)}; deben ser 600`);
+  try {
+    execFileSync('git', ['check-ignore', '-q', ARCHIVO_STRIPE], { cwd: raiz });
+  } catch {
+    throw Error(`Git no ignora ${ARCHIVO_STRIPE}`);
+  }
+}
+
+function entornoCompose() {
+  const env = { ...process.env, COMPOSE_FILE: archivosCompose.split(',').join(delimiter) };
+  for (const v of VARIABLES_PAGOS) delete env[v];
+  return env;
+}
+// Con `--env-file`, Compose deja de leer el `.env` de la raíz: si lo hay, se pasan los dos.
+const archivosEntorno = () => [...(existsSync(join(raiz, '.env')) ? ['--env-file', '.env'] : []), '--env-file', ARCHIVO_STRIPE];
+const enLaApi = (...args) => docker(['compose', 'exec', '-T', 'api', 'python', ...args]);
+
+/** `api` con las variables del archivo: solo se sigue en modo de pruebas y con los permisos. */
+async function recrearApiStripe() {
+  docker(['compose', ...archivosEntorno(), 'up', '-d', '--no-deps', 'api'], entornoCompose());
+  await esperarApi();
+  const estado = enLaApi('-c', 'from app.core.config import get_settings as g; print(g().estado_pagos)');
+  if (estado !== 'activos_pruebas') throw Error(`la API no está en modo de pruebas («${estado}»): no se sigue`);
+  const faltan = enLaApi(
+    '-c',
+    [
+      'import stripe',
+      'from app.core.config import get_settings',
+      's = get_settings()',
+      `c = stripe.StripeClient(s.stripe_secret_key.get_secret_value(), stripe_version='${VERSION_STRIPE}')`,
+      "pedir = {'Subscriptions': c.v1.subscriptions, 'Invoices': c.v1.invoices, 'Disputes': c.v1.disputes, 'Refunds': c.v1.refunds, 'Charges': c.v1.charges}",
+      'faltan = []',
+      'for nombre, servicio in pedir.items():',
+      '    try:',
+      "        servicio.list({'limit': 1})",
+      '    except stripe.PermissionError:',
+      '        faltan.append(nombre)',
+      "print(', '.join(faltan))",
+    ].join('\n'),
+  );
+  if (faltan) throw Error(`a la clave restringida le faltan permisos: ${faltan} (docs/operacion.md §17)`);
+}
+
+const conciliar = () => ocultar(enLaApi('-m', 'app.cli', 'conciliar-pagos', '--horas', '0')).replace(/\s+/g, ' ');
+
+let escucha = null;
+const lineasEscucha = [];
+
+/** `stripe listen` con los avisos del endpoint de producción; el secreto que imprime se oculta. */
+async function iniciarEscucha() {
+  escucha = spawn('stripe', ['listen', '--latest', '--events', EVENTOS, '--forward-to', `${base}/api/stripe/webhook`], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const proceso = escucha;
+  await new Promise((resolver, rechazar) => {
+    const espera = setTimeout(() => rechazar(Error('stripe listen no está listo en 60 s')), 60000);
+    const leer = (trozo) => {
+      for (const linea of ocultar(trozo).split('\n').map((l) => l.trim()).filter(Boolean)) {
+        lineasEscucha.push(linea);
+        if (!linea.includes('Ready!')) continue;
+        clearTimeout(espera);
+        resolver();
+      }
+    };
+    proceso.stdout.on('data', leer);
+    proceso.stderr.on('data', leer);
+    proceso.once('exit', (codigo) => {
+      clearTimeout(espera);
+      rechazar(Error(`stripe listen terminó (${codigo}): ${lineasEscucha.slice(-2).join(' | ')}`));
+    });
+  });
+  await pausa(2000);
+}
+
+function pararEscucha() {
+  if (escucha && escucha.exitCode === null) escucha.kill('SIGTERM');
+  escucha = null;
+}
+
+/** Repite la comprobación hasta que se cumpla o pasen esos segundos; devuelve si se cumplió. */
+async function hasta(condicion, segundos = 45) {
+  const limite = Date.now() + segundos * 1000;
+  for (;;) {
+    if (await condicion()) return true;
+    if (Date.now() > limite) return false;
+    await pausa(1000);
+  }
+}
+
+/** El cliente de la cuenta, en su propio reloj de pruebas. */
+async function ponerReloj(cuenta) {
+  const reloj = await stripe('post', '/v1/test_helpers/test_clocks', { frozen_time: Math.floor(Date.now() / 1000), name: `verificacion-016-${sufijo}` });
+  relojes.push(reloj.id);
+  const cliente = await stripe('post', '/v1/customers', { test_clock: reloj.id, 'metadata[cuenta_id]': cuenta.id });
+  psql(`UPDATE cuentas SET stripe_customer_id = ${literal(cliente.id)} WHERE id = ${cuenta.id}`);
+  Object.assign(cuenta, { reloj: reloj.id, cliente: cliente.id });
+}
+
+/** Adelanta el reloj de la cuenta y espera a que Stripe haya hecho todo lo de ese tiempo. */
+async function avanzar(cuenta, instante) {
+  await stripe('post', `/v1/test_helpers/test_clocks/${cuenta.reloj}/advance`, { frozen_time: Math.ceil(instante) });
+  const listo = await hasta(async () => (await stripe('get', `/v1/test_helpers/test_clocks/${cuenta.reloj}`)).status === 'ready', 120);
+  if (!listo) throw Error(`el reloj de ${cuenta.nombre} no termina de avanzar`);
+}
+
+const suscripcionDe = (cuenta) => psql(`SELECT stripe_subscription_id FROM suscripciones WHERE cuenta_id = ${cuenta.id} AND stripe_subscription_id IS NOT NULL ORDER BY id DESC LIMIT 1`);
+const enStripe = async (cuenta) => stripe('get', `/v1/subscriptions/${suscripcionDe(cuenta)}`);
+const finDePeriodo = async (cuenta) => (await enStripe(cuenta)).items.data[0].current_period_end;
+const seDetiene = (s) => s.cancel_at_period_end || s.cancel_at !== null;
+const facturas = async (cuenta) => (await stripe('get', '/v1/invoices', { customer: cuenta.cliente, limit: 100 })).data;
+const cobradas = async (cuenta) => (await facturas(cuenta)).filter((f) => f.status === 'paid' && f.amount_paid > 0).length;
+/** situación | estado en Stripe | se detiene al final | motivo | cancelación pendiente */
+const situacion = (cuenta) => psql(`SELECT concat_ws('|', situacion, coalesce(estado_stripe, '-'), cancelar_al_final::text, coalesce(motivo_fin, '-'), cancelacion_pendiente::text) FROM suscripciones WHERE cuenta_id = ${cuenta.id} ORDER BY id DESC LIMIT 1`);
+/** cuántas anualidades | sin huecos ni solapes (la tolerancia es la de la aplicación) | revocadas */
+const anualidades = (cuenta) =>
+  psql(`SELECT count(*) || '|' || coalesce(bool_and(abs(extract(epoch FROM inicio - previa)) <= 2), true) || '|' || count(revocada_en) FROM (SELECT a.inicio, a.revocada_en, lag(a.fin) OVER (ORDER BY a.inicio) AS previa FROM anualidades a JOIN socios s ON s.id = a.socio_id WHERE s.cuenta_id = ${cuenta.id}) x`);
+const pagosDe = (cuenta) => psql(`SELECT coalesce(string_agg(estado || ':' || coalesce(cobrado_centimos, 0) || ':' || reembolsado_centimos, ',' ORDER BY id), '') FROM pagos WHERE cuenta_id = ${cuenta.id}`);
+const incidenciasDe = (cuenta) => psql(`SELECT coalesce(string_agg(tipo || ':' || estado, ',' ORDER BY id), '') FROM incidencias_pago WHERE cuenta_id = ${cuenta.id}`);
+const correosDe = (cuenta) => psql(`SELECT coalesce(string_agg(plantilla, ',' ORDER BY id), '') FROM correos WHERE cuenta_id = ${cuenta.id} AND plantilla NOT IN ('verificar_correo')`);
+const intentoDe = (cuenta) => psql(`SELECT stripe_payment_intent_id FROM pagos WHERE cuenta_id = ${cuenta.id} AND stripe_payment_intent_id IS NOT NULL ORDER BY id DESC LIMIT 1`);
+
+/** El marco de Stripe con el formulario de la tarjeta (en Checkout y en el portal es el mismo). */
+async function marcoTarjeta(pg) {
+  for (let i = 0; i < 120; i++) {
+    for (const marco of pg.frames()) if (await marco.$('#payment-numberInput').catch(() => null)) return marco;
+    await pg.waitForTimeout(500);
+  }
+  throw Error(`no aparece el formulario de la tarjeta en ${new URL(pg.url()).host}`);
+}
+
+async function escribirTarjeta(pg, cuenta, tarjeta) {
+  const marco = await marcoTarjeta(pg);
+  const escribir = async (selector, texto) => {
+    const campo = await marco.$(selector);
+    if (!campo || !(await campo.isEditable()) || (await campo.inputValue())) return;
+    await marco.click(selector);
+    await marco.locator(selector).pressSequentially(texto, { delay: 15 });
+  };
+  await escribir('#linkAuthentication-emailInput', cuenta.correo);
+  await escribir('#payment-numberInput', tarjeta);
+  await escribir('#payment-expiryInput', '1235');
+  await escribir('#payment-cvcInput', '123');
+  await escribir('#payment-nameInput', `${cuenta.nombre} Prueba`);
+  if (await marco.$('#payment-countryInput')) await marco.selectOption('#payment-countryInput', 'ES');
+  return marco;
+}
+
+/** Contrata la automática desde Mi membresía y la termina en la página de Stripe. */
+async function contratar(cuenta, tarjeta = TARJETA) {
+  await ponerReloj(cuenta);
+  const ctx = await contextoConSesion(cuenta.correo);
+  const pg = await abrir(ctx, RUTA_MEMBRESIA, `#renovacion-automatica, ${BLOQUE}`);
+  const activar = pg.locator(`${BLOQUE} button:has-text("Activar la renovación automática")`);
+  if (await activar.count()) await activar.click();
+  else await pg.click('label[for="renovacion-automatica"]');
+  await pg.click('label[for="acepta-renovacion"]');
+  const resumen = await textoDe(pg, '.area-pago-resumen');
+  await Promise.all([pg.waitForURL(PAGINA_STRIPE, { timeout: 60000 }), pg.click('#pagar button[type="submit"]')]);
+  const marco = await escribirTarjeta(pg, cuenta, tarjeta);
+  const pagina = limpio(await pg.evaluate(() => document.body.innerText));
+  await Promise.all([pg.waitForURL(enLaWeb, { timeout: 120000 }), marco.click('[data-testid="payment-form-submit-button"]')]);
+  if (!(await hasta(() => situacion(cuenta).startsWith('vigente|active|false|-|false')))) throw Error(`${cuenta.nombre}: la renovación queda «${situacion(cuenta)}»`);
+  return { ctx, pg, resumen, pagina };
+}
+
+/** Desactiva o reanuda desde Mi membresía, con su confirmación. */
+async function cambiarEnLaWeb(pg, boton, titulo) {
+  await pg.goto(`${base}${RUTA_MEMBRESIA}`, { waitUntil: 'networkidle' });
+  await pg.click(`${BLOQUE} button:has-text("${boton}")`);
+  await pg.waitForSelector('.area-dialogo');
+  if (await pg.locator('#reanudar-acepta').count()) await pg.click('label[for="reanudar-acepta"]');
+  await pg.click(`.area-dialogo button:has-text("${boton}")`);
+  await pg.waitForFunction((t) => document.querySelector('#renovacion')?.textContent === t, titulo, { timeout: 60000 });
+}
+
+async function preciosDePruebas() {
+  const { data } = await stripe('get', '/v1/prices', { active: 'true', currency: 'eur', limit: 100 });
+  const precios = Object.fromEntries(Object.entries(APODOS).map(([k, apodo]) => [k, data.find((p) => p.nickname === apodo)]));
+  const faltan = Object.keys(APODOS).filter((k) => !precios[k]);
+  if (faltan.length) throw Error(`faltan precios en el modo de pruebas de Stripe: ${faltan.map((k) => `«${APODOS[k]}»`).join(', ')}`);
+  return precios;
+}
+
+/** Guarda el plan Base desde el editor y devuelve el aviso. */
+async function guardarPlan(panel, importe, unico, anual, { confirmar = false } = {}) {
+  const pg = await abrir(panel, `${RUTA_PANEL}/planes/${psql("SELECT id FROM planes_socio WHERE codigo = 'base'")}`, '#plan-precio-recurrente');
+  await pg.fill('#plan-importe', importe);
+  await pg.fill('#plan-precio-unico', unico);
+  await pg.fill('#plan-precio-recurrente', anual);
+  const automatica = pg.locator('.area-admin-pago-en-linea input[role="switch"]');
+  if (!(await automatica.isChecked())) await automatica.check({ force: true });
+  await pg.click('.area-admin-editor-plan button[type="submit"]');
+  if (confirmar) await pg.click('.area-dialogo button:has-text("Cambiar la cuota")');
+  const aviso = '.area-admin-aviso-accion [role="alert"], .area-admin-aviso-accion [role="status"]';
+  await pg.waitForSelector(aviso, { timeout: 60000 });
+  const texto = await textoDe(pg, aviso);
+  await pg.close();
+  return texto;
+}
+
+async function stripePrecios(panel, precios) {
+  const c = comprobador('Stripe 1 · precios');
+  const plan = () => psql("SELECT concat_ws('|', importe_centimos, stripe_price_unico, stripe_price_recurrente, renovacion_automatica::text) FROM planes_socio WHERE codigo = 'base'");
+  const antes = plan();
+  const otroImporte = await guardarPlan(panel, '10,00', precios.base.id, precios.colaboradorAnual.id);
+  const unico = await guardarPlan(panel, '10,00', precios.base.id, precios.base.id);
+  c.que(plan() === antes, 'un precio rechazado ha cambiado el plan');
+  c.que(!/guardado/i.test(otroImporte) && !/guardado/i.test(unico), `se aceptó: «${otroImporte}», «${unico}»`);
+  const bueno = await guardarPlan(panel, '10,00', precios.base.id, precios.baseAnual.id);
+  c.que(bueno === 'Plan guardado.' && plan() === `1000|${precios.base.id}|${precios.baseAnual.id}|true`, `al guardar: «${bueno}»`);
+  c.fin(`Stripe rechaza un precio anual de otro importe («${otroImporte}») y uno de pago único («${unico}»), y el bueno queda guardado desde el panel (US10)`);
+}
+
+async function stripeRenueva(panel, ana) {
+  const c = comprobador('Stripe 2 · alta y dos renovaciones');
+  const { ctx, pagina } = await contratar(ana);
+  c.que(pagina.includes('10,00'), 'la página de Stripe no dice el importe');
+  await ctx.close();
+  for (const n of [2, 3]) {
+    await avanzar(ana, (await finDePeriodo(ana)) + COBRADA);
+    c.que(await hasta(() => anualidades(ana) === `${n}|true|0`), `tras la renovación ${n - 1}: anualidades ${anualidades(ana)}`);
+  }
+  c.que(pagosDe(ana) === Array(3).fill('pagado:1000:0').join(','), `pagos ${pagosDe(ana)}`);
+  c.que((await cobradas(ana)) === 3, `${await cobradas(ana)} facturas cobradas en Stripe`);
+  c.que(correosDe(ana) === 'cuota_alta,cuota_renovacion,cuota_renovacion', `correos ${correosDe(ana)}`);
+
+  const pg = await abrir(panel, `${RUTA_PANEL}/socios/${socioDe(ana)}`, '.area-admin-suscripcion');
+  await pg.click('.area-admin-suscripcion button:has-text("Resincronizar")');
+  await pg.waitForSelector('.area-admin-suscripcion >> text=Todo estaba al día.', { timeout: 60000 }).catch(() => c.que(false, 'resincronizar encuentra cambios'));
+  await pg.close();
+
+  // Devolver una parte no toca la anualidad; devolverlo todo la revoca y detiene la renovación (P30).
+  const intento = intentoDe(ana);
+  await stripe('post', '/v1/refunds', { payment_intent: intento, amount: 400 });
+  c.que(await hasta(() => pagosDe(ana).endsWith('reembolsado_parcial:1000:400')), `tras devolver 4 €: ${pagosDe(ana)}`);
+  c.que(anualidades(ana) === '3|true|0' && situacion(ana).startsWith('vigente|active|false'), `el parcial cambió la membresía: ${anualidades(ana)}, ${situacion(ana)}`);
+  await stripe('post', '/v1/refunds', { payment_intent: intento });
+  c.que(await hasta(() => situacion(ana) === 'terminada|canceled|false|reembolso|false'), `tras devolver el resto: ${situacion(ana)}`);
+  c.que(pagosDe(ana).endsWith('reembolsado:1000:1000') && anualidades(ana) === '3|true|1', `reembolso total: ${pagosDe(ana)}, anualidades ${anualidades(ana)}`);
+  c.que((await enStripe(ana)).status === 'canceled', 'la suscripción sigue viva en Stripe');
+  c.fin('tres anualidades contiguas, tres facturas y tres pagos de 10,00 €, un correo por cada uno y nada que resincronizar; el reembolso parcial no cambia la membresía y el total revoca su anualidad y cancela la renovación (US2, US7, P30)');
+}
+
+/** Cambia la tarjeta y cancela en el portal, como la persona, y vuelve a la web. */
+async function enElPortal(pg, cuenta) {
+  await pg.goto(`${base}${RUTA_MEMBRESIA}`, { waitUntil: 'networkidle' });
+  await Promise.all([pg.waitForURL(PAGINA_PORTAL, { timeout: 60000 }), pg.click(`${BLOQUE} button:has-text("${PORTAL}")`)]);
+  const plan = pg.locator(':is([data-test^="overview-active-plan"],[data-testid^="overview-active-plan"])').first();
+  await plan.click({ timeout: 60000 });
+  await pg.getByText('Cambiar método de pago').first().click({ timeout: 30000 });
+  await pg.getByText('Añade un método de pago').last().click({ timeout: 30000 });
+  await escribirTarjeta(pg, cuenta, TARJETA_NUEVA);
+  await pg.click('[data-testid="add-payment-method-confirm-button"]');
+  await pg.click('[data-testid="update-subscription-payment-method-save-button"]', { timeout: 60000 });
+  await pg.click('[data-testid="cancel-subscription-button"]', { timeout: 60000 });
+  await pg.waitForURL(/\/cancel/, { timeout: 30000 });
+  await pg.getByRole('button', { name: 'Cancelar plan' }).last().click({ timeout: 30000 });
+  await pg.waitForURL(/\/confirmed/, { timeout: 60000 });
+  await Promise.all([pg.waitForURL(enLaWeb, { timeout: 60000 }), pg.click('[data-testid="return-url-link"]')]);
+}
+
+async function stripeDiferida(bea) {
+  const c = comprobador('Stripe 3 y 5 · activación diferida y portal');
+  hacerSocio(bea, { inicio: "date_trunc('second', now()) - interval '305 days'" });
+  const fin = Number(psql(`SELECT ceil(extract(epoch FROM a.fin)) FROM anualidades a JOIN socios s ON s.id = a.socio_id WHERE s.cuenta_id = ${bea.id}`));
+  const { ctx, pg, resumen, pagina } = await contratar(bea);
+  c.que(resumen.includes('Hoy0,00 €') && pagina.includes('0,00'), 'no dice que hoy son 0,00 €');
+  c.que((await cobradas(bea)) === 0 && pagosDe(bea) === '', `hoy se cobró algo: ${pagosDe(bea)}`);
+  c.que((await finDePeriodo(bea)) === fin, `el primer cargo no es el fin de la anualidad: ${await finDePeriodo(bea)} y ${fin}`);
+  c.que(correosDe(bea) === 'renovacion_activada', `correos ${correosDe(bea)}`);
+  await avanzar(bea, fin - DIA);
+  c.que((await cobradas(bea)) === 0, 'cobró antes de tiempo');
+  await avanzar(bea, fin + COBRADA);
+  c.que(await hasta(() => anualidades(bea) === '2|true|0' && pagosDe(bea) === 'pagado:1000:0'), `tras el primer cargo: ${anualidades(bea)}, ${pagosDe(bea)}`);
+
+  const tarjeta = async () => (await stripe('get', `/v1/payment_methods/${(await enStripe(bea)).default_payment_method}`)).card.last4;
+  const antes = await tarjeta();
+  await enElPortal(pg, bea);
+  await pg.waitForSelector(BLOQUE, { timeout: 30000 });
+  c.que(await hasta(() => situacion(bea) === 'vigente|active|true|persona|false'), `cancelada en el portal: ${situacion(bea)}`);
+  c.que((await textoDe(pg, '#renovacion')) === 'Renovación desactivada', `al volver dice «${await textoDe(pg, '#renovacion')}»`);
+  c.que(antes === '4242' && (await tarjeta()) === '4444', `tarjeta ${antes} → ${await tarjeta()}`);
+  await ctx.close();
+  await avanzar(bea, (await finDePeriodo(bea)) + COBRADA);
+  c.que(await hasta(() => situacion(bea) === 'terminada|canceled|true|persona|false'), `al acabar: ${situacion(bea)}`);
+  c.que((await cobradas(bea)) === 1, `${await cobradas(bea)} cobros después de cancelar en el portal`);
+  c.fin('hoy 0,00 € y ninguna factura; el primer cargo, en el fin exacto de lo pagado; en el portal cambia la tarjeta y cancela, la web lo enseña al volver y no hay más cargos (US2, US4)');
+}
+
+async function stripeDesactiva(ciro) {
+  const c = comprobador('Stripe 4 · desactivar y reanudar');
+  const { ctx, pg } = await contratar(ciro);
+  await cambiarEnLaWeb(pg, DESACTIVAR, 'Renovación desactivada');
+  c.que(seDetiene(await enStripe(ciro)), 'Stripe la renovaría');
+  await cambiarEnLaWeb(pg, 'Volver a activarla', 'Renovación');
+  c.que(!seDetiene(await enStripe(ciro)), 'Stripe no la ha reanudado');
+  const aceptaciones = psql(`SELECT count(*) FROM aceptaciones_renovacion WHERE cuenta_id = ${ciro.id}`);
+  c.que(aceptaciones === '2', `${aceptaciones} aceptaciones`);
+  await cambiarEnLaWeb(pg, DESACTIVAR, 'Renovación desactivada');
+  await ctx.close();
+  await avanzar(ciro, (await finDePeriodo(ciro)) + COBRADA);
+  c.que(await hasta(() => situacion(ciro) === 'terminada|canceled|true|persona|false'), `al acabar el año: ${situacion(ciro)}`);
+  c.que((await cobradas(ciro)) === 1 && anualidades(ciro) === '1|true|0', `${await cobradas(ciro)} cobros, anualidades ${anualidades(ciro)}`);
+  c.fin('se detiene, se reanuda con otra aceptación guardada y, detenida otra vez, llega el fin del año sin ningún cargo (US3, US4)');
+}
+
+async function stripeImpago(dani) {
+  const c = comprobador('Stripe 6 · cobro fallido');
+  const { ctx } = await contratar(dani);
+  await ctx.close();
+  const usar = async (tarjeta) => {
+    const pm = await stripe('post', `/v1/payment_methods/${tarjeta}/attach`, { customer: dani.cliente });
+    await stripe('post', `/v1/subscriptions/${suscripcionDe(dani)}`, { default_payment_method: pm.id });
+    return pm.id;
+  };
+  await usar('pm_card_chargeCustomerFail');
+  await avanzar(dani, (await finDePeriodo(dani)) + COBRADA);
+  c.que(await hasta(() => situacion(dani).startsWith('vigente|past_due') && pagosDe(dani) === 'pagado:1000:0,fallido:0:0'), `tras fallar: ${situacion(dani)}, ${pagosDe(dani)}`);
+  c.que(incidenciasDe(dani) === 'cobro_fallido:abierta' && correosDe(dani) === 'cuota_alta,cobro_fallido', `incidencias ${incidenciasDe(dani)}, correos ${correosDe(dani)}`);
+  c.que(anualidades(dani) === '1|true|0', `un cobro fallido concedió algo: ${anualidades(dani)}`);
+  const buena = await usar('pm_card_visa');
+  const [abierta] = (await facturas(dani)).filter((f) => f.status === 'open');
+  await stripe('post', `/v1/invoices/${abierta.id}/pay`, { payment_method: buena });
+  c.que(await hasta(() => anualidades(dani) === '2|true|0' && situacion(dani).startsWith('vigente|active|false')), `tras pagar: ${anualidades(dani)}, ${situacion(dani)}`);
+  c.que(pagosDe(dani) === 'pagado:1000:0,pagado:1000:0' && incidenciasDe(dani) === 'cobro_fallido:resuelta', `pagos ${pagosDe(dani)}, incidencias ${incidenciasDe(dani)}`);
+  c.fin('el fallo no concede nada, abre una incidencia y avisa por correo; al pagarse la misma factura, el mismo pago queda cobrado con el periodo facturado y la incidencia se resuelve (US5)');
+}
+
+/** Escritura con la sesión del panel o de la persona, como la hace la página. */
+async function escribirApi(ctx, ruta, data, cookie) {
+  const csrf = (await ctx.cookies()).find((x) => x.name === cookie)?.value ?? '';
+  const r = await ctx.request.post(`${base}${ruta}`, { headers: { Origin: origen, 'X-CSRF-Token': csrf }, data });
+  if (!r.ok()) throw Error(`${ruta}: ${r.status()} ${await r.text()}`);
+}
+
+async function stripeSuspendeYBaja(panel, eva, fran) {
+  const c = comprobador('Stripe 8 · suspensión y baja');
+  const [deEva, deFran] = [await contratar(eva), await contratar(fran)];
+  await deEva.ctx.close();
+  const socio = socioDe(eva);
+  await escribirApi(panel, `/api/admin/area/socios/${socio}/suspender`, { motivo: 'Verificación 016', version: Number(psql(`SELECT version FROM socios WHERE id = ${socio}`)) }, 'penasagra_csrf');
+  await escribirApi(deFran.ctx, '/api/area/yo/baja', { password: PASSWORD }, 'penasagra_socio_csrf');
+  await deFran.ctx.close();
+  for (const [cuenta, motivo] of [[eva, 'suspension'], [fran, 'baja']]) {
+    c.que(await hasta(() => situacion(cuenta) === `terminada|canceled|false|${motivo}|false`), `${motivo}: ${situacion(cuenta)}`);
+    c.que((await enStripe(cuenta)).status === 'canceled', `${motivo}: sigue viva en Stripe`);
+    await avanzar(cuenta, Date.now() / 1000 + 366 * DIA + COBRADA);
+    c.que((await cobradas(cuenta)) === 1, `${motivo}: ${await cobradas(cuenta)} cobros un año después`);
+  }
+  c.que(psql(`SELECT estado || '|' || nombre FROM cuentas WHERE id = ${fran.id}`) === 'baja|', 'la baja no se completó');
+  c.fin('las dos quedan canceladas en Stripe en el momento y un año después no hay ningún cargo (P28, US10)');
+}
+
+async function stripeDisputa(iris) {
+  const c = comprobador('Stripe 7 · disputa');
+  const { ctx } = await contratar(iris, TARJETA_DISPUTADA);
+  await ctx.close();
+  const disputa = () => psql(`SELECT coalesce(disputa_estado, '-') FROM pagos WHERE cuenta_id = ${iris.id}`);
+  c.que(await hasta(() => disputa() === 'needs_response'), `disputa «${disputa()}»`);
+  c.que(incidenciasDe(iris).includes('disputa:abierta') && anualidades(iris) === '1|true|0' && situacion(iris).startsWith('vigente|active|false'), `en disputa: ${incidenciasDe(iris)}, ${anualidades(iris)}, ${situacion(iris)}`);
+  const [abierta] = (await stripe('get', '/v1/disputes', { payment_intent: intentoDe(iris) })).data;
+  await stripe('post', `/v1/disputes/${abierta.id}`, { 'evidence[uncategorized_text]': 'winning_evidence', submit: 'true' });
+  c.que(await hasta(() => disputa() === 'won'), `tras ganarla: «${disputa()}»`);
+  c.que(anualidades(iris) === '1|true|0' && pagosDe(iris) === 'pagado:1000:0', `ganada: ${anualidades(iris)}, ${pagosDe(iris)}`);
+  c.fin('abre una incidencia y no toca la anualidad ni la renovación; al ganarla, el pago vuelve a «Pagado» (US7, P30)');
+}
+
+async function stripeAvisosPerdidos(hugo) {
+  const c = comprobador('Stripe 9 · avisos perdidos');
+  pararEscucha();
+  const alta = intentoDe(hugo);
+  await avanzar(hugo, (await finDePeriodo(hugo)) + COBRADA);
+  await stripe('post', '/v1/refunds', { payment_intent: alta, amount: 300 });
+  c.que(anualidades(hugo) === '1|true|0' && pagosDe(hugo) === 'pagado:1000:0', `sin avisos ya había cambios: ${anualidades(hugo)}, ${pagosDe(hugo)}`);
+  // El año solo ha pasado en el reloj de Stripe: aquí se le dice a la base que también.
+  psql(`UPDATE suscripciones SET periodo_fin = now() - interval '3 hours' WHERE cuenta_id = ${hugo.id}`);
+  const primera = conciliar();
+  const tras = [anualidades(hugo), pagosDe(hugo), incidenciasDe(hugo), correosDe(hugo)].join(' ');
+  c.que(anualidades(hugo) === '2|true|0' && pagosDe(hugo) === 'reembolsado_parcial:1000:300,pagado:1000:0', `tras conciliar: ${tras} («${primera}»)`);
+  const segunda = conciliar();
+  c.que([anualidades(hugo), pagosDe(hugo), incidenciasDe(hugo), correosDe(hugo)].join(' ') === tras, 'la segunda pasada cambia algo');
+  c.que(/Con cambios: 0\. Errores: 0\./.test(segunda), `segunda pasada: «${segunda}»`);
+  c.fin(`\`conciliar-pagos\` recupera la renovación cobrada y la devolución («${primera}»), y repetirla no cambia nada (US9)`);
+}
+
+async function stripeCuota(panel, precios, vigentes) {
+  const c = comprobador('Stripe 8 · cambio de cuota');
+  const antes = vigentes.map((v) => situacion(v));
+  c.que(antes.every((s) => s.startsWith('vigente|active|false')), `no estaban activas: ${antes.join(' ')}`);
+  const cobros = await Promise.all(vigentes.map(cobradas));
+  const aviso = await guardarPlan(panel, '12,00', precios.colaborador.id, precios.colaboradorAnual.id, { confirmar: true });
+  c.que(aviso.startsWith('Plan guardado.'), `al guardar: «${aviso}»`);
+  for (const [i, v] of vigentes.entries()) {
+    c.que(await hasta(() => situacion(v) === 'terminada|canceled|false|cambio_cuota|false'), `${v.nombre}: ${situacion(v)}`);
+    c.que(correosDe(v).endsWith('cuota_cambiada'), `${v.nombre}: correos ${correosDe(v)}`);
+    c.que((await enStripe(v)).status === 'canceled' && (await cobradas(v)) === cobros[i], `${v.nombre}: sigue viva o se cobró algo`);
+  }
+  c.fin(`al pasar de 10,00 € a 12,00 €, las ${vigentes.length} renovaciones aceptadas por el importe anterior se cancelan en Stripe, sin cargos, y se avisa por correo (P29)`);
+}
+
+/** Ni los metadatos ni los registros llevan datos personales o claves (SC-011). */
+async function stripePrivacidad(cuentas) {
+  const c = comprobador('Stripe · privacidad');
+  const personales = (t) => t.includes('@') || t.includes('Prueba Peñasagra');
+  await enParalelo(cuentas.map((cuenta) => async () => {
+    const s = await enStripe(cuenta);
+    c.que(!personales(JSON.stringify(s.metadata)) && s.metadata.cuenta_id === String(cuenta.id), `${cuenta.nombre}: metadatos ${Object.keys(s.metadata)}`);
+  }), 4);
+  const registros = docker(['compose', 'logs', '--no-color', '--since', `${Math.ceil((Date.now() - inicioReloj) / 1000)}s`, 'api']);
+  const hallados = [['un correo', '@example.test'], ['un nombre', 'Prueba Peñasagra'], ['una clave', /\b(?:sk|rk|whsec)_\w{8}/], ['el portal', 'billing.stripe.com/p/']].filter(([, t]) => (t instanceof RegExp ? t.test(registros) : registros.includes(t)));
+  c.que(registros.length > 0 && !hallados.length, `los registros de la API llevan ${hallados.map(([n]) => n).join(', ') || 'nada'}`);
+  c.fin(`los metadatos de ${cuentas.length} suscripciones solo llevan números internos, y los registros de la API no tienen correos, nombres, claves ni direcciones del portal`);
+}
+
+const inicioReloj = Date.now();
+
+async function nivelStripe() {
+  if (!ADMIN || !process.env.ADMIN_PASSWORD) throw Error('faltan ADMIN_USUARIO y ADMIN_PASSWORD (el administrador de la verificación)');
+  comprobarArchivoStripe();
+  const precios = await preciosDePruebas();
+  await medir('API', recrearApiStripe);
+  await iniciarEscucha();
+  ok(`${ARCHIVO_STRIPE} con permisos 600 e ignorado por Git (sin leerlo); la API en «activos_pruebas» y con sus permisos; \`stripe listen\` reenvía ${EVENTOS.split(',').length} tipos de aviso`);
+  psql("UPDATE planes_socio SET visible = true, renovacion_manual = true WHERE codigo = 'base'; UPDATE planes_socio SET visible = false WHERE codigo <> 'base'");
+  const cu = {};
+  for (const n of ['ana', 'bea', 'ciro', 'dani', 'eva', 'fran', 'iris', 'hugo']) cu[n] = await crearCuenta(n);
+  const panel = await contextoPanel();
+  await stripePrecios(panel, precios);
+  const intentar = (nombre, tarea) => async () => tarea().catch((e) => fallo(`Stripe · ${nombre}, interrumpido: ${e.message}`));
+  await medir('recorridos', () =>
+    enParalelo(
+      [
+        intentar('renovaciones', () => stripeRenueva(panel, cu.ana)),
+        intentar('diferida', () => stripeDiferida(cu.bea)),
+        intentar('impago', () => stripeImpago(cu.dani)),
+        intentar('desactivar', () => stripeDesactiva(cu.ciro)),
+        intentar('suspensión y baja', () => stripeSuspendeYBaja(panel, cu.eva, cu.fran)),
+        intentar('disputa', () => stripeDisputa(cu.iris)),
+        intentar('alta de Hugo', async () => (await contratar(cu.hugo)).ctx.close()),
+      ],
+      4,
+    ),
+  );
+  await medir('avisos perdidos', intentar('avisos perdidos', () => stripeAvisosPerdidos(cu.hugo)));
+  await medir('cuota', intentar('cambio de cuota', () => stripeCuota(panel, precios, [cu.dani, cu.iris, cu.hugo])));
+  await intentar('privacidad', () => stripePrivacidad(Object.values(cu)))();
+  await panel.close();
+}
+
+/** Lo que solo deja el nivel 2: relojes, avisos sin pago, auditoría de los planes y procesos. */
+async function limpiarStripe() {
+  pararEscucha();
+  for (const reloj of relojes) await stripe('delete', `/v1/test_helpers/test_clocks/${reloj}`);
+  const nuevos = ['revisar-pagos', 'conciliar-pagos'].filter((p) => !procesosPrevios.has(p));
+  const desde = `${literal(inicioPasada)}::timestamp AT TIME ZONE 'UTC'`;
+  psql(
+    [
+      'BEGIN',
+      `DELETE FROM eventos_stripe WHERE pago_id IS NULL AND recibido_en >= ${desde}`,
+      `DELETE FROM auditoria WHERE entidad = 'plan' AND actor_tipo = 'administrador' AND actor_id = (SELECT id FROM administradores WHERE usuario = ${literal(ADMIN)}) AND creado_en >= ${desde}`,
+      ...(nuevos.length ? [`DELETE FROM procesos WHERE nombre IN (${nuevos.map(literal).join(',')})`] : []),
+      'COMMIT',
+    ].join('; '),
+  );
+  ok(`Stripe: ${relojes.length} relojes de prueba borrados, con sus clientes y suscripciones; 0 cargos reales`);
+}
+
 try {
-  await nivelSimulado();
+  await (CON_STRIPE ? nivelStripe() : nivelSimulado());
   if (erroresJs.length) fallo(`errores de JavaScript: ${[...new Set(erroresJs)].join(' | ')}`);
   else ok('sin errores de JavaScript en las páginas');
-  if (externas.size) fallo(`peticiones a otros orígenes: ${[...externas].join(', ')}`);
+  // En el nivel 2 la persona sale a Stripe: lo que carga su página no es de la web.
+  if (CON_STRIPE) ok('recorrido con Stripe terminado');
+  else if (externas.size) fallo(`peticiones a otros orígenes: ${[...externas].join(', ')}`);
   else ok('ninguna petición del navegador a otro origen');
 } catch (e) {
   fallo(`recorrido interrumpido: ${e.stack ?? e}`);
 } finally {
   await browser.close();
+  if (CON_STRIPE) await limpiarStripe().catch((e) => fallo(`limpieza de Stripe: ${e.message}`));
   try {
     await recrearApi();
     ok('la API vuelve a su configuración anterior');
@@ -786,7 +1317,7 @@ try {
   try {
     const limites = limpiar();
     const mailpit = await limpiarMailpit();
-    const restos = psql(`SELECT count(*) FROM cuentas WHERE correo LIKE ${patron}`);
+    const restos = psql(`SELECT count(*) FROM cuentas WHERE ${DE_LA_PASADA()}`);
     const contador = Number(psql("SELECT valor FROM contadores WHERE nombre = 'socios'"));
     const planes = psql('SELECT json_agg(p ORDER BY id) FROM planes_socio p');
     if (restos !== '0' || contador !== contadorPrevio || planes !== planesPrevios) fallo(`limpieza: ${restos} cuentas, contador ${contador} (antes ${contadorPrevio}), planes ${planes === planesPrevios ? 'iguales' : 'distintos'}`);
