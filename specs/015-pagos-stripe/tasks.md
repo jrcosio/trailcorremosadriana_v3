@@ -566,12 +566,58 @@ motivo.
 **Purpose**: SC-010 y R24. Sin esta fase la feature queda «a falta de la validación en modo de
 pruebas», sin declararla terminada. Nunca se hace un cargo real.
 
-- [ ] T101 Pedir al propietario, sin que comparta nada por el chat:
+- [X] T101 Pedir al propietario, sin que comparta nada por el chat:
   - en su cuenta de Stripe en **modo de pruebas**: dos precios de pago único en euros (Base y Colaborador) y una clave restringida o secreta de pruebas;
   - Stripe CLI instalado, `stripe login` y `stripe listen --forward-to localhost:8080/api/stripe/webhook` en marcha;
   - `.env.stripe-pruebas` en la raíz, con permisos 600, con `PAGOS_ACTIVOS=si`, `STRIPE_SECRET_KEY` y `STRIPE_WEBHOOK_SECRET` (el que imprime `stripe listen --print-secret`).
-- [ ] T102 Con el archivo preparado (comprobar solo que existe, sus permisos y `git check-ignore`, sin leerlo): `dc --env-file .env.stripe-pruebas up -d api`; importes de prueba en los planes y sus precios guardados desde el panel, comprobados contra Stripe; `verificar-area-pagos.mjs --stripe` con la tarjeta `4242 4242 4242 4242`: alta, renovación anticipada, abandono y anulación, caducidad (`stripe checkout sessions expire`), aviso repetido (`stripe events resend`) y `revisar-pagos --horas 0` dos veces. Comprobar en Stripe que los metadatos y el cliente no llevan correo ni nombre, y anotar las versiones confirmadas (R1)
-- [ ] T103 Dejarlo como estaba: planes sin importe ni precio, datos de prueba retirados, `api` recreada sin el archivo; anotar los resultados en `docs/ESTADO_PROYECTO.md`. El archivo `.env.stripe-pruebas` es del propietario y no se toca
+  Evidencia (2026-12-22): se usa el *sandbox* de la asociación en Stripe. Nada de lo que sigue pasó por el chat.
+  - Stripe CLI 1.57.0, instalado con Homebrew; `stripe login` hecho por el propietario.
+  - Dos precios de pago único en euros, con los importes de prueba que dio el propietario: «Cuota Base (pruebas)», 10,00 €, y «Cuota Colaborador (pruebas)», 12,00 €. Se crearon con la CLI y llevan esos apodos.
+  - Una clave restringida de pruebas creada por el propietario. La primera que pegó era `rk_live_`: se detectó solo por su prefijo, sin leerla, y la cambió por una `rk_test_`.
+  - `.env.stripe-pruebas`: permisos 600 e ignorado por Git. `PAGOS_ACTIVOS` y el secreto de `stripe listen --print-secret` se escribieron sin mostrarlos, y la clave la pegó el propietario.
+  - `stripe listen` lo lanza y lo para el propio script.
+- [X] T102 Con el archivo preparado (comprobar solo que existe, sus permisos y `git check-ignore`, sin leerlo): `dc --env-file .env.stripe-pruebas up -d api`; importes de prueba en los planes y sus precios guardados desde el panel, comprobados contra Stripe; `verificar-area-pagos.mjs --stripe` con la tarjeta `4242 4242 4242 4242`: alta, renovación anticipada, abandono y anulación, caducidad (`stripe checkout sessions expire`), aviso repetido (`stripe events resend`) y `revisar-pagos --horas 0` dos veces. Comprobar en Stripe que los metadatos y el cliente no llevan correo ni nombre, y anotar las versiones confirmadas (R1)
+  Evidencia (2026-12-22): `verificar-area-pagos.mjs --stripe` **21/21** con la tarjeta 4242, a través de Caddy, con `stripe listen --latest` y la API en `activos_pruebas`.
+  - **Hallazgo**: con la API fijada, Stripe rechazaba la sesión porque ya no admite `payment_method_types`. Ahora se usa `allowed_payment_method_types: ["card"]` en `app/pagos/stripe.py`; `test_pagos_pasarela` y research R1 y R5 están al día.
+  - **Precios** desde el panel, con el editor en «Activos · modo de pruebas»:
+    - el precio de 12,00 € en el plan de 10,00 € se rechaza: «El precio cobra 12,00 € y el plan, 10,00 €.»;
+    - uno inexistente: «No existe ese precio en Stripe.»;
+    - Base 10,00 € y Colaborador 12,00 € se guardan con su precio.
+  - **Alta**:
+    - «Pago confirmado» con el n.º 0001 en 0,1 s desde la vuelta (SC-002);
+    - un pago, una anualidad, un socio, un aviso y un correo de alta;
+    - «Ver recibo» a pay.stripe.com.
+  - **Aviso repetido**: tres `stripe events resend`, respondidos con 200 sin cambiar nada.
+  - **Renovación anticipada**:
+    - encadenada al fin exacto de la anterior, con el mismo número;
+    - llega «Hemos renovado tu cuota»;
+    - un tercer intento da 409 «Ya tienes pagada la cuota hasta el 22/12/2028.».
+  - **Abandono y anulación**:
+    - «Atrás» en Stripe lleva a «Pago no completado»;
+    - «Continuar el pago» abre la misma página de Stripe;
+    - «Anularlo» deja la sesión `expired` en Stripe, y su aviso no cambia el pago anulado.
+  - **Caducidad**: Colaborador 12,00 € y `stripe checkout sessions expire` dejan el pago «Caducado».
+  - **Aviso perdido**: con la escucha parada, `revisar-pagos --horas 0` lo confirma (1 confirmado, 1 recibo). La segunda vez revisa 0.
+  - **Privacidad** en 5 sesiones y 3 clientes:
+    - metadatos solo con `pago_id`, `cuenta_id`, `finalidad` y `plan`, iguales en el cobro;
+    - el cliente se crea sin nombre, teléfono ni dirección, y solo con `cuenta_id`;
+    - el correo que la persona escribe en la página de Stripe lo guarda Stripe en el cliente; la web no lo envía.
+  - **Versiones (R1)**: `stripe` 17.2.0; la API `2026-12-16.endive`, aceptada en todas las llamadas e igual a la de los avisos reenviados (la cuenta tiene por defecto `2025-06-30.basil`); CLI 1.57.0.
+  - **Otras comprobaciones**:
+    - una pasada anterior, sin `--latest` (avisos con `basil`), también salió completa (21/21);
+    - el registro de los 3 contenedores `api` de la pasada tiene 134 líneas, sin claves ni avisos de error;
+    - sin errores de JavaScript en nuestras páginas.
+  - **Pasadas interrumpidas**: cuatro, todas por fallos del propio script, ya corregidos. El campo del correo de Stripe fijo o ausente en el segundo pago, una espera que contaba vueltas en lugar de segundos, la lectura de la página de Stripe antes de pintarse y la versión de los avisos leída del evento guardado. Las cuatro limpiaron sus datos, y las 3 sesiones que dejaron abiertas en Stripe se cerraron con la CLI.
+- [X] T103 Dejarlo como estaba: planes sin importe ni precio, datos de prueba retirados, `api` recreada sin el archivo; anotar los resultados en `docs/ESTADO_PROYECTO.md`. El archivo `.env.stripe-pruebas` es del propietario y no se toca
+  Evidencia (2026-12-22): comprobado aparte, tras la última pasada.
+  - **Planes**: Base y Colaborador sin importe ni precio, en la versión 1.
+  - **Datos de prueba**: 0 cuentas `@example.test`, 0 pagos, 0 avisos, 0 incidencias y 0 socios; el contador de socios en 0.
+  - **Restos de la pasada**: `procesos` solo con «correos», 0 claves en `limites_login`, 0 auditorías de planes y 0 correos de pagos; Mailpit sin mensajes de la pasada.
+  - **Servicios**: la API en «desactivados», sin el archivo; `stripe listen` parado.
+  - **Archivo**: `.env.stripe-pruebas` sin tocar (600).
+  - **En Stripe** (solo el *sandbox*) quedan:
+    - los dos precios de prueba, para otra validación;
+    - los pagos y clientes de prueba, porque los pagos no se pueden borrar.
 
 ---
 

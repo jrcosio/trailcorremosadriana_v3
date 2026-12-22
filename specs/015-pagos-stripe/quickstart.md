@@ -72,8 +72,10 @@ dc up -d                                  # sin Stripe: pagos indisponibles
 ## Nivel 2 · Con Stripe en modo de pruebas (validación obligatoria)
 
 ```bash
-# Terminal 1: reenvía los avisos a la API a través de Caddy
-stripe listen --forward-to localhost:8080/api/stripe/webhook
+# Terminal 1: reenvía a la API, a través de Caddy, los dos avisos del endpoint de producción y en
+# la versión de la API que fija la web (--latest; sin él llegan en la de la cuenta)
+stripe listen --latest --events checkout.session.completed,checkout.session.expired \
+  --forward-to localhost:8080/api/stripe/webhook
 
 # Terminal 2: la API con las variables de pruebas (Compose las interpola en el servicio api)
 dc --env-file .env.stripe-pruebas up -d api
@@ -109,8 +111,11 @@ dc exec api python -c "from app.core.config import get_settings as g; print(g().
    - arrancar la API otra vez sin `.env.stripe-pruebas`;
    - anotar en `research.md` (R1) las versiones confirmadas.
 
-Todo el recorrido lo automatiza `verificar-area-pagos.mjs --stripe` (research R23), que necesita
-`stripe listen` en marcha.
+Todo el recorrido lo automatiza `verificar-area-pagos.mjs --stripe` (research R23). El script lanza
+y para `stripe listen` él mismo, y busca los precios por sus apodos, «Cuota Base (pruebas)» y
+«Cuota Colaborador (pruebas)». También prueba el aviso perdido: con la escucha parada y la vuelta a
+la web interceptada, el pago solo se confirma con `revisar-pagos --horas 0`. La preparación está en
+`docs/desarrollo.md`.
 
 ## Cabeceras, registros y secretos
 

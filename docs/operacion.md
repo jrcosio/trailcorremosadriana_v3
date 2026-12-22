@@ -496,7 +496,8 @@ prefijo, y `deploy.sh` se detiene en el paso 1 diciendo cuáles faltan (nunca su
 cambiarlas: `dc up -d api`. El panel dice en el Resumen y en el editor de cada plan cómo están:
 «Desactivados», «Sin configurar», «Activos · modo de pruebas» o «Activos · modo real».
 
-**Clave restringida** (en Stripe: Desarrolladores → Claves de API → Crear clave restringida).
+**Clave restringida** (en Stripe, en el modo real: Desarrolladores → Claves de API → crear una
+clave → «Crea tu propia integración» → «Permisos personalizados»). Ha de empezar por `rk_live_`.
 Lo que usa la web, y nada más:
 
 | Recurso | Permiso | Para qué |
@@ -526,6 +527,15 @@ apagada, 404.
 pega la referencia de su precio de pago único de Stripe (`price_…`), creado en euros y con el
 mismo importe. Al guardar se comprueba en Stripe; si no cuadra, se dice por qué y no se guarda.
 Un pago ya empezado se cobra con el importe con el que se inició.
+
+**La página de pago de Stripe**:
+
+- Además del formulario de tarjeta, Stripe ofrece Apple Pay, Google Pay y Link. Los tres pagan
+  con tarjeta y al momento; P25 solo excluye los métodos diferidos. Si la asociación no los
+  quiere, se quitan en Stripe, en Configuración → Pagos → Métodos de pago.
+- La primera vez, Stripe pide el correo y lo guarda en su cliente, igual que el nombre del titular
+  de la tarjeta en el cobro. La web no se lo envía: crea el cliente solo con el número interno de
+  la cuenta. La asociación debe saber que Stripe tiene esos datos.
 
 **Pagos pendientes antiguos**: la caducidad de la página de pago es la de Stripe. Para cerrar
 los que se quedaron a medias y completar los recibos que falten:

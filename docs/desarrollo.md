@@ -125,28 +125,48 @@ dc up -d api worker web                    # volver a encenderla
   rechaza), siembra pagos por SQL, firma los avisos con el secreto ficticio y deja los datos y
   la API como estaban.
 - **Con Stripe en modo de pruebas** (la validación obligatoria; nunca un cargo real):
-  1. En el modo de pruebas de la cuenta de Stripe: dos precios de pago único en euros (Base y
-     Colaborador) y una clave secreta o, mejor, restringida de pruebas (`sk_test_…` o
-     `rk_test_…`; permisos en `docs/operacion.md` §17).
-  2. Stripe CLI instalado y con `stripe login`. En otra terminal, y mientras dure la prueba:
+  1. En el modo de pruebas (o un *sandbox*) de la cuenta de Stripe:
+     - dos precios de pago único en euros con los apodos «Cuota Base (pruebas)» y «Cuota
+       Colaborador (pruebas)»; con la CLI, por ejemplo:
+
+       ```bash
+       stripe prices create -d currency=eur -d unit_amount=1000 \
+         -d "product_data[name]=Cuota Base (pruebas)" -d "nickname=Cuota Base (pruebas)"
+       ```
+
+     - una clave restringida de pruebas (`rk_test_…`): «Crea tu propia integración» →
+       «Permisos personalizados», con los permisos de `docs/operacion.md` §17. Ha de empezar por
+       `rk_test_`: una `rk_live_` es del modo real.
+  2. Stripe CLI instalado (`brew install stripe/stripe-cli/stripe`) y con `stripe login`.
+  3. En la raíz, `.env.stripe-pruebas` con permisos 600, ignorado por Git (`.env.*`) y fuera de
+     los contextos de Docker. El secreto de los avisos es el de `stripe listen` en ese equipo,
+     el mismo en cada sesión:
 
      ```bash
-     stripe listen --forward-to localhost:8080/api/stripe/webhook
-     ```
-
-     Muestra el secreto de los avisos de esa sesión (`whsec_…`).
-  3. En la raíz, `.env.stripe-pruebas` con permisos 600 (`chmod 600`), ignorado por Git
-     (`.env.*`) y fuera de los contextos de Docker:
-
-     ```dotenv
-     PAGOS_ACTIVOS=si
-     STRIPE_SECRET_KEY=sk_test_…
-     STRIPE_WEBHOOK_SECRET=whsec_…
+     umask 077 && touch .env.stripe-pruebas && chmod 600 .env.stripe-pruebas
+     printf 'PAGOS_ACTIVOS=si\n' >> .env.stripe-pruebas
+     printf 'STRIPE_WEBHOOK_SECRET=%s\n' "$(stripe listen --print-secret)" >> .env.stripe-pruebas
+     # y, con un editor: STRIPE_SECRET_KEY=rk_test_…
      ```
 
      **Nunca** se muestra en el chat, en capturas ni en registros.
-  4. Recrear solo `api` con esas variables (si hay un `.env` local, se pasan los dos:
-     `--env-file .env --env-file .env.stripe-pruebas`):
+  4. **Automático** (desde `frontend/`):
+
+     ```bash
+     ADMIN_USUARIO=… ADMIN_PASSWORD=… node scripts/verificar-area-pagos.mjs --stripe
+     ```
+
+     Comprueba el archivo sin leerlo y recrea `api` con él. Solo sigue si la API dice
+     `activos_pruebas`. Lanza `stripe listen --latest` con los dos avisos del endpoint de
+     producción y hace el recorrido del nivel 2 de `specs/015-pagos-stripe/quickstart.md`.
+     Al terminar, lo deja todo como estaba y la API, sin el archivo. En Stripe quedan los pagos
+     y clientes de prueba.
+  5. **A mano**: en otra terminal,
+     `stripe listen --latest --events checkout.session.completed,checkout.session.expired
+     --forward-to localhost:8080/api/stripe/webhook`. `--latest` envía los avisos con la versión
+     de la API que fija la web, como el endpoint de producción; sin él llegan con la versión por
+     defecto de la cuenta. Después, recrear `api` con el archivo (con un `.env` local, se pasan
+     los dos: `--env-file .env --env-file .env.stripe-pruebas`):
 
      ```bash
      dc --env-file .env.stripe-pruebas up -d api
@@ -154,12 +174,15 @@ dc up -d api worker web                    # volver a encenderla
      # activos_pruebas
      ```
 
-  5. En el panel, fijar el importe de cada plan y guardar la referencia de su precio de
-     pruebas (se comprueba en Stripe). Pagar con la tarjeta de pruebas `4242 4242 4242 4242`,
-     cualquier fecha futura y cualquier CVC. El recorrido completo está en
-     `specs/015-pagos-stripe/quickstart.md` (nivel 2).
-  6. Al terminar: devolver los planes a como estaban, retirar los datos de prueba y recrear
-     `api` sin `--env-file` (`dc up -d api`).
+     En el panel, fijar el importe de cada plan y guardar la referencia de su precio de pruebas
+     (se comprueba en Stripe). Pagar con la tarjeta de pruebas `4242 4242 4242 4242`, cualquier
+     fecha futura y cualquier CVC. Al terminar: devolver los planes a como estaban, retirar los
+     datos de prueba y recrear `api` sin `--env-file` (`dc up -d api`).
+  6. Lo que se ve en la página de Stripe:
+     - el formulario de tarjeta, más Apple Pay, Google Pay y Link, que también pagan con
+       tarjeta;
+     - la primera vez pide el correo y Stripe lo guarda en su cliente. La web no se lo envía; la
+       segunda vez ya no lo pide.
 
 ## Pruebas
 

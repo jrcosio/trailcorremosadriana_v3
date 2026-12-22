@@ -21,6 +21,17 @@ dejaron la 013 (`specs/013-area-cuentas/research.md`) y la 014
   - nunca la API global (`stripe.api_key`): la clave viaja solo dentro del cliente.
 - **Revisión**: las dos versiones se confirman tras la validación en modo de pruebas (R24). Si la
   cuenta de pruebas exige otra versión de API, se cambia la constante y se anota aquí.
+  - **Confirmadas** en la validación con Stripe en modo de pruebas (T102, 2026-12-22):
+    - `stripe` 17.2.0 y la API `2026-12-16.endive`. Stripe la aceptó en todas las llamadas:
+      cliente, sesión de Checkout, consulta con el recibo, caducidad y precio.
+    - Un cambio: con esta API, Stripe ya no admite `payment_method_types` al crear la sesión y
+      pide `allowed_payment_method_types` (R5, paso 3). Las pruebas con el doble no podían
+      detectarlo.
+    - Los avisos llegan con la versión del endpoint, no con la del cliente. La cuenta de pruebas
+      tiene por defecto `2025-06-30.basil`, y `stripe listen --latest` los reenvía con
+      `2026-12-16.endive`, como el endpoint de producción (`docs/operacion.md` §17). El recorrido
+      pasó con las dos versiones.
+    - Stripe CLI 1.57.0.
 - **Razón**: ficha §9 («versión de paquete y de API fijadas tras la prueba en modo de pruebas»).
   Fijar la versión evita que un cambio de la cuenta de Stripe altere los objetos recibidos. Un
   tiempo corto impide que una caída de Stripe bloquee los hilos de la API.
@@ -149,7 +160,9 @@ dejaron la 013 (`specs/013-area-cuentas/research.md`) y la 014
      `crear_cliente(clave="cuenta-<id>-cliente", metadatos={"cuenta_id": id})`, sin correo ni
      nombre. Lo guarda con `UPDATE … WHERE stripe_customer_id IS NULL`.
   3. **`crear_sesion`**, fuera de toda transacción, con:
-     - `mode="payment"`, `payment_method_types=["card"]` (P25) y `locale="es"`;
+     - `mode="payment"`, `allowed_payment_method_types=["card"]` (P25) y `locale="es"`. La
+       validación en modo de pruebas (T102) mostró que, con la API fijada en R1, Stripe ya no
+       admite `payment_method_types` al crear la sesión y pide este parámetro;
      - `line_items=[{price, quantity: 1}]` y `customer`;
      - `client_reference_id=str(pago_id)`;
      - `metadata={"pago_id", "cuenta_id", "finalidad", "plan"}`, repetidos en
@@ -759,6 +772,20 @@ Sin secretos, correos ni datos de tarjeta (FR-061).
   `.env.stripe-pruebas` es del propietario y no se toca.
 - **Sin las credenciales**: la feature queda «a falta de la validación en modo de pruebas» en
   `ESTADO_PROYECTO.md` (ficha §13), sin declararla terminada.
+- **Resultado** (2026-12-22, T101–T103): hecha en el *sandbox* de la asociación, con los
+  importes de prueba que dio el propietario (Base 10,00 € y Colaborador 12,00 €) y una clave
+  restringida de pruebas. `verificar-area-pagos.mjs --stripe` dio **21/21**. El script lanza
+  `stripe listen --latest` y busca los precios por sus apodos. Además del recorrido previsto,
+  comprueba el aviso perdido: con la escucha parada, solo `revisar-pagos` lo confirma. Lo que
+  ha enseñado la prueba real:
+  - el parámetro de «solo tarjeta» cambió con la API fijada (R1 y R5);
+  - los avisos llegan con la versión del endpoint, y `--latest` la iguala a la fijada (R1);
+  - Stripe guarda en su cliente el correo que la persona escribe en su página. La web no se lo
+    envía, y la segunda vez Stripe no lo pide;
+  - la página de Stripe ofrece Apple Pay, Google Pay y Link, que pagan con tarjeta (P25 solo
+    excluye los métodos diferidos).
+
+  Los dos últimos puntos están en `docs/operacion.md` §17.
 
 ## R25. Cambios en BASE_COMUN (mismo commit)
 

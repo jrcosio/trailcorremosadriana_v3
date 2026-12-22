@@ -346,7 +346,7 @@ def test_parametros_de_la_sesion_de_checkout():
     assert options == {"idempotency_key": "pago-abc"}
     assert params == {
         "mode": "payment",
-        "payment_method_types": ["card"],
+        "allowed_payment_method_types": ["card"],
         "locale": "es",
         "line_items": [{"price": "price_9", "quantity": 1}],
         "customer": "cus_9",

@@ -169,8 +169,10 @@ class PasarelaStripe:
     ) -> SesionPago:
         parametros: dict[str, Any] = {
             "mode": "payment",
-            # Solo tarjeta: sin métodos de pago diferidos (P25).
-            "payment_method_types": ["card"],
+            # Solo tarjeta: sin métodos de pago diferidos (P25). Con la API fijada (R1), Stripe ya
+            # no admite `payment_method_types` al crear la sesión (validación en modo de
+            # pruebas, T102).
+            "allowed_payment_method_types": ["card"],
             "locale": "es",
             "line_items": [{"price": precio, "quantity": 1}],
             "customer": cliente,

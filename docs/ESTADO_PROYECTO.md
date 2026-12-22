@@ -98,8 +98,7 @@
       los cinco estados en el resultado y el panel, `/pagos/{id:int}`, la consulta a Stripe
       justificada en el Check VII, `OperacionRechazada` al anular y al comprobar el precio, y el
       cobro expandido sin datos de tarjeta.
-  - `implement` ✅ salvo la validación con Stripe en modo de pruebas (T101–T103, del propietario),
-    por fases:
+  - `implement` ✅, con la validación con Stripe en modo de pruebas (T101–T103) hecha, por fases:
     - base ✅ (T005–T027): SDK `stripe` 17.2.0 (API `2026-12-16.endive`); `PAGOS_ACTIVOS` y las
       dos credenciales como `SecretStr`, solo en `api`, con el validador de producción;
       migración `0013_pagos` con sus restricciones; `app/pagos/` (interfaz, implementación de
@@ -276,6 +275,25 @@
       - T109: la página de resultado dice alta o renovación según lo que pasó al confirmarse, como
         el correo;
       - T110: la ayuda de la nota de una incidencia dice lo que se guarda.
+    - Validación con Stripe en modo de pruebas ✅ (T101–T103, 2026-12-22):
+      - **Preparación**: el *sandbox* de la asociación, con Stripe CLI 1.57.0 y una clave
+        restringida de pruebas. Los precios llevan los importes de prueba que dio el propietario
+        (Base 10,00 € y Colaborador 12,00 €). `.env.stripe-pruebas` tiene permisos 600 y está
+        fuera de Git; nada pasó por el chat. Una primera clave `rk_live_` se detectó por su
+        prefijo y el propietario la cambió.
+      - **Resultado**: `verificar-area-pagos.mjs --stripe` 21/21 con la tarjeta 4242. Pasan los
+        precios desde el panel, el alta, el aviso repetido, la renovación anticipada, el
+        abandono y la anulación, la caducidad, el aviso perdido con `revisar-pagos`, la
+        privacidad en Stripe y las versiones.
+      - **Hallazgo corregido**: con la API fijada, Stripe ya no admite `payment_method_types`;
+        ahora se usa `allowed_payment_method_types`. Las pruebas con el doble no podían verlo.
+      - **Lo aprendido**:
+        - los avisos llegan con la versión del endpoint;
+        - Stripe guarda en su cliente el correo que la persona escribe en su página;
+        - la página ofrece Apple Pay, Google Pay y Link.
+
+        Está anotado en research R1 y R24 y en `docs/operacion.md` §17.
+      - Todo quedó como estaba. En Stripe solo quedan los datos del *sandbox*.
 - **014-membresia-carnet ✅** (rama `014-membresia-carnet`, fusionada en `main` con `--no-ff` el
   2026-12-21, y subida a `origin` el mismo día): planes, anualidades, carnet y verificador. Ciclo
   SDD completo:
@@ -1188,11 +1206,9 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Terminar la **015-pagos-stripe**: US1–US9, el pulido y `converge` están hechos. Falta la
-     validación con Stripe en modo de pruebas (T101–T103), que espera a que el propietario
-     prepare en su cuenta de Stripe (modo de pruebas) dos precios de pago único en euros y una
-     clave, cree `.env.stripe-pruebas` (permisos 600) y deje `stripe listen` en marcha. Después,
-     el cierre (T104): retirar `verificacion015` y fusionar en `main` con `--no-ff`, sin push.
+  1. Cerrar la **015-pagos-stripe** (T104): US1–US9, el pulido, `converge` y la validación con
+     Stripe en modo de pruebas están hechos. Falta retirar `verificacion015` y fusionar en `main`
+     con `--no-ff`, sin push.
   2. El propietario despliega en la MV con `deploy.sh` (`docs/operacion.md` §0). Copia allí como
      `.env` el `.env.produccion` que se le ha entregado en su copia local. El área sigue
      apagada mientras `AREA_ACTIVA` no valga `si`; para encenderla, `docs/operacion.md` §15.
@@ -1495,6 +1511,7 @@
 | 2026-12-21 | 015 | US9 (T085–T090): `test_pagos_configuracion`, `test_admin_planes`, pytest completo, ruff, vitest, typecheck, build, `verificar-area-pagos.mjs`, `verificar-area-membresia.mjs`, `verificar-panel.mjs --comparar capturas/panel-antes-015.json`, `verificar-panel-aa.mjs` y `verificar-rutas.mjs` | 23 pruebas nuevas de configuración y precio, 3 más en planes (87 en los dos archivos); pytest completo **1269 passed** sin avisos; ruff correcto (179 archivos); vitest **831** (6 nuevas de US9 y las de 014 y ortografía adaptadas); typecheck correcto; `index` 304,99 kB (sin cambios), `AreaAdmin` 106,65 kB; navegador **53/53** (US9: «Activos · modo de pruebas» y el rechazo de Stripe con la clave ficticia; «Sin configurar» en el editor y el resumen, el formato avisado junto al campo sin PATCH, «Sin la clave de Stripe no se puede comprobar el precio.» con el foco en el aviso y el plan sin cambios; axe 0 y sin desbordamiento a 360–1440 px) con los datos y la API restaurados; membresía 51/51 (el precio único ya editable); panel 3/3; 96 vistas sin incumplimientos; rutas 89/91 (los 2 fallos conocidos de `/noticias`) |
 | 2026-12-22 | 015 | Pulido (T092–T098): `test_pagos_privacidad`, pytest completo, ruff, vitest, typecheck, build, `verificar-area-pagos.mjs`, `verificar-area-membresia.mjs`, `verificar-area-cuentas.mjs`, `verificar-rutas.mjs`, `verificar-accesibilidad.mjs`, `verificar-panel.mjs --comparar capturas/panel-antes-015.json`, `verificar-panel-aa.mjs`, `verificar-logo.mjs --comparar capturas/logo-antes-015.json`, `verificar-area-worker.mjs`, `verificar-cierre.mjs`, capturas `despues-015`, `despues-015-area` y, con `AREA_ACTIVA=no`, `verificar-rutas`, `verificar-panel --comparar capturas/panel-antes-013.json`, `verificar-logo --comparar capturas/logo-antes-013.json` y `despues-015-apagada`; registro de `api` durante la pasada de pagos, `git grep` e imagen `runtime` | Privacidad: el SDK de Stripe registraba respuestas enteras a nivel INFO/DEBUG → registrador fijo en WARNING; ningún secreto ni dato personal en registros, metadatos, filas ni auditoría. Navegador: pagos **53/53**, membresía 51/51, cuentas 57/57, rutas 89/91 (los 2 fallos conocidos de `/noticias`), axe 0 en 25 rutas y en 96 vistas del panel, sin desbordamiento, panel 3 OK, logotipo 0 px en 90 vistas, worker 5/5, cierre 7/7. Capturas: `despues-015` **44/44 idénticas**; en el área cambian solo el bloque de membresía del inicio, el de cuotas del Resumen, la tarjeta «Pago en línea» del editor y la barra lateral. Área apagada: todo lo de pagos en 404, panel como antes de la 013, logotipo 0 px, 44/44 idénticas a `antes-013`. Registro de 5 contenedores `api` (516 líneas): 0 claves, errores de Stripe con `[oculto]`; Git solo con valores de ejemplo; la imagen sin `tests/`. pytest **1277**, 0 avisos; vitest **831**; `index` 304,99 kB. Una clave de límite que dejó una pasada interrumpida se retiró (`limites_login` vacía) |
 | 2026-12-22 | 015 | `converge` (T099) y sus ajustes (T105–T110): `test_pagos_concurrencia` (también sin el ajuste), `test_admin_pagos`, `test_pagos_configuracion`, `test_pagos_consulta`, `test_pagos_anular`, `test_pagos_checkout`, `test_pagos_webhook`, `test_pagos_discrepancias` y `test_pagos_privacidad`; vitest de pagos; las cuatro pruebas concurrentes 15 veces con el aviso de Pydantic como error | Sin el ajuste T105 las tres pruebas de concurrencia fallan (`UniqueViolation` en `uq_anualidades_pago_id` en la consulta y en la anulación; 201 con la página de un pago sustituido); con él, 3/3. Pagos: **278 passed**; vitest de pagos 114. Concurrentes: 15 de 15 vueltas limpias (antes, una de cada seis con el aviso) |
+| 2026-12-22 | 015 | Validación con Stripe en modo de pruebas (T101–T103): `verificar-area-pagos.mjs --stripe` en el *sandbox* de la asociación con `stripe listen --latest`, registro de los contenedores `api` durante la pasada, estado de la base tras ella, `test_pagos_pasarela`, pytest completo, ruff y `verificar-area-pagos.mjs` (nivel 1) | **21/21** con la tarjeta 4242: precios desde el panel (rechazo de otro importe y de un precio inexistente), alta con «Pago confirmado» y el n.º 0001 en 0,1 s, recibo de Stripe, tres `stripe events resend` sin cambios, renovación encadenada con su correo y el tercer intento en 409, «Atrás», «Continuar el pago» a la misma página, «Anularlo» con la sesión `expired` en Stripe, caducidad por la CLI, aviso perdido confirmado solo por `revisar-pagos` (la segunda, 0 revisados), metadatos y cliente sin datos personales, y la API `2026-12-16.endive` aceptada y en los avisos. Hallazgo: `payment_method_types` ya no se admite → `allowed_payment_method_types`. Registro: 134 líneas, 0 claves, sin errores. Base tras la pasada: planes sin importe ni precio, 0 pagos, cuentas, avisos, socios y claves de límite; la API en «desactivados». pytest **1277**, 0 avisos; ruff correcto; nivel 1 **53/53** |
 
 ## Bloqueos
 
