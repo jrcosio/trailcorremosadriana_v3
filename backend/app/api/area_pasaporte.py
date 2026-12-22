@@ -11,10 +11,8 @@ from sqlalchemy.orm import Session
 
 from app.api.deps import SIN_SESION
 from app.api.deps_area import (
-    VENTANA_HORA,
     area_activa,
-    clave_limite,
-    frenar_si_bloqueado,
+    contar_uso,
     requiere_escritura_verificada,
     requiere_verificada,
 )
@@ -27,7 +25,7 @@ from app.schemas.area_pasaporte import (
     pasaporte_corredor,
 )
 from app.schemas.area_ventajas import ID_MAXIMO
-from app.services import diploma, limites, membresia, pasaporte, vinculos
+from app.services import diploma, membresia, pasaporte, vinculos
 from app.services.membresia import DatoInvalido
 from app.services.sesiones_cuenta import SesionCuentaValida
 
@@ -74,14 +72,6 @@ def puede_enviar(
     return sesion
 
 
-def _contar(db: Session, ambito: str, cuenta_id: int, maximo: int) -> None:
-    """Un intento más en la última hora, valga o no; por encima del máximo, 429 (FR-009, FR-035)."""
-    clave = clave_limite(ambito, cuenta_id)
-    frenar_si_bloqueado(db, clave, maximo, VENTANA_HORA)
-    limites.registrar_fallo(db, clave)
-    db.commit()
-
-
 @router.get("/pasaporte/opciones")
 def opciones(
     sesion: SesionCuentaValida = Depends(puede_solicitar), db: Session = Depends(get_db)
@@ -114,7 +104,7 @@ def solicitar(
     sesion: SesionCuentaValida = Depends(puede_enviar),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    _contar(db, "vinculo", sesion.cuenta_id, ENVIOS_MAX)
+    contar_uso(db, "vinculo", sesion.cuenta_id, ENVIOS_MAX)
     try:
         m = vinculos.solicitar(
             db, sesion.cuenta_id, datos.clasificacion, datos.dorsal, datos.comentario
@@ -134,7 +124,7 @@ def responder(
     sesion: SesionCuentaValida = Depends(puede_enviar),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    _contar(db, "vinculo", sesion.cuenta_id, ENVIOS_MAX)
+    contar_uso(db, "vinculo", sesion.cuenta_id, ENVIOS_MAX)
     m = vinculos.responder(db, sesion.cuenta_id, solicitud_id, datos.respuesta, datos.version)
     db.commit()
     return mi_solicitud(m)
@@ -148,7 +138,7 @@ def descargar_diploma(
 ) -> Response:
     """Lo comprueba todo en cada descarga y no guarda nada (FR-032, FR-035)."""
     p = pasaporte.para_diploma(db, sesion.cuenta_id, vinculo_id)
-    _contar(db, "diploma", sesion.cuenta_id, DESCARGAS_MAX)
+    contar_uso(db, "diploma", sesion.cuenta_id, DESCARGAS_MAX)
     return Response(
         diploma.generar(p),
         media_type="application/pdf",

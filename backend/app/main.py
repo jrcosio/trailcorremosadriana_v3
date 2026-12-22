@@ -16,6 +16,7 @@ from app.api import (
     admin_area_cuentas,
     admin_area_pagos,
     admin_area_planes,
+    admin_area_quedadas,
     admin_area_socios,
     admin_area_ventajas,
     admin_area_vinculos,
@@ -28,10 +29,12 @@ from app.api import (
     admin_noticias,
     admin_reglamento,
     archivos,
+    area_archivos,
     area_cuenta,
     area_membresia,
     area_pagos,
     area_pasaporte,
+    area_quedadas,
     area_ventajas,
     area_verificar,
     clasificaciones,
@@ -180,6 +183,22 @@ ETIQUETAS_AREA = {
     "evidencia": "evidencia de la organización",
     "nota_interna": "nota interna",
     "pasaporte_acceso": "acceso al Pasaporte",
+    # Feature 020: formulario y listados de las quedadas.
+    "titulo": "título",
+    "inicio": "fecha y hora de salida",
+    "limite_inscripcion": "límite de inscripción",
+    "punto_encuentro": "punto de encuentro",
+    "responsable": "responsable",
+    "recorrido": "recorrido",
+    "distancia_km": "distancia",
+    "desnivel_m": "desnivel",
+    "dificultad": "dificultad",
+    "ritmo": "ritmo",
+    "recomendaciones": "recomendaciones",
+    "aforo": "plazas",
+    "audiencia": "quién puede verla",
+    "gpx_id": "track GPX",
+    "pasadas": "pasadas",
 }
 CAMPO_SENCILLO = re.compile(r"[a-z][a-z0-9_]{0,39}")
 ETIQUETAS_POR_RUTA = {
@@ -346,6 +365,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_area_ventajas.router)
     app.include_router(area_pasaporte.router)
     app.include_router(admin_area_vinculos.router)
+    # Feature 020: quedadas, organizadores y archivos privados.
+    app.include_router(area_quedadas.router)
+    app.include_router(area_archivos.router)
+    app.include_router(admin_area_quedadas.router)
     return app
 
 

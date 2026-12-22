@@ -17,10 +17,15 @@ CSP = "default-src 'none'; sandbox"
 NOMBRE_SEGURO = re.compile(r"[^A-Za-z0-9._-]+")
 
 
+def nombre_seguro(nombre: str | None) -> str:
+    """El nombre original sin extensión y en ASCII, para `Content-Disposition`; puede ser vacío."""
+    return NOMBRE_SEGURO.sub("-", (nombre or "").rsplit(".", 1)[0]).strip("-.")[:80]
+
+
 def _disposicion(tipo: str, nombre: str | None, clave: str) -> str:
     if tipo != "application/gpx+xml":
         return "inline"
-    base = NOMBRE_SEGURO.sub("-", (nombre or "").rsplit(".", 1)[0]).strip("-.")[:80]
+    base = nombre_seguro(nombre)
     return f'attachment; filename="{base or "recorrido-" + clave[:8]}.gpx"'
 
 

@@ -71,10 +71,12 @@ def cuenta_yo(
     membresia: dict[str, Any],
     renovacion: dict[str, Any] | None,
     pasaporte: dict[str, Any],
+    organizador: bool,
 ) -> dict[str, Any]:
     """`GET /api/area/yo`. Feature 014 (US2): `membresia` según el esquema Membresia, calculada
     en la misma petición (FR-003). Feature 016 (FR-021): `renovacion`, o nulo si no la hay. Feature
-    019 (R17): `pasaporte`, si está abierto y cuántas solicitudes esperan su respuesta."""
+    019 (R17): `pasaporte`, si está abierto y cuántas solicitudes esperan su respuesta. Feature
+    020 (FR-003): `organizador`, si puede organizar quedadas en este momento."""
     verificada = cuenta.verificada
     return {
         "id": cuenta.id,
@@ -97,6 +99,7 @@ def cuenta_yo(
         "membresia": membresia,
         "renovacion": renovacion,
         "pasaporte": pasaporte,
+        "organizador": organizador,
         "puede": {"editar_perfil": verificada, "cambiar_password": verificada},
     }
 

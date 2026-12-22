@@ -4,8 +4,9 @@
 tampoco queda. Los datos son mínimos y nunca llevan correos, contraseñas, huellas ni enlaces.
 """
 
+from dataclasses import dataclass
 from datetime import date, timedelta
-from typing import Any
+from typing import Any, Literal
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -15,6 +16,14 @@ from app.services.fechas import inicio_de_dia
 
 # Quién consta en el panel cuando no lo hizo una persona (feature 016): «Resuelta por el sistema».
 EL_SISTEMA = "el sistema"
+
+
+@dataclass(frozen=True)
+class Actor:
+    """Quién hace algo que pueden hacer un corredor y la administración (feature 020)."""
+
+    tipo: Literal["cuenta", "administrador"]
+    id: int
 
 
 def registrar(

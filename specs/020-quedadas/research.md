@@ -56,8 +56,9 @@ membresía (014), la cola de correo (013 y 017) y el patrón de listado y ficha 
 - **Motivo**: FR-013 y FR-015. La hora se toma **con el bloqueo**: quien esperó en la cola no entra con la hora de
   llegada. Contar evita un contador que pueda desviarse; con decenas de plazas y un índice parcial no cuesta nada.
 - **Orden de las comprobaciones**: existe para esa persona (404) → ya apuntada (situación actual) → cancelada →
-  ya salió → plazo → es socia (403) → queda plaza. Así repetir la orden nunca da error (FR-014), tampoco a quien
-  dejó de ser socio, y el motivo es siempre el mismo que enseña la ficha.
+  ya salió → plazo → queda plaza (409) → es socia (403). Así repetir la orden nunca da error (FR-014), tampoco a
+  quien dejó de ser socio, y el motivo es siempre el mismo que enseña la ficha: primero la situación de la quedada
+  (R8), que es igual para todos, y después lo que depende de la persona.
 - **Por eso** la ruta no usa `requiere_socio`, como decía la ficha: la comprobación vive en el servicio.
 
 ## R7 · Orden de bloqueo

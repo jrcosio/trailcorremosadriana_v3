@@ -14,7 +14,7 @@ from app.api.deps import SIN_SESION, ajustes, comprobar_csrf, comprobar_origen
 from app.core.config import Settings
 from app.core.db import get_db
 from app.core.seguridad import huella
-from app.services import limites, membresia, sesiones_cuenta
+from app.services import designaciones, limites, membresia, sesiones_cuenta
 from app.services.sesiones_cuenta import SesionCuentaValida
 
 COOKIE_CUENTA = "penasagra_socio"
@@ -48,6 +48,14 @@ def frenar_si_bloqueado(db: Session, clave: str, maximo: int, ventana: timedelta
         raise HTTPException(
             status_code=429, detail=DEMASIADOS_INTENTOS, headers={"Retry-After": str(espera)}
         )
+
+
+def contar_uso(db: Session, ambito: str, cuenta_id: int, maximo: int) -> None:
+    """Un intento más de esa cuenta en la última hora, valga o no; por encima del máximo, 429."""
+    clave = clave_limite(ambito, cuenta_id)
+    frenar_si_bloqueado(db, clave, maximo, VENTANA_HORA)
+    limites.registrar_fallo(db, clave)
+    db.commit()
 
 
 def area_activa(request: Request) -> None:
@@ -106,6 +114,19 @@ def requiere_escritura_verificada(
 ) -> SesionCuentaValida:
     if not sesion.verificada:
         raise HTTPException(status_code=403, detail=SIN_VERIFICAR)
+    return sesion
+
+
+def requiere_organizador(
+    sesion: SesionCuentaValida = Depends(requiere_escritura_verificada),
+    db: Session = Depends(get_db),
+) -> SesionCuentaValida:
+    """Crear quedadas y subir sus tracks (feature 020, FR-019). Se mira en cada petición (FR-003).
+
+    Lo demás no la usa: una quedada ajena responde 404, no 403, y eso lo decide el servicio (R5).
+    """
+    if not designaciones.vigente(db, sesion.cuenta_id):
+        raise HTTPException(status_code=403, detail=designaciones.SIN_DESIGNACION)
     return sesion
 
 

@@ -32,6 +32,7 @@ from app.schemas.area_membresia import (
     socio_fila,
 )
 from app.schemas.area_pasaporte import resumen_pasaporte
+from app.schemas.area_quedadas import resumen_quedadas
 from app.schemas.area_renovacion import suscripcion_panel
 from app.schemas.area_ventajas import resumen_ventajas
 from app.services import (
@@ -46,6 +47,7 @@ from app.services import (
     lotes,
     membresia,
     pagos,
+    quedadas,
     renovacion,
     ventajas,
     vinculos,
@@ -175,6 +177,10 @@ def resumen(
             ajustes_area.leer(db).pasaporte_acceso,
             vinculos.contar(db, "pendiente"),
             vinculos.contar(db, "en_revision"),
+        ),
+        # Feature 020 (FR-039).
+        "quedadas": resumen_quedadas(
+            quedadas.contar(db, "proximas", ahora), quedadas.contar(db, "sin_organizador", ahora)
         ),
         # Feature 017 · US8 (FR-037–FR-039).
         "avisos": resumen_avisos(

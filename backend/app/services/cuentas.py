@@ -813,6 +813,9 @@ def dar_de_baja(db: Session, cuenta: Cuenta, password: str, motivo: str | None =
 
     Feature 019 (FR-046): se borran sus solicitudes y vinculaciones del Pasaporte, que la unen a un
     nombre publicado. La clasificación no cambia y sus filas quedan libres.
+
+    Feature 020 (FR-050): termina su designación de organizador, libera sus plazas en quedadas
+    próximas y deja de constar como responsable de las que organizó.
     """
     motivo_n = comprobar_baja(cuenta, password, motivo)
     ahora = _ahora()
@@ -840,9 +843,10 @@ def dar_de_baja(db: Session, cuenta: Cuenta, password: str, motivo: str | None =
     )
     _revocar_carnet_por_baja(db, cuenta.id, ahora)
     # Importación local, como en `_revocar_carnet_por_baja`: `vinculos` usa `membresia`.
-    from app.services import vinculos
+    from app.services import quedadas, vinculos
 
     vinculos.borrar_de_cuenta(db, cuenta.id)
+    quedadas.por_baja(db, cuenta.id, ahora)
 
 
 def _revocar_carnet_por_baja(db: Session, cuenta_id: int, ahora: datetime) -> None:

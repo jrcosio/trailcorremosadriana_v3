@@ -28,6 +28,7 @@ from app.pagos.pasarela import PasarelaNoDisponible
 from app.services import (
     administradores,
     archivos,
+    archivos_privados,
     avisos,
     clasificaciones,
     conciliacion,
@@ -49,6 +50,12 @@ from app.services.cuentas import DatoInvalido
 from app.storage import Almacenamiento, crear_almacenamiento
 
 OK, ERROR, INVALIDO = 0, 1, 2
+
+# Qué limpia cada orden y cómo lo llama. Los públicos y los privados no se mezclan (020, FR-046).
+LIMPIEZAS = {
+    "limpiar-archivos": (archivos, "sin referencias"),
+    "limpiar-privados": (archivos_privados, "privados sin usar"),
+}
 
 
 def _horas(valor: str) -> int:
@@ -106,19 +113,28 @@ def _parser() -> argparse.ArgumentParser:
     clas.add_argument(
         "--sustituir", action="store_true", help="Sustituye una clasificación existente"
     )
-    lim = sub.add_parser(
-        "limpiar-archivos",
-        help="Lista los archivos subidos sin referencias (y los borra con --borrar)",
-    )
-    lim.add_argument(
-        "--horas",
-        type=_horas,
-        default=24,
-        help="Antigüedad mínima en horas (por defecto 24; mínimo 1)",
-    )
-    lim.add_argument(
-        "--borrar", action="store_true", help="Elimina los archivos listados (pide confirmación)"
-    )
+    for orden, ayuda in (
+        (
+            "limpiar-archivos",
+            "Lista los archivos subidos sin referencias (y los borra con --borrar)",
+        ),
+        (
+            "limpiar-privados",
+            "Lista los tracks subidos que no se llegaron a guardar (y los borra con --borrar)",
+        ),
+    ):
+        lim = sub.add_parser(orden, help=ayuda)
+        lim.add_argument(
+            "--horas",
+            type=_horas,
+            default=24,
+            help="Antigüedad mínima en horas (por defecto 24; mínimo 1)",
+        )
+        lim.add_argument(
+            "--borrar",
+            action="store_true",
+            help="Elimina los archivos listados (pide confirmación)",
+        )
     imp = sub.add_parser(
         "importar-inicial", help="Importa los datos aprobados en las partes vacías"
     )
@@ -479,23 +495,24 @@ def main(
                     args.sustituir,
                 )
                 decir(f"Clasificación {accion}: {n} participantes.")
-            elif args.orden == "limpiar-archivos":
-                lista = archivos.huerfanos(db, args.horas)
+            elif args.orden in LIMPIEZAS:
+                servicio, cuales = LIMPIEZAS[args.orden]
+                lista = servicio.huerfanos(db, args.horas)
                 if not lista:
-                    decir(f"No hay archivos sin referencias con más de {args.horas} horas.")
+                    decir(f"No hay archivos {cuales} con más de {args.horas} horas.")
                     return OK
                 for a in lista:
                     decir(f"{a.clave}\t{a.tamano} bytes\t{a.creado_en:%Y-%m-%d %H:%M}")
                 total = sum(a.tamano for a in lista)
                 plural = "archivo" if len(lista) == 1 else "archivos"
-                decir(f"{len(lista)} {plural} sin referencias ({total} bytes).")
+                decir(f"{len(lista)} {plural} {cuales} ({total} bytes).")
                 if args.borrar:
                     decir(f"Esto eliminará {len(lista)} {plural}. Escribe BORRAR para continuar:")
                     if entrada.readline().strip() != "BORRAR":
                         decir("Cancelado. No se ha borrado nada.")
                         return ERROR
                     almacen = almacenamiento or crear_almacenamiento(get_settings())
-                    n = archivos.borrar_huerfanos(db, almacen, lista)
+                    n = servicio.borrar_huerfanos(db, almacen, lista)
                     decir(f"{n} {'archivo eliminado' if n == 1 else 'archivos eliminados'}.")
             elif args.orden == "listar-admins":
                 cuentas = administradores.listar(db)

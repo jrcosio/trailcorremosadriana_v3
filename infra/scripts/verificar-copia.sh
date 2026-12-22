@@ -2,7 +2,8 @@
 # Verifica de extremo a extremo una copia de seguridad (feature 011, FR-008):
 #   1. huellas de la base (una por tabla) y de los archivos locales;
 #   2. backup.sh;
-#   3. cambio controlado: se modifica el teléfono de contacto y se borra un archivo subido;
+#   3. cambio controlado: se modifica el teléfono de contacto y se borran un archivo público y otro
+#      privado, si los hay;
 #   4. restore.sh (con la confirmación RESTAURAR);
 #   5. nuevas huellas: deben coincidir con las del paso 1.
 # SOLO para entornos de prueba o ensayo: modifica datos temporalmente y los recupera de la copia.
@@ -41,10 +42,14 @@ media="$(sed -n 's/^Archivos: \(.*\.tgz\) .*/\1/p' "$salida")"
 
 echo "Cambio controlado..."
 docker compose exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tA -c "UPDATE configuracion SET telefono = '\''000000000'\''"' >/dev/null
-archivo="$(docker compose exec -T api sh -c 'ls /data/media | head -1' | tr -d '\r')"
-if [ -n "$archivo" ]; then
-  docker compose exec -T api rm -f "/data/media/$archivo"
-fi
+# Un archivo público y otro privado (feature 020), si los hay: los dos tienen que volver.
+borrados="$(docker compose exec -T api sh -c '
+  for carpeta in /data/media /data/media/privado; do
+    [ -d "$carpeta" ] || continue
+    archivo="$(find "$carpeta" -maxdepth 1 -type f | sort | head -1)"
+    [ -z "$archivo" ] || { rm -f "$archivo" && echo "$carpeta"; }
+  done' </dev/null | tr -d '\r' | tr '\n' ' ')"
+echo "Borrado un archivo en: ${borrados:-ninguna carpeta (no hay archivos)}"
 huellas > "$despues"
 if cmp -s "$antes" "$despues"; then
   echo "El cambio controlado no ha modificado las huellas." >&2

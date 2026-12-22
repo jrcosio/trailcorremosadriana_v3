@@ -215,7 +215,10 @@ paths:
                 properties:
                   quedadas:
                     type: object
-                    properties: {proximas: {type: integer}, sin_organizador: {type: integer}}
+                    description: Dos indicadores, `proximas` y `sin_organizador`, cada uno con el filtro del listado que da el mismo total
+                    additionalProperties:
+                      type: object
+                      properties: {total: {type: integer}, filtro: {type: object}, listado: {const: quedadas}}
 components:
   parameters:
     limite: {name: limite, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
@@ -297,7 +300,10 @@ components:
     QuedadaEdicion:
       allOf:
         - {$ref: '#/components/schemas/QuedadaEntrada'}
-        - {type: object, required: [version], properties: {version: {type: integer}}}
+        - type: object
+          description: El formulario entero; ningún campo es opcional al editar
+          required: [version, titulo, descripcion, inicio, limite_inscripcion, punto_encuentro, responsable, recorrido, distancia_km, desnivel_m, dificultad, ritmo, recomendaciones, aforo, audiencia, gpx_id]
+          properties: {version: {type: integer}}
     Motivo:
       type: object
       required: [motivo, version]
@@ -322,6 +328,8 @@ components:
               cancelada_en: {type: [string, 'null'], format: date-time}
         confirmadas: {type: integer}
         total: {type: integer}
+        limite: {type: integer}
+        desplazamiento: {type: integer}
     OrganizadorPanel:
       oneOf:
         - {type: 'null', description: La creó el panel}

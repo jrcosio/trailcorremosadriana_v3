@@ -2,6 +2,7 @@
 
 from app.models.administracion import Administrador, LimiteLogin, Sesion
 from app.models.archivos import Archivo
+from app.models.archivos_privados import ArchivoPrivado
 from app.models.auditoria import Auditoria
 from app.models.avisos import AjustesArea, Aviso
 from app.models.base import Base
@@ -16,6 +17,7 @@ from app.models.membresia import Anualidad, Carnet, Contador, PlanSocio, Socio
 from app.models.noticias import Noticia
 from app.models.pagos import EventoStripe, IncidenciaPago, Pago
 from app.models.pasaporte import AclaracionVinculo, SolicitudVinculo, VinculoResultado
+from app.models.quedadas import DesignacionOrganizador, InscripcionQuedada, Quedada
 from app.models.suscripciones import AceptacionRenovacion, Suscripcion
 from app.models.ventajas import FichaColaborador, Ventaja
 
@@ -27,6 +29,7 @@ __all__ = [
     "Album",
     "Anualidad",
     "Archivo",
+    "ArchivoPrivado",
     "Auditoria",
     "Aviso",
     "Base",
@@ -38,6 +41,7 @@ __all__ = [
     "Contador",
     "Correo",
     "Cuenta",
+    "DesignacionOrganizador",
     "Edicion",
     "Entidad",
     "EventoStripe",
@@ -45,11 +49,13 @@ __all__ = [
     "Fotografia",
     "ImportacionCsv",
     "IncidenciaPago",
+    "InscripcionQuedada",
     "LimiteLogin",
     "Noticia",
     "Pago",
     "PlanSocio",
     "Proceso",
+    "Quedada",
     "Resultado",
     "Sesion",
     "SesionCuenta",

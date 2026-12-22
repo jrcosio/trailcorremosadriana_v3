@@ -9,7 +9,15 @@
   (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
   `016-renovacion-automatica`, `017-avisos-vencimiento`, `018-ventajas-colaboradores` y `019-pasaporte`, el 2026-12-22.
-- **Feature activa**: ninguna. La siguiente es la 020-quedadas.
+- **Feature activa**: **020-quedadas** (rama `020-quedadas`, sin subir): entrenamientos y quedadas, inscripción
+  con aforo y archivos privados.
+  - Preparación ✅: rama desde `main` limpio (`58f8464`). Línea base, la del cierre de la 019. Referencias previas en
+    `frontend/capturas/`: `antes-020` (44), `antes-020-area` (48), `logo-antes-020.json` y `panel-antes-020.json`;
+    axe del panel, 0 en 114 vistas. Las verificaciones del panel usan una cuenta temporal `verificacion020`, que se
+    retira en el cierre (T056).
+  - `specify`, `clarify` (sin preguntas), `plan` (R1–R20), `checklist`, `tasks` (56) y `analyze` ✅.
+  - `implement` 🔄: servidor, pantallas del corredor y del panel, y pruebas automáticas. Falta comprobarlo en el
+    navegador.
 - **019-pasaporte ✅** (rama `019-pasaporte`, fusionada en `main` con `--no-ff` y subida a `origin` el
   2026-12-22):
   vinculación revisada de resultados, historial deportivo y diploma. Ciclo SDD completo:

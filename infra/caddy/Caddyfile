@@ -34,7 +34,8 @@ import /etc/caddy/sitios/*.caddy
 	import cabeceras_seguridad
 
 	# Subidas: cuerpo máximo 11 MB (la API limita a 10 MB por archivo).
-	@subida path /api/upload
+	# Feature 020: los archivos privados (el track de una quedada) llevan el mismo máximo.
+	@subida path /api/upload /api/area/archivos /api/admin/area/archivos
 	request_body @subida {
 		max_size 11MB
 	}
@@ -141,6 +142,14 @@ import /etc/caddy/sitios/*.caddy
 		}
 		header @area Referrer-Policy "no-referrer"
 		rewrite @area /area-penasagra/index.html
+		# Feature 020 (research R17): la agenda y, por su identificador, cada quedada y su editor. Solo
+		# esas formas; que se sirva el HTML no dice que la quedada exista: eso lo pregunta la pantalla.
+		@area_quedadas {
+			path_regexp ^/area-penasagra/entrenamientos(/nueva|/[1-9][0-9]{0,9}(/editar)?)?/?$
+			expression `{env.AREA_ACTIVA} == "si"`
+		}
+		header @area_quedadas Referrer-Policy "no-referrer"
+		rewrite @area_quedadas /area-penasagra/index.html
 		@area_apagada {
 			path /area-penasagra /area-penasagra/*
 			not expression `{env.AREA_ACTIVA} == "si"`
