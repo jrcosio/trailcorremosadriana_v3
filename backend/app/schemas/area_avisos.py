@@ -43,6 +43,7 @@ class AjustesEntrada(BaseModel):
     dias_aviso: list[int] | None = Field(default=None, max_length=100)
     aviso_caducidad: bool | None = None
     horas_alerta: int | None = None
+    pasaporte_acceso: str | None = Field(default=None, max_length=20)
     version: int = Field(ge=1)
 
     def cambios(self) -> dict[str, Any]:
@@ -91,6 +92,8 @@ def ajustes_panel(a: AjustesArea) -> dict[str, Any]:
         "dias_aviso": sorted(a.dias_aviso, reverse=True),
         "aviso_caducidad": a.aviso_caducidad,
         "horas_alerta": a.horas_alerta,
+        # Feature 019 (FR-001): quién usa el Pasaporte.
+        "pasaporte_acceso": a.pasaporte_acceso,
         "horario": {
             "desde": f"{horario.DESDE.hour}:{horario.DESDE.minute:02d}",
             "hasta": f"{horario.HASTA.hour}:{horario.HASTA.minute:02d}",

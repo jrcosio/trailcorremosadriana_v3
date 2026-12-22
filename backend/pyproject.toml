@@ -18,6 +18,8 @@ dependencies = [
     # QR del carnet como trazado SVG propio (feature 014, research R11).
     "segno>=1.6.6,<1.7",
     "stripe>=17.2,<17.3",
+    # Diploma en PDF, sin dependencias del sistema (feature 019, research R14).
+    "reportlab>=5.2,<5.3",
 ]
 
 [dependency-groups]
@@ -26,6 +28,8 @@ dev = [
     # Cliente de pruebas de Starlette (sustituye a httpx, obsoleto para TestClient).
     "httpx2==2.16.0",
     "ruff>=0.17,<0.18",
+    # Lee el texto y las propiedades del diploma en las pruebas (feature 019).
+    "pypdf>=6,<8",
 ]
 
 [tool.uv]

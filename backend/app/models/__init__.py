@@ -15,11 +15,13 @@ from app.models.galeria import Album, Fotografia
 from app.models.membresia import Anualidad, Carnet, Contador, PlanSocio, Socio
 from app.models.noticias import Noticia
 from app.models.pagos import EventoStripe, IncidenciaPago, Pago
+from app.models.pasaporte import AclaracionVinculo, SolicitudVinculo, VinculoResultado
 from app.models.suscripciones import AceptacionRenovacion, Suscripcion
 from app.models.ventajas import FichaColaborador, Ventaja
 
 __all__ = [
     "AceptacionRenovacion",
+    "AclaracionVinculo",
     "Administrador",
     "AjustesArea",
     "Album",
@@ -52,7 +54,9 @@ __all__ = [
     "Sesion",
     "SesionCuenta",
     "Socio",
+    "SolicitudVinculo",
     "Suscripcion",
     "TokenCuenta",
     "Ventaja",
+    "VinculoResultado",
 ]

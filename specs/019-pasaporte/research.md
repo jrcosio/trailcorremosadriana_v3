@@ -104,8 +104,9 @@ la membresía (014), los ajustes del área (017) y el patrón de listado y ficha
 
 - **Decisión**: columna `ajustes_area.pasaporte_acceso` (`cerrado`, `cuentas` o `socios`), por defecto
   `cerrado`. `pasaporte.acceso(db, cuenta_id)` devuelve si puede consultar y si puede solicitar.
-  - `socios`: consulta quien tiene o ha tenido una anualidad sin revocar (`membresia.estado` distinto de
-    `sin_membresia`); solicita y responde quien la tiene vigente.
+  - `socios`: consulta quien tiene o ha tenido una anualidad sin revocar (`membresia.estado` `activa`,
+    `caducada` o `suspendida`; `pendiente` es quien aún no ha pagado la primera); solicita y responde quien la
+    tiene vigente.
 - **Motivo**: la ficha §13 lo lleva a `ajustes_area` si la 017 existe, y existe. El valor inicial, en la spec
   («Clarifications»).
 - **`GET /yo/pasaporte`** responde 200 con `acceso` y sin nada más cuando no se puede consultar, para que la
@@ -134,6 +135,8 @@ la membresía (014), los ajustes del área (017) y el patrón de listado y ficha
   importado otra vez con la ficha abierta.
 - **Motivo de rechazo y pregunta**: se guardan en su columna, no en la auditoría. `auditoria.motivo` lo ve
   cualquier administrador en un listado general, y aquí puede llevar datos de otras personas (FR-023).
+- **El dorsal tampoco va a la auditoría**: el registro sobrevive a la baja, y un dorsal lleva a un nombre
+  publicado.
 
 ## R13 · Confirmar y retirar
 

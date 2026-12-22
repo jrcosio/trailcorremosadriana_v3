@@ -55,8 +55,10 @@ from app.services import (
     limites,
     membresia,
     pagos,
+    pasaporte,
     renovacion,
     sesiones_cuenta,
+    vinculos,
 )
 from app.services.sesiones_cuenta import SesionCuentaValida
 
@@ -99,9 +101,13 @@ def estado_sesion(
 ) -> dict:
     """Estado de la sesión de corredor; reemite la cookie CSRF si falta o no corresponde (R1)."""
     s = ajustes(request)
-    pendientes = not s.condiciones_version
+    # Feature 019 (R18): el enlace de las clasificaciones y el destino «Pasaporte» lo necesitan.
+    comun = {
+        "condiciones_pendientes": not s.condiciones_version,
+        "pasaporte": pasaporte.abierto(db),
+    }
     if sesion is None:
-        return {"autenticada": False, "condiciones_pendientes": pendientes}
+        return {"autenticada": False, **comun}
     actual = request.cookies.get(COOKIE_CSRF_CUENTA) or ""
     if not actual or not huellas_iguales(huella(actual), sesion.csrf_hash):
         csrf = sesiones_cuenta.renovar_csrf(db, sesion.sesion_id)
@@ -110,7 +116,7 @@ def estado_sesion(
     return {
         "autenticada": True,
         "cuenta": {"nombre": sesion.nombre, "verificada": sesion.verificada},
-        "condiciones_pendientes": pendientes,
+        **comun,
     }
 
 
@@ -315,13 +321,20 @@ def yo(
 
 def _yo(db: Session, cuenta: Cuenta) -> dict:
     """`cuenta_yo` con la membresía calculada ahora (feature 014, US2), el pago abierto (015) y la
-    renovación, si hay algo que mostrar (016)."""
+    renovación, si hay algo que mostrar (016). Feature 019 (R17): las solicitudes del Pasaporte que
+    esperan una respuesta que puede dar."""
     e = membresia.estado(db, cuenta.id)
     r = renovacion.estado_renovacion(db, cuenta, e)
+    acceso = pasaporte.acceso(db, cuenta.id, membresia.ahora_utc(), e)
+    puede = acceso.solicitar and cuenta.verificada
     return cuenta_yo(
         cuenta,
         membresia_corredor(e, membresia.pago_de_cuota_abierto(db, cuenta.id)),
         renovacion_corredor(r) if r.estado != "ninguna" else None,
+        {
+            "abierto": acceso.abierto,
+            "por_responder": vinculos.por_responder(db, cuenta.id) if puede else 0,
+        },
     )
 
 

@@ -117,6 +117,7 @@ def test_yo_sigue_el_contrato(cliente_cuenta):
         "perfil",
         "membresia",
         "renovacion",
+        "pasaporte",  # feature 019
         "puede",
     }
     assert set(yo["perfil"]) == {
@@ -188,6 +189,7 @@ def test_la_sesion_caduca_a_los_30_dias_aunque_se_use(cliente_cuenta, base_con_c
     assert cliente_cuenta.get("/api/area/sesion").json() == {
         "autenticada": False,
         "condiciones_pendientes": True,
+        "pasaporte": False,
     }
 
 
@@ -209,6 +211,7 @@ def test_estado_de_la_sesion_reemite_el_csrf_si_falta(cliente_cuenta):
         "autenticada": True,
         "cuenta": {"nombre": "Ana", "verificada": True},
         "condiciones_pendientes": True,
+        "pasaporte": False,
     }
     assert "set-cookie" not in r.headers
     cliente_cuenta.cookies.delete("penasagra_socio_csrf")

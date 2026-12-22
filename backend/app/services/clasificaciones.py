@@ -5,12 +5,13 @@ import json
 import math
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, exists, func, insert, select
+from sqlalchemy import ColumnElement, and_, case, delete, exists, func, insert, or_, select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, joinedload
+from sqlalchemy.orm import Session, aliased, joinedload
 
 from app.models import Carrera, CarreraEdicion, Clasificacion, Edicion, ImportacionCsv, Resultado
 from app.schemas.clasificaciones import ClasificacionEntrada, VistaPreviaEntrada
+from app.services import vinculos
 from app.services.contenido import es_modalidad_solidaria
 from app.services.csv_clasificaciones import CsvNoValido, leer_csv, mapear, texto_busqueda
 from app.services.errores import Conflicto, NoEncontrado
@@ -140,7 +141,17 @@ def _insertar_filas(db: Session, clasificacion_id: int, filas: list[dict]) -> No
     )
 
 
+def _dejar_en_revision(db: Session, c: Clasificacion, causa: str) -> None:
+    """Los resultados vinculados a cuentas esperan otra revisión (feature 019, FR-036).
+
+    En la misma transacción y antes de tocar las filas: sus `id` cambian en cada importación y un
+    dorsal puede pasar a ser de otra persona.
+    """
+    vinculos.invalidar(db, c.id, c.identificador, causa, _ahora())
+
+
 def _sustituir(db: Session, clasificacion: Clasificacion, filas: list[dict], archivo: str) -> None:
+    _dejar_en_revision(db, clasificacion, "sustituida")
     db.execute(delete(Resultado).where(Resultado.clasificacion_id == clasificacion.id))
     _insertar_filas(db, clasificacion.id, filas)
     clasificacion.archivo_origen = archivo
@@ -193,6 +204,8 @@ def guardar(db: Session, identificador: str, sesion_id: int, entrada: Clasificac
             db.flush()
         existente.titulo = entrada.title
         existente.publicada = entrada.published
+        if importacion is None and existente.carrera_edicion_id != ficha.id:
+            _dejar_en_revision(db, existente, "cambiada_de_prueba")
         existente.carrera_edicion_id = ficha.id
         if importacion is not None:
             _sustituir(db, existente, importacion.filas, importacion.archivo_origen)
@@ -268,6 +281,7 @@ def borrar(db: Session, identificador: str, version: int) -> None:
     if clasificacion.version != version:
         db.rollback()
         raise Conflicto
+    _dejar_en_revision(db, clasificacion, "borrada")
     db.delete(clasificacion)
     db.commit()
 
@@ -346,6 +360,39 @@ def _podio(db: Session, de_esta, categoria: str, sexo: str, con_sexo: bool, ids:
         ranking.c.puesto <= 3, ranking.c.id.in_(ids)
     )
     return {fila_id: p for fila_id, p in db.execute(consulta)}
+
+
+def puesto_categoria_sql() -> ColumnElement[int | None]:
+    """Puesto de cada `Resultado` en su categoría, con las reglas del podio (feature 019, R8).
+
+    Es el `rank` de `_podio` para una sola fila: uno más que cuántas de su clasificación, categoría
+    y sexo llegaron antes. Los empates comparten puesto. Nulo sin puesto o sin categoría, o sin sexo
+    en una clasificación que lo distingue: ahí no entra en ningún podio (P12).
+    """
+    otra, con_sexo = aliased(Resultado), aliased(Resultado)
+    antes = (
+        select(func.count())
+        .where(
+            otra.clasificacion_id == Resultado.clasificacion_id,
+            otra.categoria == Resultado.categoria,
+            otra.sexo == Resultado.sexo,
+            otra.posicion < Resultado.posicion,
+        )
+        .correlate(Resultado)
+        .scalar_subquery()
+    )
+    distingue_sexo = (
+        select(con_sexo.id)
+        .where(con_sexo.clasificacion_id == Resultado.clasificacion_id, con_sexo.sexo != "")
+        .correlate(Resultado)
+        .exists()
+    )
+    fuera = or_(
+        Resultado.posicion.is_(None),
+        Resultado.categoria == "",
+        and_(Resultado.sexo == "", distingue_sexo),
+    )
+    return case((fuera, None), else_=antes + 1)
 
 
 def consultar(

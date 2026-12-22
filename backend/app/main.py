@@ -18,6 +18,7 @@ from app.api import (
     admin_area_planes,
     admin_area_socios,
     admin_area_ventajas,
+    admin_area_vinculos,
     admin_carreras,
     admin_clasificaciones,
     admin_contacto,
@@ -30,6 +31,7 @@ from app.api import (
     area_cuenta,
     area_membresia,
     area_pagos,
+    area_pasaporte,
     area_ventajas,
     area_verificar,
     clasificaciones,
@@ -167,6 +169,17 @@ ETIQUETAS_AREA = {
     "dias_aviso": "días de aviso",
     "aviso_caducidad": "aviso de caducidad",
     "horas_alerta": "horas para la alerta",
+    # Feature 019: solicitudes del Pasaporte, su revisión y su ajuste.
+    "clasificacion": "prueba",
+    "dorsal": "dorsal",
+    "comentario": "información para la revisión",
+    "respuesta": "respuesta",
+    "situacion": "situación",
+    "decision": "decisión",
+    "resultado_id": "fila de la clasificación",
+    "evidencia": "evidencia de la organización",
+    "nota_interna": "nota interna",
+    "pasaporte_acceso": "acceso al Pasaporte",
 }
 CAMPO_SENCILLO = re.compile(r"[a-z][a-z0-9_]{0,39}")
 ETIQUETAS_POR_RUTA = {
@@ -202,6 +215,8 @@ ETIQUETAS_POR_RUTA = {
         "orden": "orden",
         "publicada": "publicada",
     },
+    # Feature 019: ese texto lo lee quien envió la solicitud.
+    "/api/admin/area/vinculos": {"motivo": "texto para el solicitante"},
 }
 
 
@@ -329,6 +344,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Feature 018: ventajas del socio y empresas y ventajas del panel.
     app.include_router(area_ventajas.router)
     app.include_router(admin_area_ventajas.router)
+    app.include_router(area_pasaporte.router)
+    app.include_router(admin_area_vinculos.router)
     return app
 
 

@@ -40,6 +40,8 @@ def test_los_ajustes_del_principio(admin):
         "aviso_caducidad": True,
         "horas_alerta": 3,
         "horario": {"desde": "9:00", "hasta": "21:00"},
+        # Feature 019 (FR-001): el Pasaporte nace cerrado.
+        "pasaporte_acceso": "cerrado",
         "version": 1,
     }
 

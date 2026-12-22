@@ -1,4 +1,7 @@
-"""Ajustes del área que cambia la asociación (feature 017, US7; research R14)."""
+"""Ajustes del área que cambia la asociación (feature 017, US7; research R14).
+
+Feature 019 (R10): quién puede usar el Pasaporte.
+"""
 
 from typing import Any
 
@@ -12,6 +15,7 @@ from app.services.membresia import DatoInvalido, con_bloqueo
 
 DIAS_MIN, DIAS_MAX, DIAS_CUANTOS = 1, 90, 5
 HORAS_MIN, HORAS_MAX = 2, 72
+ACCESOS_PASAPORTE = ("cerrado", "cuentas", "socios")
 
 ERRORES = {
     "dias_aviso": f"Revisa el campo «días de aviso»: números enteros de {DIAS_MIN} a {DIAS_MAX}, "
@@ -19,6 +23,7 @@ ERRORES = {
     "aviso_caducidad": "Revisa el campo «aviso de caducidad».",
     "horas_alerta": f"Revisa el campo «horas para la alerta»: un número entero de {HORAS_MIN} a "
     f"{HORAS_MAX}.",
+    "pasaporte_acceso": "Revisa el campo «acceso al Pasaporte».",
 }
 
 
@@ -37,6 +42,9 @@ def _validar(campo: str, valor: Any) -> Any:
             return valor
     elif campo == "horas_alerta":
         if _entero(valor, HORAS_MIN, HORAS_MAX):
+            return valor
+    elif campo == "pasaporte_acceso":
+        if valor in ACCESOS_PASAPORTE:
             return valor
     elif (
         isinstance(valor, list)
