@@ -331,6 +331,8 @@ sus participantes y liberar una plaza.
   cuenta, sin nombre.
 - **Baja de un organizador**: su designación termina, sus quedadas próximas siguen en pie y se gestionan desde el
   panel, y su nombre desaparece como responsable.
+- **Baja o revocación a la vez que otra operación**: o llega antes y la otra ya no se admite, o llega después y
+  deshace lo que toca. Nunca queda una plaza confirmada en una quedada próxima de una cuenta dada de baja.
 - **Organizador que no es socio**: ve las quedadas que organiza y las abiertas a cuentas; no puede apuntarse a
   ninguna, tampoco a las suyas. No cuenta como inscrito.
 - **Organizador que sí es socio**: puede apuntarse a la suya; entonces ocupa plaza.
@@ -476,7 +478,8 @@ sus participantes y liberar una plaza.
   sesión; las escrituras, además, CSRF y Origin. Una sesión MUST no abrir las rutas de la otra. Con el área
   apagada MUST responder 404.
 - **FR-049**: `GET /api/content` y las demás respuestas públicas MUST no contener quedadas, inscritos,
-  organizadores ni archivos privados.
+  organizadores ni archivos privados. Los registros técnicos y los errores MUST no contener nombres, motivos ni la
+  ubicación interna de un archivo.
 - **FR-050**: La baja de una cuenta MUST terminar su designación, liberar sus plazas próximas, quitar su nombre
   como responsable de las quedadas que organizó y dejar sus inscripciones pasadas sin nombre.
 - **FR-051**: El entorno MUST arrancar sin quedadas ni organizadores: MUST no sembrarse ninguno.
