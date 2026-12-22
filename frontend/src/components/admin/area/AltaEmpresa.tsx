@@ -40,18 +40,18 @@ export function FormularioExistente({ disponibles, elegido, error, enviando, avi
   );
 }
 
-type PropsNueva = { f: EmpresaNueva; errores: Errores<EmpresaNueva>; enviando: boolean; aviso?: AvisoGuardado | null; onCambio: (cambios: Partial<EmpresaNueva>) => void; onEnviar: (e: FormEvent) => void; onRecargar: () => void; onSinSesion: () => void };
+type PropsNueva = { f: EmpresaNueva; errores: Errores<EmpresaNueva>; enviando: boolean; subiendo: boolean; aviso?: AvisoGuardado | null; onCambio: (cambios: Partial<EmpresaNueva>) => void; onSubiendo: (subiendo: boolean) => void; onEnviar: (e: FormEvent) => void; onRecargar: () => void; onSinSesion: () => void };
 
-export function FormularioNueva({ f, errores, enviando, aviso = null, onCambio, onEnviar, onRecargar, onSinSesion }: PropsNueva) {
+export function FormularioNueva({ f, errores, enviando, subiendo, aviso = null, onCambio, onSubiendo, onEnviar, onRecargar, onSinSesion }: PropsNueva) {
   return (
     <section className="admin-card" aria-labelledby="empresa-nueva">
       <h3 id="empresa-nueva">Una empresa nueva</h3>
       <p>Se crea también en «Colaboradores», sin publicar: su logotipo no sale en la web hasta que lo decidas.</p>
       <form className="area-admin-alta-empresa" noValidate onSubmit={onEnviar}>
         <Campo id="empresa-nombre" etiqueta="Nombre" required maxLength={LIMITES.nombre} value={f.nombre} error={errores.nombre} onChange={(e) => onCambio({ nombre: e.target.value })} />
-        <CampoImagen id="empresa-logo" etiqueta="Logotipo" valor={f.logo} error={errores.logo} onCambio={(logo) => onCambio({ logo })} onSinSesion={onSinSesion} />
+        <CampoImagen id="empresa-logo" etiqueta="Logotipo" valor={f.logo} error={errores.logo} onCambio={(logo) => onCambio({ logo })} onSubiendo={onSubiendo} onSinSesion={onSinSesion} />
         <Campo id="empresa-web" etiqueta="Página web" opcional type="url" maxLength={LIMITES.web} placeholder="https://…" value={f.web} error={errores.web} onChange={(e) => onCambio({ web: e.target.value })} />
-        <button type="submit" className="button" disabled={enviando}>
+        <button type="submit" className="button" disabled={enviando || subiendo}>
           <Plus size={16} aria-hidden="true" /> {enviando ? 'Creando…' : 'Crear la empresa'}
         </button>
       </form>
@@ -69,6 +69,7 @@ export default function AltaEmpresa({ onSinSesion }: { onSinSesion: () => void }
   const [f, setF] = useState<EmpresaNueva>({ nombre: '', logo: '', web: '' });
   const [errores, setErrores] = useState<Errores<EmpresaNueva>>({});
   const [enviando, setEnviando] = useState<'existente' | 'nueva' | null>(null);
+  const [subiendo, setSubiendo] = useState(false);
   const [aviso, setAviso] = useState<{ en: 'existente' | 'nueva'; aviso: AvisoGuardado } | null>(null);
 
   async function crear(en: 'existente' | 'nueva', cuerpo: unknown) {
@@ -121,7 +122,7 @@ export default function AltaEmpresa({ onSinSesion }: { onSinSesion: () => void }
         ) : (
           <FormularioExistente disponibles={estado.datos} elegido={elegido} error={sinElegir} enviando={enviando === 'existente'} aviso={avisoDe('existente')} onElegir={setElegido} onEnviar={enviarExistente} onRecargar={cargar} />
         )}
-        <FormularioNueva f={f} errores={errores} enviando={enviando === 'nueva'} aviso={avisoDe('nueva')} onCambio={(c) => setF({ ...f, ...c })} onEnviar={enviarNueva} onRecargar={cargar} onSinSesion={onSinSesion} />
+        <FormularioNueva f={f} errores={errores} enviando={enviando === 'nueva'} subiendo={subiendo} aviso={avisoDe('nueva')} onCambio={(c) => setF((antes) => ({ ...antes, ...c }))} onSubiendo={setSubiendo} onEnviar={enviarNueva} onRecargar={cargar} onSinSesion={onSinSesion} />
       </div>
     </>
   );

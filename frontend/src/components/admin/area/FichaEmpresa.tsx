@@ -10,7 +10,7 @@ import Campo from '@/area/componentes/Campo';
 import Dialogo from '@/area/componentes/Dialogo';
 import { consulta, enviarPanel, type Pagina } from './lib/api';
 import { fechaHora } from './lib/formato';
-import { API_EMPRESAS, API_VENTAJAS, cambiosDe, claseEmpresa, formularioDeEmpresa, LIMITES, RUTA_VENTAJAS, rutaEmpresa, validarEmpresa, type EmpresaPanel, type Errores, type FormularioEmpresa, type VentajaFila } from './lib/ventajas';
+import { API_EMPRESAS, API_VENTAJAS, cambiosDe, claseEmpresa, formularioDeEmpresa, LIMITES, RUTA_VENTAJAS, rutaEmpresa, sinEnviar, validarEmpresa, type EmpresaPanel, type Errores, type FormularioEmpresa, type VentajaFila } from './lib/ventajas';
 import CampoImagen from './CampoImagen';
 import { AvisoGuardar, avisoSinGuardar, Cargando, ErrorCarga, Paginacion, useDatosPanel, type AvisoGuardado } from './comun';
 import { TablaVentajas } from './EmpresasVentajas';
@@ -47,8 +47,10 @@ type PropsVista = {
   f: FormularioEmpresa;
   errores: Errores<FormularioEmpresa>;
   enviando: boolean;
+  subiendo: boolean;
   aviso: AvisoGuardado | null;
   onCambio: (cambios: Partial<FormularioEmpresa>) => void;
+  onSubiendo: (subiendo: boolean) => void;
   onGuardar: (e: FormEvent) => void;
   onRecargar: () => void;
   onArchivar: () => void;
@@ -56,7 +58,7 @@ type PropsVista = {
 };
 
 /** El formulario y, al lado, dónde aparece la empresa: dos decisiones independientes (FR-005). */
-export function VistaFichaEmpresa({ e, f, errores, enviando, aviso, onCambio, onGuardar, onRecargar, onArchivar, onSinSesion }: PropsVista) {
+export function VistaFichaEmpresa({ e, f, errores, enviando, subiendo, aviso, onCambio, onSubiendo, onGuardar, onRecargar, onArchivar, onSinSesion }: PropsVista) {
   const archivada = e.estado === 'archivada';
   return (
     <form className="admin-editor area-admin-editor-plan" noValidate onSubmit={onGuardar}>
@@ -68,7 +70,7 @@ export function VistaFichaEmpresa({ e, f, errores, enviando, aviso, onCambio, on
             <Campo id="empresa-nombre" etiqueta="Nombre" required maxLength={LIMITES.nombre} value={f.nombre} error={errores.nombre} onChange={(ev) => onCambio({ nombre: ev.target.value })} />
             <Campo id="empresa-web" etiqueta="Página web" opcional type="url" maxLength={LIMITES.web} placeholder="https://…" value={f.web} error={errores.web} onChange={(ev) => onCambio({ web: ev.target.value })} />
             <div className="wide">
-              <CampoImagen id="empresa-logo" etiqueta="Logotipo" valor={f.logo} error={errores.logo} onCambio={(logo) => onCambio({ logo })} onSinSesion={onSinSesion} />
+              <CampoImagen id="empresa-logo" etiqueta="Logotipo" valor={f.logo} error={errores.logo} onCambio={(logo) => onCambio({ logo })} onSubiendo={onSubiendo} onSinSesion={onSinSesion} />
             </div>
           </div>
         </section>
@@ -109,7 +111,7 @@ export function VistaFichaEmpresa({ e, f, errores, enviando, aviso, onCambio, on
           </div>
           <input type="checkbox" role="switch" aria-label="Habilitada en el área" aria-describedby="empresa-habilitada-ayuda" disabled={archivada} checked={f.habilitada} onChange={(ev) => onCambio({ habilitada: ev.target.checked })} />
         </label>
-        <button type="submit" className="button" disabled={enviando}>
+        <button type="submit" className="button" disabled={enviando || subiendo}>
           {enviando ? <LoaderCircle className="spin" size={17} aria-hidden="true" /> : <Save size={17} aria-hidden="true" />} {enviando ? 'Guardando…' : 'Guardar cambios'}
         </button>
         <button type="button" className="button secondary" disabled={enviando} onClick={onArchivar}>
@@ -151,6 +153,7 @@ export default function FichaEmpresa({ id, onSinSesion }: { id: string; onSinSes
   const [cambios, setCambios] = useState<Partial<FormularioEmpresa>>({});
   const [errores, setErrores] = useState<Errores<FormularioEmpresa>>({});
   const [enviando, setEnviando] = useState(false);
+  const [subiendo, setSubiendo] = useState(false);
   const [archivando, setArchivando] = useState(false);
   const [aviso, setAviso] = useState<AvisoGuardado | null>(null);
 
@@ -191,7 +194,7 @@ export default function FichaEmpresa({ id, onSinSesion }: { id: string; onSinSes
       document.getElementById(`empresa-${primero}`)?.focus();
       return;
     }
-    void enviar(cambiosDe(f, guardado), 'Empresa guardada.', () => setCambios({}));
+    void enviar(cambiosDe(f, guardado), 'Empresa guardada.', () => setCambios((ahora) => sinEnviar(ahora, cambios)));
   }
 
   function archivar(archivada: boolean) {
@@ -212,11 +215,13 @@ export default function FichaEmpresa({ id, onSinSesion }: { id: string; onSinSes
           f={f}
           errores={errores}
           enviando={enviando}
+          subiendo={subiendo}
           aviso={aviso}
           onCambio={(c) => {
             setCambios((antes) => ({ ...antes, ...c }));
-            if (aviso?.tipo === 'ok') setAviso(null);
+            setAviso((antes) => (antes?.tipo === 'ok' ? null : antes));
           }}
+          onSubiendo={setSubiendo}
           onGuardar={guardar}
           onRecargar={() => {
             setAviso(null);

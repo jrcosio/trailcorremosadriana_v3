@@ -31,11 +31,13 @@ import {
   formularioDeEmpresa,
   formularioDeVentaja,
   pantallaVentajas,
+  sinEnviar,
   urlDeVentajas,
   validarEmpresa,
   validarVentaja,
   VENTAJA_VACIA,
   type EmpresaPanel,
+  type FormularioVentaja,
   type VentajaPanel,
 } from '@/components/admin/area/lib/ventajas';
 import { SECCIONES_AREA } from '@/components/admin/area/secciones';
@@ -114,6 +116,8 @@ describe('directorio del socio (US3, FR-019–FR-022)', () => {
     expect(textoVigencia('2026-12-01', '2026-12-01')).toBe('Solo el 01/12/2026');
     expect(textoVigencia('2026-12-01', null)).toBe('Desde el 01/12/2026, sin fecha de fin');
     expect(enlaceTelefono('+34 600 00-00+00')).toBe('tel:+34600000000');
+    expect(enlaceTelefono('(+34) 942 000 000')).toBe('tel:+34942000000');
+    expect(enlaceTelefono('(942) 00.00.00')).toBe('tel:942000000');
   });
 
   it('agrupa por empresa, con su enlace aparte y sin decir desde qué página se llega', () => {
@@ -256,7 +260,7 @@ describe('panel: listados (US7, FR-027 y FR-028)', () => {
 });
 
 describe('panel: empresas (US1, FR-001–FR-008)', () => {
-  const vista = (e: EmpresaPanel) => renderToStaticMarkup(<VistaFichaEmpresa e={e} f={formularioDeEmpresa(e)} errores={{}} enviando={false} aviso={null} onCambio={nada} onGuardar={nada} onRecargar={nada} onArchivar={nada} onSinSesion={nada} />);
+  const vista = (e: EmpresaPanel) => renderToStaticMarkup(<VistaFichaEmpresa e={e} f={formularioDeEmpresa(e)} errores={{}} enviando={false} subiendo={false} aviso={null} onCambio={nada} onSubiendo={nada} onGuardar={nada} onRecargar={nada} onArchivar={nada} onSinSesion={nada} />);
 
   it('el alta ofrece los colaboradores que faltan y avisa de que la nueva no sale en la web', () => {
     const alta = (elementos: { entidad_id: number; nombre: string; logo: string; publicada_web: boolean }[], total = elementos.length) => renderToStaticMarkup(<FormularioExistente disponibles={{ elementos, total }} elegido="" error={null} enviando={false} onElegir={nada} onEnviar={nada} onRecargar={nada} />);
@@ -264,7 +268,7 @@ describe('panel: empresas (US1, FR-001–FR-008)', () => {
     expect(texto(alta([uno]))).toContain('Colaborador de prueba (sin publicar en la web)');
     expect(texto(alta([uno], 140))).toContain('Se muestran los 1 primeros de 140.');
     expect(texto(alta([]))).toContain('No queda ninguno por añadir.');
-    const nueva = renderToStaticMarkup(<FormularioNueva f={{ nombre: '', logo: '', web: '' }} errores={{ logo: 'Sube el logotipo de la empresa.' }} enviando={false} onCambio={nada} onEnviar={nada} onRecargar={nada} onSinSesion={nada} />);
+    const nueva = renderToStaticMarkup(<FormularioNueva f={{ nombre: '', logo: '', web: '' }} errores={{ logo: 'Sube el logotipo de la empresa.' }} enviando={false} subiendo={false} onCambio={nada} onSubiendo={nada} onEnviar={nada} onRecargar={nada} onSinSesion={nada} />);
     expect(texto(nueva)).toContain('su logotipo no sale en la web hasta que lo decidas');
     expect(nueva).toMatch(/<input id="empresa-logo" type="file" accept="image\/jpeg,image\/png,image\/webp" aria-invalid="true" aria-describedby="empresa-logo-error"/);
   });
@@ -330,14 +334,14 @@ describe('panel: ventajas (US2, FR-011–FR-018)', () => {
   });
 
   it('el editor distingue la modalidad de socio de la empresa y avisa de la imagen', () => {
-    const html = renderToStaticMarkup(<CamposVentaja f={formularioDeVentaja(VENTAJA)} errores={{ condiciones: 'Escribe las condiciones de uso.' }} onCambio={nada} onSinSesion={nada} />);
+    const html = renderToStaticMarkup(<CamposVentaja f={formularioDeVentaja(VENTAJA)} errores={{ condiciones: 'Escribe las condiciones de uso.' }} onCambio={nada} onSubiendo={nada} onSinSesion={nada} />);
     expect(texto(html)).toContain('es una modalidad de socio, no una empresa colaboradora');
     expect(texto(html)).toContain('no pongas el código en la imagen');
     expect(html).toMatch(/<textarea id="ventaja-condiciones"[^>]*aria-invalid="true" aria-describedby="ventaja-condiciones-ayuda ventaja-condiciones-error"/);
   });
 
   it('publicar y despublicar, según cómo está', () => {
-    const columna = (v: VentajaPanel) => renderToStaticMarkup(<PublicacionVentaja v={v} enviando={false} aviso={null} onPublicar={nada} onDespublicar={nada} onRecargar={nada} />);
+    const columna = (v: VentajaPanel) => renderToStaticMarkup(<PublicacionVentaja v={v} enviando={false} subiendo={false} aviso={null} onPublicar={nada} onDespublicar={nada} onRecargar={nada} />);
     expect(columna(VENTAJA)).toContain('Guardar y publicar');
     expect(texto(columna(VENTAJA))).toContain('Aún no está publicada. Es para todos los socios.');
     const visible = columna({ ...VENTAJA, publicada: true, estado: 'visible', estado_texto: 'Visible', motivo: null, modalidad: { codigo: 'base', nombre: 'Base' } });
@@ -357,6 +361,20 @@ describe('panel: ventajas (US2, FR-011–FR-018)', () => {
 });
 
 describe('panel: guardar y auditoría', () => {
+  it('al guardar solo se descarta lo enviado: lo escrito entre medias sigue pendiente', () => {
+    const enviados: Partial<FormularioVentaja> = { titulo: 'Uno', condiciones: 'Las primeras' };
+    expect(sinEnviar({ titulo: 'Uno', condiciones: 'Corregidas', codigo: 'NUEVO' }, enviados)).toEqual({ condiciones: 'Corregidas', codigo: 'NUEVO' });
+    expect(sinEnviar(enviados, enviados)).toEqual({});
+  });
+
+  it('con una imagen a medio subir no se puede guardar ni publicar, pero sí despublicar', () => {
+    const botones = (html: string) => [...html.matchAll(/<button[^>]*>/g)].map(([b]) => b.includes('disabled'));
+    const publicacion = (publicada: boolean) => renderToStaticMarkup(<PublicacionVentaja v={{ ...VENTAJA, publicada }} enviando={false} subiendo aviso={null} onPublicar={nada} onDespublicar={nada} onRecargar={nada} />);
+    expect(botones(publicacion(false))).toEqual([true, true]);
+    expect(botones(publicacion(true))).toEqual([true, false]);
+    expect(botones(renderToStaticMarkup(<FormularioNueva f={{ nombre: '', logo: '', web: '' }} errores={{}} enviando={false} subiendo onCambio={nada} onSubiendo={nada} onEnviar={nada} onRecargar={nada} onSinSesion={nada} />))).toEqual([true]);
+  });
+
   it('una imagen rechazada no ofrece subir un PDF ni un GPX; el resto de avisos se respetan', () => {
     expect(errorDeSubida('Sube imágenes JPG, PNG o WebP, documentos PDF o rutas GPX.')).toBe(ERROR_TIPO);
     expect(errorDeSubida('Máximo 10 MB por archivo.')).toBe('Máximo 10 MB por archivo.');

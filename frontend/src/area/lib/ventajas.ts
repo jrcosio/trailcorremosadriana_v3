@@ -51,7 +51,7 @@ export function textoVigencia(desde: string, hasta: string | null): string {
   return desde === hasta ? `Solo el ${diaCorto(desde)}` : `Del ${diaCorto(desde)} al ${diaCorto(hasta)}`;
 }
 
-/** Enlace para llamar: solo las cifras y el «+» inicial. */
+/** Enlace para llamar: solo las cifras, y el «+» si va delante de la primera («(+34) 942…»). */
 export function enlaceTelefono(telefono: string): string {
-  return `tel:${telefono.replace(/(?!^\+)\D/g, '')}`;
+  return `tel:${/^\D*\+/.test(telefono) ? '+' : ''}${telefono.replace(/\D/g, '')}`;
 }

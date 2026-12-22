@@ -287,6 +287,11 @@ export function cambiosDe<F extends Record<string, string | boolean>>(f: F, ante
   return cambios;
 }
 
+/** Lo que se ha escrito mientras se guardaba: al terminar se descarta solo lo que se envió. */
+export function sinEnviar<F extends object>(cambios: Partial<F>, enviados: Partial<F>): Partial<F> {
+  return Object.fromEntries(Object.entries(cambios).filter(([campo, valor]) => valor !== enviados[campo as keyof F])) as Partial<F>;
+}
+
 /** Una ventaja nueva: lo que se ha escrito; lo vacío lo decide la API (el orden, el último). */
 export function cuerpoVentajaNueva(f: FormularioVentaja, empresaId: number): Record<string, unknown> {
   return { empresa_id: empresaId, ...cambiosDe(f, VENTAJA_VACIA) };

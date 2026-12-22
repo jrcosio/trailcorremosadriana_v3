@@ -22,6 +22,7 @@ import {
   rutaEmpresa,
   rutaVentaja,
   validarVentaja,
+  sinEnviar,
   VENTAJA_VACIA,
   type EmpresaPanel,
   type Errores,
@@ -41,9 +42,9 @@ const TIPOS: [TipoBeneficio, string, string][] = [
 const AYUDA_VALOR = 'Los socios lo leen tal como lo escribas.';
 const AYUDA_MODALIDAD = '«Colaborador» es una modalidad de socio, no una empresa colaboradora. Cuenta la de su cuota vigente.';
 
-type PropsCampos = { f: FormularioVentaja; errores: Errores<FormularioVentaja>; nueva?: boolean; onCambio: (cambios: Partial<FormularioVentaja>) => void; onSinSesion: () => void };
+type PropsCampos = { f: FormularioVentaja; errores: Errores<FormularioVentaja>; nueva?: boolean; onCambio: (cambios: Partial<FormularioVentaja>) => void; onSubiendo: (subiendo: boolean) => void; onSinSesion: () => void };
 
-function AreaTexto({ campo, etiqueta, filas, ayuda, opcional = false, f, errores, onCambio }: PropsCampos & { campo: 'descripcion' | 'condiciones'; etiqueta: string; filas: number; ayuda?: string; opcional?: boolean }) {
+function AreaTexto({ campo, etiqueta, filas, ayuda, opcional = false, f, errores, onCambio }: Pick<PropsCampos, 'f' | 'errores' | 'onCambio'> & { campo: 'descripcion' | 'condiciones'; etiqueta: string; filas: number; ayuda?: string; opcional?: boolean }) {
   const id = `ventaja-${campo}`;
   const error = errores[campo];
   return (
@@ -59,7 +60,7 @@ function AreaTexto({ campo, etiqueta, filas, ayuda, opcional = false, f, errores
 }
 
 export function CamposVentaja(props: PropsCampos) {
-  const { f, errores, nueva = false, onCambio, onSinSesion } = props;
+  const { f, errores, nueva = false, onCambio, onSubiendo, onSinSesion } = props;
   const ejemplo = TIPOS.find(([tipo]) => tipo === f.tipo_beneficio)?.[2];
   return (
     <div className="area-admin-columna">
@@ -83,7 +84,7 @@ export function CamposVentaja(props: PropsCampos) {
           <Campo id="ventaja-ambito" etiqueta="Dónde se aplica" opcional maxLength={LIMITES.ambito} placeholder="Ej. Solo en la tienda" value={f.ambito} onChange={(e) => onCambio({ ambito: e.target.value })} />
           <Campo id="ventaja-codigo" etiqueta="Código" opcional autoComplete="off" spellCheck={false} maxLength={LIMITES.codigo} value={f.codigo} ayuda="Solo lo reciben los socios que pueden usar la ventaja." onChange={(e) => onCambio({ codigo: e.target.value })} />
           <div className="wide">
-            <CampoImagen id="ventaja-imagen" etiqueta="Imagen" opcional valor={f.imagen} ayuda="Cualquiera que tenga su dirección puede verla: no pongas el código en la imagen." onCambio={(imagen) => onCambio({ imagen })} onSinSesion={onSinSesion} />
+            <CampoImagen id="ventaja-imagen" etiqueta="Imagen" opcional valor={f.imagen} ayuda="Cualquiera que tenga su dirección puede verla: no pongas el código en la imagen." onCambio={(imagen) => onCambio({ imagen })} onSubiendo={onSubiendo} onSinSesion={onSinSesion} />
           </div>
         </div>
       </section>
@@ -148,6 +149,7 @@ function VentajaNueva({ empresa, onSinSesion }: { empresa: string; onSinSesion: 
   const [f, setF] = useState<FormularioVentaja>(VENTAJA_VACIA);
   const [errores, setErrores] = useState<Errores<FormularioVentaja>>({});
   const [enviando, setEnviando] = useState(false);
+  const [subiendo, setSubiendo] = useState(false);
   const [aviso, setAviso] = useState<AvisoGuardado | null>(null);
   if (estado.tipo !== 'ok') return <SinDatos estado={estado} texto="Cargando la empresa…" onReintentar={cargar} />;
   const e = estado.datos;
@@ -180,11 +182,11 @@ function VentajaNueva({ empresa, onSinSesion }: { empresa: string; onSinSesion: 
         </section>
       ) : (
         <form className="admin-editor area-admin-editor-plan" noValidate onSubmit={(ev) => void crear(ev)}>
-          <CamposVentaja nueva f={f} errores={errores} onCambio={(c) => setF({ ...f, ...c })} onSinSesion={onSinSesion} />
+          <CamposVentaja nueva f={f} errores={errores} onCambio={(c) => setF((antes) => ({ ...antes, ...c }))} onSubiendo={setSubiendo} onSinSesion={onSinSesion} />
           <aside className="admin-card publish-card area-admin-estado">
             <h3>Borrador</h3>
             <p>Se guarda sin publicar. Después podrás ver cómo queda y publicarla.</p>
-            <button type="submit" className="button" disabled={enviando}>
+            <button type="submit" className="button" disabled={enviando || subiendo}>
               <Guardando enviando={enviando} Icono={Save}>
                 Guardar borrador
               </Guardando>
@@ -228,14 +230,14 @@ function Previa({ id, sinGuardar, onSinSesion }: { id: number; sinGuardar: boole
   return <VistaPreviaVentaja previa={estado.datos} sinGuardar={sinGuardar} />;
 }
 
-type PropsPublicacion = { v: VentajaPanel; enviando: boolean; aviso: AvisoGuardado | null; onPublicar: () => void; onDespublicar: () => void; onRecargar: () => void };
+type PropsPublicacion = { v: VentajaPanel; enviando: boolean; subiendo: boolean; aviso: AvisoGuardado | null; onPublicar: () => void; onDespublicar: () => void; onRecargar: () => void };
 
-export function PublicacionVentaja({ v, enviando, aviso, onPublicar, onDespublicar, onRecargar }: PropsPublicacion) {
+export function PublicacionVentaja({ v, enviando, subiendo, aviso, onPublicar, onDespublicar, onRecargar }: PropsPublicacion) {
   return (
     <aside className="admin-card publish-card area-admin-estado">
       <h3>Publicación</h3>
       <EstadoVentajaPanel v={v} />
-      <button type="submit" className="button" disabled={enviando}>
+      <button type="submit" className="button" disabled={enviando || subiendo}>
         <Guardando enviando={enviando} Icono={Save}>
           Guardar cambios
         </Guardando>
@@ -245,7 +247,7 @@ export function PublicacionVentaja({ v, enviando, aviso, onPublicar, onDespublic
           <EyeOff size={17} aria-hidden="true" /> Despublicar
         </button>
       ) : (
-        <button type="button" className="button secondary" disabled={enviando} onClick={onPublicar}>
+        <button type="button" className="button secondary" disabled={enviando || subiendo} onClick={onPublicar}>
           <Eye size={17} aria-hidden="true" /> Guardar y publicar
         </button>
       )}
@@ -261,6 +263,7 @@ function VentajaExistente({ empresa, ventaja, onSinSesion }: { empresa: string; 
   const [cambios, setCambios] = useState<Partial<FormularioVentaja>>({});
   const [errores, setErrores] = useState<Errores<FormularioVentaja>>({});
   const [enviando, setEnviando] = useState(false);
+  const [subiendo, setSubiendo] = useState(false);
   const [aviso, setAviso] = useState<AvisoGuardado | null>(null);
   if (estado.tipo !== 'ok') return <SinDatos estado={estado} texto="Cargando la ventaja…" onReintentar={cargar} />;
   const v = estado.datos;
@@ -286,7 +289,7 @@ function VentajaExistente({ empresa, ventaja, onSinSesion }: { empresa: string; 
     const encontrados = validarVentaja(f, false);
     setErrores(encontrados);
     if (irAlError(encontrados)) setAviso(null);
-    else void enviar(publicar ? { ...pendientes, publicada: true } : pendientes, publicar ? 'Ventaja publicada.' : 'Ventaja guardada.', () => setCambios({}));
+    else void enviar(publicar ? { ...pendientes, publicada: true } : pendientes, publicar ? 'Ventaja publicada.' : 'Ventaja guardada.', () => setCambios((ahora) => sinEnviar(ahora, cambios)));
   }
 
   return (
@@ -307,13 +310,15 @@ function VentajaExistente({ empresa, ventaja, onSinSesion }: { empresa: string; 
             errores={errores}
             onCambio={(c) => {
               setCambios((antes) => ({ ...antes, ...c }));
-              if (aviso?.tipo === 'ok') setAviso(null);
+              setAviso((antes) => (antes?.tipo === 'ok' ? null : antes));
             }}
+            onSubiendo={setSubiendo}
             onSinSesion={onSinSesion}
           />
           <PublicacionVentaja
             v={v}
             enviando={enviando}
+            subiendo={subiendo}
             aviso={aviso}
             onPublicar={() => guardar(true)}
             onDespublicar={() => void enviar({ publicada: false }, 'Ventaja despublicada.')}

@@ -237,6 +237,15 @@ async function recibe(area) {
   if (!r.ok()) throw Error(`/api/area/yo/ventajas responde ${r.status()}`);
   return (await r.json()).empresas.flatMap((e) => e.ventajas.map((v) => v.titulo));
 }
+/** Hace lenta una petición mientras dura `hacer`: así se puede escribir a la vez que sube o guarda. */
+async function conRetardo(pg, patron, hacer) {
+  await pg.route(patron, async (r) => {
+    await new Promise((s) => setTimeout(s, 700));
+    await r.continue();
+  });
+  await hacer();
+  await pg.unroute(patron);
+}
 const GUARDADO = '.area-admin-aviso-accion .success-message';
 async function guardar(pg, boton = 'Guardar cambios') {
   await pg.click(`button:has-text("${boton}")`);
@@ -253,7 +262,8 @@ async function deCeroAlSocio(panel, socio, publicoAntes) {
   if (Number(psql('SELECT count(*) FROM fichas_colaborador')) === 0) c.que((await textoDe(pg, '.admin-empty')).includes('Todavía no hay empresas en el área.'), 'el listado vacío no lo dice');
   await revisar(pg, 'empresas sin ninguna');
 
-  // 1. Alta con errores en su campo y el foco en el primero.
+  // 1. Alta con errores en su campo y el foco en el primero. SC-001: se mide hasta publicar.
+  const desde = Date.now();
   await pg.click('text=Añadir empresa');
   await pg.waitForSelector('#empresa-nombre');
   c.que((await textoDe(pg, '#empresa-existente + *')).length > 0, 'no dice nada de los colaboradores que ya existen');
@@ -270,10 +280,16 @@ async function deCeroAlSocio(panel, socio, publicoAntes) {
   await pg.click('text=Crear la empresa');
   await pg.waitForSelector('#empresa-web-error');
   await revisar(pg, 'alta de empresa con errores');
-  await pg.fill('#empresa-nombre', nombreDe('Alfa'));
-  await pg.fill('#empresa-web', 'https://ficticia.example');
-  await pg.setInputFiles('#empresa-logo', { name: 'logo.png', mimeType: 'image/png', buffer: await pg.screenshot({ clip: { x: 0, y: 0, width: 240, height: 160 } }) });
-  await pg.waitForSelector('.upload-preview');
+  // El logotipo primero y lo demás mientras sube: no se pierde, y hasta que termina no se puede crear.
+  const logo = await pg.screenshot({ clip: { x: 0, y: 0, width: 240, height: 160 } });
+  await conRetardo(pg, '**/api/upload', async () => {
+    await pg.setInputFiles('#empresa-logo', { name: 'logo.png', mimeType: 'image/png', buffer: logo });
+    await pg.fill('#empresa-nombre', nombreDe('Alfa'));
+    await pg.fill('#empresa-web', 'https://ficticia.example');
+    c.que(await pg.isDisabled('button:has-text("Crear la empresa")'), 'se puede crear con el logotipo a medio subir');
+    await pg.waitForSelector('.upload-preview');
+  });
+  c.que((await pg.inputValue('#empresa-nombre')) === nombreDe('Alfa') && (await pg.inputValue('#empresa-web')) === 'https://ficticia.example', 'al subir el logotipo se pierde lo escrito');
   await pg.click('text=Crear la empresa');
   await pg.waitForURL(/\/ventajas\/\d+$/);
   await pg.waitForSelector('#empresa-descripcion');
@@ -290,7 +306,16 @@ async function deCeroAlSocio(panel, socio, publicoAntes) {
   await pg.fill('#empresa-correo', 'contacto@ficticia.example');
   await pg.fill('#empresa-telefono', '600 000 000');
   await pg.check('input[aria-label="Habilitada en el área"]');
+  // Lo que se escribe mientras se guarda sigue pendiente.
+  await conRetardo(pg, '**/api/admin/area/empresas/*', async () => {
+    await pg.click('button:has-text("Guardar cambios")');
+    await pg.fill('#empresa-descripcion', 'Corregida mientras se guardaba.');
+    await pg.waitForSelector(GUARDADO, { timeout: 15000 });
+  });
+  c.que((await pg.inputValue('#empresa-descripcion')) === 'Corregida mientras se guardaba.', 'se pierde lo escrito mientras se guardaba');
+  c.que(psql(`SELECT descripcion FROM fichas_colaborador WHERE id = ${empresa}`) === 'Empresa inventada para la verificación.', 'guarda algo que no se había enviado');
   await guardar(pg);
+  c.que(psql(`SELECT descripcion FROM fichas_colaborador WHERE id = ${empresa}`) === 'Corregida mientras se guardaba.', 'no guarda después lo que quedaba pendiente');
   c.que((await textoDe(pg, '.area-admin-estado .status-pill')) === 'Habilitada', 'no queda habilitada');
   c.que((await contenidoPublico()) === publicoAntes, 'habilitarla cambia /api/content');
   await revisar(pg, 'ficha de empresa');
@@ -323,6 +348,7 @@ async function deCeroAlSocio(panel, socio, publicoAntes) {
   c.que((await textoDe(pg, '.area-admin-vista-previa')).includes('Tienes cambios sin guardar'), 'la vista previa no avisa de lo que falta por guardar');
   await guardar(pg, 'Guardar y publicar');
   c.que((await textoDe(pg, '.publish-card .status-pill')) === 'Visible', 'publicada, no queda visible');
+  const segundos = Math.round((Date.now() - desde) / 1000);
   await pg.waitForFunction(() => document.querySelector('.area-admin-vista-previa')?.textContent.includes('Solo en la tienda ficticia'));
   await revisar(pg, 'editor de ventaja');
   c.que((await recibe(socio)).includes(nombreDe('ventaja')), 'el socio no la recibe');
@@ -346,7 +372,7 @@ async function deCeroAlSocio(panel, socio, publicoAntes) {
   await guardar(pg);
   c.que((await contenidoPublico()) === publicoAntes, 'al retirar el logotipo la web no vuelve a su estado');
   await pg.close();
-  c.fin('los errores van a su campo, la web pública no cambia, el borrador se ve antes de publicar y el socio lo recibe después');
+  c.fin(`de cero a publicada en ${segundos} s sin salir de la sección; los errores van a su campo, la web pública no cambia, el borrador se ve antes de publicar y el socio lo recibe después`);
   return { empresa, ruta };
 }
 

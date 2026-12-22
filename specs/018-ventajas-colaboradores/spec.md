@@ -72,7 +72,7 @@ comprobar que su aparición en la web pública no cambia; repetirlo al revés.
 
 **Acceptance Scenarios**:
 
-1. **Given** un colaborador de la web sin ficha en el área, **When** el administrador lo elige en «Nueva
+1. **Given** un colaborador de la web sin ficha en el área, **When** el administrador lo elige en «Añadir
    empresa» y guarda, **Then** se crea su ficha con su nombre, logotipo y enlace, sin duplicarlo y sin
    habilitar.
 2. **Given** una empresa que no está en la web, **When** la da de alta desde el área con nombre y

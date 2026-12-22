@@ -13,9 +13,20 @@ export const ERROR_TIPO = 'Elige una imagen JPG, PNG o WebP.';
 /** La subida es la de todo el panel y, al rechazar un tipo, ofrece también PDF y GPX: aquí no valen. */
 export const errorDeSubida = (mensaje: string) => (mensaje.includes('GPX') ? ERROR_TIPO : mensaje);
 
-type Props = { id: string; etiqueta: string; valor: string; error?: string | null; ayuda?: ReactNode; opcional?: boolean; onCambio: (url: string) => void; onSinSesion: () => void };
+type Props = {
+  id: string;
+  etiqueta: string;
+  valor: string;
+  error?: string | null;
+  ayuda?: ReactNode;
+  opcional?: boolean;
+  onCambio: (url: string) => void;
+  /** El formulario no se envía con una imagen a medio subir: se guardaría sin ella. */
+  onSubiendo: (subiendo: boolean) => void;
+  onSinSesion: () => void;
+};
 
-export default function CampoImagen({ id, etiqueta, valor, error, ayuda, opcional = false, onCambio, onSinSesion }: Props) {
+export default function CampoImagen({ id, etiqueta, valor, error, ayuda, opcional = false, onCambio, onSubiendo, onSinSesion }: Props) {
   const [subiendo, setSubiendo] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
   const mensaje = fallo ?? error;
@@ -31,10 +42,12 @@ export default function CampoImagen({ id, etiqueta, valor, error, ayuda, opciona
     }
     setFallo(null);
     setSubiendo(true);
+    onSubiendo(true);
     const cuerpo = new FormData();
     cuerpo.set('file', archivo);
     const r = await pedirPanel<{ url: string }>('/api/upload', { method: 'POST', body: cuerpo });
     setSubiendo(false);
+    onSubiendo(false);
     if (r.tipo === 'ok') onCambio(r.datos.url);
     else if (r.tipo === 'sin_sesion') onSinSesion();
     else setFallo('mensaje' in r ? errorDeSubida(r.mensaje) : 'No se ha podido subir la imagen.');
