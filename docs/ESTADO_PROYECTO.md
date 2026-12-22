@@ -5,9 +5,10 @@
 ## Punto de continuidad
 
 - **Estado**: features 001–011 y 013–015 terminadas y fusionadas en `main`. La 013 y la 014 se
-  fusionaron el 2026-12-21 y la 015, el 2026-12-22, sin push. Repositorio publicado en `origin`
-  (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
-  `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21.
+  fusionaron el 2026-12-21 y la 015, el 2026-12-22. Repositorio publicado en `origin` (GitHub)
+  a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
+  `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main` y `015-pagos-stripe`, el
+  2026-12-22.
 - **Siguiente feature**: **016-renovacion-automatica** (suscripción anual, portal de Stripe y
   conciliación), sin empezar.
   - Se lanza como indica el §3 de `docs/socios/ROADMAP.md`, sobre los pagos de la 015.
@@ -19,8 +20,8 @@
     `.env.stripe-pruebas` y los precios de pruebas.
   - `.specify/feature.json` sigue apuntando a `specs/015-pagos-stripe` hasta que
     `/speckit-specify` cree la 016.
-- **015-pagos-stripe ✅** (rama `015-pagos-stripe`, fusionada en `main` con `--no-ff` el
-  2026-12-22, sin push): cuota anual con pago único en Stripe (Checkout, webhook, Mis pagos,
+- **015-pagos-stripe ✅** (rama `015-pagos-stripe`, fusionada en `main` con `--no-ff` y subida a
+  `origin` el 2026-12-22): cuota anual con pago único en Stripe (Checkout, webhook, Mis pagos,
   Cuotas y pagos e incidencias en el panel). Ciclo SDD completo:
   - Preparación: rama creada desde `main` limpio (`2954815`). Línea base: pytest 913, vitest 606,
     ruff (158 archivos), typecheck y build (fragmento principal 303,72 kB). La primera pasada de
@@ -310,7 +311,8 @@
       cascada (1 archivo de prueba queda con `subido_por` vacío), y su contraseña borrada del
       *scratchpad*;
     - la base queda sin cuentas del área, socios ni pagos, como antes de la feature;
-    - 015 ✅ en los dos roadmaps y merge `--no-ff` a `main`, sin push.
+    - 015 ✅ en los dos roadmaps y merge `--no-ff` a `main`. `main` y la rama se subieron a
+      `origin` el mismo día, a petición del propietario.
 - **014-membresia-carnet ✅** (rama `014-membresia-carnet`, fusionada en `main` con `--no-ff` el
   2026-12-21, y subida a `origin` el mismo día): planes, anualidades, carnet y verificador. Ciclo
   SDD completo:
