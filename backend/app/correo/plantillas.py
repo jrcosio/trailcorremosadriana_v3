@@ -287,6 +287,43 @@ def _cobro_fallido(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
 # Dicen fechas y no «quedan 7 días»: un reintento puede salir más tarde.
 
 
+MEDIOS = {"efectivo": "en efectivo", "transferencia": "por transferencia", "bizum": "por Bizum"}
+
+
+def _cuota_registrada(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
+    """La que registra la asociación: ni «pago recibido» ni Mis pagos, donde no figura (P15)."""
+    asunto = "Ya eres socio de la Asociación Peñasagra" if d["alta"] else "Hemos renovado tu cuota"
+    hecho = "tu alta como socio" if d["alta"] else "la renovación de tu cuota anual"
+    if d.get("importe_centimos") is None:
+        pagado = "Es una cortesía de la asociación: no tienes que pagar nada."
+    else:
+        medio = MEDIOS.get(d.get("medio") or "", "")
+        pagado = f"Importe: {importe_en_euros(d['importe_centimos'])} {medio}".rstrip()
+    bloques: list[Bloque] = [
+        _saludo(d),
+        f"La Asociación Peñasagra ha registrado {hecho}.",
+        f"Número de socio: {d['numero']}",
+        f"Modalidad: {d['modalidad']}",
+        f"Vigencia: del {fecha_corta(d['desde'])} al {fecha_corta(d['hasta'])} (hora peninsular)",
+        pagado,
+    ]
+    if d.get("activar"):
+        return asunto, [
+            *bloques,
+            "Tu carnet de socio está en el Área Peñasagra, pero aún no has activado tu cuenta. "
+            "Actívala antes con el enlace del correo de invitación. Si no lo encuentras o ha "
+            "caducado, pide otro con esta misma dirección de correo:",
+            Enlace("Pedir un enlace nuevo", d["activar"]),
+        ]
+    return asunto, [
+        *bloques,
+        "Tu carnet de socio está en el Área Peñasagra:",
+        Enlace("Ver mi carnet", d["carnet"]),
+        "La vigencia de tu cuota está en Mi membresía:",
+        Enlace("Ver mi membresía", d["membresia"]),
+    ]
+
+
 def _vencimiento(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
     fecha = fecha_corta(d["hasta"])
     return f"Tu cuota de socio termina el {fecha}", [
@@ -351,6 +388,7 @@ PLANTILLAS: dict[str, Plantilla] = {
     "renovacion_cancelada": _renovacion_cancelada,
     "cuota_cambiada": _cuota_cambiada,
     "cobro_fallido": _cobro_fallido,
+    "cuota_registrada": _cuota_registrada,
     "vencimiento": _vencimiento,
     "proximo_cargo": _aviso_proximo_cargo,
     "caducada": _caducada,
@@ -394,12 +432,17 @@ def _html(asunto: str, bloques: list[Bloque], pie: list[Bloque]) -> str:
     )
 
 
-def renderizar(plantilla: str, destinatario: str, datos: dict[str, Any]) -> Mensaje:
-    """Construye el mensaje. `PlantillaDesconocida` o `KeyError` si faltan datos."""
+def componer(plantilla: str, datos: dict[str, Any]) -> tuple[str, list[Bloque], list[Bloque]]:
+    """Asunto, bloques y pie. `PlantillaDesconocida`, o `KeyError` si faltan datos."""
     try:
         funcion = PLANTILLAS[plantilla]
     except KeyError:
         raise PlantillaDesconocida(plantilla) from None
     asunto, bloques = funcion(datos)
-    pie = _pie(datos)
+    return asunto, bloques, _pie(datos)
+
+
+def renderizar(plantilla: str, destinatario: str, datos: dict[str, Any]) -> Mensaje:
+    """Construye el mensaje, en texto y en HTML."""
+    asunto, bloques, pie = componer(plantilla, datos)
     return Mensaje(destinatario, asunto, _texto(bloques, pie), _html(asunto, bloques, pie))

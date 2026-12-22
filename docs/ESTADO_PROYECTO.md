@@ -35,7 +35,13 @@
     - **US5 ✅** (T027–T032): `services/lotes.py` (una orden a la vez y registro en `procesos`),
       `infra/scripts/tareas.sh` y su llamada desde `deploy.sh`. 300 avisos de 1.000 socios en 1,9 s;
     - pruebas: pytest 1721, ruff, `probar-tareas.sh` 17 de 17 y shellcheck.
-  - **Siguiente acción**: US10 (confirmación de toda cuota, T033) y US9.
+    - **US10 y US9 ✅** (T033–T039): la confirmación de toda cuota (también la registrada a mano y la de
+      cortesía) y los correos de la renovación pasan por `services/avisos.py`, sin cambiar los textos de
+      la 015 y la 016;
+    - **servidor de US6, US7 y US8 ✅** (T040–T042, T047, T048 y T051): `services/avisos_panel.py`,
+      `api/admin_area_avisos.py`, ajustes con versión, plantillas con ejemplos y salud de los procesos.
+      pytest 1844 y ruff.
+  - **Siguiente acción**: las pantallas de US6–US8 (T043–T045, T049 y T052).
 - **016-renovacion-automatica ✅** (rama `016-renovacion-automatica`, fusionada en `main` con
   `--no-ff` y subida a `origin` el 2026-12-22): suscripción anual, portal de Stripe, reembolsos y
   conciliación.

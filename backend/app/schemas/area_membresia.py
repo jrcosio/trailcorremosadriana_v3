@@ -245,6 +245,7 @@ def socio_ficha(
     carnet: Carnet | None,
     ultimas: list[dict[str, Any]],
     suscripcion: dict[str, Any] | None,
+    avisos: dict[str, Any],
 ) -> dict[str, Any]:
     """Ficha del socio (SocioFicha): la fila más contacto, estado, historial y carnet."""
     return {
@@ -261,6 +262,7 @@ def socio_ficha(
         "carnet_emitido_en": _fecha(carnet.creado_en) if carnet else None,
         "ultimas_acciones": ultimas,
         "suscripcion": suscripcion,
+        "avisos": avisos,
     }
 
 

@@ -157,7 +157,7 @@ components:
         dias: {type: [integer, 'null']}
         persona:
           type: object
-          required: [cuenta_id, nombre, socio_id, numero]
+          required: [cuenta_id, nombre, numero_socio, estado_cuenta, socio_id]
         estado: {enum: [pendiente, enviado, fallido, omitido]}
         estado_texto: {type: string}
         debido_en: {type: string, format: date-time}

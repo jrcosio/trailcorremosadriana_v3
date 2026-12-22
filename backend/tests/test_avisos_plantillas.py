@@ -17,6 +17,18 @@ DATOS = {
         "proximo_cargo": "2028-03-09T23:30:00.000Z",
     },
     "caducada": {**COMUNES, "modalidad": "Base", "hasta": "2028-03-09T23:30:00.000Z"},
+    "cuota_registrada": {
+        **COMUNES,
+        "alta": True,
+        "numero": "0042",
+        "modalidad": "Base",
+        "desde": "2027-03-09T23:30:00.000Z",
+        "hasta": "2028-03-09T23:30:00.000Z",
+        "importe_centimos": 2000,
+        "medio": "efectivo",
+        "carnet": AREA,
+        "activar": None,
+    },
 }
 
 

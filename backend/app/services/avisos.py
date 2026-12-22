@@ -4,7 +4,8 @@ Todo correo a una persona sobre su cuota pasa por aquí y deja una fila en `avis
 
 - `procesar` lo lanza la tarea del servidor cada hora y crea los recordatorios y los avisos de
   caducidad que tocan;
-- las confirmaciones y los cambios de la renovación los crea quien los causa, en su transacción;
+- las confirmaciones y los cambios de la renovación los crea quien los causa, en su transacción, con
+  `confirmar` y `de_renovacion`;
 - el `worker` llama a `antes_de_enviar` en cada intento: entre crear y enviar pueden pasar días.
 
 Lo que procede se decide con `membresia.estado` y `renovacion.estado_renovacion`, los mismos que ve
@@ -23,7 +24,7 @@ from sqlalchemy import exists, func, or_, select, union, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, aliased, sessionmaker
 
-from app.core.config import Settings
+from app.core.config import Settings, get_settings
 from app.models import (
     AjustesArea,
     Anualidad,
@@ -47,6 +48,7 @@ registro = logging.getLogger(__name__)
 
 # Los que esperan al horario de envío y se vuelven a comprobar por la fecha (P32).
 PROGRAMADOS = (*RECORDATORIOS, "caducada")
+CONFIRMACIONES = ("alta", "renovacion")
 # Pasado este plazo no se avisa de la caducidad: no se escribe a los antiguos socios (R8).
 TOPE_CADUCIDAD = timedelta(days=30)
 # Con la renovación en alguno de estos estados, nadie da la membresía por caducada (FR-007).
@@ -212,14 +214,87 @@ def _contenido_programado(db: Session, a: Aviso, cuenta: Cuenta, ahora: datetime
     }
 
 
+def _contenido_confirmacion(db: Session, a: Aviso, cuenta: Cuenta, ajustes: Settings):
+    """La cuota pagada en línea dice lo mismo que en la 015 y la 016; la registrada por la
+    asociación nunca habla de un pago en línea (FR-013, P15)."""
+    from app.services.cuentas import enlace
+
+    anualidad = db.get_one(Anualidad, a.anualidad_id)
+    if anualidad.revocada_en is not None:
+        raise NoProcede("anualidad_revocada")
+    datos = {
+        "numero": f"{db.get_one(Socio, anualidad.socio_id).numero:04d}",
+        "modalidad": _nombre_plan(db, anualidad.plan_id),
+        "hasta": a_iso(anualidad.fin),
+        "carnet": enlace(ajustes, ""),
+    }
+    if anualidad.origen != "stripe":
+        manual = anualidad.origen == "manual"
+        return "cuota_registrada", {
+            **datos,
+            "alta": a.tipo == "alta",
+            "desde": a_iso(anualidad.inicio),
+            "importe_centimos": anualidad.importe_centimos if manual else None,
+            "medio": anualidad.medio if manual else None,
+            "activar": enlace(ajustes, "recuperar") if cuenta.invitacion_pendiente else None,
+        }
+    pago = db.get(Pago, anualidad.pago_id) if anualidad.pago_id is not None else None
+    s = db.get(Suscripcion, pago.suscripcion_id) if pago and pago.suscripcion_id else None
+    continua = s is not None and s.situacion == "vigente" and not s.cancelar_al_final
+    return "cuota_alta" if a.tipo == "alta" else "cuota_renovacion", {
+        **datos,
+        "importe_centimos": anualidad.importe_centimos,
+        "pagos": enlace(ajustes, "pagos"),
+        "proximo_cargo": a_iso(anualidad.fin) if continua else None,
+        "proximo_importe_centimos": s.importe_centimos if s is not None and continua else None,
+    }
+
+
+def _contenido_renovacion(db: Session, a: Aviso, ahora: datetime):
+    """Los cuatro correos de la 016, con sus mismos datos (FR-005, FR-006)."""
+    s = db.get_one(Suscripcion, a.suscripcion_id)
+    plan = db.get_one(PlanSocio, s.plan_id)
+    if a.tipo == "cobro_fallido":
+        if (motivo := _motivo_del_cobro(db, a)) is not None:
+            raise NoProcede(motivo)
+        return "cobro_fallido", {
+            "modalidad": plan.nombre,
+            "importe_centimos": s.importe_centimos,
+            "proximo_intento": a_iso(s.proximo_intento_en) if s.proximo_intento_en else None,
+        }
+    continua = s.situacion == "vigente" and not s.cancelar_al_final
+    if a.tipo == "renovacion_activada":
+        if not continua or s.periodo_fin is None:
+            raise NoProcede("renovacion_desactivada")
+        return "renovacion_activada", {
+            "modalidad": plan.nombre,
+            "importe_centimos": s.importe_centimos,
+            "proximo_cargo": a_iso(s.periodo_fin),
+        }
+    if continua:
+        raise NoProcede("renovacion_activada")
+    fin = renovacion.fin_de_lo_pagado(db, s.cuenta_id)
+    hasta = a_iso(fin) if fin is not None and fin > ahora else None
+    if a.tipo == "cuota_cambiada":
+        return "cuota_cambiada", {
+            "modalidad": plan.nombre,
+            "importe_anterior_centimos": s.importe_centimos,
+            "importe_centimos": plan.importe_centimos,
+            "hasta": hasta,
+        }
+    return "renovacion_cancelada", {"motivo": s.motivo_fin, "hasta": hasta}
+
+
 def construir(
     db: Session, a: Aviso, cuenta: Cuenta, ajustes: Settings, ahora: datetime
 ) -> tuple[str, dict[str, Any]]:
     """Plantilla y datos de un aviso con lo que hay ahora. `NoProcede` si ya no describe nada."""
     if a.tipo in PROGRAMADOS:
         plantilla, datos = _contenido_programado(db, a, cuenta, ahora)
+    elif a.tipo in CONFIRMACIONES:
+        plantilla, datos = _contenido_confirmacion(db, a, cuenta, ajustes)
     else:
-        raise ValueError(f"Tipo de aviso sin contenido: {a.tipo}")
+        plantilla, datos = _contenido_renovacion(db, a, ahora)
     return plantilla, {**_comunes(cuenta, ajustes), **datos}
 
 
@@ -244,7 +319,8 @@ def crear(
     """Crea el aviso y encola su correo en la transacción en curso, sin `commit`.
 
     `None` si ya existía (FR-010) o si a esa cuenta no se le escribe: está suspendida o de baja. Sin
-    `clave` es un reenvío. `datos` sustituye lo que solo sabe quien lo crea.
+    `clave` es un reenvío. `datos` sustituye lo que solo sabe quien lo crea. Si al crearlo ya no
+    procede, queda omitido: quien lo causa (un cobro, una baja) sigue adelante.
     """
     if cuenta.estado != "activa" or not cuenta.correo:
         return None
@@ -267,12 +343,81 @@ def crear(
     if aviso_id is None:
         return None
     aviso = db.get_one(Aviso, aviso_id)
-    plantilla, contenido = construir(db, aviso, cuenta, ajustes, ahora)
+    try:
+        plantilla, contenido = construir(db, aviso, cuenta, ajustes, ahora)
+    except NoProcede as exc:
+        aviso.estado, aviso.motivo_omision, aviso.resuelto_en = "omitido", exc.motivo, ahora
+        db.flush()
+        return aviso
     aviso.correo_id = correo.encolar(
         db, cuenta.correo, plantilla, {**contenido, **(datos or {})}, cuenta_id=cuenta.id
     )
     db.flush()
     return aviso
+
+
+def tipo_confirmacion(db: Session, anualidad: Anualidad) -> str:
+    """Alta, si es la primera anualidad del socio; si no, renovación."""
+    otra = exists().where(Anualidad.socio_id == anualidad.socio_id, Anualidad.id != anualidad.id)
+    return "renovacion" if db.scalar(select(otra)) else "alta"
+
+
+def tipo_de_fin(db: Session, s: Suscripcion) -> str:
+    """Con otra cuota hay que aceptar de nuevo: tiene su propio correo (P29)."""
+    con_cuota = db.get_one(PlanSocio, s.plan_id).importe_centimos is not None
+    cambio = s.motivo_fin == "cambio_cuota" and con_cuota
+    return "cuota_cambiada" if cambio else "renovacion_desactivada"
+
+
+def confirmar(
+    db: Session,
+    anualidad: Anualidad,
+    ajustes: Settings,
+    ahora: datetime,
+    *,
+    sin_proximo_cargo: bool = False,
+) -> None:
+    """Un solo correo por anualidad concedida, sea cual sea su origen (FR-013).
+
+    `sin_proximo_cargo`: su renovación automática se va a detener en esta misma operación.
+    """
+    cuenta_id = db.get_one(Socio, anualidad.socio_id).cuenta_id
+    crear(
+        db,
+        db.get_one(Cuenta, cuenta_id),
+        tipo_confirmacion(db, anualidad),
+        ajustes,
+        clave=f"anualidad-{anualidad.id}-confirmacion",
+        debido=ahora,
+        ahora=ahora,
+        anualidad_id=anualidad.id,
+        pago_id=anualidad.pago_id,
+        datos={"proximo_cargo": None} if sin_proximo_cargo else None,
+    )
+
+
+def de_renovacion(
+    db: Session,
+    tipo: str,
+    s: Suscripcion,
+    cuenta: Cuenta,
+    ajustes: Settings | None,
+    ahora: datetime,
+    clave: str,
+    pago_id: int | None = None,
+) -> None:
+    """Un cambio de la renovación automática o un cobro fallido (US9), una vez por `clave`."""
+    crear(
+        db,
+        cuenta,
+        tipo,
+        ajustes or get_settings(),
+        clave=clave,
+        debido=ahora,
+        ahora=ahora,
+        pago_id=pago_id,
+        suscripcion_id=s.id,
+    )
 
 
 def _omitir_en_cola(db: Session, a: Aviso, motivo: str, ahora: datetime) -> bool:

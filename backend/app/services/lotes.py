@@ -6,7 +6,8 @@ trabajen a la vez (research R11) y lo que queda en `procesos` de cada ejecución
 
 from collections.abc import Iterator
 from contextlib import contextmanager
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any
 
 from sqlalchemy import Engine, text
@@ -14,11 +15,25 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 
+from app.core.config import Settings
 from app.models import Proceso
+from app.services.fechas import MADRID
 
 AVISOS = "avisos"
 CORREOS = "correos"
 CONCILIACION = "conciliar-pagos"
+
+TITULOS = {
+    AVISOS: "Avisos de la cuota",
+    CORREOS: "Envío de correo",
+    CONCILIACION: "Conciliación con Stripe",
+}
+QUE_HACER = {
+    AVISOS: "No se crean avisos nuevos. Comprueba en el servidor la tarea programada.",
+    CORREOS: "Los correos se quedan en la cola. Comprueba en el servidor el servicio «worker».",
+    CONCILIACION: "Los cobros que no llegaron no se recuperan solos. Comprueba en el servidor la "
+    "tarea programada.",
+}
 
 # Separa estos bloqueos de cualquier otro que use la aplicación en el futuro.
 AMBITO = 17
@@ -75,3 +90,55 @@ def registrar(
     else:
         fila.ultimo_error = error[:500]
     db.commit()
+
+
+# ── Salud (US8, FR-037, FR-038, research R13) ────────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class Salud:
+    nombre: str
+    titulo: str
+    ultimo_exito_en: datetime | None
+    # Solo si es posterior al último éxito: el de antes ya está resuelto.
+    ultimo_error: str | None
+    # Desde cuándo no termina bien y qué hacer; `None` si va al día.
+    alerta: str | None
+
+
+def _alerta(nombre: str, exito: datetime | None) -> str:
+    if exito is None:
+        desde = "Todavía no se ha ejecutado bien ninguna vez."
+    else:
+        local = exito.astimezone(MADRID)
+        desde = f"No se ejecuta bien desde el {local:%d/%m/%Y} a las {local:%H:%M}."
+    return f"{desde} {QUE_HACER[nombre]}"
+
+
+def salud(db: Session, horas: int, ajustes: Settings, ahora: datetime) -> list[Salud]:
+    """Los tres procesos y si llevan más de la cuenta sin terminar bien.
+
+    La conciliación es diaria: se le suma un día. Sin Stripe configurado nadie la programa.
+    """
+    plazos: dict[str, timedelta | None] = {
+        AVISOS: timedelta(hours=horas),
+        CORREOS: timedelta(hours=horas),
+        CONCILIACION: timedelta(hours=24 + horas) if ajustes.pagos_configurados else None,
+    }
+    estados = []
+    for nombre, plazo in plazos.items():
+        fila = db.get(Proceso, nombre)
+        exito = fila.ultimo_exito_en if fila else None
+        intento = fila.ultimo_intento_en if fila else None
+        ha_fallado = intento is not None and (exito is None or intento > exito)
+        retrasado = plazo is not None and (exito is None or exito < ahora - plazo)
+        estados.append(
+            Salud(
+                nombre,
+                TITULOS[nombre],
+                exito,
+                fila.ultimo_error if fila and ha_fallado else None,
+                _alerta(nombre, exito) if retrasado else None,
+            )
+        )
+    return estados

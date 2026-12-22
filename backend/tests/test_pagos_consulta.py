@@ -408,8 +408,9 @@ def filas_de(base, sql, **p) -> list[dict]:
 def plantilla(base, pago_id) -> str:
     [(nombre,)] = consultar(
         base,
-        "SELECT plantilla FROM correos WHERE clave_unica = :c",
-        c=f"pago-{pago_id}-confirmacion",
+        "SELECT c.plantilla FROM correos c JOIN avisos a ON a.correo_id = c.id "
+        "WHERE a.pago_id = :p AND a.tipo IN ('alta', 'renovacion')",
+        p=pago_id,
     )
     return nombre
 

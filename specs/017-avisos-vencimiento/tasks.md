@@ -122,10 +122,10 @@ con axe y Mailpit detrás de Caddy, y los scripts del servidor con un `crontab` 
 
 **Independent Test**: registrar una cuota en efectivo y otra de cortesía genera dos correos distintos que no hablan de un pago en línea.
 
-- [ ] T033 [US10] Añadir la plantilla `cuota_registrada` a `backend/app/correo/plantillas.py` (FR-013; variantes de cortesía y de cuenta invitada) con sus pruebas en `backend/tests/test_avisos_plantillas.py`
-- [ ] T034 [US10] Pasar `encolar_confirmacion` de `backend/app/services/pagos.py` a `avisos.crear` sin cambiar el texto, y crear la confirmación en `registrar_anualidad` de `backend/app/api/admin_area_socios.py` (R10)
-- [ ] T035 [US10] Pruebas en `backend/tests/test_avisos_confirmaciones.py`: en línea, renovación automática, los tres medios manuales, cortesía, invitada, error que deshace todo y aviso repetido de Stripe
-- [ ] T036 [US10] Seguimiento y commit de US10
+- [X] T033 [US10] Añadir la plantilla `cuota_registrada` a `backend/app/correo/plantillas.py` (FR-013; variantes de cortesía y de cuenta invitada) con sus pruebas en `backend/tests/test_avisos_plantillas.py`
+- [X] T034 [US10] Pasar `encolar_confirmacion` de `backend/app/services/pagos.py` a `avisos.crear` sin cambiar el texto, y crear la confirmación en `registrar_anualidad` de `backend/app/api/admin_area_socios.py` (R10)
+- [X] T035 [US10] Pruebas en `backend/tests/test_avisos_confirmaciones.py`: en línea, renovación automática, los tres medios manuales, cortesía, invitada, error que deshace todo y aviso repetido de Stripe
+- [X] T036 [US10] Seguimiento y commit de US10
 
 ---
 
@@ -137,9 +137,9 @@ con axe y Mailpit detrás de Caddy, y los scripts del servidor con un `crontab` 
 
 *Va antes que US6 porque el panel necesita el histórico completo.*
 
-- [ ] T037 [US9] Pasar los correos de `backend/app/services/renovacion.py` (activada, desactivada, cuota cambiada y cobro fallido) a `avisos.crear`, con las claves de R2 y sin cambiar los textos
-- [ ] T038 [US9] Pruebas en `backend/tests/test_avisos_renovacion.py`: una vez por factura y por desactivación, cobro resuelto antes de salir, cuenta no activa y textos de la 016 iguales
-- [ ] T039 [US9] Seguimiento y commit de US9
+- [X] T037 [US9] Pasar los correos de `backend/app/services/renovacion.py` (activada, desactivada, cuota cambiada y cobro fallido) a `avisos.crear`, con las claves de R2 y sin cambiar los textos
+- [X] T038 [US9] Pruebas en `backend/tests/test_avisos_renovacion.py`: una vez por factura y por desactivación, cobro resuelto antes de salir, cuenta no activa y textos de la 016 iguales
+- [X] T039 [US9] Seguimiento y commit de US9
 
 ---
 
@@ -149,9 +149,9 @@ con axe y Mailpit detrás de Caddy, y los scripts del servidor con un `crontab` 
 
 **Independent Test**: un aviso fallido se ve con su error, se reintenta y llega; un reenvío desde la ficha queda auditado.
 
-- [ ] T040 [US6] Escribir en `backend/app/services/avisos.py` el listado con totales (R17), `reintentar`, `reenviables` y `reenviar` (R16), con bloqueo de la cuenta y auditoría
-- [ ] T041 [US6] Crear `backend/app/schemas/area_avisos.py` y `backend/app/api/admin_area_avisos.py` según `contracts/admin-avisos.openapi.yaml`, añadir `avisos` a la ficha en `backend/app/api/admin_area_socios.py`, y registrar el router y las etiquetas de los campos en `backend/app/main.py`
-- [ ] T042 [US6] Pruebas en `backend/tests/test_avisos_panel.py`: permisos (FR-040), filtros y totales, reintento que ya no procede, reintento a la dirección actual, un aviso enviado que no se reintenta (FR-016), dos reintentos y dos reenvíos a la vez, tipos que proceden, auditoría y ausencia de direcciones y contenido
+- [X] T040 [US6] Escribir en `backend/app/services/avisos_panel.py` el listado con totales (R17), `reintentar`, `reenviables` y `reenviar` (R16), con bloqueo de la cuenta y auditoría
+- [X] T041 [US6] Crear `backend/app/schemas/area_avisos.py` y `backend/app/api/admin_area_avisos.py` según `contracts/admin-avisos.openapi.yaml`, añadir `avisos` a la ficha en `backend/app/api/admin_area_socios.py`, y registrar el router y las etiquetas de los campos en `backend/app/main.py`
+- [X] T042 [US6] Pruebas en `backend/tests/test_avisos_panel.py`: permisos (FR-040), filtros y totales, reintento que ya no procede, reintento a la dirección actual, un aviso enviado que no se reintenta (FR-016), dos reintentos y dos reenvíos a la vez, tipos que proceden, auditoría y ausencia de direcciones y contenido
 - [ ] T043 [US6] Crear `frontend/src/components/admin/area/Avisos.tsx` y su entrada en la barra lateral, con los tipos en `frontend/src/components/admin/area/lib/`
 - [ ] T044 [US6] Crear `frontend/src/components/admin/area/BloqueAvisos.tsx` con «Reenviar un aviso» y añadirlo a `FichaSocio.tsx`
 - [ ] T045 [US6] Pruebas en `frontend/tests/area-avisos.test.tsx`: pestañas, fila por resultado, vacío, error y textos
@@ -165,8 +165,8 @@ con axe y Mailpit detrás de Caddy, y los scripts del servidor con un `crontab` 
 
 **Independent Test**: tras cambiar 30, 7 y 1 por 15 y 3, quien ya recibió el de 30 no recibe nada hasta el de 15.
 
-- [ ] T047 [US7] Completar `backend/app/services/ajustes_area.py` con `guardar` (validación de `ajustes_area.dias_aviso` y `ajustes_area.horas_alerta` según `data-model.md`, versión y auditoría) y crear `backend/app/correo/ejemplos.py` (R15)
-- [ ] T048 [US7] Añadir a `backend/app/api/admin_area_avisos.py` las rutas de ajustes y plantillas; pruebas en `backend/tests/test_avisos_ajustes.py`: límites, campo nombrado, 409, efecto solo en lo no creado y un ejemplo por cada plantilla
+- [X] T047 [US7] Completar `backend/app/services/ajustes_area.py` con `guardar` (validación de `ajustes_area.dias_aviso` y `ajustes_area.horas_alerta` según `data-model.md`, versión y auditoría) y crear `backend/app/correo/ejemplos.py` (R15)
+- [X] T048 [US7] Añadir a `backend/app/api/admin_area_avisos.py` las rutas de ajustes y plantillas; pruebas en `backend/tests/test_avisos_ajustes.py`: límites, campo nombrado, 409, efecto solo en lo no creado y un ejemplo por cada plantilla
 - [ ] T049 [US7] Crear `frontend/src/components/admin/area/Ajustes.tsx` (ajustes, lista de plantillas y vista de una) y su entrada en la barra lateral; pruebas en `frontend/tests/area-avisos.test.tsx`
 - [ ] T050 [US7] Seguimiento y commit de US7
 
@@ -178,7 +178,7 @@ con axe y Mailpit detrás de Caddy, y los scripts del servidor con un `crontab` 
 
 **Independent Test**: con el último éxito de hace cuatro horas aparece la alerta; tras ejecutar la orden desaparece.
 
-- [ ] T051 [US8] Añadir `salud` a `backend/app/services/lotes.py` (R13) y ampliar el resumen en `backend/app/api/admin_area_socios.py` con los procesos, los avisos y los pagos fallidos del periodo; pruebas en `backend/tests/test_avisos_resumen.py`: umbrales, nunca ejecutado, sin Stripe y SC-008
+- [X] T051 [US8] Añadir `salud` a `backend/app/services/lotes.py` (R13) y ampliar el resumen en `backend/app/api/admin_area_socios.py` con los procesos, los avisos y los pagos fallidos del periodo; pruebas en `backend/tests/test_avisos_resumen.py`: umbrales, nunca ejecutado, sin Stripe y SC-008
 - [ ] T052 [US8] Ampliar `frontend/src/components/admin/area/Resumen.tsx` con las alertas y «Avisos y procesos»; pruebas en `frontend/tests/area-avisos.test.tsx`
 - [ ] T053 [US8] Seguimiento y commit de US8
 

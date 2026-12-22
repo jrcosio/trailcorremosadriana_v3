@@ -148,7 +148,9 @@ def test_el_aviso_de_cobro_marca_el_pago_y_concede_la_anualidad(base, cuenta, pa
     # FR-025: un correo de alta, con su clave única y sin referencias de Stripe.
     [mensaje] = filas(base, "SELECT * FROM correos")
     assert mensaje["plantilla"] == "cuota_alta"
-    assert mensaje["clave_unica"] == f"pago-{pago_id}-confirmacion"
+    [aviso] = filas(base, "SELECT * FROM avisos")
+    assert aviso["clave"] == f"anualidad-{anualidad['id']}-confirmacion"
+    assert (aviso["tipo"], aviso["correo_id"], aviso["pago_id"]) == ("alta", mensaje["id"], pago_id)
     assert mensaje["cuenta_id"] == cuenta
     assert mensaje["datos"]["numero"] == "0001"
     assert mensaje["datos"]["importe_centimos"] == 2000
