@@ -623,3 +623,81 @@ p.area-enlaces{font-size:.875rem}
 .area-admin-decidir>.area-admin-aviso-accion>*{margin:18px 0 0}
 .area-admin-acceso{margin:0}
 .area-admin-acceso label{align-items:flex-start;padding:12px 14px}
+
+/*
+ * Feature 020 · Quedadas (US2 a US9): agenda, ficha en dos columnas que en el móvil es una, y el
+ * formulario. La situación va siempre en palabras.
+ */
+.area-agenda-cabecera{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px 24px;margin-bottom:24px}
+.area-agenda-cabecera>.button{margin:0}
+.area-pestanas{display:flex;gap:8px}
+.area-pestanas a{display:inline-flex;align-items:center;min-height:44px;padding:0 20px;font-weight:700;color:var(--forest);background:#fff;border:1px solid var(--line);border-radius:4px}
+.area-pestanas a:hover{border-color:var(--orange)}
+.area-pestanas a[aria-current]{color:#fff;background:var(--forest);border-color:var(--forest)}
+.area-agenda{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:18px}
+.area-agenda:focus{outline:none}
+.area-salida{position:relative;display:flex;flex-direction:column;min-width:0;padding:22px;background:#fff;border:1px solid var(--line);border-radius:4px;overflow-wrap:anywhere}
+.area-salida:hover{border-color:var(--orange)}
+.area-salida h2{font-size:1.625rem;line-height:1.2;margin:6px 0 12px}
+.area-salida h2 a::after{content:'';position:absolute;inset:0;border-radius:4px}
+.area-salida h2 a:focus-visible{outline:none}
+.area-salida h2 a:focus-visible::after{outline:3px solid #eea17d;outline-offset:2px}
+.area-salida>p{margin:0 0 6px;font-size:.9375rem;line-height:1.6}
+.area-salida>.area-salida-fecha{margin:0;font-weight:800;color:var(--orange-dark)}
+.area-salida-cancelada{background:var(--paper)}
+.area-salida-cancelada h2{color:var(--muted)}
+.area-salida-marcas{list-style:none;display:flex;flex-wrap:wrap;gap:8px;margin:auto 0 0;padding:12px 0 0}
+.area-etiqueta-propia{color:#fff;background:var(--forest);border-color:var(--forest)}
+.area-quedada{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:24px;align-items:start}
+.area-quedada>*{min-width:0;margin:0}
+.area-quedada-ancha{grid-column:1/-1}
+.area-quedada h3{font-size:1.25rem;margin:30px 0 8px}
+.area-quedada .area-formulario>p{line-height:1.7;margin:0 0 14px;overflow-wrap:anywhere}
+.area-quedada .area-resultado-datos>.area-dato{display:contents}
+.area-quedada .area-formulario>.button,.area-descarga>.button{margin-top:8px}
+.area-quedada .area-formulario>.form-help{margin-bottom:0}
+.area-quedada .area-formulario>.form-help+p{margin-top:14px}
+.area-quedada-cancelada{display:flex;gap:14px;padding:18px 22px;background:#fff;border:1px solid #9c342a;border-left-width:4px;border-radius:4px}
+.area-quedada-cancelada:focus{outline:none}
+.area-quedada-cancelada>svg{flex:none;color:#9c342a}
+.area-quedada-cancelada p{margin:0;line-height:1.6}
+.area-quedada-cancelada p+p{margin-top:4px}
+.area-plaza-hecha:focus{outline:none}
+.area-descarga{margin-top:22px}
+.area-descarga small{display:block;margin-top:8px;font-size:.8125rem;color:var(--muted);overflow-wrap:anywhere}
+.area-nombres{list-style:none;display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px;padding:0}
+.area-nombres li{max-width:100%;padding:4px 12px;font-size:.9375rem;color:var(--forest);background:#fff;border:1px solid var(--line);border-radius:999px;overflow-wrap:anywhere}
+.area-ver-mas{min-height:44px;margin-bottom:8px;padding:0;border:0;background:none;color:var(--orange-dark);cursor:pointer}
+.area-tabla-participantes{margin-top:8px}
+.area-quedada .area-tabla+.button{margin-top:18px}
+.area-quedada-grupo{margin-top:36px;padding-top:28px;border-top:1px solid var(--line)}
+.area-quedada-formulario>.area-quedada-grupo:first-of-type{margin-top:0;padding-top:0;border-top:0}
+.area-quedada-grupo>legend{float:left;width:100%;margin-bottom:20px;font-family:var(--heading);font-size:1.75rem;line-height:1.2;color:var(--forest)}
+.area-quedada-grupo>legend+*{clear:both}
+.area-quedada-grupo>.area-pareja+.area-campo,.area-quedada-grupo>.area-campo+.area-pareja,.area-quedada-grupo>.area-pareja+.area-pareja{margin-top:18px}
+.area-quedada-grupo input,.area-quedada-grupo select,.area-quedada-grupo textarea{max-width:100%;min-width:0}
+.area-quedada-audiencia{margin-top:24px}
+.area-track-titulo{display:block;font-weight:700;font-size:.875rem}
+.area-track-archivo{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:10px 0 0;font-size:.9375rem;color:var(--forest);overflow-wrap:anywhere}
+.area-track-archivo small{color:var(--muted)}
+.area-track .area-enlaces{margin:10px 0}
+.area-track .area-track-boton{display:inline-flex;margin:0;cursor:pointer}
+.area-track input:focus-visible+.area-track-boton{outline:3px solid #eea17d;outline-offset:2px}
+.area-track input[aria-invalid]+.area-track-boton{border-color:#9c342a}
+.area-track .text-link{min-height:44px;padding:0;border:0;background:none;color:var(--orange-dark);cursor:pointer}
+.area-track-estado{display:block;font-size:.875rem;color:var(--forest)}
+.area-track-estado:empty{display:none}
+@media (max-width:900px){.area-quedada{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:480px){.area-salida{padding:18px 16px}.area-agenda-cabecera>.button,.area-pestanas{width:100%}.area-pestanas a{flex:1;justify-content:center}}
+/* Panel: elegir la cuenta que se designa y el formulario de la quedada dentro de la ficha (US1 y US10). */
+.area-admin-elegir{list-style:none;display:grid;gap:10px;max-width:760px;margin:16px 0 0;padding:0}
+.area-admin-elegir li{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px 20px;padding:12px 16px;border:1px solid var(--line);border-radius:4px}
+.area-admin-elegir li>span{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+.area-admin-elegir small{display:block;font-size:.8125rem;color:var(--muted)}
+.area-admin-elegir .button{margin:0}
+.area-admin-quedada .area-formulario{background:#fff}
+.area-admin-quedada>.area-formulario{max-width:none}
+.area-admin-estado>.button+p{margin-top:8px}
+.area-admin-estado>p+.button{margin-top:16px}
+.area-admin-enlace{color:var(--orange-dark);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+@media (min-width:701px){.area-admin-filtros-quedadas select{width:250px}}

@@ -7,6 +7,8 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import Site from '@/components/Site';
 import { mapClassification, parseCsv } from '@/lib/classifications';
 import { etiquetaSubida, informacionDe, invitacionVacia, nombreLista } from '@/lib/textosPanel';
+import { AUDIENCIAS, avisoConInscritos, explicaMotivo, quedadaVacia, SITUACIONES_QUEDADA, TEXTOS_QUEDADAS, validarQuedada } from '@/area/lib/quedadas';
+import { FILTRO_SITUACION as FILTRO_QUEDADAS, textoOrganizador } from '@/components/admin/area/lib/quedadas';
 import { concepto, DESTINOS, ESTADOS_PAGO, TEXTOS } from '@/area/lib/textos';
 import { SECCIONES_AREA } from '@/components/admin/area/secciones';
 import { CAUSAS_EN_PAUSA, ESTADOS_SOLICITUD, siguientePaso, TEXTOS_PASAPORTE } from '@/area/lib/pasaporte';
@@ -115,6 +117,18 @@ describe('Área Peñasagra: textos visibles (FR-049)', () => {
     ...Object.values(SITUACIONES),
     ...Object.values(DECISIONES).flatMap((x) => Object.values(x)),
     ...[FALTA_FILA, FALTA_EVIDENCIA, FALTA_TEXTO, NO_BASTA, LO_LEERA, SOLO_ADMINISTRACION, motivoSinClasificacion(null) ?? ''],
+    // Feature 020: las quedadas del corredor y del panel.
+    ...Object.values(TEXTOS_QUEDADAS),
+    ...Object.values(SITUACIONES_QUEDADA),
+    ...Object.values(AUDIENCIAS).flatMap((a) => [a.titulo, a.explica]),
+    ...(['cancelada', 'realizada', 'cerrada', 'completa', 'solo_socios'] as const).map((m) => explicaMotivo(m, { limite_inscripcion: null, inicio: '2027-07-10T07:00:00.000Z' })),
+    avisoConInscritos(1),
+    avisoConInscritos(12),
+    ...Object.values(validarQuedada(quedadaVacia(), true)),
+    ...FILTRO_QUEDADAS.map(([, t]) => t),
+    textoOrganizador(null),
+    textoOrganizador({ cuenta_id: 1, nombre: 'Persona de Prueba', vigente: false }),
+    ...['organizador.designado', 'organizador.revocado', 'quedada.creada', 'quedada.editada', 'quedada.cancelada', 'quedada.plaza_liberada'].map(nombreAccion),
     // Feature 014 · US3: el verificador no usa `TEXTOS` del área (research R19).
     ...Object.values(TEXTOS_VERIFICADOR),
     textoLimite(1),

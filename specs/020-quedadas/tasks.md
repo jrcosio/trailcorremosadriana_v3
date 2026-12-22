@@ -53,8 +53,8 @@ description: "Tareas de implementación de la feature 020-quedadas"
 - [X] T009 [US1] Crear `backend/app/services/designaciones.py` con `designar`, `revocar`, `vigente`, `vigente_sql` y `listar` (R5, R20; FR-001 a FR-005), `requiere_organizador` y su variante de escritura en `backend/app/api/deps_area.py`, y `organizador` en `GET /api/area/yo` (`backend/app/api/area_cuenta.py`, `backend/app/schemas/area_cuenta.py`)
 - [X] T010 [US1] Crear `backend/app/schemas/area_quedadas.py` y `backend/app/api/admin_area_quedadas.py` con las tres rutas de organizadores de `contracts/quedadas.openapi.yaml`, y registrar router y etiquetas en `backend/app/main.py`
 - [X] T011 [US1] Pruebas en `backend/tests/test_organizadores.py`: designar a socia y no socia, repetida, sin verificar, suspendida, de baja, invitada e inexistente; revocar sin motivo, dos veces y a la vez; historial, volver a designar, efecto en la siguiente petición, cuenta suspendida (R5), auditoría, ningún correo, permisos y listado con sus páginas
-- [ ] T012 [US1] Crear `frontend/src/components/admin/area/Organizadores.tsx` y `lib/quedadas.ts` del panel: listado de vigentes y revocadas, búsqueda de la cuenta y confirmaciones; registrar la sección en `secciones.ts` y `AreaAdmin.tsx`; pruebas en `frontend/tests/area-quedadas.test.tsx`
-- [ ] T013 [US1] Seguimiento y commit de US1
+- [X] T012 [US1] Crear `frontend/src/components/admin/area/Organizadores.tsx` y `lib/quedadas.ts` del panel: listado de vigentes y revocadas, búsqueda de la cuenta y confirmaciones; registrar la sección en `secciones.ts` y `AreaAdmin.tsx`; pruebas en `frontend/tests/area-quedadas.test.tsx`
+- [X] T013 [US1] Seguimiento y commit de US1
 
 ---
 
@@ -67,8 +67,8 @@ description: "Tareas de implementación de la feature 020-quedadas"
 - [X] T014 [US2] Escribir en `backend/app/services/quedadas.py` `crear` y la validación entre campos (FR-019 a FR-023, R10), con su auditoría (FR-038, R20), con `adjuntar` en la misma transacción, y las entradas en `backend/app/schemas/area_quedadas.py` con los límites de la tabla «Validación de la entrada» de `data-model.md` para `quedadas.titulo`, `.descripcion`, `.punto_encuentro`, `.responsable`, `.recorrido`, `.ritmo`, `.recomendaciones`, `.distancia_km`, `.desnivel_m`, `.dificultad`, `.aforo` y `.audiencia`
 - [X] T015 [US2] Crear `backend/app/api/area_quedadas.py` con `POST /quedadas` y `backend/app/api/area_archivos.py` con las dos subidas (FR-041, FR-045); registrar routers y etiquetas en `backend/app/main.py`; ampliar `@subida` en `infra/caddy/Caddyfile`; añadir el límite `area:archivo` a §5 de `docs/socios/BASE_COMUN.md`
 - [X] T016 [US2] Pruebas en `backend/tests/test_quedadas_edicion.py`: alta con todo y con lo mínimo, cada límite de cada campo con su etiqueta, fechas pasadas, con zona, en los cambios de hora y con el límite posterior a la salida, audiencia por defecto, track propio, ajeno, ya usado e inexistente, sin designación (403) y auditoría; y en `backend/tests/test_archivos_privados.py`, la subida por la API: tipos, tamaño, vacío, límite por hora y permisos
-- [ ] T017 [US2] Crear `frontend/src/area/lib/quedadas.ts` y `frontend/src/area/componentes/FormularioQuedada.tsx` (R18) y `frontend/src/area/pantallas/EditorQuedada.tsx`, registrar las rutas con identificador en `frontend/src/area/Area.tsx` (R17) y en `infra/caddy/Caddyfile`, con estilos en `frontend/src/styles/area.css`; pruebas en `frontend/tests/area-quedadas.test.tsx`: valores iniciales, validación, cuerpo enviado, errores por campo sin perder lo escrito, avisos de audiencia, de quién verá al responsable y del track (FR-021, FR-023, FR-028, FR-045), y sin designación
-- [ ] T018 [US2] Seguimiento y commit de US2
+- [X] T017 [US2] Crear `frontend/src/area/lib/quedadas.ts` y `frontend/src/area/componentes/FormularioQuedada.tsx` (R18) y `frontend/src/area/pantallas/EditorQuedada.tsx`, registrar las rutas con identificador en `frontend/src/area/Area.tsx` (R17) y en `infra/caddy/Caddyfile`, con estilos en `frontend/src/styles/area.css`; pruebas en `frontend/tests/area-quedadas.test.tsx`: valores iniciales, validación, cuerpo enviado, errores por campo sin perder lo escrito, avisos de audiencia, de quién verá al responsable y del track (FR-021, FR-023, FR-028, FR-045), y sin designación
+- [X] T018 [US2] Seguimiento y commit de US2
 
 ---
 
@@ -80,8 +80,8 @@ description: "Tareas de implementación de la feature 020-quedadas"
 
 - [X] T019 [US3] Añadir a `backend/app/services/quedadas.py` `quien`, `visible_sql`, `situacion`, `agenda` y `ficha` (R4, R8, R19) y `GET /quedadas` y `/quedadas/{id}` a `backend/app/api/area_quedadas.py`
 - [X] T020 [US3] Pruebas en `backend/tests/test_quedadas_agenda.py`: orden y separación en el instante de la salida, páginas, canceladas en su lista, audiencias por persona (cuenta, socio, antiguo socio con y sin plaza, suspendido, organizador socio y no socio, revocado), 404 para lo que no ve, campos de la ficha y qué falta a quien la ve por su plaza (FR-006 a FR-011)
-- [ ] T021 [US3] Crear `frontend/src/area/pantallas/Quedadas.tsx` y `FichaQuedada.tsx`, enlazar el destino en `frontend/src/area/lib/textos.ts` (FR-053); pruebas en `frontend/tests/area-quedadas.test.tsx` (listas, vacío, quien no es socio, cada dato, sin aforo, los cinco estados) y ampliar `frontend/tests/ortografia.test.tsx` y `frontend/scripts/verificar-rutas.mjs`
-- [ ] T022 [US3] Seguimiento y commit de US3
+- [X] T021 [US3] Crear `frontend/src/area/pantallas/Quedadas.tsx` y `FichaQuedada.tsx`, enlazar el destino en `frontend/src/area/lib/textos.ts` (FR-053); pruebas en `frontend/tests/area-quedadas.test.tsx` (listas, vacío, quien no es socio, cada dato, sin aforo, los cinco estados) y ampliar `frontend/tests/ortografia.test.tsx` y `frontend/scripts/verificar-rutas.mjs`
+- [X] T022 [US3] Seguimiento y commit de US3
 
 ---
 
@@ -93,8 +93,8 @@ description: "Tareas de implementación de la feature 020-quedadas"
 
 - [X] T023 [US4] Escribir `apuntar` y `dejar` en `backend/app/services/quedadas.py` (R6, R7; FR-012 a FR-017) y `PUT` y `DELETE /quedadas/{id}/yo` con el límite `area:plaza` (FR-018); actualizar §5 y el orden de bloqueo de §6 de `docs/socios/BASE_COMUN.md`
 - [X] T024 [US4] Pruebas en `backend/tests/test_quedadas_plazas.py`: alta, repetida, tras cancelar, límite exacto y un instante antes, sin límite propio, completa, cancelada, realizada, no socio (403), antiguo socio que cancela y no vuelve, repetir tras caducar, cancelar tras el plazo y tras la salida, recuento de la respuesta y límite por hora; y en `backend/tests/test_quedadas_concurrencia.py`: la última plaza con dos conexiones, 20 altas para 5 plazas (SC-003), la misma cuenta dos veces a la vez y la hora tomada con el bloqueo
-- [ ] T025 [US4] Añadir la plaza a `frontend/src/area/pantallas/FichaQuedada.tsx`: «Me apunto», confirmación de «Cancelar mi plaza», recuento y anuncio del resultado; pruebas en `frontend/tests/area-quedadas.test.tsx`
-- [ ] T026 [US4] Seguimiento y commit de US4
+- [X] T025 [US4] Añadir la plaza a `frontend/src/area/pantallas/FichaQuedada.tsx`: «Me apunto», confirmación de «Cancelar mi plaza», recuento y anuncio del resultado; pruebas en `frontend/tests/area-quedadas.test.tsx`
+- [X] T026 [US4] Seguimiento y commit de US4
 
 ---
 
@@ -107,8 +107,8 @@ description: "Tareas de implementación de la feature 020-quedadas"
 - [X] T027 [US5] Escribir `puede_descargar` en `backend/app/services/quedadas.py` y `GET` y `HEAD` de los dos ámbitos en `backend/app/api/area_archivos.py` (R2, R14; FR-042, FR-044)
 - [X] T028 [US5] Pruebas en `backend/tests/test_archivos_privados.py`: contenido idéntico y cabeceras, la tabla de SC-004 completa, track suelto, quedada cancelada, cuota caducada entre dos descargas, `HEAD` igual que `GET`, objeto perdido (404), `/media` con la clave y sus variantes codificadas (404) en local y S3, y `limpiar-archivos` sin tocar los privados (FR-040, FR-046)
 - [ ] T029 [US5] Añadir la orden `limpiar-privados` a `backend/app/cli.py` (R3) con sus pruebas en `backend/tests/test_archivos_privados.py`, también con un archivo adjuntado a la vez; hacer que `infra/scripts/backup.sh` cuente y `infra/scripts/verificar-copia.sh` borre y compare también los privados (FR-047), y ensayar la restauración en un clon aparte (SC-007)
-- [ ] T030 [US5] Añadir «Descargar GPX» a `frontend/src/area/pantallas/FichaQuedada.tsx`; pruebas en `frontend/tests/area-quedadas.test.tsx`
-- [ ] T031 [US5] Seguimiento y commit de US5; actualizar §7 y §11 de `docs/socios/BASE_COMUN.md`
+- [X] T030 [US5] Añadir «Descargar GPX» a `frontend/src/area/pantallas/FichaQuedada.tsx`; pruebas en `frontend/tests/area-quedadas.test.tsx`
+- [X] T031 [US5] Seguimiento y commit de US5; actualizar §7 y §11 de `docs/socios/BASE_COMUN.md`
 
 ---
 
@@ -120,8 +120,8 @@ description: "Tareas de implementación de la feature 020-quedadas"
 
 - [X] T032 [US6] Escribir `participantes` y `cancelar` en `backend/app/services/quedadas.py` (R7, R12; FR-030, FR-032 a FR-034, FR-038), la plantilla `quedada_cancelada` en `backend/app/correo/plantillas.py` con su ejemplo en `ejemplos.py`, y `POST /cancelar` y `GET /participantes`
 - [X] T033 [US6] Pruebas en `backend/tests/test_quedadas_cancelacion.py`: sin motivo, con versión anticuada, dos veces, a la vez que un alta y que una baja de plaza (sin interbloqueo), un correo por plaza confirmada (SC-006) y ninguno si falla, listado conservado, ajena (404), pasada (409), y el listado operativo con sus campos y sin los prohibidos
-- [ ] T034 [US6] Crear `frontend/src/area/componentes/InscritosQuedada.tsx` con el listado operativo y añadir la cancelación con motivo a `FichaQuedada.tsx`; pruebas en `frontend/tests/area-quedadas.test.tsx` y en las de plantillas de `backend/tests/test_avisos_plantillas.py`
-- [ ] T035 [US6] Seguimiento y commit de US6
+- [X] T034 [US6] Crear `frontend/src/area/componentes/InscritosQuedada.tsx` con el listado operativo y añadir la cancelación con motivo a `FichaQuedada.tsx`; pruebas en `frontend/tests/area-quedadas.test.tsx` y en las de plantillas de `backend/tests/test_avisos_plantillas.py`
+- [X] T035 [US6] Seguimiento y commit de US6
 
 ---
 
@@ -132,8 +132,8 @@ description: "Tareas de implementación de la feature 020-quedadas"
 **Independent Test**: comparar recuento y nombres con y sin consentimiento.
 
 - [X] T036 [US7] Escribir `inscritos` en `backend/app/services/quedadas.py` (R11, FR-029) y `GET /quedadas/{id}/inscritos`; pruebas en `backend/tests/test_quedadas_privacidad.py`: abreviatura, orden, sin consentimiento, retirarlo, suspendida y de baja, páginas, 404 a quien solo tiene plaza, y ningún dato prohibido en ninguna respuesta del corredor (FR-031, SC-005)
-- [ ] T037 [US7] Añadir los nombres y «N personas más» a `frontend/src/area/componentes/InscritosQuedada.tsx`; pruebas en `frontend/tests/area-quedadas.test.tsx`
-- [ ] T038 [US7] Seguimiento y commit de US7
+- [X] T037 [US7] Añadir los nombres y «N personas más» a `frontend/src/area/componentes/InscritosQuedada.tsx`; pruebas en `frontend/tests/area-quedadas.test.tsx`
+- [X] T038 [US7] Seguimiento y commit de US7
 
 ---
 
@@ -143,8 +143,8 @@ description: "Tareas de implementación de la feature 020-quedadas"
 
 **Independent Test**: leer la ficha de una completa, cerrada, cancelada y pasada.
 
-- [ ] T039 [US8] Textos de cada `motivo_no` en `frontend/src/area/lib/quedadas.ts` y su presentación en `FichaQuedada.tsx` y `Quedadas.tsx`, con la recarga de la situación tras un 409 (FR-011, US8.5); pruebas en `frontend/tests/area-quedadas.test.tsx` y de la prioridad de `situacion` (R8) en `backend/tests/test_quedadas_agenda.py`
-- [ ] T040 [US8] Seguimiento y commit de US8
+- [X] T039 [US8] Textos de cada `motivo_no` en `frontend/src/area/lib/quedadas.ts` y su presentación en `FichaQuedada.tsx` y `Quedadas.tsx`, con la recarga de la situación tras un 409 (FR-011, US8.5); pruebas en `frontend/tests/area-quedadas.test.tsx` y de la prioridad de `situacion` (R8) en `backend/tests/test_quedadas_agenda.py`
+- [X] T040 [US8] Seguimiento y commit de US8
 
 ---
 
@@ -155,8 +155,8 @@ description: "Tareas de implementación de la feature 020-quedadas"
 **Independent Test**: editar cada dato e intentar dejar el aforo por debajo.
 
 - [X] T041 [US9] Escribir `editar` en `backend/app/services/quedadas.py` (R3, R7, R9; FR-024 a FR-027, FR-038) y `PATCH /quedadas/{id}`; pruebas en `backend/tests/test_quedadas_edicion.py`: cada campo, inscritos conservados, aforo por debajo, igual y quitado, versión anticuada, pasada y cancelada, límite ya vencido que no se toca, adelantar la salida, track conservado, sustituido, quitado y con el almacenamiento caído, ajena (404), revocado (404), sin correos y auditoría; y en `backend/tests/test_quedadas_concurrencia.py`, aforo y alta a la vez
-- [ ] T042 [US9] Modo de edición en `frontend/src/area/pantallas/EditorQuedada.tsx`, con el aviso de FR-024; pruebas en `frontend/tests/area-quedadas.test.tsx`
-- [ ] T043 [US9] Seguimiento y commit de US9
+- [X] T042 [US9] Modo de edición en `frontend/src/area/pantallas/EditorQuedada.tsx`, con el aviso de FR-024; pruebas en `frontend/tests/area-quedadas.test.tsx`
+- [X] T043 [US9] Seguimiento y commit de US9
 
 ---
 
@@ -167,8 +167,8 @@ description: "Tareas de implementación de la feature 020-quedadas"
 **Independent Test**: editar y cancelar la de un revocado, y liberar una plaza.
 
 - [X] T044 [US10] Escribir `listar_panel`, `liberar` y `resumen` en `backend/app/services/quedadas.py` (R16; FR-035 a FR-037, FR-039) y sus rutas en `backend/app/api/admin_area_quedadas.py` y `admin_area_socios.py`; pruebas en `backend/tests/test_quedadas_panel.py`: filtros que suman, búsqueda, las reglas del organizador, `sin_organizador`, liberar con su auditoría y sus rechazos, permisos cruzados y resumen con los mismos totales (SC-010)
-- [ ] T045 [US10] Crear `frontend/src/components/admin/area/Quedadas.tsx` y `FichaQuedada.tsx` con el formulario compartido, participantes, cancelación y liberación, y el bloque del resumen en `Resumen.tsx`; pruebas en `frontend/tests/area-quedadas.test.tsx`; actualizar las listas de secciones de `verificar-area-cuentas.mjs` y `verificar-panel.mjs`
-- [ ] T046 [US10] Seguimiento y commit de US10
+- [X] T045 [US10] Crear `frontend/src/components/admin/area/Quedadas.tsx` y `FichaQuedada.tsx` con el formulario compartido, participantes, cancelación y liberación, y el bloque del resumen en `Resumen.tsx`; pruebas en `frontend/tests/area-quedadas.test.tsx`; actualizar las listas de secciones de `verificar-area-cuentas.mjs` y `verificar-panel.mjs`
+- [X] T046 [US10] Seguimiento y commit de US10
 
 ---
 
@@ -177,7 +177,7 @@ description: "Tareas de implementación de la feature 020-quedadas"
 - [X] T047 Escribir `por_baja` en `backend/app/services/quedadas.py` y llamarla desde `backend/app/services/cuentas.py` (R15, FR-050), con el texto en `frontend/src/area/pantallas/Perfil.tsx`; pruebas en `backend/tests/test_quedadas_privacidad.py`: plazas próximas y pasadas, designación, responsable, listado sin nombre, y baja a la vez que un alta y que una cancelación
 - [X] T048 Pruebas en `backend/tests/test_quedadas_privacidad.py`: `/api/content`, `?admin=1` y las demás respuestas públicas idénticas con y sin quedadas (FR-049, SC-008), cada ruta sin sesión, sin verificar, con la sesión equivocada, sin CSRF u Origin y con el área apagada (FR-048), y nada privado en registros ni errores
 - [ ] T049 Medir SC-009 con 500 quedadas y 10.000 inscripciones en una base temporal
-- [ ] T050 Escribir `frontend/scripts/verificar-area-quedadas.mjs` con los dieciséis puntos de `quickstart.md` y ejecutarlo: 0 fallos, axe 0, sin desbordamiento, los estados de FR-052 y datos y disco como estaban; medir SC-001 y SC-002 en el recorrido
+- [X] T050 Escribir `frontend/scripts/verificar-area-quedadas.mjs` con los dieciséis puntos de `quickstart.md` y ejecutarlo: 0 fallos, axe 0, sin desbordamiento, los estados de FR-052 y datos y disco como estaban; medir SC-001 y SC-002 en el recorrido
 - [ ] T051 Regresión: `verificar-rutas`, `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-panel`, `verificar-logo`, `verificar-subida` y los `verificar-area-*.mjs` anteriores; capturas de antes y después (FR-053, SC-011)
 - [ ] T052 [P] Documentación: `docs/operacion.md`, `docs/desarrollo.md`, `docs/arquitectura.md` y el mapa de pantallas
 - [ ] T053 Suite completa: pytest, ruff, typecheck, vitest y build, con sus resultados en el seguimiento

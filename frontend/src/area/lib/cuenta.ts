@@ -29,6 +29,8 @@ export type CuentaYo = {
   renovacion: Renovacion | null;
   /** Feature 019 (R17): si está abierto y cuántas solicitudes esperan su respuesta. */
   pasaporte: { abierto: boolean; por_responder: number };
+  /** Feature 020: tiene una designación vigente y puede organizar quedadas. */
+  organizador: boolean;
   puede: { editar_perfil: boolean; cambiar_password: boolean };
 };
 

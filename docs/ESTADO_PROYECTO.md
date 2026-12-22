@@ -16,8 +16,11 @@
     axe del panel, 0 en 114 vistas. Las verificaciones del panel usan una cuenta temporal `verificacion020`, que se
     retira en el cierre (T056).
   - `specify`, `clarify` (sin preguntas), `plan` (R1–R20), `checklist`, `tasks` (56) y `analyze` ✅.
-  - `implement` 🔄: servidor, pantallas del corredor y del panel, y pruebas automáticas. Falta comprobarlo en el
-    navegador.
+  - `implement` 🔄:
+    - US1–US10 ✅: servidor, pantallas del corredor y del panel, y pruebas automáticas (vitest 1469).
+    - `verificar-area-quedadas.mjs` ✅: los dieciséis puntos del quickstart sin fallos en 55 s, axe 0 en 148 vistas
+      y datos y disco como estaban. SC-001: 1 s y dos toques; SC-002: 4 s, con sus errores.
+    - Falta la regresión, el ensayo de la copia, la documentación de operación, la revisión y `converge`.
 - **019-pasaporte ✅** (rama `019-pasaporte`, fusionada en `main` con `--no-ff` y subida a `origin` el
   2026-12-22):
   vinculación revisada de resultados, historial deportivo y diploma. Ciclo SDD completo:

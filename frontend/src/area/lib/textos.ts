@@ -116,6 +116,7 @@ export const TEXTOS = {
   // US9 · Baja (decisión P21).
   darseDeBaja: 'Darse de baja',
   bajaTexto: 'Tu cuenta se cerrará en el momento: perderás el acceso al Área Peñasagra y borraremos tu nombre, tus apellidos, tu teléfono, tus tallas y tu correo. No se puede deshacer, pero podrás crear una cuenta nueva cuando quieras.',
+  bajaQuedadas: 'Si tienes plaza en alguna quedada próxima, quedará libre.',
   confirmarBaja: '¿Darte de baja?',
   bajaAviso: 'Escribe tu contraseña para confirmarlo. Se cerrará la sesión en todos tus dispositivos.',
   motivoBaja: 'Motivo',
@@ -274,7 +275,7 @@ export const DESTINOS: readonly Destino[] = [
   { titulo: 'Mi perfil y carnet', descripcion: 'Tus datos, tus tallas y tus preferencias.', href: '/area-penasagra/perfil' },
   { titulo: 'Artículos exclusivos', descripcion: 'Artículos de la asociación para sus socios.' },
   { titulo: 'Pasaporte', descripcion: 'Tu historial en el Trail Peñasagra y tus diplomas.' },
-  { titulo: 'Quedadas', descripcion: 'Entrenamientos y actividades de la asociación.' },
+  { titulo: 'Quedadas', descripcion: 'Entrenamientos y actividades de la asociación.', href: '/area-penasagra/entrenamientos' },
   { titulo: 'Asociación', descripcion: 'Impacto, boletín y documentación de la asociación.' },
 ];
 

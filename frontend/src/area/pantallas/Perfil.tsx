@@ -375,6 +375,7 @@ export function DarseDeBaja({ abierto: abiertoInicial = false, renovacion = null
     <section id="baja" className="area-formulario" aria-labelledby="titulo-baja">
       <h2 id="titulo-baja">{TEXTOS.darseDeBaja}</h2>
       <p>{TEXTOS.bajaTexto}</p>
+      <p>{TEXTOS.bajaQuedadas}</p>
       {renovacion && renovacion.estado !== 'desactivada' && (
         <p className="area-baja-renovacion">
           {TEXTOS_RENOVACION.bajaConRenovacion}{' '}

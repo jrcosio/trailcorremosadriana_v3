@@ -118,6 +118,8 @@ export type ResumenArea = {
   ventajas: ResumenVentajas;
   /** Feature 019 (FR-047). */
   pasaporte: ResumenPasaporte;
+  /** Feature 020 (FR-039). */
+  quedadas: ResumenQuedadas;
 };
 
 // ── Socios, anualidades, planes e invitaciones (feature 014; contracts/admin-socios.openapi.yaml) ──
@@ -374,7 +376,7 @@ export type PaginaIncidencias = { total: number; incidencias: IncidenciaPago[] }
 export type EstadoFiltroPago = EstadoPago | 'abierto' | 'en_revision' | 'cobrado';
 
 /** Indicador de dinero o de avisos del resumen: su total, su importe y el listado que lo reproduce. */
-export type IndicadorPagos = { total: number; importe_centimos?: number; filtro: Record<string, string | number | boolean>; listado?: 'pagos' | 'socios' | 'incidencias' | 'avisos' | 'ventajas' | 'vinculaciones' };
+export type IndicadorPagos = { total: number; importe_centimos?: number; filtro: Record<string, string | number | boolean>; listado?: 'pagos' | 'socios' | 'incidencias' | 'avisos' | 'ventajas' | 'vinculaciones' | 'quedadas' };
 
 export type ResumenCuotas = {
   cobradas: IndicadorPagos;
@@ -443,6 +445,9 @@ export type ProcesoPanel = { nombre: string; titulo: string; ultimo_exito_en: st
 export type ResumenAvisos = { en_cola: IndicadorPagos; fallidos: IndicadorPagos };
 
 /** Lo que espera a la administración en el Pasaporte, y quién lo puede usar (feature 019). */
+/** Quedadas publicadas que aún no han salido y, de ellas, las que solo gestiona el panel. */
+export type ResumenQuedadas = { proximas: IndicadorPagos; sin_organizador: IndicadorPagos };
+
 export type ResumenPasaporte = { acceso: AccesoPasaporte; pendientes: IndicadorPagos; en_revision: IndicadorPagos };
 
 /** Empresas habilitadas y ventajas que se ven ahora; lo demás, en `lib/ventajas.ts` (feature 018). */
