@@ -181,11 +181,12 @@ def test_una_version_vieja_da_409_sin_sobrescribir(base, admin):
 @pytest.mark.parametrize(
     ("cambios", "campo"),
     [
-        # Campos que no se editan (FR-038): el precio recurrente llega con la 016.
+        # Campos que no se editan (FR-038).
         ({"codigo": "otro"}, "código"),
         ({"moneda": "USD"}, "moneda"),
-        ({"renovacion_automatica": True}, "renovación automática"),
-        ({"stripe_price_recurrente": "price_y"}, "referencia de precio recurrente"),
+        # La automática y su precio se editan desde la 016, con su tipo y su formato.
+        ({"renovacion_automatica": "sí"}, "renovación automática"),
+        ({"stripe_price_recurrente": "prod_y"}, "referencia de precio recurrente"),
         # El precio único sí se edita desde la 015 (US9, R14), pero con su formato.
         ({"stripe_price_unico": "prod_x"}, "referencia de precio único"),
         ({"stripe_price_unico": "price_x "}, "referencia de precio único"),

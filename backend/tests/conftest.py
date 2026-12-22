@@ -374,7 +374,9 @@ def aviso_sesion(
         "payment_intent": sesion.payment_intent,
         "expires_at": int(sesion.expira_en.timestamp()) if sesion.expira_en else None,
         "url": sesion.url,
-        "mode": "payment",
+        "mode": sesion.modo,
+        "subscription": sesion.suscripcion,
+        "invoice": sesion.factura,
     }
     objeto.update(campos)
     evento = {
@@ -469,3 +471,66 @@ def pago_pendiente(
         **columnas,
     )
     return pago_id, sesion
+
+
+# ── Renovación automática (feature 016, research R23) ──────────────────────────────────────
+
+
+def aviso_objeto(
+    tipo: str, objeto_id: str, *, id: str | None = None, livemode: bool = False, **campos
+) -> bytes:
+    """Cuerpo de un aviso de factura, suscripción, reembolso o disputa.
+
+    Solo lleva el tipo y los identificadores: es lo único que se usa de él (research R5).
+    """
+    import json
+
+    evento = {
+        "id": id or f"evt_test_{uuid.uuid4().hex[:16]}",
+        "object": "event",
+        "api_version": "2026-12-16.endive",
+        "created": 1_700_000_000,
+        "livemode": livemode,
+        "type": tipo,
+        "data": {"object": {"id": objeto_id, "object": tipo.rsplit(".", 1)[0], **campos}},
+    }
+    return json.dumps(evento).encode()
+
+
+def enviar_aviso(cliente: TestClient, cuerpo: bytes):
+    """Entrega un aviso firmado, como Stripe."""
+    return cliente.post(
+        "/api/stripe/webhook", content=cuerpo, headers={"Stripe-Signature": firmar_aviso(cuerpo)}
+    )
+
+
+def plan_automatico(
+    database_url: str,
+    pasarela: PasarelaSimulada | None = None,
+    codigo: str = "base",
+    importe: int = 2000,
+) -> str:
+    """Deja el plan con sus dos precios y la renovación automática; devuelve el recurrente."""
+    unico = plan_con_precio(database_url, codigo, importe)
+    precio = f"price_anual{codigo}"
+    consultar(
+        database_url,
+        "UPDATE planes_socio SET renovacion_automatica = true, stripe_price_recurrente = :p "
+        "WHERE codigo = :c",
+        p=precio,
+        c=codigo,
+    )
+    if pasarela is not None:
+        pasarela.precio(unico, importe)
+        pasarela.precio_anual(precio, importe)
+    return precio
+
+
+@pytest.fixture
+def caso(base_migrada: str):
+    """Una persona con sesión, los dos planes con renovación automática y el doble de Stripe."""
+    from tests.automatica import Caso
+
+    c = Caso(base_migrada)
+    yield c
+    c.cerrar()

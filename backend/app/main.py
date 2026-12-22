@@ -145,6 +145,10 @@ ETIQUETAS_AREA = {
     "stripe_price_recurrente": "referencia de precio recurrente",
     # Feature 015 (research R15 y R16): pago de la cuota, listado de pagos e incidencias.
     "importe": "importe",
+    # Feature 016: contratar y cambiar la renovación automática.
+    "acepta_renovacion": "aceptación de la renovación automática",
+    "modo": "renovación",
+    "actualizar": "actualizar",
     "cuenta_id": "cuenta",
     "cuenta": "cuenta",
     "finalidad": "concepto",

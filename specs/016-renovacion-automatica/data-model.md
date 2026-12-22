@@ -27,6 +27,7 @@ tipos de incidencia. Aditiva y con `downgrade` completo. Decisiones en [research
 | `cancelacion_pendiente` | bool, `false` | falta confirmarla en Stripe (R9) |
 | `ultimo_error` | varchar(300), nulo | del último intento de cancelar, sin secretos |
 | `consultado_en` | timestamptz, nulo | reserva de la consulta a Stripe |
+| `sincronizada_en` | timestamptz, nulo | cuándo se pidió el último estado aplicado; uno anterior no lo pisa (R5) |
 | `version` | int, 1 | R13 |
 | `creado_en`, `actualizado_en` | timestamptz | |
 
@@ -74,6 +75,7 @@ contratar ─→ pendiente ─→ vigente ─→ (cancelar_al_final) ─→ term
 
 - `suscripcion_id`: FK a `suscripciones`, nula, con índice.
 - `disputa_estado`: varchar(30), nulo. El que da Stripe.
+- `sincronizado_en`: timestamptz, nulo. Lo mismo para sus reembolsos y disputas.
 - `renovacion = 'automatica'` exige `suscripcion_id`.
 - Empiezan a usarse `stripe_invoice_id`, `reembolsado_centimos` y los estados `reembolsado_parcial`,
   `reembolsado` y `disputado`.
@@ -97,10 +99,10 @@ a ser editables.
 | Estado | Condición |
 |---|---|
 | `cobro_fallido` | vigente, con `past_due` o `unpaid` |
-| `desactivada` | vigente con `cancelar_al_final`, o la última es `terminada` y sigue la vigencia que cubría |
-| `cobrando` | vigente y activa, sin ninguna anualidad que cubra este instante |
-| `activa` | vigente en cualquier otro caso |
 | `sin_terminar` | `pendiente` sin pago local, con la sesión abierta |
+| `desactivada` | vigente con `cancelar_al_final`, o la última es `terminada`, sigue la vigencia que cubría y no ha renovado después de otra forma |
+| `cobrando` | vigente y activa, sin ninguna anualidad que cubra este instante; no si el último cargo está en revisión |
+| `activa` | vigente en cualquier otro caso |
 | `ninguna` | lo demás |
 
 **Reanudable** (R12): vigente, `cancelar_al_final`, motivo `persona`, estado `active`, más de una hora
@@ -128,5 +130,5 @@ Orden de las comprobaciones, con la cuenta bloqueada:
 ## Auditoría
 
 `renovacion.aceptada`, `renovacion.activada`, `renovacion.desactivada` (con motivo),
-`renovacion.reanudada`, `renovacion.cancelada_en_stripe`, `pago.cobro_fallido`, `pago.reembolsado`,
+`renovacion.reanudada`, `renovacion.descartada`, `renovacion.cancelada_en_stripe`, `pago.cobro_fallido`, `pago.reembolsado`,
 `pago.disputa`, `anualidad.revocada` (sistema), `socio.resincronizado`.

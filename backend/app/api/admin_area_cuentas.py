@@ -9,12 +9,14 @@ from datetime import date
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.deps import ajustes, requiere_admin, requiere_escritura
 from app.api.deps_area import area_activa
 from app.core.db import get_db
 from app.models import Administrador, Cuenta
+from app.pagos import obtener_pasarela
+from app.pagos.pasarela import Pasarela
 from app.schemas.area_cuenta import (
     AccionCuentaEntrada,
     auditoria_panel,
@@ -22,7 +24,7 @@ from app.schemas.area_cuenta import (
     cuenta_panel_ficha,
 )
 from app.schemas.area_membresia import membresia_cuenta
-from app.services import auditoria, cuentas, membresia, sesiones_cuenta
+from app.services import auditoria, cuentas, membresia, renovacion, sesiones_cuenta
 from app.services.sesiones import SesionValida
 
 router = APIRouter(
@@ -82,6 +84,18 @@ def ficha_cuenta(
     return ficha_de_cuenta(db, cuentas.obtener_cuenta(db, cuenta_id))
 
 
+def completar_cancelaciones(
+    request: Request, db: Session, pasarela: Pasarela | None, cuenta_id: int
+) -> None:
+    """Tras el `commit`, para en Stripe los cargos de una renovación desactivada (016, R9).
+
+    Si Stripe falla, la acción ya está hecha y la ficha dice que queda pendiente (FR-038).
+    """
+    fabrica = sessionmaker(bind=request.app.state.engine, expire_on_commit=False)
+    renovacion.completar_en_segundo_plano(fabrica, pasarela, cuenta_id)
+    db.expire_all()
+
+
 def _accion(db: Session, hacer) -> dict:
     """Ejecuta una acción con motivo: 400 si el motivo no vale; 404 y 409 los da el servicio."""
     try:
@@ -97,15 +111,20 @@ def _accion(db: Session, hacer) -> dict:
 def suspender(
     cuenta_id: int,
     datos: AccionCuentaEntrada,
+    request: Request,
     sesion: SesionValida = Depends(requiere_escritura),
+    pasarela: Pasarela | None = Depends(obtener_pasarela),
     db: Session = Depends(get_db),
 ) -> dict:
-    return _accion(
+    """Suspende la cuenta y desactiva su renovación automática (016, FR-034)."""
+    ficha = _accion(
         db,
         lambda: cuentas.suspender(
             db, cuenta_id, sesion.administrador_id, datos.motivo, datos.version
         ),
     )
+    completar_cancelaciones(request, db, pasarela, cuenta_id)
+    return ficha
 
 
 @router.post("/cuentas/{cuenta_id}/reactivar")

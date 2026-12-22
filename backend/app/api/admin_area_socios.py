@@ -13,11 +13,13 @@ from fastapi.responses import JSONResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.admin_area_cuentas import ficha_de_cuenta
+from app.api.admin_area_cuentas import completar_cancelaciones, ficha_de_cuenta
 from app.api.deps import ajustes, requiere_admin, requiere_escritura
 from app.api.deps_area import area_activa
 from app.core.db import get_db
 from app.models import Administrador, Anualidad, Socio
+from app.pagos import obtener_pasarela
+from app.pagos.pasarela import Pasarela
 from app.schemas.area_cuenta import auditoria_panel, resumen_area
 from app.schemas.area_membresia import (
     AltaAnualidadEntrada,
@@ -28,7 +30,17 @@ from app.schemas.area_membresia import (
     socio_ficha,
     socio_fila,
 )
-from app.services import auditoria, carnets, correo, cuentas, membresia, pagos
+from app.schemas.area_renovacion import suscripcion_panel
+from app.services import (
+    auditoria,
+    carnets,
+    conciliacion,
+    correo,
+    cuentas,
+    membresia,
+    pagos,
+    renovacion,
+)
 from app.services.cuentas import obtener_cuenta
 from app.services.errores import NoEncontrado
 from app.services.fechas import MADRID
@@ -77,6 +89,8 @@ def ficha_socio(db: Session, socio_id: int) -> dict[str, Any]:
         historial,
         carnets.vigente_de(db, socio.id),
         [auditoria_panel(f, nombres) for f in ultimas],
+        # Feature 016 (FR-046): la renovación automática y su aceptación.
+        suscripcion_panel(renovacion.resumen_panel(db, cuenta, estado, ahora)),
     )
 
 
@@ -214,17 +228,24 @@ def _accion_socio(db: Session, socio_id: int, hacer) -> dict:
 def suspender_socio(
     socio_id: int,
     datos: MotivoVersionEntrada,
+    request: Request,
     sesion: SesionValida = Depends(requiere_escritura),
+    pasarela: Pasarela | None = Depends(obtener_pasarela),
     db: Session = Depends(get_db),
 ) -> dict:
-    """Suspende la membresía con motivo y versión (US6, FR-034, research R6)."""
-    return _accion_socio(
+    """Suspende la membresía con motivo y versión (US6, FR-034, research R6).
+
+    Desactiva su renovación automática y para los cargos en Stripe (016, P28).
+    """
+    ficha = _accion_socio(
         db,
         socio_id,
         lambda: membresia.suspender(
             db, socio_id, datos.motivo, datos.version, sesion.administrador_id
         ),
     )
+    completar_cancelaciones(request, db, pasarela, ficha["cuenta_id"])
+    return ficha_socio(db, socio_id)
 
 
 @router.post("/socios/{socio_id}/reactivar")
@@ -297,10 +318,15 @@ def registrar_anualidad(
 def revocar_anualidad(
     anualidad_id: int,
     datos: MotivoEntrada,
+    request: Request,
     sesion: SesionValida = Depends(requiere_escritura),
+    pasarela: Pasarela | None = Depends(obtener_pasarela),
     db: Session = Depends(get_db),
 ) -> dict:
-    """Revoca una anualidad con motivo y devuelve la ficha del socio (US9, FR-036, R7)."""
+    """Revoca una anualidad con motivo y devuelve la ficha del socio (US9, FR-036, R7).
+
+    Si no había terminado, desactiva su renovación automática (016, FR-034).
+    """
     try:
         anualidad = membresia.revocar_anualidad(
             db, anualidad_id, datos.motivo, sesion.administrador_id
@@ -310,7 +336,27 @@ def revocar_anualidad(
         raise HTTPException(status_code=400, detail=str(error)) from None
     socio_id = anualidad.socio_id
     db.commit()
+    completar_cancelaciones(request, db, pasarela, db.get_one(Socio, socio_id).cuenta_id)
     return ficha_socio(db, socio_id)
+
+
+@router.post("/socios/{socio_id}/resincronizar")
+def resincronizar_socio(
+    socio_id: int,
+    request: Request,
+    sesion: SesionValida = Depends(requiere_escritura),
+    pasarela: Pasarela | None = Depends(obtener_pasarela),
+    db: Session = Depends(get_db),
+) -> dict:
+    """Aplica a la ficha lo que dice Stripe ahora y devuelve los cambios (016 · US8, FR-047)."""
+    try:
+        cambios = conciliacion.resincronizar(
+            db, socio_id, sesion.administrador_id, pasarela, ajustes(request)
+        )
+    except conciliacion.StripeNoResponde:
+        raise HTTPException(status_code=503, detail=conciliacion.STRIPE_NO_RESPONDE) from None
+    db.expire_all()
+    return {"cambios": cambios, "socio": ficha_socio(db, socio_id)}
 
 
 @router.post("/cuentas/invitar", status_code=201, response_model=None)

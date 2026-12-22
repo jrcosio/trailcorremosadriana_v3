@@ -5,7 +5,9 @@ contratable en línea con las reglas de la feature 015 (research R14): importe, 
 renovación manual, pagos disponibles y precio único. El panel edita nombre, descripción,
 importe, visibilidad y renovación manual con control de versión (US7); cambiar el importe no toca
 las anualidades, que guardan su propia copia (FR-039). La 015 añade el precio de pago único,
-que se comprueba en Stripe antes de guardarlo (US9, research R14).
+que se comprueba en Stripe antes de guardarlo (US9, research R14); la 016, la renovación automática
+con su precio recurrente (R19) y la regla de P29: cambiar el importe desactiva las renovaciones
+aceptadas por otro.
 """
 
 import re
@@ -22,6 +24,7 @@ from app.pagos.pasarela import (
     OperacionRechazada,
     Pasarela,
     PrecioInexistente,
+    PrecioPasarela,
 )
 from app.services import auditoria
 from app.services.errores import Conflicto, NoEncontrado
@@ -29,6 +32,7 @@ from app.services.membresia import IMPORTE_MAX, DatoInvalido
 
 IMPORTE_PENDIENTE = "Importe pendiente de aprobación."
 MODALIDAD_NO_DISPONIBLE = "Esta modalidad no está disponible."
+AUTOMATICA_NO_DISPONIBLE = "Esta modalidad no admite la renovación automática."
 ALTA_INDISPONIBLE = "El alta en línea está temporalmente indisponible."
 PLAN_NO_EXISTE = "El plan no existe."
 ORDEN = {"base": 0, "colaborador": 1}
@@ -43,7 +47,12 @@ def listar(db: Session, solo_visibles: bool = False) -> list[PlanSocio]:
 
 def obtener(db: Session, plan_id: int, bloquear: bool = False) -> PlanSocio:
     consulta = select(PlanSocio).where(PlanSocio.id == plan_id)
-    plan = db.scalar(consulta.with_for_update() if bloquear else consulta)
+    if bloquear:
+        # `FOR NO KEY UPDATE`: no frena a quien inserta un pago o una anualidad de este plan con
+        # su cuenta ya bloqueada, que si no se interbloquearía con P29 (feature 016, R8).
+        consulta = consulta.with_for_update(key_share=True)
+        consulta = consulta.execution_options(populate_existing=True)
+    plan = db.scalar(consulta)
     if plan is None:
         raise NoEncontrado(PLAN_NO_EXISTE)
     return plan
@@ -53,19 +62,38 @@ def por_codigo(db: Session, codigo: str) -> PlanSocio | None:
     return db.scalar(select(PlanSocio).where(PlanSocio.codigo == codigo))
 
 
-def contratable(plan: PlanSocio, ajustes: Settings) -> tuple[bool, str | None]:
-    """Se puede pagar en línea, y si no, por qué (feature 015, research R14 y FR-005).
+def contratable(
+    plan: PlanSocio, ajustes: Settings, renovacion: str = "manual"
+) -> tuple[bool, str | None]:
+    """Se puede pagar en línea con esa renovación, y si no, por qué (015 R14; 016 R19).
 
-    Por este orden: importe (nunca se inventa), visibilidad y renovación manual (la única de la
-    015), y pagos disponibles con su precio único de Stripe.
+    Por este orden: importe (nunca se inventa), visibilidad y renovación admitida, y pagos
+    disponibles con su precio de Stripe: el único o el recurrente. Son independientes (FR-001).
     """
+    automatica = renovacion == "automatica"
     if plan.importe_centimos is None:
         return False, IMPORTE_PENDIENTE
-    if not (plan.visible and plan.renovacion_manual):
+    if not plan.visible:
         return False, MODALIDAD_NO_DISPONIBLE
-    if not (ajustes.pagos_disponibles and plan.stripe_price_unico):
+    if not (plan.renovacion_automatica if automatica else plan.renovacion_manual):
+        return False, AUTOMATICA_NO_DISPONIBLE if automatica else MODALIDAD_NO_DISPONIBLE
+    precio = plan.stripe_price_recurrente if automatica else plan.stripe_price_unico
+    if not (ajustes.pagos_disponibles and precio):
         return False, ALTA_INDISPONIBLE
     return True, None
+
+
+def renovaciones(plan: PlanSocio, ajustes: Settings) -> list[str]:
+    """Con qué renovaciones se puede contratar en línea ahora: manual, automática o las dos."""
+    return [r for r in ("manual", "automatica") if contratable(plan, ajustes, r)[0]]
+
+
+def en_linea(plan: PlanSocio, ajustes: Settings) -> tuple[bool, str | None]:
+    """Se puede contratar en línea de alguna forma; si no, el motivo de la que ofrece el plan."""
+    if renovaciones(plan, ajustes):
+        return True, None
+    solo_automatica = plan.renovacion_automatica and not plan.renovacion_manual
+    return contratable(plan, ajustes, "automatica" if solo_automatica else "manual")
 
 
 # ── Edición desde el panel (US7, FR-038 y FR-039) ─────────────────────────────────────────
@@ -79,9 +107,12 @@ EDITABLES = {
     "importe_centimos": "importe",
     "visible": "visibilidad",
     "renovacion_manual": "renovación manual",
+    "renovacion_automatica": "renovación automática",
     "stripe_price_unico": "referencia de precio único",
+    "stripe_price_recurrente": "referencia de precio recurrente",
 }
-# Identificador de un precio de Stripe (research R14). El recurrente llega con la 016.
+PRECIOS = ("stripe_price_unico", "stripe_price_recurrente")
+# Identificador de un precio de Stripe (research R14).
 PRECIO_PATRON = re.compile(r"price_[A-Za-z0-9]{1,90}")
 
 
@@ -97,11 +128,11 @@ def _validar(campo: str, valor: Any) -> Any:
         if isinstance(valor, bool) or not isinstance(valor, int) or not 1 <= valor <= IMPORTE_MAX:
             raise _revisa(campo)
         return valor
-    if campo in ("visible", "renovacion_manual"):
+    if campo in ("visible", "renovacion_manual", "renovacion_automatica"):
         if not isinstance(valor, bool):
             raise _revisa(campo)
         return valor
-    if campo == "stripe_price_unico":
+    if campo in PRECIOS:
         # Nulo quita el precio; si no, el identificador exacto, sin espacios alrededor.
         if valor is None:
             return None
@@ -118,23 +149,45 @@ def _validar(campo: str, valor: Any) -> Any:
     return texto
 
 
-# ── Precio de pago único comprobado en Stripe (feature 015 · US9, research R14, FR-049) ──────
+# ── Precios comprobados en Stripe (015 · US9, research R14; 016 · US1, research R19) ───────────
 
 PRECIO_SIN_CLAVE = "Sin la clave de Stripe no se puede comprobar el precio."
 PRECIO_SIN_IMPORTE = "Fija antes el importe del plan."
-PRECIO_INEXISTENTE = "No existe ese precio en Stripe."
 PRECIO_RECHAZADO = "Stripe ha rechazado la comprobación del precio. Revisa la clave."
-PRECIO_ARCHIVADO = "El precio está archivado en Stripe."
 PRECIO_RECURRENTE = "Es un precio recurrente: aquí va uno de pago único."
-PRECIO_NO_EUROS = "El precio no está en euros."
-PRECIO_DE_PRUEBAS = "El precio es del modo de pruebas y los pagos están en modo real."
-PRECIO_REAL = "El precio es del modo real y los pagos están en modo de pruebas."
-PRECIO_SIN_IMPORTE_FIJO = "El precio no tiene un importe fijo."
+PRECIO_UNICO = "Es un precio de pago único: aquí va uno recurrente."
+PRECIO_NO_ANUAL = "El precio recurrente no es anual."
 PRECIO_SIN_RESPUESTA = "No se ha podido comprobar el precio en Stripe. Inténtalo de nuevo."
 
 
 class StripeNoResponde(Exception):
     """Stripe no contesta al comprobar el precio: la ruta responde 503 y no guarda nada."""
+
+
+def _problema(campo: str, precio: PrecioPasarela, importe: int, modo_real: bool) -> str | None:
+    """Por qué ese precio no vale para el plan, o `None` si cuadra (FR-049 de la 015, FR-048)."""
+    recurrente = campo == "stripe_price_recurrente"
+    nombre = "precio recurrente" if recurrente else "precio"
+    if not precio.activo:
+        return f"El {nombre} está archivado en Stripe."
+    if precio.tipo != ("recurring" if recurrente else "one_time"):
+        return PRECIO_UNICO if recurrente else PRECIO_RECURRENTE
+    if recurrente and (precio.intervalo, precio.cada) != ("year", 1):
+        return PRECIO_NO_ANUAL
+    if precio.moneda.lower() != "eur":
+        return f"El {nombre} no está en euros."
+    if precio.modo_real != modo_real:
+        suyo, de_los_pagos = ("real", "de pruebas") if precio.modo_real else ("de pruebas", "real")
+        return f"El {nombre} es del modo {suyo} y los pagos están en modo {de_los_pagos}."
+    if precio.importe_centimos is None:
+        # Un precio escalonado o de importe libre no cobra una cantidad fija.
+        return f"El {nombre} no tiene un importe fijo."
+    if precio.importe_centimos != importe:
+        return (
+            f"El {nombre} cobra {importe_en_euros(precio.importe_centimos)} "
+            f"y el plan, {importe_en_euros(importe)}."
+        )
+    return None
 
 
 def comprobar_precio(
@@ -147,53 +200,46 @@ def comprobar_precio(
 ) -> None:
     """Comprobación previa al cambio del plan (R14), fuera de cualquier transacción.
 
-    Solo consulta a Stripe si el plan queda con precio y cambia el precio o el importe: quitar
-    el precio (nulo) o editar el nombre no llaman a nadie. Primero valida todo (400), y la
+    Consulta a Stripe cada precio con el que quede el plan si cambia ese precio o el importe:
+    quitarlos (nulo) o editar el nombre no llaman a nadie. Primero valida todo (400), y la
     versión, para no consultar en balde; después cierra la transacción de lectura antes de la
     llamada, como al iniciar un pago (R5). Cada motivo es un `Conflicto` (409) con su texto;
     Stripe caído, `StripeNoResponde` (503).
     """
     limpios = {campo: _validar(campo, valor) for campo, valor in cambios.items()}
-    if "stripe_price_unico" not in limpios and "importe_centimos" not in limpios:
+    if not {"importe_centimos", *PRECIOS} & limpios.keys():
         return
     plan = obtener(db, plan_id)
     if plan.version != version:
         raise Conflicto()
-    precio_id = limpios.get("stripe_price_unico", plan.stripe_price_unico)
     importe = limpios.get("importe_centimos", plan.importe_centimos)
-    if precio_id is None or (
-        precio_id == plan.stripe_price_unico and importe == plan.importe_centimos
-    ):
+    otro_importe = importe != plan.importe_centimos
+    por_comprobar = {
+        campo: precio_id
+        for campo in PRECIOS
+        if (precio_id := limpios.get(campo, getattr(plan, campo))) is not None
+        and (otro_importe or precio_id != getattr(plan, campo))
+    }
+    if not por_comprobar:
         return
     if importe is None:
         raise Conflicto(PRECIO_SIN_IMPORTE)
     if pasarela is None:
         raise Conflicto(PRECIO_SIN_CLAVE)
     db.commit()
-    try:
-        precio = pasarela.obtener_precio(precio_id)
-    except PrecioInexistente:
-        raise Conflicto(PRECIO_INEXISTENTE) from None
-    except OperacionRechazada:
-        raise Conflicto(PRECIO_RECHAZADO) from None
-    except ErrorPasarela:
-        raise StripeNoResponde(PRECIO_SIN_RESPUESTA) from None
-    if not precio.activo:
-        raise Conflicto(PRECIO_ARCHIVADO)
-    if precio.tipo != "one_time":
-        raise Conflicto(PRECIO_RECURRENTE)
-    if precio.moneda.lower() != "eur":
-        raise Conflicto(PRECIO_NO_EUROS)
-    if precio.modo_real != ajustes.stripe_modo_real:
-        raise Conflicto(PRECIO_REAL if precio.modo_real else PRECIO_DE_PRUEBAS)
-    if precio.importe_centimos is None:
-        # Un precio escalonado o de importe libre no cobra una cantidad fija.
-        raise Conflicto(PRECIO_SIN_IMPORTE_FIJO)
-    if precio.importe_centimos != importe:
-        raise Conflicto(
-            f"El precio cobra {importe_en_euros(precio.importe_centimos)} "
-            f"y el plan, {importe_en_euros(importe)}."
-        )
+    for campo, precio_id in por_comprobar.items():
+        try:
+            precio = pasarela.obtener_precio(precio_id)
+        except PrecioInexistente:
+            nombre = "precio recurrente" if campo == "stripe_price_recurrente" else "precio"
+            raise Conflicto(f"No existe ese {nombre} en Stripe.") from None
+        except OperacionRechazada:
+            raise Conflicto(PRECIO_RECHAZADO) from None
+        except ErrorPasarela:
+            raise StripeNoResponde(PRECIO_SIN_RESPUESTA) from None
+        problema = _problema(campo, precio, importe, ajustes.stripe_modo_real)
+        if problema:
+            raise Conflicto(problema)
 
 
 def actualizar(
@@ -203,8 +249,11 @@ def actualizar(
 
     Valida antes de bloquear la fila; una versión distinta da `Conflicto` (409) sin tocar
     nada. Solo sube la versión y audita `plan.actualizado` si algo cambia de verdad, con el
-    valor anterior y el nuevo de cada campo.
+    valor anterior y el nuevo de cada campo. Si cambia la cuota, termina las renovaciones
+    automáticas aceptadas por el importe anterior (feature 016, decisión P29).
     """
+    from app.services import renovacion  # importa `pagos`, que importa este módulo
+
     limpios = {campo: _validar(campo, valor) for campo, valor in cambios.items()}
     plan = obtener(db, plan_id, bloquear=True)
     if plan.version != version:
@@ -229,4 +278,6 @@ def actualizar(
         datos={"codigo": plan.codigo, "cambios": diferencias},
     )
     db.flush()
+    if "importe_centimos" in diferencias:
+        renovacion.desactivar_por_cuota(db, plan)
     return plan

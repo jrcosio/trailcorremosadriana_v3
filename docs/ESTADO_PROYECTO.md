@@ -38,7 +38,13 @@
   - `checklist` ✅: seguridad y privacidad (24) y pagos (31). La revisión del autor corrigió antes en la
     spec 23 huecos (márgenes, factura abierta al cancelar, dirección del portal, neto con disputas…).
   - `tasks` ✅ (69 tareas en 15 fases) y `analyze` ✅ (0 críticos; 4 hallazgos de cobertura
-    corregidos). En curso: `implement`, fase 2.
+    corregidos).
+  - `implement` 🔄:
+    - **servidor ✅ (US1–US10)**: migración `0014_suscripciones`, pasarela ampliada,
+      `services/renovacion.py`, `economia.py` y `conciliacion.py`, rutas del área y del panel, webhook,
+      correos y la orden `conciliar-pagos`. pytest **1554 passed** (277 nuevas, dos pasadas completas)
+      y ruff limpio;
+    - siguiente: las pantallas del área y del panel, por historia.
   - Pendiente del propietario:
     - para la validación, ampliar la clave restringida de `.env.stripe-pruebas`: Suscripciones,
       Facturas y Portal de clientes con escritura, y Disputas con lectura;

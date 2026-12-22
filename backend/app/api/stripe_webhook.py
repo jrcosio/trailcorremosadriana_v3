@@ -8,6 +8,9 @@ El manejador es asíncrono porque necesita el cuerpo tal como llegó; la base de
 grupo de hilos, como en las demás rutas (BASE_COMUN §6). Solo responde 2xx después del `commit`
 (FR-022): ante cualquier fallo deshace, deja el aviso en `error` y responde 500 para que Stripe lo
 repita (FR-018).
+
+Los avisos de facturas, suscripciones, reembolsos y disputas (feature 016) solo dicen qué ha
+cambiado: antes de procesarlos se pide a Stripe su estado actual, fuera de la transacción.
 """
 
 import logging
@@ -22,11 +25,20 @@ from app.api.deps_area import area_activa
 from app.core.config import Settings
 from app.core.db import get_db
 from app.pagos import obtener_pasarela
-from app.pagos.pasarela import AVISO_SESION_COMPLETADA, AvisoPasarela, FirmaInvalida, Pasarela
-from app.services import pagos
+from app.pagos.pasarela import (
+    AVISO_SESION_COMPLETADA,
+    AVISOS_FACTURA,
+    AvisoPasarela,
+    FirmaInvalida,
+    Pasarela,
+)
+from app.services import pagos, renovacion
 
 router = APIRouter(prefix="/api/stripe", tags=["stripe"], dependencies=[Depends(area_activa)])
 registro = logging.getLogger(__name__)
+
+# Cancelaciones pendientes que se intentan con cada aviso (016, FR-038): pocas y baratas.
+CANCELACIONES_POR_AVISO = 5
 
 
 def _error(estado: int, mensaje: str) -> JSONResponse:
@@ -46,8 +58,9 @@ async def _cuerpo_acotado(request: Request) -> bytes | None:
     return bytes(cuerpo)
 
 
-def _procesar(db: Session, aviso: AvisoPasarela, s: Settings) -> int | None:
-    pago_id = pagos.procesar_aviso(db, aviso, s)
+def _procesar(db: Session, aviso: AvisoPasarela, pasarela: Pasarela, s: Settings) -> int | None:
+    objetos = pagos.consultar_objetos(db, aviso, pasarela, s)
+    pago_id = pagos.procesar_aviso(db, aviso, s, objetos=objetos)
     db.commit()
     return pago_id
 
@@ -87,12 +100,16 @@ async def recibir_aviso(
         # Sin ningún efecto: ni registro del aviso, ni incidencia, ni cambios (FR-014).
         return _error(400, pagos.FIRMA_NO_VALIDA)
     try:
-        pago_id = await run_in_threadpool(_procesar, db, aviso, ajustes(request))
+        pago_id = await run_in_threadpool(_procesar, db, aviso, pasarela, ajustes(request))
     except Exception as exc:
         await run_in_threadpool(_registrar_fallo, db, aviso, exc)
         return _error(500, pagos.AVISO_NO_PROCESADO)
-    if pago_id is not None and aviso.tipo == AVISO_SESION_COMPLETADA:
-        # El recibo, después de responder y con una sesión propia (R10); solo si aún falta.
-        fabrica = sessionmaker(bind=request.app.state.engine, expire_on_commit=False)
+    # Después de responder y con sesiones propias: el recibo, si aún falta (R10), y lo que haya
+    # que cancelar en Stripe como consecuencia del aviso (016, R9).
+    fabrica = sessionmaker(bind=request.app.state.engine, expire_on_commit=False)
+    if pago_id is not None and aviso.tipo in (AVISO_SESION_COMPLETADA, *AVISOS_FACTURA):
         tareas.add_task(pagos.completar_recibo, fabrica, pasarela, pago_id)
+    tareas.add_task(
+        renovacion.completar_en_segundo_plano, fabrica, pasarela, limite=CANCELACIONES_POR_AVISO
+    )
     return {"recibido": True}

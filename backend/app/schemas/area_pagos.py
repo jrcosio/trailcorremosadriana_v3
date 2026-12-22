@@ -36,7 +36,9 @@ class InicioPago(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     plan: Literal["base", "colaborador"]
-    renovacion: Literal["manual"]
+    renovacion: Literal["manual", "automatica"]
+    # Feature 016 (FR-003): obligatoria con la automática; la comprueba la ruta.
+    acepta_renovacion: bool | None = Field(default=None, strict=True)
 
 
 class ResolverIncidencia(BaseModel):
@@ -59,7 +61,9 @@ def pago_corredor(pago: Pago, vista: servicio.VistaPago) -> dict[str, Any]:
         "finalidad": pago.finalidad,
         "concepto": servicio.concepto(vista.plan.nombre if vista.plan else None, pago.finalidad),
         "plan": _plan(vista.plan),
+        "renovacion": pago.renovacion,
         "importe_centimos": pago.importe_centimos,
+        "reembolsado_centimos": pago.reembolsado_centimos,
         "moneda": pago.moneda,
         "estado": pago.estado,
         "estado_texto": vista.texto(pago),
@@ -79,16 +83,28 @@ def pago_resultado(
     return {**pago_corredor(pago, vista), "membresia": dict(membresia) if membresia else None}
 
 
-def plan_membresia(plan: PlanSocio, contratable: bool, motivo: str | None) -> dict[str, Any]:
+def plan_membresia(opcion: servicio.OpcionPlan) -> dict[str, Any]:
     """Esquema PlanMembresia: sin las referencias de precio."""
+    plan = opcion.plan
     return {
         "codigo": plan.codigo,
         "nombre": plan.nombre,
         "descripcion": plan.descripcion,
         "importe_centimos": plan.importe_centimos,
         "moneda": plan.moneda,
-        "contratable": contratable,
-        "motivo_no_contratable": motivo,
+        "contratable": bool(opcion.renovaciones),
+        "motivo_no_contratable": opcion.motivo,
+        "renovaciones": list(opcion.renovaciones),
+    }
+
+
+def automatica_corredor(a: servicio.Automatica) -> dict[str, Any]:
+    """Esquema Automatica: lo que hay que saber antes de contratarla (feature 016, FR-002)."""
+    return {
+        "disponible": a.disponible,
+        "motivo": a.motivo,
+        "primer_cargo_en": _fecha(a.primer_cargo_en),
+        "siguiente_cargo_en": _fecha(a.siguiente_cargo_en),
     }
 
 
@@ -103,6 +119,8 @@ def membresia_pagos(
     finalidad: str,
     inicio_previsto: datetime | None,
     cuenta: Cuenta,
+    renovacion: Mapping[str, Any],
+    automatica: Mapping[str, Any],
 ) -> dict[str, Any]:
     """Esquema MiMembresia: todo lo que necesita Mi membresía en una llamada (R15, P27)."""
     return {
@@ -118,6 +136,8 @@ def membresia_pagos(
             "version": cuenta.condiciones_version,
             "aceptadas_en": _fecha(cuenta.condiciones_aceptadas_en),
         },
+        "renovacion": dict(renovacion),
+        "automatica": dict(automatica),
     }
 
 
@@ -226,6 +246,7 @@ def pago_ficha_panel(
     anualidad: Mapping[str, Any] | None,
     avisos: Sequence[Mapping[str, Any]],
     incidencias: Sequence[Mapping[str, Any]],
+    suscripcion: str | None,
 ) -> dict[str, Any]:
     """Esquema PagoFicha: referencias de Stripe útiles para soporte, sin el cliente (FR-042)."""
     return {
@@ -235,7 +256,12 @@ def pago_ficha_panel(
             "payment_intent": pago.stripe_payment_intent_id,
             "precio": pago.stripe_price_id,
             "checkout_expira_en": _fecha(pago.checkout_expira_en),
+            # Feature 016: para localizarlos en Stripe.
+            "factura": pago.stripe_invoice_id,
+            "suscripcion": suscripcion,
         },
+        "disputa": servicio.DISPUTAS_TEXTO.get(pago.disputa_estado or "", None)
+        or ("Abierta" if pago.disputa_estado else None),
         "anualidad": dict(anualidad) if anualidad else None,
         "avisos": [dict(a) for a in avisos],
         "incidencias": [dict(i) for i in incidencias],
@@ -245,9 +271,13 @@ def pago_ficha_panel(
 
 
 def configuracion_pagos(
-    estado_pagos: str, planes: Sequence[tuple[PlanSocio, bool, str | None]]
+    estado_pagos: str,
+    planes: Sequence[tuple[PlanSocio, tuple[bool, str | None], tuple[bool, str | None]]],
 ) -> dict[str, Any]:
-    """Esquema Configuracion: el estado de los pagos y los planes con precio, sin secretos."""
+    """Esquema Configuracion: el estado de los pagos y los planes con precio, sin secretos.
+
+    De cada plan, si se puede contratar con pago único y con renovación automática (016).
+    """
     return {
         "estado_pagos": estado_pagos,
         "planes": [
@@ -256,9 +286,12 @@ def configuracion_pagos(
                 "nombre": plan.nombre,
                 "importe_centimos": plan.importe_centimos,
                 "stripe_price_unico": plan.stripe_price_unico,
-                "contratable": contratable,
-                "motivo_no_contratable": motivo,
+                "contratable": manual[0],
+                "motivo_no_contratable": manual[1],
+                "stripe_price_recurrente": plan.stripe_price_recurrente,
+                "contratable_automatica": automatica[0],
+                "motivo_no_contratable_automatica": automatica[1],
             }
-            for plan, contratable, motivo in planes
+            for plan, manual, automatica in planes
         ],
     }

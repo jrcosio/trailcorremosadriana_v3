@@ -137,7 +137,12 @@ def test_inicio_correcto_registra_el_pago_y_devuelve_solo_su_id_y_la_pagina(
             "cuenta",
             cuenta,
             str(pago["id"]),
-            {"plan": "base", "finalidad": "cuota_alta", "importe_centimos": 2000},
+            {
+                "plan": "base",
+                "finalidad": "cuota_alta",
+                "renovacion": "manual",
+                "importe_centimos": 2000,
+            },
         )
     ]
 
@@ -206,7 +211,7 @@ def test_un_socio_que_renueva_paga_una_renovacion_con_el_importe_de_su_modalidad
         ({**CUOTA, "descuento": 50}, "descuento"),
         ({"plan": "oro", "renovacion": "manual"}, "modalidad"),
         ({"renovacion": "manual"}, "modalidad"),
-        ({"plan": "base", "renovacion": "automatica"}, "renovación"),
+        ({"plan": "base", "renovacion": "mensual"}, "renovación"),
         ({"plan": "base"}, "renovación"),
     ],
 )
@@ -529,6 +534,8 @@ CLAVES_MEMBRESIA = {
     "finalidad",
     "inicio_previsto",
     "condiciones",
+    "renovacion",  # feature 016
+    "automatica",
 }
 
 
@@ -573,6 +580,7 @@ def test_mi_membresia_con_pagos_y_un_pago_abierto(base, cuenta, corredor):
         "moneda",
         "contratable",
         "motivo_no_contratable",
+        "renovaciones",
     }
     assert d["condiciones"] == {"version": "2027-01", "aceptadas_en": "2027-01-10T09:00:00.000Z"}
     pago_id = iniciar(corredor).json()["pago_id"]

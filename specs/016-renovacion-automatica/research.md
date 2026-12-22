@@ -60,6 +60,8 @@ asociación, con la API `2026-12-16.endive`, relojes de prueba y la página de C
   solo usa el tipo y los identificadores.
 - **Razón** (FR-016): el orden de llegada no está garantizado, el aviso usa la versión de API del
   endpoint y `invoice.paid` no trae el PaymentIntent. Un estado actual es correcto en cualquier orden.
+- Dos respuestas de Stripe pueden aplicarse en orden inverso al que se pidieron. Cada una lleva el
+  instante en que se pidió, y una más antigua que la última aplicada (`sincronizada_en`) se descarta.
 - Un aviso ya procesado no consulta nada. Si Stripe no responde o rechaza la consulta, 500 y el aviso
   queda en `error` para repetirse.
 - Avisos nuevos: `invoice.paid`, `invoice.payment_failed`, `customer.subscription.created`,
@@ -91,9 +93,11 @@ asociación, con la API `2026-12-16.endive`, relojes de prueba y la página de C
   hueco de milisegundos y la vigencia encadenada se rompería (SC-003). La restricción de exclusión
   sigue impidiendo solapes.
 
-## R8. Orden de bloqueo: cuenta → suscripción → pago
+## R8. Orden de bloqueo: plan → cuenta → suscripción → pago
 
-- **Decisión**: todo lo que toque un pago de cuota bloquea antes la cuenta. En la 015, el aviso
+- **Decisión**: todo lo que toque un pago de cuota bloquea antes la cuenta. Contratar bloquea además
+  el plan, en modo compartido y el primero: cambiar la cuota lo bloquea en exclusiva y después las
+  cuentas afectadas (R11). En la 015, el aviso
   bloqueaba primero el pago y el inicio, primero la cuenta.
 - **Razón**: con avisos simultáneos de factura, suscripción y Checkout, dos órdenes distintos acabarían
   en interbloqueos. PostgreSQL los resuelve cancelando uno, pero a la persona le llegaría un error.
@@ -108,10 +112,11 @@ asociación, con la API `2026-12-16.endive`, relojes de prueba y la página de C
     commit se cancela en Stripe de inmediato, sin prorrateo. La anualidad pagada no depende de la
     suscripción, así que no cambia.
 - **(comprobado)** Una suscripción cancelada no se reactiva. Su factura abierta queda `open` sin
-  reintentos: hay que anularla aparte. Cancelar dos veces da `resource_missing`, que se comprueba
+  reintentos: hay que anularla aparte. Si aún era un borrador, se queda en borrador y no se cobra nunca. Cancelar dos veces da `resource_missing`, que se comprueba
   consultando la suscripción.
 - **Durabilidad** (FR-038, constitución VII): la marca es el estado persistente. La completan la propia
-  petición, cualquier aviso posterior, «Resincronizar» y `conciliar-pagos`.
+  petición, cualquier aviso posterior, «Resincronizar» y `conciliar-pagos`. Cada aviso intenta hasta
+  cinco cancelaciones pendientes, en segundo plano: no retrasa la respuesta a Stripe.
 - Con una cancelación pendiente no se contrata otra: se completa antes o se responde 503.
 
 ## R10. La baja cancela primero en Stripe
@@ -169,10 +174,13 @@ asociación, con la API `2026-12-16.endive`, relojes de prueba y la página de C
 - **Decisión**: ante cualquier aviso de reembolso se consulta el cobro y se copia su
   `amount_refunded`; nunca se suma. El estado económico se calcula: disputa abierta o perdida →
   `disputado`; todo reembolsado → `reembolsado`; algo → `reembolsado_parcial`; nada → `pagado`.
+- **(comprobado)** `amount_refunded` acumula los reembolsos del cobro y la factura sigue `paid`; la disputa
+  se lista por su PaymentIntent, también cuando se gana.
 - Reembolso total: revocación como sistema y, si la anualidad no había terminado, R9 (P30).
 - Una incidencia abierta de reembolso o disputa se actualiza si el hecho cambia, en vez de repetirse.
-- Un cobro que no es de un pago conocido se ignora, salvo que sea de un cliente nuestro: entonces la
-  factura aún no se ha aplicado y se responde con error para que el aviso se repita.
+- Si el cobro es de un cliente nuestro y aún no consta, el aviso del cobro no llegó: se busca la sesión
+  o la factura que lo originó y se aplica antes, en la misma transacción. Si no sale de ninguna, es un
+  cobro ajeno a la cuota y se ignora. Así no depende de que Stripe repita el aviso.
 - `pagos.disputa_estado` guarda el estado que da Stripe; `lost` se lee «Disputa perdida».
 
 ## R17. Recibos de las renovaciones

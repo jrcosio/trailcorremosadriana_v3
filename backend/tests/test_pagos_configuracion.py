@@ -177,6 +177,7 @@ CONFIGURACION = "/api/admin/area/pagos/configuracion"
 PLANES = "/api/admin/area/planes"
 INDISPONIBLE = "El alta en línea está temporalmente indisponible."
 SIN_IMPORTE = "Importe pendiente de aprobación."
+SIN_AUTOMATICA = "Esta modalidad no admite la renovación automática."
 
 
 @pytest.fixture
@@ -254,6 +255,10 @@ def test_la_configuracion_dice_el_estado_sin_secretos(base, ajustes, con_pasarel
             "stripe_price_unico": "price_pruebasbase",
             "contratable": disponibles,
             "motivo_no_contratable": None if disponibles else INDISPONIBLE,
+            # Feature 016: la automática se activa aparte, con su precio recurrente.
+            "stripe_price_recurrente": None,
+            "contratable_automatica": False,
+            "motivo_no_contratable_automatica": SIN_AUTOMATICA,
         },
         {
             "codigo": "colaborador",
@@ -262,6 +267,9 @@ def test_la_configuracion_dice_el_estado_sin_secretos(base, ajustes, con_pasarel
             "stripe_price_unico": None,
             "contratable": False,
             "motivo_no_contratable": SIN_IMPORTE,
+            "stripe_price_recurrente": None,
+            "contratable_automatica": False,
+            "motivo_no_contratable_automatica": SIN_IMPORTE,
         },
     ]
     # Ni la clave, ni el secreto de los avisos, ni sus prefijos (FR-050, FR-053).

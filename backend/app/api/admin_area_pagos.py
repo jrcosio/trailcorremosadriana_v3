@@ -62,6 +62,11 @@ TipoIncidencia = Literal[
     "pago_cerrado",
     "concesion_fallida",
     "duplicado",
+    "factura",
+    "cobro_fallido",
+    "reembolso",
+    "disputa",
+    "suscripcion",
 ]
 
 
@@ -76,6 +81,7 @@ def filtros_pagos(
     plan: Literal["base", "colaborador"] | None = None,
     estado: EstadoFiltro | None = None,
     con_incidencia: bool | None = None,
+    renovacion: Literal["manual", "automatica"] | None = None,
 ) -> pagos.FiltrosPagos:
     """Los filtros del listado y de la exportación (US7, research R16)."""
     return pagos.FiltrosPagos(
@@ -89,6 +95,7 @@ def filtros_pagos(
         plan=plan,
         estado=estado,
         con_incidencia=con_incidencia,
+        renovacion=renovacion,
     )
 
 
@@ -148,7 +155,11 @@ def ver_configuracion(
     """
     s = ajustes(request)
     return configuracion_pagos(
-        s.estado_pagos, [(p, *planes.contratable(p, s)) for p in planes.listar(db)]
+        s.estado_pagos,
+        [
+            (p, planes.contratable(p, s), planes.contratable(p, s, "automatica"))
+            for p in planes.listar(db)
+        ],
     )
 
 
@@ -185,6 +196,7 @@ def ver_pago(
             incidencia_panel(i, quien, f.administradores.get(i.resuelta_por or 0))
             for i in f.incidencias
         ],
+        f.suscripcion,
     )
 
 

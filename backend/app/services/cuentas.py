@@ -786,6 +786,19 @@ def correo_de_baja(cuenta_id: int) -> str:
     return f"baja-{cuenta_id}-{secrets.token_hex(8)}@{DOMINIO_BAJA}"
 
 
+def comprobar_baja(cuenta: Cuenta, password: str, motivo: str | None) -> str:
+    """La contraseña y el motivo de una baja, sin cambiar nada. Devuelve el motivo limpio.
+
+    Va aparte porque, entre comprobarla y hacerla, se cancelan en Stripe los cargos futuros
+    (feature 016, FR-037).
+    """
+    _comprobar_password(cuenta, password, CLAVE_INCORRECTA)
+    motivo_n = (motivo or "").strip()
+    if len(motivo_n) > MOTIVO_BAJA_MAX:
+        raise DatoInvalido(revisa("motivo"))
+    return motivo_n
+
+
 def dar_de_baja(db: Session, cuenta: Cuenta, password: str, motivo: str | None = None) -> None:
     """Baja inmediata con la contraseña (P21), también sin verificar (BASE_COMUN §2).
 
@@ -798,10 +811,7 @@ def dar_de_baja(db: Session, cuenta: Cuenta, password: str, motivo: str | None =
     se revoca en la misma transacción (`carnet.revocado`, causa `baja`). El número y las
     anualidades se conservan.
     """
-    _comprobar_password(cuenta, password, CLAVE_INCORRECTA)
-    motivo_n = (motivo or "").strip()
-    if len(motivo_n) > MOTIVO_BAJA_MAX:
-        raise DatoInvalido(revisa("motivo"))
+    motivo_n = comprobar_baja(cuenta, password, motivo)
     ahora = _ahora()
     anonimo = correo_de_baja(cuenta.id)
     cuenta.estado = "baja"
@@ -905,7 +915,10 @@ def listar_cuentas(
 
 def obtener_cuenta(db: Session, cuenta_id: int, bloquear: bool = False) -> Cuenta:
     consulta = select(Cuenta).where(Cuenta.id == cuenta_id)
-    cuenta = db.scalar(consulta.with_for_update() if bloquear else consulta)
+    if bloquear:
+        # Relee la fila aunque ya esté en la sesión: puede haber cambiado antes del bloqueo.
+        consulta = consulta.with_for_update().execution_options(populate_existing=True)
+    cuenta = db.scalar(consulta)
     if cuenta is None:
         raise NoEncontrado(CUENTA_NO_EXISTE)
     return cuenta
@@ -930,7 +943,12 @@ def _accion_panel(db: Session, cuenta_id: int, motivo: str, version: int) -> tup
 
 
 def suspender(db: Session, cuenta_id: int, admin_id: int, motivo: str, version: int) -> Cuenta:
-    """Suspende con motivo y cierra todas las sesiones: la siguiente petición del corredor → 401."""
+    """Suspende con motivo y cierra todas las sesiones: la siguiente petición del corredor → 401.
+
+    Desactiva también su renovación automática (feature 016, FR-034).
+    """
+    from app.services import renovacion  # importa este módulo
+
     cuenta, motivo = _accion_panel(db, cuenta_id, motivo, version)
     if cuenta.estado == "suspendida":
         raise Conflicto(YA_SUSPENDIDA)
@@ -942,6 +960,8 @@ def suspender(db: Session, cuenta_id: int, admin_id: int, motivo: str, version: 
     auditoria.registrar(
         db, "administrador", admin_id, "cuenta.suspendida", "cuenta", cuenta.id, motivo=motivo
     )
+    db.flush()
+    renovacion.desactivar_por_sistema(db, cuenta.id, "cuenta_suspendida")
     return cuenta
 
 
