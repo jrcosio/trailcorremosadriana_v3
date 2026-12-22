@@ -115,7 +115,8 @@ def test_mientras_se_cobra_o_se_reintenta_no_y_despues_si(caso, avisador):
     antes = len(avisador.avisos())
     for dias in (1, 10, 34):
         assert avisador.lote(fin + dias * DIA).creados == 0  # reintentándose
-    ultimo = fin + 35 * DIA
+    # A mediodía: `fin` lleva la hora real y, a partir de las 21:00, no se envía nada (P32).
+    ultimo = (fin + 35 * DIA).replace(hour=12)
     avisador.en_base(
         lambda db: renovacion.desactivar_por_sistema(db, caso.cuenta, "impago", ahora=ultimo)
     )
