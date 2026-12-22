@@ -255,7 +255,7 @@ correo: el correo transaccional es solo del Área Peñasagra (sección 15).
 
 - **Archivos subidos sin uso**: `dc run --rm api python -m app.cli limpiar-archivos` lista los
   archivos sin referencias con más de 24 horas. Con `--borrar` los elimina después de escribir
-  `BORRAR`. Haz antes una copia.
+  `BORRAR`. Haz antes una copia. Los tracks de las quedadas tienen su propia orden (§22).
 - **Registros**: `dc logs --since 24h api web worker`. El `worker` no escribe direcciones ni
   enlaces.
 - **Vistas de revisión `/pantallas`**: desactivadas en producción. Para revisarlas en local,
@@ -771,3 +771,43 @@ sus resultados mientras no esté publicada; al publicarla otra vez, vuelven sin 
 - **Diploma**: se genera en cada descarga con los datos oficiales de ese momento; no se guarda ninguno. Lleva el
   diseño común, sin firmas ni cargos, hasta que la asociación dé una plantilla oficial.
 - **Baja de una cuenta**: borra sus solicitudes y sus vinculaciones. La clasificación pública no cambia.
+
+## 22. Área Peñasagra: quedadas y archivos privados (feature 020)
+
+Una quedada es un entrenamiento o una actividad de la asociación, con su ficha, sus plazas y, si se quiere, un
+track GPX. No hay variables ni tareas nuevas: solo la migración `0018_quedadas`, que `deploy.sh` aplica como las
+demás. **No hay interruptor**: mientras nadie convoque ninguna, la agenda dice que no hay quedadas próximas.
+
+**Quién las convoca** (Área Peñasagra → Organizadores). Busca la cuenta y pulsa «Designar». No hace falta que sea
+socia y no se le envía ningún correo: avísala tú. Desde ese momento ve «Organizar quedada» en su área. También se
+pueden crear desde el panel, en «Quedadas».
+
+| Persona | Qué puede hacer |
+|---|---|
+| Socio con la membresía activa | Ver todas las quedadas y quién va, descargar el track, apuntarse y cancelar su plaza |
+| Cuenta sin membresía | Ver solo las que se abran a «cualquier cuenta»; no puede apuntarse |
+| Quien fue socio y conserva una plaza | Ver esa quedada y cancelar su plaza, sin nombres ni track |
+| Organizador | Lo suyo como cuenta y, además, crear quedadas, editarlas y cancelarlas, y ver el listado de las suyas |
+| Administración | Todas, y además liberar la plaza de una persona |
+
+- **Nombres**: los socios ven cuántas personas van y, abreviados («Ana P.»), solo los de quienes aceptaron figurar
+  en listados en su perfil. El listado completo, sin correos ni teléfonos, lo ven quien organiza y el panel.
+- **Editar** no avisa a nadie. Las plazas se conservan, y el aforo no puede bajar de las personas apuntadas.
+- **Cancelar** pide un motivo, no se puede deshacer y envía un correo a cada persona con plaza. Para corregir una
+  fecha, edita la quedada; no la canceles.
+- **Revocar a un organizador**: sus quedadas siguen publicadas y pasan a gestionarse desde el panel. El Resumen las
+  cuenta en «Próximas sin organizador».
+- **Liberar una plaza** (ficha de la quedada en el panel): pide un motivo, que queda en Auditoría. No avisa a la
+  persona.
+- **Baja de una cuenta**: libera sus plazas de las quedadas que no han salido y termina su designación. Las
+  quedadas que organizó siguen, con la asociación como responsable en lugar de su nombre.
+
+**Los tracks son privados.** Se guardan aparte de las fotos de la web (carpeta `privado/` del mismo almacenamiento)
+y nunca se sirven por `/media`. Cada descarga comprueba la sesión y el permiso; un enlace copiado no sirve a quien
+no puede ver la quedada. Con Cloudflare R2 no hay que hacer nada, siempre que el *bucket* **siga siendo privado**,
+sin dominio público.
+
+- **Copias**: `backup.sh` ya los incluye con `ALMACENAMIENTO=local`, y `verificar-copia.sh` comprueba que vuelven.
+- **Tracks sin usar**: si alguien sube un track y no llega a guardar la quedada, queda suelto y nadie puede
+  descargarlo. `dc run --rm api python -m app.cli limpiar-privados` lista los que tienen más de 24 horas; con
+  `--borrar` los elimina después de escribir `BORRAR`.

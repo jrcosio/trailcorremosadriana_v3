@@ -106,7 +106,7 @@ description: "Tareas de implementación de la feature 020-quedadas"
 
 - [X] T027 [US5] Escribir `puede_descargar` en `backend/app/services/quedadas.py` y `GET` y `HEAD` de los dos ámbitos en `backend/app/api/area_archivos.py` (R2, R14; FR-042, FR-044)
 - [X] T028 [US5] Pruebas en `backend/tests/test_archivos_privados.py`: contenido idéntico y cabeceras, la tabla de SC-004 completa, track suelto, quedada cancelada, cuota caducada entre dos descargas, `HEAD` igual que `GET`, objeto perdido (404), `/media` con la clave y sus variantes codificadas (404) en local y S3, y `limpiar-archivos` sin tocar los privados (FR-040, FR-046)
-- [ ] T029 [US5] Añadir la orden `limpiar-privados` a `backend/app/cli.py` (R3) con sus pruebas en `backend/tests/test_archivos_privados.py`, también con un archivo adjuntado a la vez; hacer que `infra/scripts/backup.sh` cuente y `infra/scripts/verificar-copia.sh` borre y compare también los privados (FR-047), y ensayar la restauración en un clon aparte (SC-007)
+- [X] T029 [US5] Añadir la orden `limpiar-privados` a `backend/app/cli.py` (R3) con sus pruebas en `backend/tests/test_archivos_privados.py`, también con un archivo adjuntado a la vez; hacer que `infra/scripts/backup.sh` cuente y `infra/scripts/verificar-copia.sh` borre y compare también los privados (FR-047), y ensayar la restauración en un clon aparte (SC-007)
 - [X] T030 [US5] Añadir «Descargar GPX» a `frontend/src/area/pantallas/FichaQuedada.tsx`; pruebas en `frontend/tests/area-quedadas.test.tsx`
 - [X] T031 [US5] Seguimiento y commit de US5; actualizar §7 y §11 de `docs/socios/BASE_COMUN.md`
 
@@ -176,10 +176,10 @@ description: "Tareas de implementación de la feature 020-quedadas"
 
 - [X] T047 Escribir `por_baja` en `backend/app/services/quedadas.py` y llamarla desde `backend/app/services/cuentas.py` (R15, FR-050), con el texto en `frontend/src/area/pantallas/Perfil.tsx`; pruebas en `backend/tests/test_quedadas_privacidad.py`: plazas próximas y pasadas, designación, responsable, listado sin nombre, y baja a la vez que un alta y que una cancelación
 - [X] T048 Pruebas en `backend/tests/test_quedadas_privacidad.py`: `/api/content`, `?admin=1` y las demás respuestas públicas idénticas con y sin quedadas (FR-049, SC-008), cada ruta sin sesión, sin verificar, con la sesión equivocada, sin CSRF u Origin y con el área apagada (FR-048), y nada privado en registros ni errores
-- [ ] T049 Medir SC-009 con 500 quedadas y 10.000 inscripciones en una base temporal
+- [X] T049 Medir SC-009 con 500 quedadas y 10.000 inscripciones en una base temporal
 - [X] T050 Escribir `frontend/scripts/verificar-area-quedadas.mjs` con los dieciséis puntos de `quickstart.md` y ejecutarlo: 0 fallos, axe 0, sin desbordamiento, los estados de FR-052 y datos y disco como estaban; medir SC-001 y SC-002 en el recorrido
 - [ ] T051 Regresión: `verificar-rutas`, `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-panel`, `verificar-logo`, `verificar-subida` y los `verificar-area-*.mjs` anteriores; capturas de antes y después (FR-053, SC-011)
-- [ ] T052 [P] Documentación: `docs/operacion.md`, `docs/desarrollo.md`, `docs/arquitectura.md` y el mapa de pantallas
+- [X] T052 [P] Documentación: `docs/operacion.md`, `docs/desarrollo.md`, `docs/arquitectura.md` y el mapa de pantallas
 - [ ] T053 Suite completa: pytest, ruff, typecheck, vitest y build, con sus resultados en el seguimiento
 - [ ] T054 Revisión del código de la rama y corrección de los hallazgos, cada uno con su prueba
 - [ ] T055 `converge`: contrastar el código con `spec.md`, `plan.md` y `tasks.md`
