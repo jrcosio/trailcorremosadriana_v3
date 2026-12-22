@@ -39,20 +39,27 @@
     spec 23 huecos (márgenes, factura abierta al cancelar, dirección del portal, neto con disputas…).
   - `tasks` ✅ (69 tareas en 15 fases) y `analyze` ✅ (0 críticos; 4 hallazgos de cobertura
     corregidos).
-  - `implement` 🔄:
-    - **servidor ✅ (US1–US10)**: migración `0014_suscripciones`, pasarela ampliada,
+  - `implement` ✅ salvo Stripe:
+    - **servidor (US1–US10)**: migración `0014_suscripciones`, pasarela ampliada,
       `services/renovacion.py`, `economia.py` y `conciliacion.py`, rutas del área y del panel, webhook,
-      correos y la orden `conciliar-pagos`. pytest **1554 passed** (277 nuevas, dos pasadas completas)
-      y ruff limpio;
-    - **pantallas ✅ (US1–US8 y US10)**: en el área, la elección y aceptación, el bloque Renovación,
+      correos y la orden `conciliar-pagos`;
+    - **pantallas (US1–US8 y US10)**: en el área, la elección y aceptación, el bloque Renovación,
       Inicio, Mis pagos, el resultado y Mi perfil; en el panel, el editor del plan con el aviso de los
       socios afectados, el filtro por renovación, la ficha del pago, las incidencias nuevas y la
-      suscripción con «Resincronizar» en la ficha del socio. vitest **970 passed** (139 nuevas),
-      typecheck y build limpios;
-    - siguiente: verificación en navegador, regresión y validación con Stripe en modo de pruebas.
+      suscripción con «Resincronizar» en la ficha del socio;
+    - **verificación sin Stripe (T060–T063)**: `verificar-area-renovacion.mjs`, regresión de la web, el
+      panel y el área, área apagada y privacidad. Un arreglo: el aviso de la casilla salía al lado en el
+      diálogo «Volver a activarla»;
+    - **revisión del código (T067)**: 6 hallazgos, los 6 corregidos con su prueba. El principal: una
+      renovación desactivada se podía reanudar con otro pago de la cuota a medias.
+  - `converge` ✅: un hallazgo (T070): con la membresía caducada, el portal funcionaba pero la pantalla
+    no ofrecía «Gestionar el método de pago». Corregido.
+  - **A falta de la prueba con Stripe en modo de pruebas (T064 y T065)**. El guion está escrito
+    (`verificar-area-renovacion.mjs --stripe`), pero a la clave restringida de `.env.stripe-pruebas` le
+    faltan permisos (comprobado el 2026-12-22). Sin esa pasada la feature no se cierra ni se fusiona.
   - Pendiente del propietario:
-    - para la validación, ampliar la clave restringida de `.env.stripe-pruebas`: Suscripciones,
-      Facturas y Portal de clientes con escritura, y Disputas con lectura;
+    - ampliar esa clave: **Subscriptions**, **Invoices** y **Customer portal** con escritura, y
+      **Disputes** con lectura (`docs/operacion.md` §17);
     - para producción, la cuota real y los precios recurrentes de cada modalidad.
 - **015-pagos-stripe ✅** (rama `015-pagos-stripe`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-22): cuota anual con pago único en Stripe (Checkout, webhook, Mis pagos,
@@ -1259,8 +1266,9 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Continuar la **016-renovacion-automatica** con la fase siguiente del ciclo del §3 de
-     `docs/socios/ROADMAP.md`. Lo que necesita de la asociación figura en ese roadmap, §5.
+  1. Terminar la **016-renovacion-automatica**: cuando el propietario amplíe la clave, ejecutar
+     `verificar-area-renovacion.mjs --stripe` (T065), corregir lo que salga y hacer el cierre (T069).
+     Lo que necesita de la asociación figura en `docs/socios/ROADMAP.md`, §5.
      Antes de encender los pagos en producción, la asociación ha de aprobar:
      - la cuota real de cada modalidad;
      - en el modo real de Stripe: los precios de pago único, la clave restringida y el webhook,
@@ -1569,10 +1577,18 @@
 | 2026-12-22 | 015 | `converge` (T099) y sus ajustes (T105–T110): `test_pagos_concurrencia` (también sin el ajuste), `test_admin_pagos`, `test_pagos_configuracion`, `test_pagos_consulta`, `test_pagos_anular`, `test_pagos_checkout`, `test_pagos_webhook`, `test_pagos_discrepancias` y `test_pagos_privacidad`; vitest de pagos; las cuatro pruebas concurrentes 15 veces con el aviso de Pydantic como error | Sin el ajuste T105 las tres pruebas de concurrencia fallan (`UniqueViolation` en `uq_anualidades_pago_id` en la consulta y en la anulación; 201 con la página de un pago sustituido); con él, 3/3. Pagos: **278 passed**; vitest de pagos 114. Concurrentes: 15 de 15 vueltas limpias (antes, una de cada seis con el aviso) |
 | 2026-12-22 | 015 | Validación con Stripe en modo de pruebas (T101–T103): `verificar-area-pagos.mjs --stripe` en el *sandbox* de la asociación con `stripe listen --latest`, registro de los contenedores `api` durante la pasada, estado de la base tras ella, `test_pagos_pasarela`, pytest completo, ruff y `verificar-area-pagos.mjs` (nivel 1) | **21/21** con la tarjeta 4242: precios desde el panel (rechazo de otro importe y de un precio inexistente), alta con «Pago confirmado» y el n.º 0001 en 0,1 s, recibo de Stripe, tres `stripe events resend` sin cambios, renovación encadenada con su correo y el tercer intento en 409, «Atrás», «Continuar el pago» a la misma página, «Anularlo» con la sesión `expired` en Stripe, caducidad por la CLI, aviso perdido confirmado solo por `revisar-pagos` (la segunda, 0 revisados), metadatos y cliente sin datos personales, y la API `2026-12-16.endive` aceptada y en los avisos. Hallazgo: `payment_method_types` ya no se admite → `allowed_payment_method_types`. Registro: 134 líneas, 0 claves, sin errores. Base tras la pasada: planes sin importe ni precio, 0 pagos, cuentas, avisos, socios y claves de límite; la API en «desactivados». pytest **1277**, 0 avisos; ruff correcto; nivel 1 **53/53** |
 | 2026-12-22 | 015 | Cierre (T104): retirar `verificacion015` y comprobar | `administradores` solo con `admin`; sus 155 sesiones borradas en cascada; 1 archivo de prueba más con `subido_por` vacío; base sin cuentas del área, socios ni pagos; `git merge --no-ff` a `main` |
+| 2026-12-22 | 016 | Verificación sin Stripe (T060–T063): `verificar-area-renovacion.mjs`, `test_renovacion_privacidad`, regresión (`verificar-rutas`, `-accesibilidad`, `-panel`, `-panel-aa`, `-logo`, `-area-cuentas`, `-area-membresia`, `-area-worker`, `-area-pagos`), capturas frente a `antes-016` y `antes-016-area`, y la web real con `AREA_ACTIVA=no` | Renovación 24/24, axe 0 y sin desbordamiento en 165 vistas; regresión correcta, axe del panel 0 en 96 vistas y 88 capturas públicas idénticas; con el área apagada, rutas nuevas y webhook en 404 y `/api/content` idéntico; rutas 89/91 (los 2 fallos conocidos de `/noticias`). `index` 304,54 kB (antes 304,99) |
+| 2026-12-22 | 016 | Revisión del código (T067): una prueba por hallazgo, pytest completo, ruff, vitest, typecheck y build | Las pruebas fallaban antes de corregir; después, pytest **1576 passed**, ruff correcto (202 archivos), vitest **970** |
+| 2026-12-22 | 016 | `converge` (T068, T070) con las imágenes reconstruidas: `test_renovacion_portal`, pytest completo, ruff, vitest, typecheck, build, `verificar-area-renovacion.mjs`, `verificar-area-cuentas.mjs`, `verificar-area-membresia.mjs` y `verificar-area-pagos.mjs` | pytest **1578 passed**, vitest **970**, ruff y typecheck correctos; renovación 25/25 (nuevo estado «caducada, sin renovación»), axe 0 en 175 vistas; cuentas 57/57, membresía 51/51 y pagos 53/53 |
+| 2026-12-22 | 016 | Stripe en modo de pruebas (T064, T065): permisos de la clave restringida y `verificar-area-renovacion.mjs --stripe` | **Sin completar**: la clave no permite Subscriptions, Invoices ni Disputes. El guion se detiene antes de crear nada y deja la API y los datos como estaban |
 
 ## Bloqueos
 
-Ninguno para el desarrollo. Antes del lanzamiento, el propietario debe introducir desde el panel
+**016-renovacion-automatica**: la clave restringida de `.env.stripe-pruebas` no tiene los permisos de
+suscripciones, facturas y disputas. Impide la prueba con Stripe (T065) y, por tanto, el cierre. Lo
+resuelve el propietario en el panel de Stripe; el detalle está en el punto de continuidad.
+
+Ninguno más para el desarrollo. Antes del lanzamiento, el propietario debe introducir desde el panel
 (o facilitar) estos datos de producción:
 
 - fecha y hora de 2027;
