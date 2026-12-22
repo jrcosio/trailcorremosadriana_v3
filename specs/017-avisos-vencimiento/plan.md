@@ -83,7 +83,8 @@ specs/017-avisos-vencimiento/
 backend/
 ├── alembic/versions/0015_avisos.py               nuevo
 ├── app/models/avisos.py                          nuevo: Aviso y AjustesArea; __init__.py
-├── app/services/avisos.py                        nuevo: qué toca, crear, comprobar, reintentar, reenviar
+├── app/services/avisos.py                        nuevo: qué toca, crear y comprobar antes de enviar
+├── app/services/avisos_panel.py                  nuevo: listar, reintentar y reenviar desde el panel (separado al implementar)
 ├── app/services/horario.py                       nuevo: franja de envío y días de calendario
 ├── app/services/lotes.py                         nuevo: bloqueo, registro y salud de los procesos
 ├── app/services/ajustes_area.py                  nuevo

@@ -669,3 +669,30 @@ dc exec -T api python -m app.cli procesar-avisos  # lanzarla ahora
 - **Sin crontab** en el servidor: `deploy.sh` lo avisa. Hay que lanzar las dos órdenes con el
   programador que haya, con la misma frecuencia.
 - **Apagar el área** o poner `TAREAS_PROGRAMADAS=no` y repetir `deploy.sh` retira las dos tareas.
+
+**La alerta del resumen** (`/admin/area-penasagra`): sale en rojo, arriba, si un proceso lleva más de
+la cuenta sin terminar bien. El plazo son las «Horas para la alerta de los procesos» de Ajustes del área
+(3 al empezar); la conciliación, que es diaria, tiene un día más, y sin Stripe configurado no se vigila.
+`deploy.sh` lanza las dos órdenes una vez al terminar, así que tras desplegar no debería verse.
+
+| Proceso | Qué pasa mientras | Qué hacer |
+|---|---|---|
+| Avisos de la cuota | No se crean avisos nuevos; los que ya están en la cola salen | `tareas.sh ver`; si falta la tarea, `tareas.sh instalar`. Si está, `tail` de `tareas.log` y lanzarla a mano |
+| Envío de correo | Los correos se quedan en la cola y salen al volver | `dc ps worker` y `dc logs --tail 50 worker` (sección 15) |
+| Conciliación con Stripe | Los cobros cuyo aviso no llegó no se recuperan solos | Como los avisos, con `conciliar-pagos` (sección 18) |
+
+El «Último error» que acompaña a los avisos y a la conciliación dice cuántas operaciones quedaron sin
+completar, sin datos personales. Las demás sí se han hecho, y las que fallan se vuelven a intentar en la
+siguiente vuelta.
+
+**Lo que se hace desde el panel**, sin entrar en el servidor:
+
+- **Avisos**: lo que está en cola, lo fallido, lo enviado y lo omitido con su motivo. «Reintentar»
+  devuelve un aviso fallido a la cola con los datos de hoy y a la dirección actual de la persona; si ya
+  no procede, no se envía y queda como «Omitido».
+- **Ficha del socio → «Reenviar un aviso»**: solo ofrece los que describen su situación de hoy. No
+  cambia ni sustituye a los automáticos.
+- **Ajustes del área**: los días de aviso (hasta cinco, entre 1 y 90), si se avisa al caducar y las
+  horas de la alerta. Valen desde la siguiente vuelta. Las plantillas se pueden ver, no editar.
+
+Reintentar, reenviar y cambiar los ajustes quedan en Auditoría.
