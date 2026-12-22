@@ -7,15 +7,16 @@
 - **Estado**: features 001–011 y 013–016 terminadas y fusionadas en `main`. La 013 y la 014 se
   fusionaron el 2026-12-21; la 015 y la 016, el 2026-12-22. Repositorio publicado en `origin`
   (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
-  `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main` y `015-pagos-stripe`, el
-  2026-12-22. **La 016 está sin push.**
+  `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe` y
+  `016-renovacion-automatica`, el 2026-12-22.
 - **Siguiente feature**: **017-avisos-vencimiento** (recordatorios y proceso periódico), sin empezar.
   - Se lanza como indica el §3 de `docs/socios/ROADMAP.md`. Programa `conciliar-pagos` y añade el aviso
     antes de cada cargo automático.
   - `.specify/feature.json` sigue apuntando a `specs/016-renovacion-automatica` hasta que
     `/speckit-specify` cree la 017.
 - **016-renovacion-automatica ✅** (rama `016-renovacion-automatica`, fusionada en `main` con
-  `--no-ff` el 2026-12-22, sin push): suscripción anual, portal de Stripe, reembolsos y conciliación.
+  `--no-ff` y subida a `origin` el 2026-12-22): suscripción anual, portal de Stripe, reembolsos y
+  conciliación.
   Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`15e792d`). Línea base: pytest 1277, vitest 831, ruff
     (181 archivos), typecheck y build (fragmento principal 304,99 kB). Referencias previas:
@@ -66,7 +67,8 @@
     - cuenta temporal `verificacion016` retirada de la base local, con sus sesiones, y su contraseña
       borrada del *scratchpad*;
     - la base queda sin cuentas del área, socios, pagos ni suscripciones, como antes de la feature;
-    - 016 ✅ en los dos roadmaps y merge `--no-ff` a `main`, sin push.
+    - 016 ✅ en los dos roadmaps y merge `--no-ff` a `main`; subidas a `origin` después, a petición
+      del propietario.
   - Pendiente del propietario para producción: la cuota real, los precios recurrentes de cada
     modalidad y lo que lista `docs/operacion.md` §18. Se recomienda no abrir la renovación automática
     hasta que la 017 avise antes de cada cargo.
