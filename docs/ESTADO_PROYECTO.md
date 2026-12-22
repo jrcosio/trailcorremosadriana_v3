@@ -8,10 +8,10 @@
   fusionaron el 2026-12-21; de la 015 a la 018, el 2026-12-22. Repositorio publicado en `origin`
   (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
-  `016-renovacion-automatica` y `017-avisos-vencimiento`, el 2026-12-22.
+  `016-renovacion-automatica`, `017-avisos-vencimiento` y `018-ventajas-colaboradores`, el 2026-12-22.
 - **Feature activa**: ninguna. La última es la 018; sigue la 019 cuando el propietario lo pida.
-- **018-ventajas-colaboradores ✅** (rama `018-ventajas-colaboradores`, fusionada en `main` con `--no-ff` el
-  2026-12-22, **sin push**): empresas colaboradoras y ventajas para socios. Ciclo SDD completo:
+- **018-ventajas-colaboradores ✅** (rama `018-ventajas-colaboradores`, fusionada en `main` con `--no-ff` y
+  subida a `origin` el 2026-12-22): empresas colaboradoras y ventajas para socios. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`d4bfb40`). Línea base, la del cierre de la 017: pytest 1858,
     vitest 1002, ruff (229 archivos), typecheck y build. Referencias previas en `frontend/capturas/`:
     - `antes-018`: 44 capturas públicas, sin desbordamiento;
