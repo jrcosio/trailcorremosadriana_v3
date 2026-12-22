@@ -79,10 +79,10 @@ describe('fechas peninsulares (Europe/Madrid)', () => {
 });
 
 describe('panel: secciones del Área Peñasagra (feature 014)', () => {
-  it('Socios y Planes en su sitio (la 015 añade Cuotas y pagos e Incidencias entre Cuentas y Planes)', () => {
-    const menus = SECCIONES_AREA.map((s) => s.menu).filter((m) => !['Cuotas y pagos', 'Incidencias'].includes(m));
+  it('Socios y Planes en su sitio (la 015 añade Cuotas y pagos e Incidencias entre Cuentas y Planes; la 017, Avisos y Ajustes al final)', () => {
+    const menus = SECCIONES_AREA.map((s) => s.menu).filter((m) => !['Cuotas y pagos', 'Incidencias', 'Avisos', 'Ajustes del área'].includes(m));
     expect(menus).toEqual(['Resumen', 'Socios', 'Cuentas', 'Planes', 'Auditoría']);
-    expect(CON_FICHA.filter((r) => r !== 'pagos')).toEqual(['socios', 'cuentas', 'planes']);
+    expect(CON_FICHA.filter((r) => r !== 'pagos' && r !== 'ajustes')).toEqual(['socios', 'cuentas', 'planes']);
     expect(seccionArea('socios')?.titulo).toBe('Socios');
     expect(seccionArea('planes')?.titulo).toBe('Planes');
   });
@@ -313,6 +313,8 @@ const socio = (cambios: Partial<SocioFicha> = {}): SocioFicha => ({
   carnet_emitido_en: '2026-12-21T10:32:00.000Z',
   ultimas_acciones: [],
   suscripcion: null,
+  // Feature 017 · US6 (se prueba en area-avisos.test.tsx).
+  avisos: { ultimos: [], total: 0, reenviables: [] },
   ...cambios,
 });
 
@@ -1206,9 +1208,13 @@ const RESUMEN: ResumenArea = {
     neto_centimos: 0,
     por_administracion: { total: 0, importe_centimos: 0, filtro: {}, listado: 'socios' },
     pendientes: { total: 0, filtro: {}, listado: 'pagos' },
+    fallidas: { total: 0, filtro: {}, listado: 'pagos' },
     incidencias_abiertas: { total: 0, filtro: {}, listado: 'incidencias' },
     estado_pagos: 'desactivados',
   },
+  // Feature 017 · US8 (se prueba en area-avisos.test.tsx).
+  avisos: { en_cola: { total: 0, filtro: { estado: 'pendiente' }, listado: 'avisos' }, fallidos: { total: 0, filtro: { estado: 'fallido' }, listado: 'avisos' } },
+  procesos: [],
 };
 
 describe('US8: bloque «Socios» del resumen (FR-041, research R15)', () => {

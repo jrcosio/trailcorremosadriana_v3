@@ -30,13 +30,13 @@ DIAS_REENVIO = 90
 
 AVISO_NO_EXISTE = "El aviso no existe."
 SOCIO_NO_EXISTE = "El socio no existe."
-NO_FALLIDO = "Este aviso ya no está fallido. Recarga la lista para ver cómo está."
+NO_FALLIDO = "Este aviso ya no está fallido."
 A_LA_COLA = "El aviso vuelve a la cola y saldrá en unos momentos."
 A_LA_COLA_DE_DIA = "El aviso vuelve a la cola y saldrá a partir de las 9:00, hora peninsular."
 YA_NO_PROCEDE = "No se ha enviado porque ya no procede. {motivo}."
 CUENTA_NO_ACTIVA = "La cuenta no está activa: no se le puede enviar ningún aviso."
 REENVIO_EN_COLA = "Ya hay un reenvío de este aviso en la cola. Espera a que salga."
-NO_PROCEDE_AHORA = "Ese aviso no procede ahora. Recarga la ficha para ver los que sí."
+NO_PROCEDE_AHORA = "Ese aviso ya no procede."
 
 
 # ── Listado (FR-025, FR-026) ─────────────────────────────────────────────────────────────────

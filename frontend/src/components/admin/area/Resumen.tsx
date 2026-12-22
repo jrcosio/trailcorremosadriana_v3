@@ -13,13 +13,18 @@
  * las anualidades registradas por administración en su propia línea, los pagos sin terminar y las
  * incidencias abiertas, y el estado de los pagos en línea. Cada número enlaza a su listado con el
  * filtro exacto que devuelve la API (pagos, socios o incidencias).
+ *
+ * Feature 017 · US8 (FR-037–FR-039, research R13): arriba, una alerta por cada proceso que lleva
+ * demasiado sin terminar bien; bloque «Avisos y procesos» con los avisos en cola y fallidos y la
+ * última vez que funcionó cada uno; y los cobros fallidos entre las cuotas del periodo.
  */
 import { useState, type FormEvent } from 'react';
-import { CalendarClock, CalendarRange, CalendarX, ChevronRight, CircleAlert, CirclePause, ClipboardPen, CreditCard, Gift, Hourglass, IdCard, MailCheck, MailWarning, Receipt, Send, UserCheck, UserMinus, UserPlus, UserX, Users, type LucideIcon } from 'lucide-react';
+import { Activity, BellRing, CalendarClock, CalendarRange, CalendarX, ChevronRight, CircleAlert, CirclePause, CircleX, ClipboardPen, CreditCard, Gift, Hourglass, IdCard, MailCheck, MailWarning, Receipt, Send, UserCheck, UserMinus, UserPlus, UserX, Users, type LucideIcon } from 'lucide-react';
 import { euros } from '@/area/lib/formato';
-import { consulta, type Indicador, type IndicadorPagos, type OrigenAnualidad, type ResumenArea, type ResumenCuotas, type ResumenSocios } from './lib/api';
+import { consulta, type Indicador, type IndicadorPagos, type OrigenAnualidad, type ProcesoPanel, type ResumenArea, type ResumenAvisos, type ResumenCuotas, type ResumenSocios } from './lib/api';
 import { ESTADOS_PAGOS, fechaHora } from './lib/formato';
 import { Cargando, ErrorCarga, useDatosPanel } from './comun';
+import { RUTA_AVISOS } from './Avisos';
 import { RUTA_INCIDENCIAS } from './Incidencias';
 import { RUTA_PAGOS } from './Pagos';
 import { RUTA_SOCIOS } from './Socios';
@@ -33,9 +38,10 @@ export function enlaceIndicador(i: Indicador): string {
   return RUTA_SOCIOS + consulta(i.filtro);
 }
 
-/** Dirección del listado (pagos, socios o incidencias) que reproduce un indicador de cuotas. */
+/** Dirección del listado (pagos, socios, incidencias o avisos) que reproduce un indicador. */
 export function enlaceCuotas(i: IndicadorPagos): string {
-  const ruta = i.listado === 'socios' ? RUTA_SOCIOS : i.listado === 'incidencias' ? RUTA_INCIDENCIAS : RUTA_PAGOS;
+  const rutas = { socios: RUTA_SOCIOS, incidencias: RUTA_INCIDENCIAS, avisos: RUTA_AVISOS, pagos: RUTA_PAGOS };
+  const ruta = rutas[i.listado ?? 'pagos'];
   const filtro: Record<string, string | number> = {};
   for (const [clave, valor] of Object.entries(i.filtro)) filtro[clave] = String(valor);
   return ruta + consulta(filtro);
@@ -181,6 +187,7 @@ export function CuotasDelPeriodo({ c, periodo }: { c: ResumenCuotas; periodo: Pe
         <TarjetaCuotas titulo={`Cuotas cobradas en línea · ${euros(bruto)} brutos`} indicador={c.cobradas} Icono={CreditCard} />
         <TarjetaCuotas titulo="Anualidades registradas por administración" indicador={c.por_administracion} Icono={ClipboardPen} />
         <TarjetaCuotas titulo="Pagos de cuota sin terminar" indicador={c.pendientes} Icono={Hourglass} />
+        <TarjetaCuotas titulo="Cobros de cuota fallidos" indicador={c.fallidas} Icono={CircleX} />
         <TarjetaCuotas titulo="Incidencias abiertas" indicador={c.incidencias_abiertas} Icono={CircleAlert} />
       </div>
       <dl className="area-admin-datos area-admin-importes">
@@ -203,6 +210,52 @@ export function CuotasDelPeriodo({ c, periodo }: { c: ResumenCuotas; periodo: Pe
   );
 }
 
+/** Lo primero del resumen: cada proceso parado, desde cuándo y qué hacer (FR-038). */
+export function AlertasProcesos({ procesos }: { procesos: ProcesoPanel[] }) {
+  const alertas = procesos.filter((p) => p.alerta);
+  if (!alertas.length) return null;
+  return (
+    <div className="area-admin-alertas" role="alert">
+      {alertas.map((p) => (
+        <p key={p.nombre} className="area-admin-alerta-bloque">
+          <CircleAlert size={16} aria-hidden="true" />
+          <span>
+            <strong>{p.titulo}.</strong> {p.alerta}
+          </span>
+        </p>
+      ))}
+    </div>
+  );
+}
+
+/** Los avisos en cola y fallidos y cuándo funcionó cada proceso por última vez (FR-037, FR-039). */
+export function AvisosYProcesos({ avisos, procesos }: { avisos: ResumenAvisos; procesos: ProcesoPanel[] }) {
+  return (
+    <section className="admin-card area-admin-procesos" aria-labelledby="procesos-titulo">
+      <div className="admin-card-head">
+        <h3 id="procesos-titulo">Avisos y procesos</h3>
+        <Activity size={20} aria-hidden="true" />
+      </div>
+      <p>Los avisos de la cuota salen solos si estos procesos funcionan.</p>
+      <div className="admin-stat-grid area-admin-avisos-grid">
+        <TarjetaCuotas titulo="Avisos en cola" indicador={avisos.en_cola} Icono={BellRing} />
+        <TarjetaCuotas titulo="Avisos fallidos" indicador={avisos.fallidos} Icono={MailWarning} />
+      </div>
+      <dl className="area-admin-datos">
+        {procesos.map((p) => (
+          <div key={p.nombre}>
+            <dt>{p.titulo}</dt>
+            <dd>
+              {p.ultimo_exito_en ? `Última vez correcta: ${fechaHora(p.ultimo_exito_en)}` : 'Todavía no se ha ejecutado bien ninguna vez.'}
+              {p.ultimo_error && <small>Último error: {p.ultimo_error}</small>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}
+
 export function VistaResumen({ r, onPeriodo }: { r: ResumenArea; onPeriodo?: (p: Periodo) => void }) {
   const tarjetas = [
     ['Cuentas registradas', r.cuentas.total, Users, CUENTAS],
@@ -213,6 +266,7 @@ export function VistaResumen({ r, onPeriodo }: { r: ResumenArea; onPeriodo?: (p:
   const w = r.worker;
   return (
     <>
+      <AlertasProcesos procesos={r.procesos} />
       <div className="admin-stat-grid area-admin-indicadores">
         {SOCIOS.map(([clave, titulo, Icono]) => (
           <Tarjeta key={clave} titulo={titulo} indicador={r.socios[clave]} Icono={Icono} />
@@ -220,6 +274,7 @@ export function VistaResumen({ r, onPeriodo }: { r: ResumenArea; onPeriodo?: (p:
       </div>
       <AltasDelPeriodo s={r.socios} onPeriodo={onPeriodo} />
       {r.cuotas && <CuotasDelPeriodo c={r.cuotas} periodo={r.socios.periodo} />}
+      <AvisosYProcesos avisos={r.avisos} procesos={r.procesos} />
       <div className="admin-stat-grid">
         {tarjetas.map(([titulo, n, Icono, href]) => (
           <a key={titulo} href={href}>

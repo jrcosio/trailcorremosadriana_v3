@@ -118,9 +118,9 @@ describe('textos de los pagos (data-model «Estado en palabras» y «Valores der
 });
 
 describe('panel: secciones del Área Peñasagra (feature 015, research R18)', () => {
-  it('orden Resumen, Socios, Cuentas, Cuotas y pagos, Incidencias, Planes y Auditoría', () => {
-    expect(SECCIONES_AREA.map((s) => s.menu)).toEqual(['Resumen', 'Socios', 'Cuentas', 'Cuotas y pagos', 'Incidencias', 'Planes', 'Auditoría']);
-    expect(CON_FICHA).toEqual(['socios', 'cuentas', 'pagos', 'planes']);
+  it('orden Resumen, Socios, Cuentas, Cuotas y pagos, Incidencias, Planes y Auditoría (la 017 añade dos al final)', () => {
+    expect(SECCIONES_AREA.map((s) => s.menu).slice(0, 7)).toEqual(['Resumen', 'Socios', 'Cuentas', 'Cuotas y pagos', 'Incidencias', 'Planes', 'Auditoría']);
+    expect(CON_FICHA).toEqual(['socios', 'cuentas', 'pagos', 'planes', 'ajustes']);
     expect(seccionArea('pagos')?.titulo).toBe('Cuotas y pagos');
     expect(seccionArea('incidencias')?.titulo).toBe('Incidencias');
   });
@@ -972,6 +972,7 @@ const CUOTAS: ResumenCuotas = {
   neto_centimos: 3500,
   por_administracion: { total: 3, importe_centimos: 6000, filtro: { admin_desde: '2026-11-22', admin_hasta: '2026-12-21' }, listado: 'socios' },
   pendientes: { total: 1, filtro: { finalidad: 'cuota', estado: 'abierto' }, listado: 'pagos' },
+  fallidas: { total: 5, filtro: { finalidad: 'cuota', estado: 'fallido', desde: '2026-11-22', hasta: '2026-12-21' }, listado: 'pagos' },
   incidencias_abiertas: { total: 4, filtro: { estado: 'abierta' }, listado: 'incidencias' },
   estado_pagos: 'activos_pruebas',
 };
@@ -989,12 +990,14 @@ describe('US7.8: bloque «Cuotas del periodo» del resumen (FR-046)', () => {
     expect(html).toContain('<a href="/admin/area-penasagra/pagos?finalidad=cuota&amp;estado=abierto"><svg');
     expect(html).toContain('<a href="/admin/area-penasagra/incidencias?estado=abierta"><svg');
     expect(html).toContain('<strong>4</strong><span>Incidencias abiertas</span>');
+    // Feature 017 (FR-039): los cobros que no salieron en el periodo.
+    expect(html).toContain('<strong>5</strong><span>Cobros de cuota fallidos</span>');
     expect(html).toContain(`<dt>Reembolsado</dt><dd>${euros(500)}</dd>`);
     expect(html).toContain(`<dt>Neto</dt><dd><strong>${euros(3500)}</strong></dd>`);
   });
 
   it('cada listado lee de la dirección exactamente el filtro del indicador (SC-006)', () => {
-    for (const i of [CUOTAS.cobradas, CUOTAS.pendientes]) {
+    for (const i of [CUOTAS.cobradas, CUOTAS.pendientes, CUOTAS.fallidas]) {
       const url = new URL(enlaceCuotas(i), BASE_URL);
       expect(ordenados(new URLSearchParams(parametrosDePagos(filtrosPagosDeUrl(url.search)) as Record<string, string>).toString())).toEqual(ordenados(new URLSearchParams(i.filtro as Record<string, string>).toString()));
     }
@@ -1012,6 +1015,8 @@ describe('US7.8: bloque «Cuotas del periodo» del resumen (FR-046)', () => {
       worker: { ultimo_intento_en: null, ultimo_exito_en: null, ultimo_envio_en: null, ultimo_error: null },
       socios: { vigentes: cero, caducan_7: cero, caducan_30: cero, caducados: cero, suspendidos: cero, periodo: { desde: '2026-11-22', hasta: '2026-12-21' }, altas: { stripe: cero, manual: cero, cortesia: cero } },
       cuotas: CUOTAS,
+      avisos: { en_cola: cero, fallidos: cero },
+      procesos: [],
     };
     const html = renderToStaticMarkup(<VistaResumen r={r} />);
     expect(html.indexOf('Altas de socios del periodo')).toBeLessThan(html.indexOf('Cuotas del periodo'));

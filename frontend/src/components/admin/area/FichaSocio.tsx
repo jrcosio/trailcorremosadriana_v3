@@ -7,14 +7,17 @@
  *
  * Feature 016 · US8 y US10: la renovación automática con «Resincronizar» (`BloqueSuscripcion.tsx`), y
  * lo que le pasa al suspender, reactivar o revocar, antes de confirmarlo (FR-034, FR-039).
+ *
+ * Feature 017 · US6: el histórico de sus avisos y «Reenviar un aviso» (`BloqueAvisos.tsx`).
  */
-import { useEffect, useRef, useState, type Ref } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { Ban, ChevronLeft, History, QrCode, ShieldCheck, UserCheck, UserX } from 'lucide-react';
 import Dialogo from '@/area/componentes/Dialogo';
 import { Ayuda, descritoPor } from '@/area/componentes/Campo';
 import { euros, fechaHoraPeninsular, numeroSocio } from '@/area/lib/formato';
 import { enviarPanel, type AnualidadPanel, type Resincronizacion, type SocioFicha } from './lib/api';
 import { claseMembresia, errorMotivo, ESTADOS_CUENTA, ESTADOS_MEMBRESIA, fechaHora, MOTIVO_MAX, ORIGENES, origenTexto } from './lib/formato';
+import BloqueAvisos from './BloqueAvisos';
 import BloqueSuscripcion, { renovacionEnMarcha, type Sincronizacion } from './BloqueSuscripcion';
 import { Cargando, ErrorCarga, useDatosPanel } from './comun';
 import { TablaAuditoria } from './FichaCuenta';
@@ -331,9 +334,11 @@ type PropsVista = {
   sincronizacion?: Sincronizacion;
   onResincronizar?: () => void;
   refAviso?: Ref<HTMLDivElement>;
+  /** Feature 017 · US6: el bloque «Avisos», con su propio estado. */
+  avisos?: ReactNode;
 };
 
-export function VistaFichaSocio({ s, ahora, aviso = null, onAccion, onRevocar, sincronizacion, onResincronizar, refAviso }: PropsVista) {
+export function VistaFichaSocio({ s, ahora, aviso = null, onAccion, onRevocar, sincronizacion, onResincronizar, refAviso, avisos }: PropsVista) {
   // Una cuenta dada de baja no admite acciones (feature 013), tampoco revocar (US9).
   const revocar = s.estado_cuenta === 'baja' ? undefined : onRevocar;
   return (
@@ -353,6 +358,7 @@ export function VistaFichaSocio({ s, ahora, aviso = null, onAccion, onRevocar, s
             <h3>Anualidades</h3>
             {s.anualidades.length ? <TablaAnualidades anualidades={s.anualidades} ahora={ahora} onRevocar={revocar} /> : <p>Sin anualidades registradas.</p>}
           </section>
+          {avisos}
           <section className="admin-card">
             <div className="admin-card-head">
               <h3>Últimas acciones</h3>
@@ -454,7 +460,7 @@ export default function FichaSocio({ id, onSinSesion }: { id: string; onSinSesio
 
   return (
     <>
-      <VistaFichaSocio s={s} aviso={aviso} onAccion={abrir} onRevocar={(a) => abrir('revocar', a)} sincronizacion={sincronizacion} onResincronizar={() => void resincronizar()} refAviso={refAviso} />
+      <VistaFichaSocio s={s} aviso={aviso} onAccion={abrir} onRevocar={(a) => abrir('revocar', a)} sincronizacion={sincronizacion} onResincronizar={() => void resincronizar()} refAviso={refAviso} avisos={<BloqueAvisos s={s} nombre={nombreSocio(s)} ahora={new Date()} onRecargar={() => void cargar()} onSinSesion={onSinSesion} />} />
       <DialogoAccionSocio
         accion={accion}
         s={s}
