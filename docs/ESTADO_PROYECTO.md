@@ -4,13 +4,15 @@
 
 ## Punto de continuidad
 
-- **Estado**: features 001–011 y 013–018 terminadas y fusionadas en `main`. La 013 y la 014 se
-  fusionaron el 2026-12-21; de la 015 a la 018, el 2026-12-22. Repositorio publicado en `origin`
+- **Estado**: features 001–011 y 013–019 terminadas y fusionadas en `main`. La 013 y la 014 se
+  fusionaron el 2026-12-21; de la 015 a la 019, el 2026-12-22. La 019 está **sin subir** a `origin`: se
+  sube cuando el propietario lo pida. Repositorio publicado en `origin`
   (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
   `016-renovacion-automatica`, `017-avisos-vencimiento` y `018-ventajas-colaboradores`, el 2026-12-22.
-- **Feature activa**: 019-pasaporte 🔄 (rama `019-pasaporte`, desde el 2026-12-22).
-- **019-pasaporte 🔄**: vinculación revisada de resultados, historial deportivo y diploma. Ciclo SDD completo:
+- **Feature activa**: ninguna. La siguiente es la 020-quedadas.
+- **019-pasaporte ✅** (rama `019-pasaporte`, fusionada en `main` con `--no-ff` el 2026-12-22, sin push):
+  vinculación revisada de resultados, historial deportivo y diploma. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`a5ac48c`). Línea base, la del cierre de la 018: pytest 2016,
     vitest 1051, ruff (245 archivos), typecheck y build. Referencias previas en `frontend/capturas/`:
     - `antes-019`: 44 capturas públicas, sin desbordamiento;
@@ -19,7 +21,8 @@
     - `antes-019-area`: 48 capturas del área y del panel a 360, 768, 1024 y 1440 px;
     - axe del panel: 0 incumplimientos en 111 vistas.
 
-    Las verificaciones del panel usan una cuenta temporal `verificacion019`, que se retira en el cierre.
+    Las verificaciones del panel usaron una cuenta temporal `verificacion019`, retirada en el cierre
+    (T054).
   - `specify` ✅: US1–US9, FR-001–FR-050 y SC-001–SC-011. MVP: US1–US6.
   - `clarify` ✅: sin preguntas. Las seis decisiones de la ficha §13 se cierran con su recomendación. El
     Pasaporte **nace cerrado** hasta que la asociación confirme quién lo usa y cómo se revisa; se abre desde
@@ -29,6 +32,34 @@
   - `checklist` ✅: seguridad y privacidad (24). La revisión del autor corrigió antes en la spec 4 huecos.
   - `tasks` ✅ (54 tareas en 12 fases) y `analyze` ✅ (0 críticos; los 50 FR y los 11 SC tienen tarea; se
     añadieron las pruebas que faltaban de FR-003, FR-013, FR-037 y SC-007).
+  - `implement` ✅:
+    - Base ✅: migración `0017_pasaporte` (solicitudes, aclaraciones y vinculaciones) y el ajuste «Quién puede
+      usar el Pasaporte».
+    - US1 y US8 ✅: solicitar una participación, seguir su estado y contestar a la organización.
+    - US2, US3 y US7 ✅: sección «Vinculaciones» del panel, con la fila oficial delante. Nada se aprueba sin
+      elegir la fila y marcar que se ha contrastado, y una fila es de una sola cuenta también con decisiones
+      simultáneas.
+    - US4 y US5 ✅: historial, estadísticas, marcas y diploma en PDF, calculados y comprobados en el servidor.
+    - US6 ✅: sustituir, cambiar de prueba o borrar una clasificación deja en revisión lo vinculado, en la
+      misma operación, por el panel o por la orden del operador, con el área encendida o apagada.
+    - US9 ✅: enlace desde las clasificaciones, solo con el Pasaporte abierto.
+    - `verificar-area-pasaporte.mjs` ✅: los quince puntos del quickstart sin fallos en 58 s, axe 0 en 108
+      vistas y datos como estaban.
+    - SC-006 ✅ con los datos reales: el puesto de categoría coincide con un cálculo aparte en las 492 filas de
+      las tres clasificaciones de 2026.
+    - Regresión ✅ (T049): la web pública, idéntica en las 44 capturas; en el área y el panel, solo lo previsto.
+      De paso se corrige A-012: el editor de una clasificación medía 812 px de ancho en un móvil de 360.
+    - Revisión del código ✅ (T052): 3 hallazgos, corregidos con su prueba. Un estado como «Descalificado
+      (art. 7)» con puesto contaba como terminada; un tiempo «00:00:00» salía como mejor marca, y tras un
+      conflicto la ficha conservaba filas buscadas que ya no existían.
+  - `converge` ✅ (T053): una tarea nueva (T055, la prueba del expediente con la prueba borrada), resuelta.
+  - **Cierre ✅** (T054): `verificacion019` retirada con sus sesiones; la base local queda como antes, con la
+    migración `0017_pasaporte` aplicada, sin solicitudes y con el Pasaporte cerrado.
+  - Pruebas finales: pytest 2267, vitest 1214, ruff (263 archivos), typecheck y build. Detalle en «Pruebas
+    ejecutadas».
+  - Pendiente de la asociación, para abrirlo: confirmar que es gratuito, con qué datos se comprueba una
+    participación y quién revisa. La plantilla oficial del diploma no lo detiene. Se abre en Ajustes
+    (`docs/operacion.md` §21).
 - **018-ventajas-colaboradores ✅** (rama `018-ventajas-colaboradores`, fusionada en `main` con `--no-ff` y
   subida a `origin` el 2026-12-22): empresas colaboradoras y ventajas para socios. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`d4bfb40`). Línea base, la del cierre de la 017: pytest 1858,
@@ -1393,7 +1424,7 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Empezar la **019-pasaporte** cuando el propietario lo pida, con el ciclo del §3 de
+  1. Empezar la **020-quedadas** cuando el propietario lo pida, con el ciclo del §3 de
      `docs/socios/ROADMAP.md`. Lo que necesita de la asociación figura en ese roadmap, §5.
      Antes de encender los pagos en producción, la asociación ha de aprobar:
      - la cuota real de cada modalidad;
@@ -1411,10 +1442,10 @@
 
 | Estado | Features |
 |---|---|
-| Terminadas | 0, 001–011 y 013–018 |
-| Siguiente | 019-pasaporte (Área Peñasagra: vinculación revisada, historial y diploma) |
+| Terminadas | 0, 001–011 y 013–019 |
+| Siguiente | 020-quedadas (Área Peñasagra: quedadas, inscripción con aforo y archivos privados) |
 | En pausa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
-| Pendientes | 020–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
+| Pendientes | 021–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
 
 ## Decisiones tomadas
 
@@ -1718,6 +1749,13 @@
 | 2026-12-22 | 018 | Revisión del código (T044): 4 hallazgos en las pantallas | Corregidos, con 2 pruebas nuevas, un caso más en otra y tres comprobaciones en el navegador |
 | 2026-12-22 | 018 | Suite final (T043): pytest completo en 12 grupos, ruff, vitest, typecheck y build | pytest **2016 passed**, vitest **1051**, ruff correcto (245 archivos), typecheck y build correctos (fragmento principal 306,05 kB) |
 | 2026-12-22 | 018 | Cierre (T046): retirar `verificacion018` y comprobar | `administradores` solo con `admin`; sus 48 sesiones borradas en cascada; 74 archivos y 8 entidades, como antes; base sin empresas, ventajas, cuentas del área, socios, correos ni auditoría; `git merge --no-ff` a `main`, sin push |
+| 2026-12-22 | 019 | Verificación en navegador (T048): `verificar-area-pasaporte.mjs` | 0 fallos, axe 0 y sin desbordamiento en 108 vistas, 58 s; solicitar, 2 s, y resolver, 3 s (SC-001 y SC-002); `/api/content` idéntico; datos y API como estaban |
+| 2026-12-22 | 019 | SC-006 con las tres clasificaciones reales de 2026, en una transacción de solo lectura | 492 de 492 puestos de categoría iguales que un cálculo aparte y que el podio |
+| 2026-12-22 | 019 | Regresión (T049): `verificar-rutas`, `-accesibilidad`, `-panel --comparar`, `-panel-aa`, `-logo --comparar` (también `--area`), `-clasificaciones`, `-podio`, los siete `-area-*` anteriores, y capturas frente a `antes-019` y `antes-019-area` | Rutas sin fallos salvo los 2 conocidos de `/noticias`; axe 0 en 25 rutas y en 114 vistas del panel; cabecera y pie sin cambios; la barra lateral pasa de 21 a 22 opciones; cuentas 57/57, membresía 51/51, pagos 53/53, renovación 25/25, avisos 5/5, ventajas 10/10 y `worker` 5/5; 0 de 44 capturas públicas distintas y 25 de 48 del área, todas por lo previsto (entrada nueva, Ajustes, Resumen, A-012, fechas y QR) |
+| 2026-12-22 | 019 | Revisión del código (T052): 3 hallazgos | Corregidos, con 2 pruebas nuevas, 9 casos más en otra y una comprobación en el navegador |
+| 2026-12-22 | 019 | `/speckit-converge` (T053) | Una tarea (T055), resuelta con su prueba |
+| 2026-12-22 | 019 | Suite final (T051): pytest completo en 8 grupos, ruff, vitest, typecheck y build | pytest **2267 passed**, vitest **1214**, ruff correcto (263 archivos), typecheck y build correctos (fragmento principal 308,58 kB) |
+| 2026-12-22 | 019 | Cierre (T054): retirar `verificacion019` y comprobar | `administradores` solo con `admin`; sus 47 sesiones borradas en cascada; 74 archivos y 8 entidades, como antes; base sin solicitudes, vinculaciones, cuentas del área, socios, correos ni auditoría; `git merge --no-ff` a `main`, sin push |
 
 ## Bloqueos
 

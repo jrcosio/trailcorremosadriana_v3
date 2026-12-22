@@ -56,7 +56,7 @@ description: "Tareas de implementación de la feature 019-pasaporte"
 - [X] T011 [US1] Pruebas en `backend/tests/test_pasaporte_solicitudes.py`: opciones solo con clasificaciones publicadas (FR-005), solicitud correcta y sin correos (FR-013), dorsal inexistente, con espacios y en minúsculas, clasificación sin publicar, repetida, tras un rechazo, máximo de abiertas y de envíos (FR-008, FR-009), textos no válidos, permisos (FR-043) y ninguna pista de que la fila es de otra cuenta (FR-007)
 - [X] T012 [US1] Crear `frontend/src/area/lib/pasaporte.ts`, `frontend/src/area/pantallas/VincularParticipacion.tsx`, `frontend/src/area/pantallas/Pasaporte.tsx` (estados de acceso y solicitudes) y `frontend/src/area/componentes/SolicitudesVinculo.tsx`, registrarlas en `frontend/src/area/Area.tsx`, con sus textos en `lib/textos.ts` y estilos en `frontend/src/styles/area.css`, y añadir las dos rutas a `infra/caddy/Caddyfile`
 - [X] T013 [US1] Pruebas en `frontend/tests/area-pasaporte.test.tsx`: cerrado, solo socios, formulario, errores por campo, estados con su siguiente paso (FR-010), qué pide y qué no pide el comentario (FR-005, FR-017) y textos; ampliar `frontend/tests/ortografia.test.tsx` y `frontend/scripts/verificar-rutas.mjs`
-- [ ] T014 [US1] Seguimiento y commit de US1
+- [X] T014 [US1] Seguimiento y commit de US1
 
 ---
 
@@ -71,7 +71,7 @@ description: "Tareas de implementación de la feature 019-pasaporte"
 - [X] T017 [US2] Pruebas en `backend/tests/test_pasaporte_revision.py`: cada decisión y su efecto, sin fila, sin evidencia, sin texto, fila de otra clasificación, sin publicar, ya resuelta, versión anterior, copia contrastada (FR-021), nota interna que no sale al corredor (FR-011), búsqueda de filas, listado con filtros, búsqueda y páginas (FR-014), el panel con el Pasaporte cerrado (FR-003), ningún correo (FR-013), permisos y auditoría
 - [X] T018 [US2] Añadir la sección «Vinculaciones» a `frontend/src/components/admin/area/secciones.ts`, `AreaAdmin.tsx` y `lib/`, y crear `Vinculaciones.tsx` y `FichaVinculacion.tsx` con la fila sin elegir, el recordatorio y la casilla (FR-016), y a quién llega cada texto (FR-018)
 - [X] T019 [US2] Pruebas en `frontend/tests/area-pasaporte.test.tsx` del listado y la ficha, y actualizar las listas de secciones de las pruebas y recorridos anteriores
-- [ ] T020 [US2] Seguimiento y commit de US2
+- [X] T020 [US2] Seguimiento y commit de US2
 
 ---
 
@@ -83,7 +83,7 @@ description: "Tareas de implementación de la feature 019-pasaporte"
 
 - [X] T021 [US3] Completar en `ficha` y `decidir` de `backend/app/services/vinculos.py` a quién pertenece cada fila, las otras solicitudes del mismo dorsal (FR-015) y el conflicto con nombre (R12), y mostrarlo en `FichaVinculacion.tsx`
 - [X] T022 [US3] Pruebas en `backend/tests/test_pasaporte_concurrencia.py` con dos conexiones: dos aprobaciones de la misma fila (R3, FR-020, SC-003), dos decisiones sobre la misma solicitud, dos solicitudes iguales, solicitar y dar de baja, y aprobar y dar de baja
-- [ ] T023 [US3] Seguimiento y commit de US3
+- [X] T023 [US3] Seguimiento y commit de US3
 
 ---
 
@@ -96,7 +96,7 @@ description: "Tareas de implementación de la feature 019-pasaporte"
 - [X] T024 [US4] Añadir `puesto_categoria_sql` a `backend/app/services/clasificaciones.py` (R8) y escribir en `backend/app/services/pasaporte.py` `historial`: participaciones (FR-024 a FR-027), en pausa (R5, FR-031), resumen (FR-028) y marcas (FR-029; R7, R9), y `GET /yo/pasaporte` en `backend/app/api/area_pasaporte.py`; añadir el servicio a §7 de `docs/socios/BASE_COMUN.md`
 - [X] T025 [US4] Pruebas en `backend/tests/test_pasaporte_historial.py`: datos iguales a la consulta pública, puesto de categoría en las tres clasificaciones de prueba frente a un cálculo independiente y al podio (SC-006), empates, sin sexo, sin categoría, terminada o no según el estado, kilómetros y desnivel a cero, sumas parciales y nulas, ritmo, marcas con igual y distinta distancia, las 8 combinaciones de SC-004 y 1.000 solicitudes con 500 vinculaciones en menos de un segundo (SC-009)
 - [X] T026 [US4] Completar `frontend/src/area/pantallas/Pasaporte.tsx` con el resumen, la tabla (que a 360 px se lee como fichas), las que están en pausa y las marcas; pruebas en `frontend/tests/area-pasaporte.test.tsx` con las rayas y su lectura (FR-030)
-- [ ] T027 [US4] Seguimiento y commit de US4
+- [X] T027 [US4] Seguimiento y commit de US4
 
 ---
 
@@ -110,7 +110,7 @@ description: "Tareas de implementación de la feature 019-pasaporte"
 - [X] T029 [US5] Añadir a `backend/app/services/pasaporte.py` `para_diploma`, con las comprobaciones de FR-032, y la ruta del diploma (R15) a `backend/app/api/area_pasaporte.py`, con su límite en §5 de `docs/socios/BASE_COMUN.md`
 - [X] T030 [US5] Pruebas en `backend/tests/test_pasaporte_diploma.py`: contenido, cabeceras y nombre del archivo, propiedades sin datos de la cuenta, 404 ajeno (FR-044), 401, 403, 409 por cada causa, 429, nombres con eñe, tildes, otros alfabetos, signos de marcado y 200 caracteres, dato desconocido omitido y menos de dos segundos (SC-009)
 - [X] T031 [US5] Añadir el botón a `frontend/src/area/pantallas/Pasaporte.tsx` con la espera y el error en su sitio (R15), y sus pruebas
-- [ ] T032 [US5] Seguimiento y commit de US5
+- [X] T032 [US5] Seguimiento y commit de US5
 
 ---
 
@@ -123,7 +123,7 @@ description: "Tareas de implementación de la feature 019-pasaporte"
 - [X] T033 [US6] Escribir `invalidar` en `backend/app/services/vinculos.py` (R4, FR-036) y llamarla desde `_sustituir`, `guardar` y `borrar` de `backend/app/services/clasificaciones.py`; borrar las solicitudes en `backend/app/services/cuentas.py:dar_de_baja` (R16)
 - [X] T034 [US6] Pruebas en `backend/tests/test_pasaporte_correccion.py`: sustituir por el panel y por la orden del operador, borrar, reasignar de prueba y de edición, importación que falla, título o publicación que cambian sin invalidar, mismo dorsal y mismo nombre que no se confirman solos (FR-037), ningún expediente perdido (SC-005), área apagada, despublicar y volver (FR-040), auditoría del sistema, prueba borrada y baja de la cuenta (FR-046); en `test_pasaporte_concurrencia.py`, aprobar e importar a la vez
 - [X] T035 [US6] Añadir `GET /vinculos-resultado` (R19) a `backend/app/api/admin_area_vinculos.py` y los avisos a `frontend/src/components/admin/ClassificationManager.tsx` (FR-039), sin cambiar nada si no hay vinculaciones; pruebas en `frontend/tests/area-pasaporte.test.tsx`
-- [ ] T036 [US6] Seguimiento y commit de US6
+- [X] T036 [US6] Seguimiento y commit de US6
 
 ---
 
@@ -136,7 +136,7 @@ description: "Tareas de implementación de la feature 019-pasaporte"
 - [X] T037 [US7] Escribir en `backend/app/services/vinculos.py` `confirmar` (FR-037) y `retirar` (FR-022; R13) y sus rutas en `backend/app/api/admin_area_vinculos.py`
 - [X] T038 [US7] Pruebas en `backend/tests/test_pasaporte_revision.py`: confirmar la misma y otra fila, sin evidencia, sin clasificación, fila de otra cuenta, retirar vigente y en revisión, versión anterior, fila libre después y nueva solicitud del corredor
 - [X] T039 [US7] Añadir a `FichaVinculacion.tsx` la comparación con las diferencias señaladas también con palabras (FR-038), confirmar y retirar; pruebas en `frontend/tests/area-pasaporte.test.tsx`
-- [ ] T040 [US7] Seguimiento y commit de US7
+- [X] T040 [US7] Seguimiento y commit de US7
 
 ---
 
@@ -148,7 +148,7 @@ description: "Tareas de implementación de la feature 019-pasaporte"
 
 - [X] T041 [US8] Escribir `responder` en `backend/app/services/vinculos.py` y su ruta en `backend/app/api/area_pasaporte.py`; pruebas en `backend/tests/test_pasaporte_solicitudes.py`: vuelve a pendiente, dos rondas, ya resuelta, versión anterior, ajena (404) y límite de envíos
 - [X] T042 [US8] Añadir la respuesta a `frontend/src/area/componentes/SolicitudesVinculo.tsx` sin perder lo escrito si falla, y el aviso a `frontend/src/area/pantallas/Inicio.tsx` (FR-012); pruebas en `frontend/tests/area-pasaporte.test.tsx`
-- [ ] T043 [US8] Seguimiento y commit de US8
+- [X] T043 [US8] Seguimiento y commit de US8
 
 ---
 
@@ -160,7 +160,7 @@ description: "Tareas de implementación de la feature 019-pasaporte"
 
 - [X] T044 [US9] Añadir el enlace al aviso final de `frontend/src/components/Results.tsx` (R18, FR-041) y hacer que «Pasaporte» enlace en `frontend/src/area/componentes/Destinos.tsx` cuando está abierto; pruebas en `frontend/tests/area-pasaporte.test.tsx`: abierto, cerrado y apagado
 - [X] T045 [US9] Pruebas en `backend/tests/test_pasaporte_privacidad.py`: `/api/content`, `?admin=1` y las clasificaciones públicas idénticos con y sin vinculaciones (FR-042, SC-008), cada ruta del corredor y del panel con otra cuenta, sin sesión y con la sesión equivocada, sin ningún dato ajeno (FR-044, SC-007), ningún texto privado en registros, auditoría ni errores (FR-045), sesiones que no se abren entre sí y área apagada (404)
-- [ ] T046 [US9] Seguimiento y commit de US9
+- [X] T046 [US9] Seguimiento y commit de US9
 
 ---
 
@@ -173,7 +173,7 @@ description: "Tareas de implementación de la feature 019-pasaporte"
 - [X] T051 Suite completa: pytest, ruff, typecheck, vitest y build, con sus resultados en el seguimiento
 - [X] T052 Revisión del código de la rama y corrección de los hallazgos, cada uno con su prueba
 - [X] T053 `converge`: contrastar el código con `spec.md`, `plan.md` y `tasks.md`
-- [ ] T054 Cierre: retirar `verificacion019` y sus sesiones, comprobar que la base local queda como estaba (con la migración `0017`), seguimiento final y merge `--no-ff` a `main`, sin push
+- [X] T054 Cierre: retirar `verificacion019` y sus sesiones, comprobar que la base local queda como estaba (con la migración `0017`), seguimiento final y merge `--no-ff` a `main`, sin push
 
 ---
 
