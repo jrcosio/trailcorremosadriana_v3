@@ -72,7 +72,9 @@ y, si `deploy.sh` ha cambiado, se relanza con la versión nueva.
    - el emisor del certificado.
 10. Programa la copia diaria a las 04:00 en el crontab de quien lo ejecuta y conserva 14 días; el
     registro queda en `COPIAS_DIR/copias.log`. No duplica la tarea ni toca las demás. Con
-    `COPIAS_PROGRAMADAS=no`, no la programa. Al final, borra las imágenes de Docker huérfanas.
+    `COPIAS_PROGRAMADAS=no`, no la programa. Con el área encendida, programa también los avisos de
+    la cuota y la conciliación con Stripe, y las ejecuta una vez (sección 19). Al final, borra las
+    imágenes de Docker huérfanas.
 
 Al terminar muestra la dirección de la web y del panel, el usuario y la orden exacta para volver a
 la web anterior. Con el área encendida, también la orden del correo de prueba. Cada ejecución deja su registro en `COPIAS_DIR/despliegue-AAAAMMDD-HHMMSS.log`.
@@ -84,6 +86,7 @@ la web anterior. Con el área encendida, también la orden del correo de prueba.
 | `ADMIN_USUARIO`, `ADMIN_PASSWORD` | Cuenta del panel que se crea si no hay ninguna. Después se puede borrar `ADMIN_PASSWORD` del `.env` |
 | `COPIAS_DIR` | Copias y registros (por defecto `/srv/copias-trail`) |
 | `COPIAS_PROGRAMADAS` | `si` (por defecto) o `no` |
+| `TAREAS_PROGRAMADAS` | `si` (por defecto) o `no`: avisos de la cuota y conciliación (sección 19) |
 | `WEB_ANTERIOR_DIR`, `CSV_2026_DIR` | Solo si no detecta sola la carpeta de la web anterior o los CSV |
 
 **Volver a la web anterior** (lo que imprime el script al final):
@@ -633,7 +636,36 @@ dc run --rm api python -m app.cli conciliar-pagos --horas 0  # todo lo pendiente
 Incluye `revisar-pagos`, completa las cancelaciones que falten, y revisa las renovaciones con el cargo
 vencido y las devoluciones y disputas de los últimos 30 días. Imprime un resumen sin datos
 personales, lo deja en `procesos` y sale con un código distinto de 0 si algo falló. Repetirla no cambia
-nada más. Se lanza a mano tras una caída, y conviene hacerlo a diario hasta que la 017 la programe.
+nada más. `deploy.sh` la programa cada día (sección 19); tras una caída se puede lanzar a mano.
 
 Para una sola persona, «Resincronizar» en la ficha del socio hace lo mismo y lista los cambios.
 
+## 19. Área Peñasagra: avisos de la cuota y tareas programadas (feature 017)
+
+Los avisos salen solos: 30, 7 y 1 día antes del fin de la cuota o del próximo cargo, y al caducar. Los
+de fecha se envían de 9:00 a 21:00, hora peninsular (P31 y P32). Cada aviso sale una sola vez y se
+comprueba otra vez justo antes de enviarlo.
+
+**Tareas del servidor**: con `AREA_ACTIVA=si`, `deploy.sh` las deja en el crontab de quien lo ejecuta y
+conserva las demás tareas:
+
+| Tarea | Cuándo | Qué hace |
+|---|---|---|
+| `procesar-avisos` | Cada hora, en el minuto 5 | Crea los avisos que tocan; los envía el `worker` |
+| `conciliar-pagos` | Cada día a las 05:35 | La conciliación de la sección 18. Solo con Stripe configurado |
+
+```bash
+infra/scripts/tareas.sh ver        # las que hay
+infra/scripts/tareas.sh instalar   # ponerlas o actualizarlas; repetirlo no duplica nada
+infra/scripts/tareas.sh retirar    # quitar solo estas dos
+tail -n 40 /srv/copias-trail/tareas.log          # el registro (COPIAS_DIR), sin datos personales
+dc exec -T api python -m app.cli procesar-avisos  # lanzarla ahora
+```
+
+- **Dos a la vez**: la segunda no hace nada y lo dice. Un proceso que muere a mitad no deja nada
+  bloqueado.
+- **Tras una parada** no hay que hacer nada: la siguiente vuelta manda a cada socio solo el aviso más
+  cercano a su fecha y deja los anteriores como «Omitido».
+- **Sin crontab** en el servidor: `deploy.sh` lo avisa. Hay que lanzar las dos órdenes con el
+  programador que haya, con la misma frecuencia.
+- **Apagar el área** o poner `TAREAS_PROGRAMADAS=no` y repetir `deploy.sh` retira las dos tareas.
