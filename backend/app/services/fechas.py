@@ -1,6 +1,6 @@
 """Fechas del evento: entrada y salida en Europe/Madrid, almacenamiento como instante UTC."""
 
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime, time
 from zoneinfo import ZoneInfo
 
 MADRID = ZoneInfo("Europe/Madrid")
@@ -34,6 +34,14 @@ def a_iso(instante: datetime | None) -> str:
         return ""
     utc = instante.astimezone(UTC)
     return utc.strftime("%Y-%m-%dT%H:%M:%S.") + f"{utc.microsecond // 1000:03d}Z"
+
+
+def inicio_de_dia(dia: date) -> datetime:
+    """La medianoche peninsular con la que empieza `dia`, como instante UTC.
+
+    El fin de un día es el inicio del siguiente: sumar 24 horas falla en los cambios de hora.
+    """
+    return datetime.combine(dia, time(0), tzinfo=MADRID).astimezone(UTC)
 
 
 def hora_peninsular(instante: datetime) -> str:

@@ -7,7 +7,7 @@ dos correos.
 
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import ColumnElement, Select, exists, func, or_, select
@@ -20,7 +20,7 @@ from app.services import auditoria, avisos, correo, horario, membresia
 from app.services.avisos import MOTIVOS_TEXTO, NoProcede
 from app.services.cuentas import obtener_cuenta
 from app.services.errores import Conflicto, NoEncontrado
-from app.services.fechas import MADRID
+from app.services.fechas import inicio_de_dia
 from app.services.membresia import DatoInvalido
 
 LIMITE_MAX = 100
@@ -60,10 +60,6 @@ class FilaAviso:
     correo: Correo | None
 
 
-def _medianoche(dia: date) -> datetime:
-    return datetime.combine(dia, time(0), tzinfo=MADRID).astimezone(UTC)
-
-
 def _condiciones(f: FiltrosAvisos) -> list[ColumnElement[bool]]:
     if f.desde and f.hasta and f.desde > f.hasta:
         raise DatoInvalido(membresia.FECHAS_AL_REVES)
@@ -73,9 +69,9 @@ def _condiciones(f: FiltrosAvisos) -> list[ColumnElement[bool]]:
     if f.socio:
         condiciones.append(Socio.id == f.socio)
     if f.desde:
-        condiciones.append(Aviso.debido_en >= _medianoche(f.desde))
+        condiciones.append(Aviso.debido_en >= inicio_de_dia(f.desde))
     if f.hasta:
-        condiciones.append(Aviso.debido_en < _medianoche(f.hasta + timedelta(days=1)))
+        condiciones.append(Aviso.debido_en < inicio_de_dia(f.hasta + timedelta(days=1)))
     texto = (f.q or "").strip().lower()[: membresia.BUSQUEDA_MAX]
     if texto:
         # La misma expresión que el índice trigrama de la 013; `%`, `_` y `\` como texto.

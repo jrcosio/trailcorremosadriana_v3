@@ -16,6 +16,7 @@ from app.models.membresia import Anualidad, Carnet, Contador, PlanSocio, Socio
 from app.models.noticias import Noticia
 from app.models.pagos import EventoStripe, IncidenciaPago, Pago
 from app.models.suscripciones import AceptacionRenovacion, Suscripcion
+from app.models.ventajas import FichaColaborador, Ventaja
 
 __all__ = [
     "AceptacionRenovacion",
@@ -38,6 +39,7 @@ __all__ = [
     "Edicion",
     "Entidad",
     "EventoStripe",
+    "FichaColaborador",
     "Fotografia",
     "ImportacionCsv",
     "IncidenciaPago",
@@ -52,4 +54,5 @@ __all__ = [
     "Socio",
     "Suscripcion",
     "TokenCuenta",
+    "Ventaja",
 ]
