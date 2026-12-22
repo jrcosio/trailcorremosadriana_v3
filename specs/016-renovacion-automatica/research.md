@@ -159,6 +159,9 @@ asociación, con la API `2026-12-16.endive`, relojes de prueba y la página de C
   el motivo en el registro (FR-025).
 - **(comprobado)** Stripe usa la configuración por defecto de la cuenta y la devuelve expandida. Se
   prepara una vez y se documenta en `docs/operacion.md`; no necesita ninguna variable.
+- **(comprobado)** Al cancelar en el portal, Stripe no pone `cancel_at_period_end`, sino `cancel_at` con
+  el fin del periodo. Se leen los dos, y `cancel_at_period_end=false` («Volver a activarla») deshace
+  ambos.
 
 ## R15. Cobro fallido
 

@@ -184,6 +184,28 @@ dc up -d api worker web                    # volver a encenderla
      - la primera vez pide el correo y Stripe lo guarda en su cliente. La web no se lo envía; la
        segunda vez ya no lo pide.
 
+### Renovación automática en local (feature 016)
+
+Todo lo de los pagos vale igual; esto es lo que se añade.
+
+- **Pruebas automáticas**: `test_renovacion_*.py`, `test_reembolsos.py` y `test_conciliacion.py`, con el
+  mismo doble (`pasarela_simulada.py`), que ahora guarda suscripciones, facturas, devoluciones y
+  disputas y puede fallar en cualquier llamada.
+- **En el navegador, sin Stripe**:
+  `ADMIN_USUARIO=… ADMIN_PASSWORD=… node scripts/verificar-area-renovacion.mjs`. Siembra por SQL una
+  cuenta en cada estado, recorre el área y el panel a 320, 360, 768, 1024 y 1440 px y lo deja todo
+  como estaba, en medio minuto.
+- **Con Stripe en modo de pruebas** hace falta, además de lo de la 015:
+  - la clave restringida con los permisos de la 016 (`docs/operacion.md` §17);
+  - dos precios anuales en euros con los apodos «Cuota Base anual (pruebas)» y «Cuota Colaborador
+    anual (pruebas)», por el mismo importe que los de pago único;
+  - el portal de clientes como en `docs/operacion.md` §18.
+- **Relojes de prueba**: un año de renovaciones se simula en Stripe con un *test clock*
+  (`stripe test_helpers test_clocks …`), creando el cliente dentro del reloj **antes** de contratar y
+  guardándolo en `cuentas.stripe_customer_id`. La aplicación no tiene ningún ajuste para ello. Un
+  reloj avanza como mucho dos periodos cada vez, y la factura anual es un borrador durante una hora:
+  hay que pasar de ella para verla pagada.
+
 ## Pruebas
 
 ```bash

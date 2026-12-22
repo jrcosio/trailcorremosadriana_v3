@@ -10,7 +10,9 @@
  *
  * Feature 016 (FR-026): también la vuelta de Stripe a Mi membresía, tal cual.
  */
-export const INICIO_AREA = '/area-penasagra';
+import { INICIO_AREA } from './inicio';
+
+export { INICIO_AREA };
 const PATRON_DESTINO = /^\/area-penasagra(\/[a-z0-9-]+)*$/;
 const PATRON_RESULTADO = /^\/area-penasagra\/pagos\/resultado\?pago=[0-9]{1,18}(&cancelado=1)?$/;
 const VUELTA_MEMBRESIA = '/area-penasagra/membresia?actualizar=1';

@@ -476,7 +476,7 @@ openssl rand -hex 32     # pegar el resultado en el .env de la MV como CARNET_SE
 
 Con el área apagada, nada de esto se ve: la web y el panel quedan como antes de la 014.
 
-## 17. Área Peñasagra: cuota con pago en Stripe (feature 015)
+## 17. Área Peñasagra: cuota con pago en Stripe (features 015 y 016)
 
 Los socios pagan la cuota anual en la página alojada por Stripe; la web nunca ve la tarjeta.
 Solo el servidor, al recibir el aviso firmado de Stripe, concede la anualidad. Los pagos están
@@ -505,7 +505,11 @@ Lo que usa la web, y nada más:
 | Customers | Escritura | Crear el cliente de Stripe de la cuenta (solo con su número interno) |
 | Checkout Sessions | Escritura | Crear, consultar y cerrar la página de pago |
 | Prices | Lectura | Comprobar el precio al guardar el plan |
-| PaymentIntents y Charges | Lectura | Leer el cobro para guardar la página del recibo |
+| PaymentIntents y Charges | Lectura | Leer el cobro: la página del recibo, lo reembolsado y las disputas |
+| Subscriptions | Escritura | Consultar la renovación automática, detenerla, reanudarla y cancelarla (016) |
+| Invoices | Escritura | Leer las facturas anuales y anular la que quede abierta al cancelar (016) |
+| Disputes | Lectura | Saber cómo va una disputa (016) |
+| Customer portal | Escritura | Abrir la gestión del método de pago de cada persona (016) |
 
 La lista se confirma en la validación con Stripe en modo de pruebas (research R24): si falta un
 permiso, el panel lo dice al guardar el precio («Stripe ha rechazado la comprobación del precio.
@@ -515,7 +519,13 @@ Revisa la clave.») o el pago no se puede iniciar.
 
 - URL: `https://<dominio>/api/stripe/webhook` (con el dominio en *punycode*:
   `https://xn--trailpeasagra-okb.com/api/stripe/webhook`);
-- eventos: `checkout.session.completed` y `checkout.session.expired`, solo esos;
+- eventos, solo estos:
+  - el pago: `checkout.session.completed` y `checkout.session.expired`;
+  - la renovación automática (016): `invoice.paid`, `invoice.payment_failed`,
+    `customer.subscription.created`, `customer.subscription.updated` y
+    `customer.subscription.deleted`;
+  - las devoluciones y las disputas (016): `charge.refunded`, `refund.updated`, `refund.failed`,
+    `charge.dispute.created`, `charge.dispute.updated` y `charge.dispute.closed`;
 - versión de la API: `2026-12-16.endive`, la misma que fija la web;
 - el secreto de firma que muestra Stripe va a `STRIPE_WEBHOOK_SECRET`.
 
@@ -546,7 +556,8 @@ dc run --rm api python -m app.cli revisar-pagos --horas 0  # todos los pendiente
 ```
 
 Imprime un resumen sin datos personales y deja el resultado en `procesos`. Lanzarla dos veces no
-cambia nada más. En la 015 se lanza a mano; la 017 la incluirá en la tarea programada.
+cambia nada más. Desde la 016, `conciliar-pagos` hace esto y además revisa las renovaciones
+(sección 18); la 017 la incluirá en la tarea programada.
 
 **Un pago en revisión** (panel → «Incidencias»): Stripe cobró, pero algo no coincide (importe,
 moneda, modalidad, titular, una cuenta suspendida o dada de baja, un cobro repetido…). El dinero
@@ -567,4 +578,61 @@ dc logs api | grep -c -E 'sk_(test|live)_|rk_(test|live)_|whsec_'   # 0
 ```
 
 No se define `STRIPE_LOG`: haría que el SDK escribiera las peticiones fuera del registro.
+
+## 18. Área Peñasagra: renovación automática (feature 016)
+
+Quien la elige paga la cuota cada año, hasta que la desactiva. La web nunca cobra por su cuenta:
+Stripe hace el cargo anual y la anualidad se concede solo cuando confirma que la factura está
+pagada. Entre el fin de una anualidad y el cobro de la siguiente pasa alrededor de una hora; en ese
+rato el carnet no vale y Mi membresía dice «Se está cobrando tu renovación».
+
+**Antes de ofrecerla**, en el modo real de Stripe:
+
+1. **Permisos y avisos**: añadir a la clave restringida y al endpoint del webhook los de la feature
+   016 que lista la sección 17. Sin ellos, los cobros anuales no se aplican.
+2. **Precio anual de cada plan**: recurrente, en euros, cada año y por el mismo importe que la cuota.
+   Su referencia (`price_…`) se pega en el editor del plan, que lo comprueba en Stripe.
+3. **Portal de clientes** (Configuración → Facturación → Portal de clientes), donde la persona cambia
+   su tarjeta. La web usa la configuración por defecto y **no abre el portal** si no cumple esto:
+   - cambiar de plan o de cantidad: desactivado;
+   - pausar la suscripción: desactivado;
+   - cancelar la suscripción: permitido solo «al final del periodo de facturación».
+4. **Reintentos de cobro** (Configuración → Facturación → Suscripciones y correos electrónicos): los
+   que quiera la asociación y, tras el último, **cancelar la suscripción**. Cada intento fallido
+   queda en «Incidencias» y la persona recibe un solo correo por factura.
+5. Por último, activar «Renovación automática» en el editor del plan. Hasta entonces nadie la ve.
+
+Desactivarla después en el plan deja de ofrecerla, pero **no** cancela las que ya están en marcha.
+
+**Qué la detiene** (siempre se avisa a la persona por correo, salvo en la baja):
+
+| Qué ocurre | Efecto |
+|---|---|
+| La persona la desactiva, o se da de baja | Sin más cargos. Al desactivarla conserva lo pagado y puede volver a activarla |
+| Se suspende la membresía o la cuenta (P28) | Se desactiva. Reactivar la membresía no la vuelve a activar |
+| Se cambia la cuota del plan (P29) | Se desactiva la de quienes aceptaron otro importe; renuevan como la primera vez. El editor dice a cuántos afecta antes de guardar |
+| Se devuelve todo el importe (P30) | Se revoca esa anualidad y se desactiva |
+| Se revoca la anualidad vigente o una futura | Se desactiva |
+
+Si Stripe no confirma una cancelación, la ficha del socio lo dice y se reintenta con cada aviso y con
+`conciliar-pagos`. Mientras tanto, Stripe podría intentar un cobro.
+
+**Devoluciones y disputas** (P30): se hacen y se responden en el panel de Stripe; la web solo las
+refleja, con una incidencia. Devolver **todo** revoca la anualidad al momento; devolver una parte o
+una disputa no la cambian, aunque se pierda: si procede, se revoca a mano en la ficha del socio.
+
+**Conciliación**: recupera lo que se haya perdido si los avisos no llegaron (una caída, un permiso o
+un evento sin configurar).
+
+```bash
+dc run --rm api python -m app.cli conciliar-pagos            # lo pendiente de más de 24 h
+dc run --rm api python -m app.cli conciliar-pagos --horas 0  # todo lo pendiente
+```
+
+Incluye `revisar-pagos`, completa las cancelaciones que falten, y revisa las renovaciones con el cargo
+vencido y las devoluciones y disputas de los últimos 30 días. Imprime un resumen sin datos
+personales, lo deja en `procesos` y sale con un código distinto de 0 si algo falló. Repetirla no cambia
+nada más. Se lanza a mano tras una caída, y conviene hacerlo a diario hasta que la 017 la programe.
+
+Para una sola persona, «Resincronizar» en la ficha del socio hace lo mismo y lista los cambios.
 

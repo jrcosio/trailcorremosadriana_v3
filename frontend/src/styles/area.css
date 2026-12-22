@@ -43,6 +43,8 @@ a.area-destino>svg{color:var(--orange)}
 .area-dialogo{width:100%;max-height:calc(100vh - 50px);overflow:auto}
 .area-dialogo p{font-size:.875rem}
 .area-dialogo .area-campo{margin-bottom:20px}
+/* `.confirm-modal>div` reparte los botones en fila: la casilla, con su aviso debajo (016, US6). */
+.area-dialogo>.area-casilla{display:block;margin-bottom:25px}
 
 @media (max-width:700px){
   .area-formulario{padding:25px 20px}

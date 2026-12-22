@@ -1,6 +1,7 @@
 // Feature 016 · Renovación automática de la cuota: recorridos a través de Caddy (quickstart.md).
 // Uso (desde frontend/, con el Compose de desarrollo en marcha y la migración 0014 aplicada):
 //   ADMIN_USUARIO=… ADMIN_PASSWORD=… node scripts/verificar-area-renovacion.mjs [url-base]
+//   Con CAPTURAS=<carpeta> guarda además cada vista a 360 y 1440 px, para revisarlas a ojo.
 //
 // Todo es local y Stripe no se toca: `api` se recrea con credenciales ficticias
 // (`sk_test_verificacion`), que Stripe rechaza, y los estados se siembran por SQL. Comprueba:
@@ -22,7 +23,8 @@
 import AxeBuilder from '@axe-core/playwright';
 import { execFileSync } from 'node:child_process';
 import { createHmac } from 'node:crypto';
-import { delimiter } from 'node:path';
+import { mkdirSync } from 'node:fs';
+import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ANCHOS, fallo, navegador, ok } from './comun.mjs';
 
@@ -42,6 +44,8 @@ const FICTICIAS = { PAGOS_ACTIVOS: 'si', STRIPE_SECRET_KEY: 'sk_test_verificacio
 const SIN_CREDENCIALES = { PAGOS_ACTIVOS: 'si', STRIPE_SECRET_KEY: '', STRIPE_WEBHOOK_SECRET: '' };
 const VARIABLES_PAGOS = Object.keys(FICTICIAS);
 const ADMIN = process.env.ADMIN_USUARIO ?? '';
+const CAPTURAS = process.env.CAPTURAS ?? '';
+if (CAPTURAS) mkdirSync(CAPTURAS, { recursive: true });
 
 const correoDe = (nombre) => `${nombre}-${sufijo}@example.test`;
 const literal = (texto) => `'${String(texto).replaceAll("'", "''")}'`;
@@ -201,6 +205,7 @@ async function revisar(pg, nombre) {
     for (const v of violations) accesibilidad.push(`${ancho}px ${nombre}: ${v.id} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`);
     const anchoDoc = await pg.evaluate(() => document.documentElement.scrollWidth);
     if (anchoDoc > ancho) accesibilidad.push(`${ancho}px ${nombre}: desborda (${anchoDoc} px)`);
+    if (CAPTURAS && (ancho === 360 || ancho === 1440)) await pg.screenshot({ path: join(CAPTURAS, `${nombre.replaceAll(/[^\p{L}\d]+/gu, '-')}-${ancho}.png`), fullPage: true });
     vistas += 1;
   }
   await pg.setViewportSize({ width: 1440, height: 900 });
@@ -486,6 +491,9 @@ async function reanudar(kira) {
   await pg.click('.area-dialogo button:has-text("Volver a activarla")');
   await pg.waitForSelector('#reanudar-acepta[aria-invalid="true"]');
   c.que((await enfocado(pg)) === 'reanudar-acepta' && cuerpos.length === 0, `sin aceptar: foco «${await enfocado(pg)}», ${cuerpos.length} peticiones`);
+  // `.confirm-modal>div` pone los botones en fila: el aviso va debajo de la casilla, no al lado.
+  const cajas = await pg.evaluate(() => ['label[for="reanudar-acepta"]', '.area-dialogo .area-casilla .area-error-campo'].map((s) => document.querySelector(s).getBoundingClientRect().toJSON()));
+  c.que(cajas[1].top >= cajas[0].bottom - 1, 'el aviso de la casilla no queda debajo de ella');
   await revisar(pg, 'diálogo de volver a activarla');
   await pg.click('label[for="reanudar-acepta"]');
   await pg.click('.area-dialogo button:has-text("Volver a activarla")');
