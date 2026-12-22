@@ -26,7 +26,7 @@ Estado: ⏳ pendiente · 🔄 activa · ✅ terminada.
 | 015 | [`pagos-stripe`](features/015-pagos-stripe.md) — Cuota con pago único en Stripe | 1 | 014 | 03, 09 | ✅ |
 | 016 | [`renovacion-automatica`](features/016-renovacion-automatica.md) — Suscripción anual, portal y conciliación | 1 | 015 | 03, 12 | ✅ |
 | 017 | [`avisos-vencimiento`](features/017-avisos-vencimiento.md) — Recordatorios y proceso periódico | 1 | 016 | 09, 10 | ✅ |
-| 018 | [`ventajas-colaboradores`](features/018-ventajas-colaboradores.md) — Empresas y ventajas para socios | 1 | 014 | 02, 10, 12 | ⏳ |
+| 018 | [`ventajas-colaboradores`](features/018-ventajas-colaboradores.md) — Empresas y ventajas para socios | 1 | 014 | 02, 10, 12 | 🔄 |
 | 019 | [`pasaporte`](features/019-pasaporte.md) — Vinculación revisada, historial y diploma | 2 | 013 | 05, 11 | ⏳ |
 | 020 | [`quedadas`](features/020-quedadas.md) — Entrenamientos, inscripción y archivos privados | 3 | 014 | 06, 11 | ⏳ |
 | 021 | [`rutas`](features/021-rutas.md) — Biblioteca de rutas (P17) | 3 | 020 | 06 | ⏳ |

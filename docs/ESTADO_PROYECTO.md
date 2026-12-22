@@ -9,7 +9,23 @@
   (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
   `016-renovacion-automatica` y `017-avisos-vencimiento`, el 2026-12-22.
-- **Feature activa**: ninguna. La última es la 017; sigue la 018 cuando el propietario lo pida.
+- **Feature activa**: **018-ventajas-colaboradores** 🔄 (rama `018-ventajas-colaboradores`,
+  `.specify/feature.json` apunta a ella): empresas colaboradoras y ventajas para socios.
+  - Preparación ✅: rama desde `main` limpio (`d4bfb40`). Línea base, la del cierre de la 017: pytest 1858,
+    vitest 1002, ruff (229 archivos), typecheck y build. Referencias previas en `frontend/capturas/`:
+    - `antes-018`: 44 capturas públicas, sin desbordamiento;
+    - `logo-antes-018.json`: 90 vistas de la cabecera y el pie;
+    - `panel-antes-018.json`: acceso a 7 anchos y barra lateral en 8 ventanas;
+    - `antes-018-area`: 44 capturas del área y del panel a 360, 768, 1024 y 1440 px;
+    - axe del panel: 0 incumplimientos en 105 vistas.
+
+    Las verificaciones del panel usan una cuenta temporal `verificacion018` en la base local, que se retira
+    en el cierre.
+  - `specify` ✅: US1–US7, FR-001–FR-038 y SC-001–SC-010. MVP: US1–US4.
+  - `clarify` ✅: sin preguntas. Las cuatro decisiones de la ficha §13 se cierran con su recomendación (qué
+    ve quien no es socio, imagen opcional, código tras «Ver código» y sin aviso al publicar). El
+    propietario puede cambiarlas.
+  - **Siguiente acción**: `plan`.
 - **017-avisos-vencimiento ✅** (rama `017-avisos-vencimiento`, fusionada en `main` con `--no-ff` y
   subida a `origin` el 2026-12-22): recordatorios de la cuota, su histórico y las tareas programadas del
   servidor. Ciclo SDD completo:
