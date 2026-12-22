@@ -5,8 +5,8 @@
 //   Usa el buzón de Mailpit en 127.0.0.1:8025 (MAILPIT_URL para otro).
 //
 // Todo es local y ficticio: seis cuentas inventadas, sus quedadas y dos tracks. Comprueba los
-// dieciséis puntos del quickstart y, además, el error con «Reintentar», la sesión caducada y el área
-// apagada. Mide SC-001 y SC-002. Deja los datos como estaban: cuentas, designaciones, quedadas,
+// dieciséis puntos del quickstart y, además, el error con «Reintentar», la sesión que caduca a medio
+// rellenar o al apuntarse, los conflictos al cancelar y al liberar una plaza, y el área apagada. Mide SC-001 y SC-002. Deja los datos como estaban: cuentas, designaciones, quedadas,
 // plazas, archivos (también en el disco), auditoría, correos, sesiones, contador y límites.
 import AxeBuilder from '@axe-core/playwright';
 import { execFileSync } from 'node:child_process';
@@ -577,6 +577,74 @@ async function cancela(id, olga, otto, ana) {
   c.fin('listado sin correos y solo para quien la organiza; cancelada en la ficha y la agenda, y un correo por plaza');
 }
 
+/** Lo obligatorio del formulario, sin track. */
+async function rellenar(pg, titulo) {
+  await pg.waitForSelector('#quedada-titulo');
+  for (const [campo, valor] of Object.entries({ titulo, inicio: enDias(8), punto_encuentro: 'Plaza inventada', responsable: 'Olga Ficticia', recorrido: 'De un sitio a otro y vuelta.', distancia_km: '9', desnivel_m: '300', ritmo: 'Tranquilo' })) await pg.fill(`#quedada-${campo}`, valor);
+  await pg.selectOption('#quedada-dificultad', 'baja');
+}
+
+async function volverAEntrar(pg, cuenta) {
+  await pg.fill('main input[type="email"]', cuenta.correo);
+  await pg.fill('main input[autocomplete="current-password"]', PASSWORD);
+  await pg.locator('main form button[type="submit"]').click();
+}
+const caducar = (cuenta) => psql(`DELETE FROM sesiones_cuenta WHERE cuenta_id = ${cuenta.id}`);
+
+/** La sesión caduca a medio rellenar y al apuntarse, y la quedada cambia al ir a cancelarla. */
+async function caducidad(otto, carla) {
+  const c = comprobador('sesión caducada y cancelación con conflicto');
+  const titulo = `Con la sesión caducada ${sufijo}`;
+  const pg = await abrir(otto.ctx, `${AGENDA}/nueva`, '#quedada-titulo');
+  await rellenar(pg, titulo);
+  caducar(otto.cuenta);
+  await boton(pg, 'Publicar la quedada').click();
+  await pg.waitForSelector('#quedada-volver-a-entrar');
+  c.que(await espera(pg, 'quedada-volver-a-entrar'), 'con la sesión caducada, el foco no va a «Volver a entrar»');
+  await revisar(pg, 'crear con la sesión caducada');
+  const [otra] = await Promise.all([otto.ctx.waitForEvent('page'), pg.click('#quedada-volver-a-entrar')]);
+  await volverAEntrar(otra, otto.cuenta);
+  await otra.waitForURL(`**${AGENDA}`);
+  await otra.close();
+  c.que((await pg.inputValue('#quedada-titulo')) === titulo, 'al volver a entrar se pierde lo escrito');
+  await boton(pg, 'Publicar la quedada').click();
+  await pg.waitForSelector('text=La quedada está publicada');
+  await pg.click('text=Ver la ficha');
+  await pg.waitForSelector('#titulo-tu-quedada');
+  const id = Number(new URL(pg.url()).pathname.split('/').pop());
+
+  const suya = await abrir(carla.ctx, `${AGENDA}/${id}`, 'button:has-text("Me apunto")');
+  caducar(carla.cuenta);
+  await boton(suya, 'Me apunto').click();
+  await suya.waitForSelector('main a[href*="/acceso?destino="]');
+  await suya.click('main a[href*="/acceso?destino="]');
+  await volverAEntrar(suya, carla.cuenta);
+  await suya.waitForURL(`**${AGENDA}/${id}`);
+  await boton(suya, 'Me apunto').waitFor();
+  c.que((await apuntarse(suya)).includes('Plaza confirmada'), 'tras volver a entrar no puede apuntarse');
+  await suya.close();
+
+  const enviar = pg.locator('.area-dialogo button[type="submit"]');
+  await boton(pg, 'Cancelar la quedada').click();
+  await pg.fill('#cancelar-motivo', MOTIVO);
+  psql(`UPDATE quedadas SET version = version + 1 WHERE id = ${id}`);
+  await enviar.click();
+  const recargar = pg.locator('.area-dialogo button:has-text("Recargar")');
+  await recargar.waitFor();
+  await revisar(pg, 'cancelar con una versión anticuada');
+  await recargar.click();
+  await pg.waitForSelector('.area-dialogo', { state: 'detached' });
+  await pg.waitForLoadState('networkidle');
+  await boton(pg, 'Cancelar la quedada').click();
+  await pg.waitForSelector('#cancelar-motivo');
+  c.que((await enviar.count()) === 1 && (await recargar.count()) === 0, 'tras recargar, el diálogo sigue sin dejar cancelar');
+  await pg.fill('#cancelar-motivo', MOTIVO);
+  await enviar.click();
+  await pg.waitForSelector('.area-quedada-cancelada');
+  await pg.close();
+  c.fin('se vuelve a entrar sin perder lo escrito y a la misma ficha; tras el conflicto se puede cancelar');
+}
+
 /** 14: sin organizador, el panel la edita, libera una plaza y la cancela. */
 async function panelGestiona(panel, olga, ana) {
   const c = comprobador('14 el panel');
@@ -617,6 +685,9 @@ async function panelGestiona(panel, olga, ana) {
   await boton(pg, 'Guardar los cambios').click();
   await pg.waitForSelector('text=Los cambios están guardados.');
   c.que(psql(`SELECT punto_encuentro FROM quedadas WHERE id = ${id}`) === 'Otra plaza inventada', 'el panel no guarda el cambio');
+  // Con un cambio a medias, y otra persona que la edita: liberar una plaza no toca el formulario.
+  await pg.fill('#quedada-ritmo', 'A medio escribir');
+  psql(`UPDATE quedadas SET version = version + 1 WHERE id = ${id}`);
   await pg.click(`button[aria-label="Liberar la plaza de Ana ${APELLIDOS}"]`);
   await pg.waitForSelector('#motivo-texto');
   await revisar(pg, 'diálogo de liberar una plaza');
@@ -624,6 +695,10 @@ async function panelGestiona(panel, olga, ana) {
   await pg.locator('.area-dialogo button[type="submit"]').click();
   await pg.waitForSelector(`text=La plaza de Ana ${APELLIDOS} queda libre.`);
   await pg.waitForSelector('text=1 de 5 plazas ocupadas');
+  c.que((await pg.inputValue('#quedada-ritmo')) === 'A medio escribir', 'al liberar una plaza se pierde lo que se estaba escribiendo');
+  await boton(pg, 'Guardar los cambios').click();
+  await boton(pg, 'Recargar').click();
+  await pg.waitForFunction(() => document.querySelector('#quedada-ritmo')?.value === 'Tranquilo');
   await boton(pg, 'Cancelar la quedada').click();
   await pg.waitForSelector('#motivo-texto');
   await pg.fill('#motivo-texto', MOTIVO);
@@ -634,6 +709,33 @@ async function panelGestiona(panel, olga, ana) {
   await ir(pg, `${PANEL}/cuentas/${olga.cuenta.id}`, 'main h2');
   await ir(pg, `${PANEL}/quedadas/nueva`, '#quedada-titulo');
   await revisar(pg, 'organizar desde el panel');
+  // Publicada, y mientras se abre su ficha, el botón sigue desactivado: otra pulsación la duplicaría.
+  const suya = `Desde el panel ${sufijo}`;
+  await rellenar(pg, suya);
+  await pg.route(/\/quedadas\/\d+$/, async (r) => {
+    if (r.request().isNavigationRequest()) await new Promise((listo) => setTimeout(listo, 1000));
+    await r.continue();
+  });
+  // Se mira y se pulsa desde la propia página: Playwright espera a que termine la navegación.
+  await pg.evaluate(() => {
+    const original = window.fetch;
+    window.fetch = async (...args) => {
+      const r = await original(...args);
+      if (args[1]?.method === 'POST')
+        setTimeout(() => {
+          const enviar = document.querySelector('form button[type="submit"]');
+          sessionStorage.setItem('recien-publicada', String(enviar?.disabled));
+          enviar?.click();
+        }, 200);
+      return r;
+    };
+  });
+  await boton(pg, 'Publicar la quedada').click();
+  await pg.waitForURL(/\/quedadas\/\d+$/);
+  await pg.waitForSelector('#quedada-participantes');
+  const desactivado = await pg.evaluate(() => sessionStorage.getItem('recien-publicada'));
+  c.que(desactivado === 'true', `recién publicada, el botón no está desactivado (${desactivado})`);
+  c.que(psql(`SELECT count(*) FROM quedadas WHERE titulo = ${literal(suya)}`) === '1', 'el panel la publica dos veces');
   const correos = await esperarCorreos(`Se ha cancelado la quedada «${titulo} ${sufijo}»`, 1);
   c.que(correos.length === 1 && correos[0].To[0].Address === olga.cuenta.correo, 'el correo no va solo a quien conservaba su plaza');
   await pg.close();
@@ -697,7 +799,7 @@ try {
   await Promise.all([nombresYTrack(id, ana.ctx, olga.ctx, otto.ctx, track), situaciones(olga, carla, ana, otto)]);
   await edita(id, olga.ctx, track);
   await cancela(id, olga.ctx, otto.ctx, ana.ctx);
-  await Promise.all([panelGestiona(panel, olga, ana), errores(panel, bea.ctx)]);
+  await Promise.all([panelGestiona(panel, olga, ana), errores(panel, bea.ctx), caducidad(otto, carla)]);
   const publico = await contenidoPublico();
   if (publico !== publicoAntes) fallo('15 /api/content cambia con las quedadas');
   else ok('15 /api/content, idéntico antes y después');

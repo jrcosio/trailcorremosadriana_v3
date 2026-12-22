@@ -38,14 +38,19 @@ type Props = {
   nueva: boolean;
   inscritos?: number;
   volver: string;
+  /** Dónde vuelve a entrar un corredor si su sesión caduca mientras rellena; el panel tiene su propio aviso. */
+  acceso?: string;
   /** Si guarda bien, quien llama cambia de pantalla; el resto de respuestas se leen aquí. */
   onGuardar: (cuerpo: CuerpoQuedada) => Promise<Resultado<unknown>>;
   onSubir: (archivo: File) => Promise<Resultado<Track>>;
   onRecargar?: () => void;
   onCambio?: () => void;
   errores?: ErroresQuedada;
-  fallo?: FalloRespuesta | null;
+  fallo?: Fallo | null;
 };
+
+type Fallo = FalloRespuesta & { entrar?: boolean };
+const ID_ENTRAR = 'quedada-volver-a-entrar';
 
 const idCampo = (campo: CampoQuedada) => (campo === 'audiencia' ? 'quedada-audiencia-socios' : `quedada-${campo}`);
 
@@ -135,7 +140,7 @@ function Grupo({ titulo, children }: { titulo: string; children: ReactNode }) {
   );
 }
 
-export default function FormularioQuedada({ inicial, nueva, inscritos = 0, volver, onGuardar, onSubir, onRecargar, onCambio, errores: erroresIniciales = {}, fallo: falloInicial = null }: Props) {
+export default function FormularioQuedada({ inicial, nueva, inscritos = 0, volver, acceso, onGuardar, onSubir, onRecargar, onCambio, errores: erroresIniciales = {}, fallo: falloInicial = null }: Props) {
   const [datos, setDatos] = useState(inicial);
   const [errores, setErrores] = useState(erroresIniciales);
   const [fallo, setFallo] = useState(falloInicial);
@@ -154,6 +159,19 @@ export default function FormularioQuedada({ inicial, nueva, inscritos = 0, volve
   });
   const enfocar = (campo: CampoQuedada) => requestAnimationFrame(() => document.getElementById(idCampo(campo))?.focus());
 
+  /** Se entra en otra pestaña: salir de esta perdería lo escrito. */
+  function pedirEntrar() {
+    setFallo({ mensaje: T.sesionCaducadaRellenando, entrar: true });
+    requestAnimationFrame(() => document.getElementById(ID_ENTRAR)?.focus());
+  }
+
+  async function subir(archivo: File) {
+    setFallo(null);
+    const r = await onSubir(archivo);
+    if (r.tipo === 'sin_sesion' && acceso) pedirEntrar();
+    return r;
+  }
+
   async function alEnviar(e: FormEvent) {
     e.preventDefault();
     if (enviando || subiendo) return;
@@ -164,8 +182,11 @@ export default function FormularioQuedada({ inicial, nueva, inscritos = 0, volve
     if (primero) return enfocar(primero);
     setEnviando(true);
     const r = await onGuardar(cuerpoQuedada(datos));
+    // Publicada, el botón no vuelve: hasta que cambia la pantalla, otra pulsación la duplicaría.
+    if (r.tipo === 'ok' && nueva) return;
     setEnviando(false);
     if (r.tipo === 'ok') return;
+    if (r.tipo === 'sin_sesion' && acceso) return pedirEntrar();
     // El aforo corto llega como conflicto y se arregla en su campo, sin recargar (FR-025).
     const campo = r.tipo === 'error' || r.tipo === 'conflicto' ? campoDeQuedada(r.mensaje) : null;
     if (campo && 'mensaje' in r) {
@@ -210,7 +231,7 @@ export default function FormularioQuedada({ inicial, nueva, inscritos = 0, volve
           </Selector>
           <Campo {...texto('ritmo')} etiqueta={T.ritmo} required maxLength={LIMITES.ritmo} autoComplete="off" ayuda={T.ritmoAyuda} />
         </div>
-        <CampoTrack track={datos.gpx} error={errores.gpx} onSubir={onSubir} onSubiendo={setSubiendo} onCambio={(track) => cambiar('gpx', track)} onError={(mensaje) => setErrores((previos) => ({ ...previos, gpx: mensaje || undefined }))} />
+        <CampoTrack track={datos.gpx} error={errores.gpx} onSubir={subir} onSubiendo={setSubiendo} onCambio={(track) => cambiar('gpx', track)} onError={(mensaje) => setErrores((previos) => ({ ...previos, gpx: mensaje || undefined }))} />
       </Grupo>
       <Grupo titulo={T.paraQuienVenga}>
         <AreaTexto {...texto('descripcion')} etiqueta={T.descripcionCampo} opcional rows={4} maxLength={LIMITES.descripcion} />
@@ -229,6 +250,11 @@ export default function FormularioQuedada({ inicial, nueva, inscritos = 0, volve
         <button type="submit" className="button" disabled={enviando || subiendo}>
           {enviando ? T.guardando : nueva ? T.publicar : T.guardarCambios}
         </button>
+        {fallo?.entrar && acceso && (
+          <a id={ID_ENTRAR} className="button secondary" href={acceso} target="_blank" rel="noopener">
+            {TEXTOS.volverAEntrar} <span className="area-oculto">(se abre en otra pestaña)</span>
+          </a>
+        )}
         {fallo?.recargar && onRecargar && (
           <button type="button" className="button secondary" onClick={onRecargar}>
             {TEXTOS.recargar}

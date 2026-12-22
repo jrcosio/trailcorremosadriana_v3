@@ -697,7 +697,7 @@ p.area-enlaces{font-size:.875rem}
 .area-admin-elegir .button{margin:0}
 .area-admin-quedada .area-formulario{background:#fff}
 .area-admin-quedada>.area-formulario{max-width:none}
-.area-admin-estado>.button+p{margin-top:8px}
-.area-admin-estado>p+.button{margin-top:16px}
+.area-admin-estado-quedada>.button+p{margin-top:8px}
+.area-admin-estado-quedada>p+.button{margin-top:16px}
 .area-admin-enlace{color:var(--orange-dark);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 @media (min-width:701px){.area-admin-filtros-quedadas select{width:250px}}

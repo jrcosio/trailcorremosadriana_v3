@@ -22,10 +22,26 @@ function Volver() {
   );
 }
 
+async function subir(archivo: File, onSinSesion: () => void) {
+  const r = await subirTrack(archivo);
+  if (r.tipo === 'sin_sesion') onSinSesion();
+  return r;
+}
+
+/**
+ * Tras liberar una plaza cambia el recuento, no el formulario: si otra persona editó la quedada
+ * entretanto, su versión lo volvería a montar y se perdería lo que se está escribiendo. Al guardar
+ * ya avisará el conflicto.
+ */
+export function trasLiberar(q: QuedadaPanel, nueva: QuedadaPanel): QuedadaPanel {
+  return { ...q, inscritos: nueva.inscritos, situacion: nueva.situacion };
+}
+
 export function NuevaQuedada({ onSinSesion }: { onSinSesion: () => void }) {
   async function guardar(cuerpo: CuerpoQuedada) {
     const r = await crearQuedada(cuerpo);
-    if (r.tipo === 'ok') window.location.assign(rutaQuedada(r.datos.id));
+    // Sustituye al formulario en el historial: con «Atrás» no se vuelve a uno ya publicado.
+    if (r.tipo === 'ok') window.location.replace(rutaQuedada(r.datos.id));
     if (r.tipo === 'sin_sesion') onSinSesion();
     return r;
   }
@@ -35,7 +51,7 @@ export function NuevaQuedada({ onSinSesion }: { onSinSesion: () => void }) {
       <h2 className="area-admin-titulo-ficha">Organizar una quedada</h2>
       <div className="area-admin-quedada">
         <p className="area-admin-nota-lista">Se publica al guardarla y la gestiona la administración. Podrás corregirla hasta la hora de salida.</p>
-        <FormularioQuedada inicial={quedadaVacia()} nueva volver={RUTA_QUEDADAS} onGuardar={guardar} onSubir={subirTrack} />
+        <FormularioQuedada inicial={quedadaVacia()} nueva volver={RUTA_QUEDADAS} onGuardar={guardar} onSubir={(archivo) => subir(archivo, onSinSesion)} />
       </div>
     </>
   );
@@ -106,7 +122,7 @@ function DescargaTrack({ track, onSinSesion }: { track: Track; onSinSesion: () =
 
 export function EstadoQuedada({ q, onCancelar, onSinSesion = () => {} }: { q: QuedadaPanel; onCancelar?: () => void; onSinSesion?: () => void }) {
   return (
-    <aside className="admin-card publish-card area-admin-estado">
+    <aside className="admin-card publish-card area-admin-estado area-admin-estado-quedada">
       <h3>Situación</h3>
       <span className={`status-pill ${claseSituacionQuedada(q.situacion)}`}>{SITUACIONES_QUEDADA[q.situacion]}</span>
       <p>{textoPlazas(q)}.</p>
@@ -285,7 +301,7 @@ export default function FichaQuedada({ id, onSinSesion }: { id: string; onSinSes
               inscritos={q.inscritos}
               volver={RUTA_QUEDADAS}
               onGuardar={guardar}
-              onSubir={subirTrack}
+              onSubir={(archivo) => subir(archivo, onSinSesion)}
               onRecargar={() => {
                 setVez((v) => v + 1);
                 void cargar();
@@ -294,7 +310,7 @@ export default function FichaQuedada({ id, onSinSesion }: { id: string; onSinSes
           ) : (
             <DatosQuedadaPanel q={q} />
           )}
-          <ParticipantesPanel key={`participantes-${vez}`} q={q} onCambio={(datos) => setEstado({ tipo: 'ok', datos })} onSinSesion={onSinSesion} />
+          <ParticipantesPanel key={`participantes-${vez}`} q={q} onCambio={(datos) => setEstado({ tipo: 'ok', datos: trasLiberar(q, datos) })} onSinSesion={onSinSesion} />
         </div>
         <EstadoQuedada
           q={q}

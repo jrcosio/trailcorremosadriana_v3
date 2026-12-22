@@ -192,7 +192,16 @@ def test_subida_del_organizador(base_con_admin, disco):
 
 
 @pytest.mark.parametrize(
-    "datos", [JPEG, PDF, b"<html></html>", b"<gpx", b"", b'<!DOCTYPE gpx [<!ENTITY a "b">]><gpx/>']
+    "datos",
+    [
+        JPEG,
+        PDF,
+        b"<html></html>",
+        b"<gpx",
+        b"",
+        b'<!DOCTYPE gpx [<!ENTITY a "b">]><gpx/>',
+        b'<?xml version="1.0" encoding="inventada"?><gpx/>',
+    ],
 )
 def test_solo_se_admite_un_gpx(base_con_admin, disco, datos):
     organizador(base_con_admin)

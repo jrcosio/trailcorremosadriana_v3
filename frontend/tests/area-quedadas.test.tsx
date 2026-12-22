@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup as pintar } from 'react-dom/server';
 import { clavePantalla, conQuedada } from '@/area/Area';
 import FormularioQuedada from '@/area/componentes/FormularioQuedada';
-import { ListaNombres, TablaParticipantes, textoConfirmadas } from '@/area/componentes/InscritosQuedada';
+import { FalloParcial, ListaNombres, TablaParticipantes, textoConfirmadas } from '@/area/componentes/InscritosQuedada';
 import { destinoSeguro } from '@/area/lib/destino';
 import {
   AUDIENCIAS,
@@ -36,10 +36,10 @@ import {
   type QuedadaAgenda,
 } from '@/area/lib/quedadas';
 import { CuerpoEditor, QuedadaGuardada, type DatosEditor } from '@/area/pantallas/EditorQuedada';
-import { BotonTrack, CuerpoFicha, TuPlaza } from '@/area/pantallas/FichaQuedada';
+import { BotonTrack, CancelarQuedada, CuerpoFicha, TuPlaza } from '@/area/pantallas/FichaQuedada';
 import { CuerpoAgenda } from '@/area/pantallas/Quedadas';
 import AreaAdmin from '@/components/admin/area/AreaAdmin';
-import { DatosQuedadaPanel, EstadoQuedada, TablaPlazas } from '@/components/admin/area/FichaQuedada';
+import { DatosQuedadaPanel, EstadoQuedada, TablaPlazas, trasLiberar } from '@/components/admin/area/FichaQuedada';
 import type { CuentaPanel } from '@/components/admin/area/lib/api';
 import { filtrosOrganizadoresDeUrl, filtrosQuedadasDeUrl, noDesignable, textoOrganizador, urlDeOrganizadores, urlDeQuedadas, type Designacion, type QuedadaPanel } from '@/components/admin/area/lib/quedadas';
 import { CuentasEncontradas, SinOrganizadores, TablaOrganizadores } from '@/components/admin/area/Organizadores';
@@ -211,6 +211,13 @@ describe('US3 · ficha (FR-009)', () => {
     expect(pintar(<CuerpoFicha id="7" resultado={{ tipo: 'red', mensaje: 'Sin conexión.' }} onReintentar={nada} />)).toContain('Reintentar');
     expect(pintar(<CuerpoFicha id="7" resultado={{ tipo: 'sin_sesion', mensaje: '' }} />)).toContain('destino=%2Farea-penasagra%2Fentrenamientos%2F7');
   });
+
+  it('si la sesión caduca al pedir los nombres o el listado, se vuelve a entrar en vez de reintentar', () => {
+    const html = pintar(<FalloParcial id={7} resultado={{ tipo: 'sin_sesion', mensaje: 'Sesión no válida.' }} onReintentar={nada} />);
+    expect(html).toContain('/acceso?destino=%2Farea-penasagra%2Fentrenamientos%2F7');
+    expect(html).not.toContain('Reintentar');
+    expect(pintar(<FalloParcial id={7} resultado={{ tipo: 'red', mensaje: 'Sin conexión.' }} onReintentar={nada} />)).toContain('>Reintentar</button>');
+  });
 });
 
 describe('US4 y US8 · tu plaza (FR-011, FR-017)', () => {
@@ -300,6 +307,14 @@ describe('US6 · organizar la propia quedada (FR-030, FR-032)', () => {
     expect(textoConfirmadas(3)).toBe('3 plazas confirmadas');
   });
 
+  it('con la versión anticuada, el diálogo ofrece recargar en lugar de cancelar', () => {
+    const dialogo = (fallo: { mensaje: string; recargar?: boolean } | null) => pintar(<CancelarQuedada quedada={{ ...FICHA, organizo: true, version: 2 }} abierto onCerrar={nada} fallo={fallo} />);
+    expect(dialogo(null)).toContain(`type="submit" class="button">${T.cancelarQuedada}`);
+    const anticuada = dialogo({ mensaje: 'Otra persona ha modificado estos datos.', recargar: true });
+    expect(anticuada).toContain('>Recargar</button>');
+    expect(anticuada).not.toContain('type="submit"');
+  });
+
   it('el motivo va de 3 a 500 caracteres', () => {
     expect(errorMotivo('  no ')).toBe(T.faltaMotivo);
     expect(errorMotivo('x'.repeat(501))).toBe(T.faltaMotivo);
@@ -360,6 +375,9 @@ describe('US2 · formulario: lectura y validación (FR-021 a FR-023)', () => {
     ['descripcion', 'x'.repeat(2001)],
     ['recomendaciones', 'x'.repeat(1001)],
     ['inicio', '2027-07-01T12:00'],
+    ['inicio', '0027-07-10T09:00'],
+    ['inicio', '2101-01-01T00:00'],
+    ['limite_inscripcion', '0027-07-09T20:00'],
     ['limite_inscripcion', '2027-07-10T09:01'],
   ] as const)('%s no admite «%s»', (campo, valor) => {
     expect(Object.keys(validarQuedada({ ...ESCRITO, limite_inscripcion: '', [campo]: valor }, true, AHORA))).toEqual([campo]);
@@ -369,6 +387,8 @@ describe('US2 · formulario: lectura y validación (FR-021 a FR-023)', () => {
     const d = { ...ESCRITO, limite_inscripcion: '2027-06-30T20:00' };
     expect(Object.keys(validarQuedada(d, true, AHORA))).toEqual(['limite_inscripcion']);
     expect(validarQuedada(d, false, AHORA)).toEqual({});
+    // Con el año a medio escribir no es un plazo vencido, tampoco al editar.
+    expect(Object.keys(validarQuedada({ ...d, limite_inscripcion: '0027-06-30T20:00' }, false, AHORA))).toEqual(['limite_inscripcion']);
   });
 
   it('el límite puede ser la misma hora de salida', () => {
@@ -425,6 +445,15 @@ describe('US2 · formulario: lo que se ve (FR-021, FR-023, FR-045)', () => {
     expect(html).toContain('aria-describedby="quedada-gpx-ayuda quedada-gpx-error"');
     expect(html).toContain('Sin conexión.');
     expect(html).toContain('value="Subida de prueba"');
+  });
+
+  it('con la sesión caducada se entra en otra pestaña y lo escrito sigue ahí', () => {
+    const fallo = { mensaje: T.sesionCaducadaRellenando, entrar: true };
+    const html = verFormulario({ acceso: '/area-penasagra/acceso?destino=x', fallo });
+    expect(html).toMatch(/href="\/area-penasagra\/acceso\?destino=x" target="_blank" rel="noopener"/);
+    expect(html).toContain('value="Subida de prueba"');
+    // El panel tiene su propio aviso: nunca enlaza al acceso del corredor.
+    expect(verFormulario({ fallo })).not.toContain('/acceso');
   });
 
   it('con un track elegido, lo dice y deja cambiarlo o quitarlo', () => {
@@ -537,6 +566,11 @@ describe('US10 · panel: quedadas (FR-035 a FR-039)', () => {
     ];
     expect(pintar(<TablaPlazas filas={plazas} editable />).match(/Liberar la plaza de/g)).toHaveLength(1);
     expect(pintar(<TablaPlazas filas={plazas} editable={false} />)).not.toContain('<button');
+  });
+
+  it('liberar una plaza cambia el recuento y no vuelve a montar el formulario', () => {
+    const otra = { ...PANEL, inscritos: 6, situacion: 'abierta' as const, version: 2, ritmo: 'Cambiado por otra persona' };
+    expect(trasLiberar({ ...PANEL, situacion: 'completa' }, otra)).toEqual({ ...PANEL, inscritos: 6, situacion: 'abierta' });
   });
 
   it('lo que ya no se edita se consulta entero', () => {

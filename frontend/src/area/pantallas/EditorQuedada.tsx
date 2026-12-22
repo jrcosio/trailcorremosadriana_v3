@@ -9,6 +9,7 @@ import FormularioQuedada from '../componentes/FormularioQuedada';
 import { CabeceraArea, CuerpoArea } from '../componentes/Pagina';
 import { pedir, type Resultado } from '../lib/api';
 import type { CuentaYo } from '../lib/cuenta';
+import { rutaAcceso } from '../lib/destino';
 import { crearQuedada, datosDe, editarQuedada, pedirQuedada, quedadaVacia, RUTA_NUEVA, RUTA_QUEDADAS, rutaEditar, rutaQuedada, subirTrack, TEXTOS_QUEDADAS as T, type CuerpoQuedada, type DatosQuedada, type Quedada } from '../lib/quedadas';
 import { QuedadaNoExiste } from './FichaQuedada';
 import { EstadoFallo } from './Pasaporte';
@@ -90,6 +91,7 @@ export function CuerpoEditor({ resultado, id, guardada = null, onGuardada, onRei
       nueva={quedada === null}
       inscritos={quedada?.inscritos}
       volver={quedada ? rutaQuedada(quedada.id) : RUTA_QUEDADAS}
+      acceso={rutaAcceso(quedada ? rutaQuedada(quedada.id) : RUTA_QUEDADAS)}
       onGuardar={guardar}
       onSubir={subirTrack}
       onRecargar={onReintentar}

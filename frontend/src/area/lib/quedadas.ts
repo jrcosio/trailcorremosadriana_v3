@@ -171,6 +171,7 @@ export const TEXTOS_QUEDADAS = {
   noEditableTexto: 'Ya ha salido o está cancelada. Puedes seguir consultando su ficha y su listado.',
   verFicha: 'Ver la ficha',
   publicar: 'Publicar la quedada',
+  sesionCaducadaRellenando: 'Tu sesión ha caducado. Vuelve a entrar en otra pestaña y guarda desde aquí: lo que has escrito no se pierde.',
   guardarCambios: 'Guardar los cambios',
   guardando: 'Guardando…',
   // Campos.
@@ -364,6 +365,8 @@ export function leerEntero(texto: string): number | null {
 }
 
 const LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+/** Entre 2000 y 2100, como el servidor: a medio escribir, el año «0027» también es una fecha. */
+const fechaValida = (valor: string) => LOCAL.test(valor) && valor >= '2000' && valor < '2101';
 
 function texto(valor: string, minimo: number, maximo: number, falta: string, etiqueta: string): string | null {
   const n = valor.trim().length;
@@ -381,13 +384,13 @@ function entre(valor: number | null, minimo: number, maximo: number, mensaje: st
  */
 export function validarQuedada(d: DatosQuedada, nueva: boolean, ahora: Date = new Date()): ErroresQuedada {
   const actual = horaDeFormulario(ahora.toISOString());
-  const inicioValido = LOCAL.test(d.inicio);
+  const inicioValido = fechaValida(d.inicio);
   const limite = d.limite_inscripcion;
   return erroresDe({
     titulo: texto(d.titulo, 3, LIMITES.titulo, 'Escribe el título.', 'título'),
     // Las horas peninsulares con la misma forma se comparan como texto.
     inicio: !d.inicio ? 'Elige la fecha y la hora de salida.' : !inicioValido ? revisa('fecha y hora de salida') : d.inicio > actual ? null : 'La salida tiene que ser posterior a este momento.',
-    limite_inscripcion: !limite ? null : !LOCAL.test(limite) ? revisa('límite de inscripción') : inicioValido && limite > d.inicio ? 'El límite no puede ser posterior a la salida.' : nueva && limite <= actual ? 'El límite tiene que ser posterior a este momento.' : null,
+    limite_inscripcion: !limite ? null : !fechaValida(limite) ? revisa('límite de inscripción') : inicioValido && limite > d.inicio ? 'El límite no puede ser posterior a la salida.' : nueva && limite <= actual ? 'El límite tiene que ser posterior a este momento.' : null,
     punto_encuentro: texto(d.punto_encuentro, 3, LIMITES.punto_encuentro, 'Escribe el punto de encuentro.', 'punto de encuentro'),
     responsable: texto(d.responsable, 2, LIMITES.responsable, 'Escribe quién es el responsable.', 'responsable'),
     recorrido: texto(d.recorrido, 3, LIMITES.recorrido, 'Describe el recorrido.', 'recorrido'),

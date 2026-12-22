@@ -7,19 +7,26 @@
  */
 import { useCallback, useEffect, useState } from 'react';
 import { MENSAJE_RED, type Resultado } from '../lib/api';
+import { rutaAcceso } from '../lib/destino';
 import { fechaHoraPeninsular } from '../lib/formato';
-import { pedirInscritos, pedirParticipantes, textoSinNombre, TEXTOS_QUEDADAS as T, type Inscritos, type ParticipanteQuedada, type Participantes } from '../lib/quedadas';
+import { pedirInscritos, pedirParticipantes, rutaQuedada, textoSinNombre, TEXTOS_QUEDADAS as T, type Inscritos, type ParticipanteQuedada, type Participantes } from '../lib/quedadas';
 import { TEXTOS } from '../lib/textos';
 
 /** El fallo de una parte de la ficha: el resto se sigue leyendo. */
-function FalloParcial({ resultado, onReintentar }: { resultado: Exclude<Resultado<unknown>, { tipo: 'ok' }>; onReintentar?: () => void }) {
+export function FalloParcial({ id, resultado, onReintentar }: { id: number; resultado: Exclude<Resultado<unknown>, { tipo: 'ok' }>; onReintentar?: () => void }) {
   return (
     <div role="alert">
       <p className="area-error-campo">{resultado.tipo === 'no_disponible' ? TEXTOS.noDisponible : resultado.mensaje || MENSAJE_RED}</p>
-      {onReintentar && (
-        <button type="button" className="button secondary" onClick={onReintentar}>
-          {TEXTOS.reintentar}
-        </button>
+      {resultado.tipo === 'sin_sesion' ? (
+        <a className="button secondary" href={rutaAcceso(rutaQuedada(id))}>
+          {TEXTOS.volverAEntrar}
+        </a>
+      ) : (
+        onReintentar && (
+          <button type="button" className="button secondary" onClick={onReintentar}>
+            {TEXTOS.reintentar}
+          </button>
+        )
       )}
     </div>
   );
@@ -72,7 +79,7 @@ export function NombresQuedada({ id, inscritos }: { id: number; inscritos: numbe
   return (
     <section className="area-formulario" aria-labelledby="titulo-quien-va">
       <h2 id="titulo-quien-va">{T.quienVa}</h2>
-      {resultado === null ? <p role="status">{T.cargandoNombres}</p> : resultado.tipo === 'ok' ? <ListaNombres inscritos={resultado.datos} onMas={mas} cargando={cargando} /> : <FalloParcial resultado={resultado} onReintentar={cargar} />}
+      {resultado === null ? <p role="status">{T.cargandoNombres}</p> : resultado.tipo === 'ok' ? <ListaNombres inscritos={resultado.datos} onMas={mas} cargando={cargando} /> : <FalloParcial id={id} resultado={resultado} onReintentar={cargar} />}
     </section>
   );
 }
@@ -139,7 +146,7 @@ export function ListadoOperativo({ id, inscritos }: { id: number; inscritos: num
   }
 
   if (resultado === null) return <p role="status">{T.cargandoListado}</p>;
-  if (resultado.tipo !== 'ok') return <FalloParcial resultado={resultado} onReintentar={cargar} />;
+  if (resultado.tipo !== 'ok') return <FalloParcial id={id} resultado={resultado} onReintentar={cargar} />;
   const { elementos, confirmadas, total } = resultado.datos;
   if (!total) return <p>{T.sinParticipantes}</p>;
   return (

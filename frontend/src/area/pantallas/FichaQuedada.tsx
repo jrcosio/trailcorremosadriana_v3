@@ -85,7 +85,7 @@ function LaSalida({ quedada: q }: { quedada: Quedada }) {
 }
 
 /** La descarga con su espera y su error al lado. */
-export function BotonTrack({ track, error: errorInicial = '' }: { track: Track; error?: string }) {
+export function BotonTrack({ track, error: errorInicial = '', onSinSesion }: { track: Track; error?: string; onSinSesion?: () => void }) {
   const [estado, setEstado] = useState<'reposo' | 'preparando' | 'hecho'>('reposo');
   const [error, setError] = useState(errorInicial);
 
@@ -98,6 +98,7 @@ export function BotonTrack({ track, error: errorInicial = '' }: { track: Track; 
       guardarArchivo(r.datos, track.nombre);
       return setEstado('hecho');
     }
+    if (r.tipo === 'sin_sesion') return onSinSesion?.();
     setEstado('reposo');
     setError(r.tipo === 'no_disponible' ? T.trackNoDisponible : falloDeRespuesta(r).mensaje);
   }
@@ -122,7 +123,7 @@ export function BotonTrack({ track, error: errorInicial = '' }: { track: Track; 
   );
 }
 
-function ElRecorrido({ quedada: q }: { quedada: Quedada }) {
+function ElRecorrido({ quedada: q, onSinSesion }: { quedada: Quedada; onSinSesion?: () => void }) {
   return (
     <section className="area-formulario" aria-labelledby="titulo-recorrido">
       <h2 id="titulo-recorrido">{T.elRecorrido}</h2>
@@ -136,7 +137,7 @@ function ElRecorrido({ quedada: q }: { quedada: Quedada }) {
           [T.recomendaciones, q.recomendaciones && <span className="area-texto-libre">{q.recomendaciones}</span>],
         ]}
       />
-      {q.gpx && <BotonTrack track={q.gpx} />}
+      {q.gpx && <BotonTrack track={q.gpx} onSinSesion={onSinSesion} />}
     </section>
   );
 }
@@ -146,11 +147,13 @@ type PropsPlaza = {
   onPlaza?: (plaza: MiPlaza) => void;
   /** Vuelve a pedir la ficha sin quitar de la vista lo que se acaba de decir. */
   onActualizar?: () => void;
+  /** La sesión caducó con la ficha abierta: se pide entrar y se vuelve a ella. */
+  onSinSesion?: () => void;
   confirmando?: boolean;
   fallo?: FalloRespuesta | null;
 };
 
-export function TuPlaza({ quedada: q, onPlaza, onActualizar, confirmando = false, fallo: falloInicial = null }: PropsPlaza) {
+export function TuPlaza({ quedada: q, onPlaza, onActualizar, onSinSesion, confirmando = false, fallo: falloInicial = null }: PropsPlaza) {
   const [confirmar, setConfirmar] = useState(confirmando);
   const [enviando, setEnviando] = useState(false);
   const [hecho, setHecho] = useState('');
@@ -174,6 +177,7 @@ export function TuPlaza({ quedada: q, onPlaza, onActualizar, confirmando = false
       onPlaza?.(r.datos);
       return setHecho(exito);
     }
+    if (r.tipo === 'sin_sesion') return onSinSesion?.();
     setFallo(r.tipo === 'no_disponible' ? { mensaje: `${T.noExiste}.` } : falloDeRespuesta(r));
     // La situación no era la que se veía: se enseña la actual con el motivo al lado (US8.5).
     if (r.tipo === 'conflicto' || r.tipo === 'denegado' || r.tipo === 'no_disponible') onActualizar?.();
@@ -233,13 +237,21 @@ export function TuPlaza({ quedada: q, onPlaza, onActualizar, confirmando = false
   );
 }
 
-type PropsCancelar = { quedada: Quedada; abierto: boolean; onCerrar: () => void; onCancelada?: (q: Quedada) => void; onActualizar?: () => void };
+type PropsCancelar = { quedada: Quedada; abierto: boolean; onCerrar: () => void; onCancelada?: (q: Quedada) => void; onActualizar?: () => void; onSinSesion?: () => void; fallo?: FalloRespuesta | null };
 
-export function CancelarQuedada({ quedada: q, abierto, onCerrar, onCancelada, onActualizar }: PropsCancelar) {
+export function CancelarQuedada({ quedada: q, abierto, onCerrar, onCancelada, onActualizar, onSinSesion, fallo: falloInicial = null }: PropsCancelar) {
   const [motivo, setMotivo] = useState('');
   const [error, setError] = useState('');
-  const [fallo, setFallo] = useState<FalloRespuesta | null>(null);
+  const [fallo, setFallo] = useState(falloInicial);
   const [enviando, setEnviando] = useState(false);
+
+  // Al volver a abrirlo se puede cancelar otra vez: el conflicto era de la versión anterior. El
+  // motivo ya escrito se conserva.
+  function cerrar() {
+    setFallo(null);
+    setError('');
+    onCerrar();
+  }
 
   async function alEnviar(e: FormEvent) {
     e.preventDefault();
@@ -252,21 +264,29 @@ export function CancelarQuedada({ quedada: q, abierto, onCerrar, onCancelada, on
     const r = await cancelarQuedada(q.id, q.version ?? 0, motivo);
     setEnviando(false);
     if (r.tipo === 'ok') return onCancelada?.(r.datos);
+    if (r.tipo === 'sin_sesion') return onSinSesion?.();
     setFallo(falloDeRespuesta(r));
   }
 
   return (
-    <Dialogo abierto={abierto} titulo={T.confirmarCancelar} onCerrar={() => !enviando && onCerrar()}>
+    <Dialogo abierto={abierto} titulo={T.confirmarCancelar} onCerrar={() => !enviando && cerrar()}>
       <p>{T.confirmarCancelarTexto}</p>
       <form onSubmit={alEnviar} noValidate aria-busy={enviando || undefined}>
         <AreaTexto id="cancelar-motivo" etiqueta={T.motivo} required rows={4} maxLength={LIMITES.motivo} value={motivo} error={error} ayuda={T.motivoAyuda} onChange={(e) => setMotivo(e.target.value)} />
         <ErrorFormulario mensaje={fallo?.mensaje ?? ''} />
         <div className="area-dialogo-botones">
-          <button type="button" className="button secondary" onClick={onCerrar} disabled={enviando}>
+          <button type="button" className="button secondary" onClick={cerrar} disabled={enviando}>
             {T.noCancelar}
           </button>
           {fallo?.recargar ? (
-            <button type="button" className="button" onClick={onActualizar}>
+            <button
+              type="button"
+              className="button"
+              onClick={() => {
+                cerrar();
+                onActualizar?.();
+              }}
+            >
               {TEXTOS.recargar}
             </button>
           ) : (
@@ -280,7 +300,9 @@ export function CancelarQuedada({ quedada: q, abierto, onCerrar, onCancelada, on
   );
 }
 
-function TuQuedada({ quedada: q, onCancelada, onActualizar }: { quedada: Quedada; onCancelada?: (q: Quedada) => void; onActualizar?: () => void }) {
+type PropsTuQuedada = { quedada: Quedada; onCancelada?: (q: Quedada) => void; onActualizar?: () => void; onSinSesion?: () => void };
+
+function TuQuedada({ quedada: q, onCancelada, onActualizar, onSinSesion }: PropsTuQuedada) {
   const [cancelar, setCancelar] = useState(false);
   const cerrar = () => setCancelar(false);
   return (
@@ -307,18 +329,16 @@ function TuQuedada({ quedada: q, onCancelada, onActualizar }: { quedada: Quedada
           cerrar();
           onCancelada?.(nueva);
         }}
-        onActualizar={() => {
-          cerrar();
-          onActualizar?.();
-        }}
+        onActualizar={onActualizar}
+        onSinSesion={onSinSesion}
       />
     </section>
   );
 }
 
-type PropsCuerpo = { resultado: Resultado<Quedada> | null; id: string; aviso?: string; onCambio?: (q: Quedada, aviso?: string) => void; onReintentar?: () => void; onActualizar?: () => void };
+type PropsCuerpo = { resultado: Resultado<Quedada> | null; id: string; aviso?: string; onCambio?: (q: Quedada, aviso?: string) => void; onReintentar?: () => void; onActualizar?: () => void; onSinSesion?: () => void };
 
-export function CuerpoFicha({ resultado, id, aviso = '', onCambio, onReintentar, onActualizar }: PropsCuerpo) {
+export function CuerpoFicha({ resultado, id, aviso = '', onCambio, onReintentar, onActualizar, onSinSesion }: PropsCuerpo) {
   const cancelada = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (aviso) cancelada.current?.focus();
@@ -345,10 +365,10 @@ export function CuerpoFicha({ resultado, id, aviso = '', onCambio, onReintentar,
         </div>
       )}
       <LaSalida quedada={q} />
-      <TuPlaza quedada={q} onPlaza={(plaza) => onCambio?.({ ...q, ...plaza })} onActualizar={onActualizar} />
-      <ElRecorrido quedada={q} />
+      <TuPlaza quedada={q} onPlaza={(plaza) => onCambio?.({ ...q, ...plaza })} onActualizar={onActualizar} onSinSesion={onSinSesion} />
+      <ElRecorrido quedada={q} onSinSesion={onSinSesion} />
       {q.ve_inscritos && <NombresQuedada id={q.id} inscritos={q.inscritos} />}
-      {q.organizo && <TuQuedada quedada={q} onCancelada={(nueva) => onCambio?.(nueva, T.quedadaCancelada)} onActualizar={onActualizar} />}
+      {q.organizo && <TuQuedada quedada={q} onCancelada={(nueva) => onCambio?.(nueva, T.quedadaCancelada)} onActualizar={onActualizar} onSinSesion={onSinSesion} />}
       <p className="area-quedada-ancha">
         <a className="text-link" href={RUTA_QUEDADAS}>
           {T.verTodas}
@@ -382,6 +402,7 @@ export default function FichaQuedada({ id }: { id: string }) {
           aviso={aviso}
           onReintentar={cargar}
           onActualizar={actualizar}
+          onSinSesion={() => setResultado({ tipo: 'sin_sesion', mensaje: '' })}
           onCambio={(q, texto = '') => {
             setResultado({ tipo: 'ok', datos: q });
             setAviso(texto);

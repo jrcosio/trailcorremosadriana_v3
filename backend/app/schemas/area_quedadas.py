@@ -38,9 +38,15 @@ _LOCAL = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
 
 
 def _hora_peninsular(valor: object) -> object:
-    """`AAAA-MM-DDTHH:MM`, sin zona: la hora a la que hay que estar allí (research R10)."""
+    """`AAAA-MM-DDTHH:MM`, sin zona: la hora a la que hay que estar allí (research R10).
+
+    Un año a medio escribir («0027») es una fecha correcta para el calendario, y como límite
+    pasaba: se rechaza lo que no cabe entre 2000 y 2100, igual que en las ventajas (018).
+    """
     if not isinstance(valor, str) or not _LOCAL.fullmatch(valor):
         raise ValueError("Fecha y hora no válidas")
+    if not 2000 <= int(valor[:4]) <= 2100:
+        raise ValueError("Fecha fuera de rango")
     return a_instante(valor)
 
 

@@ -39,7 +39,8 @@ def es_gpx(datos: bytes) -> bool:
         return False
     try:
         raiz = fromstring(datos, forbid_dtd=True, forbid_entities=True, forbid_external=True)
-    except (ParseError, DefusedXmlException, ValueError):
+    except (ParseError, DefusedXmlException, ValueError, LookupError):
+        # LookupError: el XML declara una codificación que no existe.
         return False
     return raiz.tag.rsplit("}", 1)[-1] == "gpx"
 
