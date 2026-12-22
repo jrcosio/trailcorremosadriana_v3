@@ -258,6 +258,10 @@ ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-membresia.mjs
 # Avisos, ajustes y salud (017), con compose.dev.yaml: siembra socios y avisos por SQL, recorre el
 # panel y deja los datos y la API como estaban (1 min)
 ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-avisos.mjs
+# Empresas y ventajas (018), con compose.dev.yaml: crea empresas y ventajas ficticias desde el panel,
+# las mira como socio y lo deja todo como estaba, también los archivos subidos. Reinicia la API: no se
+# lanza a la vez que otra verificación (40 s)
+ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-ventajas.mjs
 ```
 
 Copia y restauración (solo en un entorno de pruebas): `infra/scripts/verificar-copia.sh`.

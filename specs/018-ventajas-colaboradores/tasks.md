@@ -143,7 +143,7 @@ con axe.
 
 - [X] T040 Escribir `frontend/scripts/verificar-area-ventajas.mjs` con los trece puntos de `quickstart.md` y ejecutarlo: 0 fallos, axe 0, sin desbordamiento, los estados de FR-037 y datos como estaban; medir SC-001 y SC-007 en el recorrido
 - [ ] T041 Regresión: `verificar-rutas`, `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-logo` y los `verificar-area-*.mjs` anteriores; capturas de antes y después (FR-038, SC-010)
-- [ ] T042 [P] Documentación: `docs/operacion.md`, `docs/desarrollo.md`, `docs/arquitectura.md` y el mapa de pantallas
+- [X] T042 [P] Documentación: `docs/operacion.md`, `docs/desarrollo.md`, `docs/arquitectura.md` y el mapa de pantallas
 - [ ] T043 Suite completa: pytest, ruff, typecheck, vitest y build, con sus resultados en el seguimiento
 - [ ] T044 Revisión del código de la rama y corrección de los hallazgos, cada uno con su prueba
 - [ ] T045 `converge`: contrastar el código con `spec.md`, `plan.md` y `tasks.md`
