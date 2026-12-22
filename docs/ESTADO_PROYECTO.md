@@ -9,17 +9,32 @@
   a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main` y `015-pagos-stripe`, el
   2026-12-22.
-- **Siguiente feature**: **016-renovacion-automatica** (suscripción anual, portal de Stripe y
-  conciliación), sin empezar.
-  - Se lanza como indica el §3 de `docs/socios/ROADMAP.md`, sobre los pagos de la 015.
-  - Necesita de la asociación:
-    - la cuota real de cada modalidad;
-    - en Stripe, los precios recurrentes;
-    - la política de reembolsos (`docs/socios/ROADMAP.md` §5).
-  - Para validarla en modo de pruebas sirve el *sandbox* de la 015: Stripe CLI,
-    `.env.stripe-pruebas` y los precios de pruebas.
-  - `.specify/feature.json` sigue apuntando a `specs/015-pagos-stripe` hasta que
-    `/speckit-specify` cree la 016.
+- **Feature activa**: **016-renovacion-automatica 🔄** (rama `016-renovacion-automatica`,
+  `specs/016-renovacion-automatica/`): suscripción anual, portal de Stripe, reembolsos y
+  conciliación.
+  - Preparación ✅: rama desde `main` limpio (`15e792d`). Línea base: pytest 1277, vitest 831, ruff
+    (181 archivos), typecheck y build (fragmento principal 304,99 kB). Referencias previas:
+    - `capturas/antes-016`: 44 capturas, sin desbordamiento;
+    - `capturas/logo-antes-016.json`: 90 vistas de la cabecera y el pie;
+    - `capturas/panel-antes-016.json`: acceso a 7 anchos y barra lateral en 8 ventanas;
+    - axe del panel: 0 incumplimientos en 96 vistas;
+    - `capturas/antes-016-area`: las once pantallas del área y del panel que cambian, a 360, 768,
+      1024 y 1440 px.
+
+    Las verificaciones del panel usan una cuenta temporal `verificacion016`, que se retira en el
+    cierre.
+  - `specify` ✅: US1–US10, FR-001–FR-056 y SC-001–SC-012. MVP: US1–US4 (contratar con aceptación,
+    conceder con la factura, desactivar y portal).
+  - `clarify` ✅: tres decisiones del propietario, preguntadas antes de especificar (P28–P30 en
+    `DISCREPANCIAS.md`):
+    - P28: suspender la membresía desactiva la siguiente renovación;
+    - P29: si cambia la cuota, se desactiva la renovación de quien aceptó el importe anterior, se le
+      avisa y renueva como la primera vez;
+    - P30: un reembolso total revoca la anualidad; el parcial y la disputa solo abren incidencia.
+  - Pendiente del propietario:
+    - para la validación, ampliar la clave restringida de `.env.stripe-pruebas`: Suscripciones,
+      Facturas y Portal de clientes con escritura, y Disputas con lectura;
+    - para producción, la cuota real y los precios recurrentes de cada modalidad.
 - **015-pagos-stripe ✅** (rama `015-pagos-stripe`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-22): cuota anual con pago único en Stripe (Checkout, webhook, Mis pagos,
   Cuotas y pagos e incidencias en el panel). Ciclo SDD completo:
@@ -1225,8 +1240,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Empezar la **016-renovacion-automatica** cuando el propietario lo pida, con el ciclo del §3
-     de `docs/socios/ROADMAP.md`. Lo que necesita de la asociación figura en ese roadmap, §5.
+  1. Continuar la **016-renovacion-automatica** con la fase siguiente del ciclo del §3 de
+     `docs/socios/ROADMAP.md`. Lo que necesita de la asociación figura en ese roadmap, §5.
      Antes de encender los pagos en producción, la asociación ha de aprobar:
      - la cuota real de cada modalidad;
      - en el modo real de Stripe: los precios de pago único, la clave restringida y el webhook,
@@ -1244,7 +1259,7 @@
 | Estado | Features |
 |---|---|
 | Terminadas | 0, 001–011 y 013–015 |
-| Siguiente | 016-renovacion-automatica (Área Peñasagra: suscripción anual, portal y conciliación) |
+| En curso | 016-renovacion-automatica (Área Peñasagra: suscripción anual, portal y conciliación) |
 | En pausa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
 | Pendientes | 017–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
 
