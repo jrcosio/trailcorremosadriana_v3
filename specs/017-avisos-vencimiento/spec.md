@@ -356,6 +356,8 @@ que cada una genera un correo distinto que no habla de Stripe ni de un pago en l
 - **Transporte de correo desactivado**: los avisos esperan en la cola. Al volver se aplica la misma regla
   que tras una caída.
 - **Baja de la cuenta con avisos en cola**: se omiten y ningún registro conserva la dirección.
+- **Pago cobrado pero en revisión** (015): la persona ya ha pagado, aunque falte resolver la incidencia. No
+  recibe ni «tu cuota termina» ni «ha caducado».
 - **Reembolso total con un aviso en cola** (P30): la anualidad se revoca, y el aviso se omite.
 - **Reloj del servidor retrasado o repetido**: la unicidad no depende de la hora de ejecución.
 - **Área apagada**: el proceso termina sin crear ni enviar nada, y sin contarse como fallo.
@@ -377,8 +379,8 @@ que cada una genera un correo distinto que no habla de Stripe ni de un pago en l
   desactivarla. MUST no afirmar que un cargo se ha hecho.
 - **FR-005**: Los recordatorios MUST referirse al fin de la última anualidad no revocada y contigua. Con
   otra anualidad ya pagada a continuación, MUST no crearse ninguno de la anterior.
-- **FR-006**: MUST no crearse recordatorios ni avisos de caducidad para socios suspendidos ni para cuentas
-  suspendidas o de baja. Las anualidades manuales y de cortesía MUST recibir los mismos que las pagadas en
+- **FR-006**: MUST no crearse recordatorios ni avisos de caducidad para socios suspendidos, para cuentas
+  suspendidas o de baja, ni para quien tenga un pago de cuota cobrado y en revisión (015). Las anualidades manuales y de cortesía MUST recibir los mismos que las pagadas en
   línea.
 - **FR-007**: Al terminar lo pagado sin una anualidad posterior válida, MUST enviarse un solo aviso de
   membresía caducada con la fecha, qué se conserva y cómo renovar. MUST no enviarse mientras un cargo
@@ -402,8 +404,8 @@ que cada una genera un correo distinto que no habla de Stripe ni de un pago en l
   mismo MUST valer para el aviso de caducidad frente a todos los recordatorios.
 - **FR-012**: Antes de cada intento de envío, MUST comprobarse de nuevo la situación. Si el aviso ya no
   procede, MUST no enviarse y MUST quedar omitido con el motivo: ya había renovado, renovación
-  desactivada, renovación activada, socio suspendido, cuenta no activa, anualidad revocada, cobro resuelto
-  o atrasado. Las confirmaciones y los cambios de la renovación son hechos y no caducan, salvo por una
+  desactivada, renovación activada, socio suspendido, cuenta no activa, anualidad revocada, cobro
+  resuelto, pago en revisión o atrasado. Las confirmaciones y los cambios de la renovación son hechos y no caducan, salvo por una
   cuenta que ya no está activa.
 - **FR-013**: Toda anualidad concedida MUST confirmarse con un solo correo, creado en la misma operación:
   la pagada en línea, con el texto de la 015 y la 016; la registrada a mano, con el importe y el medio; y
@@ -435,7 +437,8 @@ que cada una genera un correo distinto que no habla de Stripe ni de un pago en l
 - **FR-022**: Un fallo con un socio MUST no impedir los avisos de los demás ni dejar nada a medias.
 - **FR-023**: Los avisos en cola MUST sobrevivir a reinicios, despliegues y caídas de la base o del
   servidor de correo.
-- **FR-024**: Con el área apagada, las órdenes MUST terminar bien sin hacer nada.
+- **FR-024**: Con el área apagada, la orden de los avisos MUST terminar bien sin hacer nada y sin contar
+  como una ejecución. La conciliación MUST seguir como en la 016.
 
 **Avisos en el panel**
 

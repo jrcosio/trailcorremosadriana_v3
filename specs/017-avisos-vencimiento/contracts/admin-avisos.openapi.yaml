@@ -1,0 +1,192 @@
+openapi: 3.1.0
+info:
+  title: Panel del Área Peñasagra · avisos, ajustes, plantillas y salud (feature 017)
+  version: 1.0.0
+  description: >
+    Amplía los contratos de la 013 (admin-area), la 014 (admin-socios) y la 015 (admin-pagos). Lecturas con
+    `requiere_admin`, escrituras con `requiere_escritura` (Origin → sesión → CSRF). Con el área apagada, 404.
+    Una cookie de corredor da 401. Errores `{"error": "…"}`; validación con 400. Ninguna respuesta incluye la
+    dirección ni el contenido de un correo enviado.
+paths:
+  /api/admin/area/avisos:
+    get:
+      summary: Avisos paginados y filtrados en la base (FR-025, R17)
+      parameters:
+        - {name: estado, in: query, schema: {enum: [pendiente, fallido, enviado, omitido]}}
+        - {name: tipo, in: query, schema: {$ref: '#/components/schemas/Tipo'}}
+        - {name: socio, in: query, schema: {type: integer}, description: Identificador del socio}
+        - {name: q, in: query, schema: {type: string, maxLength: 100}, description: 'Nombre, correo o número de socio'}
+        - {name: desde, in: query, schema: {type: string, format: date}, description: Día peninsular en que tocaba}
+        - {name: hasta, in: query, schema: {type: string, format: date}}
+        - {name: limite, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
+        - {name: desplazamiento, in: query, schema: {type: integer, minimum: 0, default: 0}}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [elementos, total, totales, limite, desplazamiento]
+                properties:
+                  elementos: {type: array, items: {$ref: '#/components/schemas/Aviso'}}
+                  total: {type: integer}
+                  totales:
+                    description: Por estado, con los demás filtros aplicados
+                    type: object
+                    required: [pendiente, fallido, enviado, omitido]
+                  limite: {type: integer}
+                  desplazamiento: {type: integer}
+        '400': {description: Filtro no válido o fechas al revés}
+  /api/admin/area/avisos/{id}/reintentar:
+    post:
+      summary: Volver a poner en la cola un aviso fallido (FR-027)
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [aviso, mensaje]
+                properties:
+                  aviso: {$ref: '#/components/schemas/Aviso'}
+                  mensaje: {type: string, description: 'Vuelve a la cola, o ya no procede y queda omitido'}
+        '404': {description: El aviso no existe}
+        '409': {description: El aviso no está fallido}
+  /api/admin/area/socios/{id}/avisos:
+    post:
+      summary: Reenviar un aviso a un socio con los datos actuales (FR-029)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [tipo]
+              properties: {tipo: {$ref: '#/components/schemas/Tipo'}}
+      responses:
+        '201': {description: AvisosSocio actualizado}
+        '404': {description: El socio no existe}
+        '409': {description: 'No procede ahora, ya hay un reenvío igual en la cola o la cuenta no está activa'}
+  /api/admin/area/socios/{id}:
+    get:
+      responses:
+        '200':
+          description: SocioFicha más `avisos`
+          content:
+            application/json:
+              schema:
+                type: object
+                properties: {avisos: {$ref: '#/components/schemas/AvisosSocio'}}
+  /api/admin/area/ajustes:
+    get:
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Ajustes'}}}}
+    patch:
+      summary: Cambiar los ajustes (FR-032, FR-033)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [version]
+              properties:
+                dias_aviso: {type: array, items: {type: integer, minimum: 1, maximum: 90}, maxItems: 5, uniqueItems: true}
+                aviso_caducidad: {type: boolean}
+                horas_alerta: {type: integer, minimum: 2, maximum: 72}
+                version: {type: integer}
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Ajustes'}}}}
+        '400': {description: 'Nombra el campo: «días de aviso», «aviso de caducidad» u «horas para la alerta»'}
+        '409': {description: Otra persona los ha cambiado; no se sobrescribe nada}
+  /api/admin/area/plantillas:
+    get:
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  plantillas:
+                    type: array
+                    items: {type: object, required: [nombre, titulo, cuando, asunto]}
+  /api/admin/area/plantillas/{nombre}:
+    get:
+      summary: Asunto y texto con datos de ejemplo (FR-036, R15)
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [nombre, titulo, cuando, asunto, bloques, pie]
+                properties:
+                  bloques:
+                    type: array
+                    items:
+                      type: object
+                      required: [texto]
+                      properties: {texto: {type: string}, url: {type: string}}
+                  pie: {type: array, items: {type: object}}
+        '404': {description: La plantilla no existe}
+  /api/admin/area/resumen:
+    get:
+      responses:
+        '200':
+          description: >
+            Lo anterior más `avisos` (`en_cola` y `fallidos`, cada uno con `total` y `filtro`), `procesos` y
+            `cuotas.fallidas`, los pagos fallidos del periodo con su filtro.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  procesos: {type: array, items: {$ref: '#/components/schemas/Proceso'}}
+components:
+  schemas:
+    Tipo:
+      enum: [alta, renovacion, vencimiento, proximo_cargo, caducada, cobro_fallido, renovacion_activada, renovacion_desactivada, cuota_cambiada]
+    Aviso:
+      type: object
+      required: [id, tipo, tipo_texto, dias, persona, estado, estado_texto, debido_en, reenvio]
+      properties:
+        id: {type: integer}
+        tipo: {$ref: '#/components/schemas/Tipo'}
+        tipo_texto: {type: string}
+        dias: {type: [integer, 'null']}
+        persona:
+          type: object
+          required: [cuenta_id, nombre, socio_id, numero]
+        estado: {enum: [pendiente, enviado, fallido, omitido]}
+        estado_texto: {type: string}
+        debido_en: {type: string, format: date-time}
+        creado_en: {type: string, format: date-time}
+        resuelto_en: {type: [string, 'null'], format: date-time}
+        intentos: {type: integer}
+        proximo_intento_en: {type: [string, 'null'], format: date-time}
+        error: {type: [string, 'null'], description: El de la cola, ya sin direcciones}
+        motivo_texto: {type: [string, 'null']}
+        reenvio: {type: boolean}
+    AvisosSocio:
+      type: object
+      required: [ultimos, total, reenviables]
+      properties:
+        ultimos: {type: array, items: {$ref: '#/components/schemas/Aviso'}, description: Los diez últimos}
+        total: {type: integer}
+        reenviables: {type: array, items: {type: object, required: [tipo, texto]}}
+    Ajustes:
+      type: object
+      required: [dias_aviso, aviso_caducidad, horas_alerta, horario, version, actualizado_en]
+      properties:
+        horario: {type: object, properties: {desde: {const: '9:00'}, hasta: {const: '21:00'}}, description: Solo lectura (P32)}
+    Proceso:
+      type: object
+      required: [nombre, titulo, ultimo_exito_en, ultimo_error, retrasado, alerta]
+      properties:
+        nombre: {enum: [avisos, correos, conciliar-pagos]}
+        titulo: {type: string}
+        ultimo_exito_en: {type: [string, 'null'], format: date-time}
+        ultimo_error: {type: [string, 'null'], description: Solo si es posterior al último éxito}
+        retrasado: {type: boolean}
+        alerta: {type: [string, 'null'], description: Desde cuándo y qué hacer}

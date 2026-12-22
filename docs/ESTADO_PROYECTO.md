@@ -9,11 +9,23 @@
   (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe` y
   `016-renovacion-automatica`, el 2026-12-22.
-- **Siguiente feature**: **017-avisos-vencimiento** (recordatorios y proceso periódico), sin empezar.
-  - Se lanza como indica el §3 de `docs/socios/ROADMAP.md`. Programa `conciliar-pagos` y añade el aviso
-    antes de cada cargo automático.
-  - `.specify/feature.json` sigue apuntando a `specs/016-renovacion-automatica` hasta que
-    `/speckit-specify` cree la 017.
+- **Feature activa**: **017-avisos-vencimiento** 🔄 (rama `017-avisos-vencimiento`, `.specify/feature.json`
+  apunta a ella): recordatorios de la cuota, su histórico y las tareas programadas del servidor.
+  - Preparación ✅: rama desde `main` limpio (`9b2f398`). Línea base: pytest 1578, vitest 970, ruff (202
+    archivos), typecheck y build (fragmento principal 304,54 kB). Referencias previas:
+    - `capturas/antes-017`: 44 capturas, sin desbordamiento;
+    - `capturas/logo-antes-017.json`: 90 vistas de la cabecera y el pie;
+    - `capturas/panel-antes-017.json`: acceso a 7 anchos y barra lateral en 8 ventanas;
+    - axe del panel: 0 incumplimientos en 96 vistas;
+    - `capturas/antes-017-area`: 44 capturas del área y del panel a 360, 768, 1024 y 1440 px.
+
+    Las verificaciones del panel usan una cuenta temporal `verificacion017` en la base local, que se
+    retira en el cierre.
+  - `specify` ✅: US1–US10, FR-001–FR-046 y SC-001–SC-012. MVP: US1–US4.
+  - `clarify` ✅: P31 (30, 7 y 1 día antes, y al caducar) y P32 (de 9:00 a 21:00, hora peninsular).
+  - `plan` ✅: `research.md` (R1–R19), `data-model.md`, dos contratos, `quickstart.md` y `plan.md`, con el
+    Constitution Check sin violaciones.
+  - **Siguiente acción**: `checklist` de seguridad y privacidad, `tasks`, `analyze` e `implement`.
 - **016-renovacion-automatica ✅** (rama `016-renovacion-automatica`, fusionada en `main` con
   `--no-ff` y subida a `origin` el 2026-12-22): suscripción anual, portal de Stripe, reembolsos y
   conciliación.
