@@ -52,6 +52,7 @@ from app.schemas.area_renovacion import renovacion_corredor
 from app.services import (
     auditoria,
     cuentas,
+    designaciones,
     limites,
     membresia,
     pagos,
@@ -322,7 +323,7 @@ def yo(
 def _yo(db: Session, cuenta: Cuenta) -> dict:
     """`cuenta_yo` con la membresía calculada ahora (feature 014, US2), el pago abierto (015) y la
     renovación, si hay algo que mostrar (016). Feature 019 (R17): las solicitudes del Pasaporte que
-    esperan una respuesta que puede dar."""
+    esperan una respuesta que puede dar. Feature 020 (FR-003): si puede organizar quedadas."""
     e = membresia.estado(db, cuenta.id)
     r = renovacion.estado_renovacion(db, cuenta, e)
     acceso = pasaporte.acceso(db, cuenta.id, membresia.ahora_utc(), e)
@@ -335,6 +336,7 @@ def _yo(db: Session, cuenta: Cuenta) -> dict:
             "abierto": acceso.abierto,
             "por_responder": vinculos.por_responder(db, cuenta.id) if puede else 0,
         },
+        designaciones.vigente(db, cuenta.id),
     )
 
 

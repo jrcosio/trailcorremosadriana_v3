@@ -43,7 +43,7 @@ class Ejemplo:
     datos: dict[str, Any]
 
 
-def _ejemplo(titulo: str, cuando: str, **datos: Any) -> Ejemplo:
+def _ejemplo(titulo: str, cuando: str, /, **datos: Any) -> Ejemplo:
     return Ejemplo(titulo, cuando, {**COMUNES, **datos})
 
 
@@ -114,6 +114,15 @@ EJEMPLOS = {
     ),
     "invitacion": _ejemplo(
         "Invitación al área", "Al crear desde el panel la cuenta de otra persona."
+    ),
+    # Feature 020 (FR-034).
+    "quedada_cancelada": _ejemplo(
+        "Quedada cancelada",
+        "Al cancelar una quedada, a cada persona con plaza. A cualquier hora.",
+        titulo="Quedada de ejemplo",
+        inicio=FECHA,
+        motivo="Motivo de ejemplo.",
+        quedada=f"{AREA}/entrenamientos/1",
     ),
     "prueba": _ejemplo("Correo de prueba", "Al comprobar el envío desde el servidor."),
 }

@@ -463,6 +463,36 @@ Séptima feature del área, sobre las clasificaciones (006) y las cuentas (013).
   la sección de Clasificaciones, que solo pide datos con el área encendida.
 - **Verificación**: `frontend/scripts/verificar-area-pasaporte.mjs`.
 
+## Área Peñasagra: quedadas y archivos privados (feature 020)
+
+Octava feature del área, sobre la membresía (014). Decisiones detalladas en `specs/020-quedadas/research.md`.
+
+- **Datos** (migración `0018_quedadas`, aditiva y con `downgrade`):
+  - `designaciones_organizador`: quién puede convocar, desde cuándo y, si se revoca, por qué. Un índice único
+    impide dos vigentes de la misma cuenta;
+  - `quedadas`: la ficha, el aforo (opcional), la audiencia (`socios` o `cuentas`) y el estado (`publicada` o
+    `cancelada`). Abierta, completa, cerrada y realizada se calculan, no se guardan;
+  - `inscripciones_quedada`: una fila por persona y quedada, confirmada o cancelada. El recuento se cuenta;
+  - `archivos_privados`: el objeto, su huella y el recurso al que pertenece. Aparte de `archivos`, que es pública.
+- **Servicios**:
+  - `quedadas.py`: `visible_sql` (quién ve qué), `situacion_de`, `apuntar` y `dejar`, `editar` y `cancelar`, y lo
+    del panel. La última plaza se decide con la fila de la quedada bloqueada y la hora tomada después del bloqueo;
+  - `designaciones.py`: designar, revocar y `vigente`;
+  - `archivos_privados.py`: subir, adjuntar, sustituir y limpiar. El track sustituido se borra tras confirmar la
+    edición; si el almacenamiento falla, queda suelto, sin que nadie pueda descargarlo, hasta la limpieza.
+- **Descarga**: `GET` y `HEAD /api/area/archivos/{id}` revalidan el permiso del recurso padre cada vez y responden
+  con `private, no-store` y como adjunto. Lo que no existe y lo que no se puede ver dan el mismo 404. `/media`
+  rechaza cualquier clave con `privado/`.
+- **Correo**: `quedada_cancelada`, uno por plaza confirmada y con clave única, en la transacción de la cancelación.
+- **Orden de los bloqueos**: cuenta (`FOR KEY SHARE`) → quedada → inscripción o archivo.
+- **API**: `/api/area/quedadas` y `/api/area/archivos`; en `/api/admin/area`, `/quedadas`, `/organizadores` y
+  `/archivos`. `GET /api/area/yo` dice si la cuenta organiza. Contratos en `specs/020-quedadas/contracts/`.
+- **Frontend**: `area/pantallas/Quedadas.tsx`, `FichaQuedada.tsx` y `EditorQuedada.tsx`; en
+  `components/admin/area/`, `Quedadas.tsx`, `FichaQuedada.tsx` y `Organizadores.tsx`. El formulario
+  (`area/componentes/FormularioQuedada.tsx`) es el mismo en los dos sitios. Las rutas llevan el número de la
+  quedada: Caddy las admite por su forma y la API dice si existe.
+- **Verificación**: `frontend/scripts/verificar-area-quedadas.mjs`.
+
 ## Cierre para el lanzamiento (feature 011)
 
 - **404 y metadatos de detalle**:
@@ -661,6 +691,8 @@ servidor, con sus versiones. Cada feature siguiente añade su recurso a este mó
   caracteres. Las features 004–010 las validan con esta regla.
 - **Recursos estáticos**: `/reused/`, `/images/`, `/fonts/` y `/templates/` siguen sirviéndose
   desde `frontend/public` sin cambios.
+- **Archivos privados** (020): los tracks de las quedadas no pasan por aquí. Tienen su tabla, su prefijo
+  (`privado/`) y su descarga con permiso; `/media` los responde con el 404 genérico.
 - **Sin borrado físico**: retirar contenido no borra archivos. La limpieza de archivos sin uso
   llega en la 011.
 

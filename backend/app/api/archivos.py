@@ -23,12 +23,12 @@ def _limite_legible(maximo: int) -> str:
     return f"{maximo / 1_000_000:g} MB"
 
 
-@router.post("/upload")
-async def subir(
-    request: Request,
-    sesion: SesionValida = Depends(requiere_escritura),
-    db: Session = Depends(get_db),
-) -> dict:
+async def leer_subida(request: Request) -> tuple[bytes, str | None]:
+    """El único archivo de la petición (campo `file`) y su nombre, dentro del máximo.
+
+    La comparten todas las rutas de subida (feature 020, research R13): un solo sitio para el
+    límite y sus errores.
+    """
     maximo = ajustes(request).upload_max_bytes
     demasiado_grande = HTTPException(
         status_code=413, detail=f"Máximo {_limite_legible(maximo)} por archivo."
@@ -58,12 +58,22 @@ async def subir(
 
     if not datos:
         raise HTTPException(status_code=400, detail=SIN_ARCHIVO)
+    return bytes(datos), nombre
+
+
+@router.post("/upload")
+async def subir(
+    request: Request,
+    sesion: SesionValida = Depends(requiere_escritura),
+    db: Session = Depends(get_db),
+) -> dict:
+    datos, nombre = await leer_subida(request)
     try:
         guardado = await run_in_threadpool(
             guardar_subida,
             db,
             request.app.state.almacenamiento,
-            bytes(datos),
+            datos,
             nombre,
             sesion.administrador_id,
         )

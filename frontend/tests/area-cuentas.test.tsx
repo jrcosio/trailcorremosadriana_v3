@@ -206,9 +206,9 @@ describe('Los cinco destinos (FR-028)', () => {
     expect(titulos).toEqual(['Mi perfil y carnet', 'Artículos exclusivos', 'Pasaporte', 'Quedadas', 'Asociación']);
   });
 
-  it('solo «Mi perfil y carnet» enlaza; los demás dicen «Disponible próximamente»', () => {
-    expect([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(['/area-penasagra/perfil']);
-    expect(html.match(/Disponible próximamente/g)).toHaveLength(4);
+  it('enlazan «Mi perfil y carnet» y «Quedadas» (feature 020); los demás dicen «Disponible próximamente»', () => {
+    expect([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(['/area-penasagra/perfil', '/area-penasagra/entrenamientos']);
+    expect(html.match(/Disponible próximamente/g)).toHaveLength(3);
   });
 });
 
@@ -393,6 +393,7 @@ const yo = (verificada: boolean, perfil: Partial<CuentaYo['perfil']> = {}): Cuen
   membresia: { estado: 'sin_membresia', numero: null, plan: null, renovacion: null, vigente_hasta: null, caducada_en: null, pago_abierto_id: null },
   renovacion: null,
   pasaporte: { abierto: false, por_responder: 0 },
+  organizador: false,
   puede: { editar_perfil: verificada, cambiar_password: verificada },
 });
 
@@ -772,7 +773,7 @@ describe('US8 · Panel del área (FR-033–FR-039, R20)', () => {
   const CUOTAS_A_CERO: ResumenArea['cuotas'] = { cobradas: cero, reembolsado_centimos: 0, neto_centimos: 0, por_administracion: cero, pendientes: cero, fallidas: cero, incidencias_abiertas: cero, estado_pagos: 'desactivados' };
 
   it('el resumen cuenta cuentas y correos y dice cuándo fue el último envío', () => {
-    const r: ResumenArea = { cuentas: { total: 12, verificadas: 9, activas: 10, suspendidas: 1, bajas: 1 }, correos: { pendientes: 2, fallidos: 1 }, worker: { ultimo_intento_en: null, ultimo_exito_en: null, ultimo_envio_en: null, ultimo_error: null }, socios: SOCIOS_A_CERO, cuotas: CUOTAS_A_CERO, avisos: { en_cola: cero, fallidos: cero }, procesos: [], ventajas: { empresas_habilitadas: cero, visibles: cero }, pasaporte: { acceso: 'cerrado', pendientes: cero, en_revision: cero } };
+    const r: ResumenArea = { cuentas: { total: 12, verificadas: 9, activas: 10, suspendidas: 1, bajas: 1 }, correos: { pendientes: 2, fallidos: 1 }, worker: { ultimo_intento_en: null, ultimo_exito_en: null, ultimo_envio_en: null, ultimo_error: null }, socios: SOCIOS_A_CERO, cuotas: CUOTAS_A_CERO, avisos: { en_cola: cero, fallidos: cero }, procesos: [], ventajas: { empresas_habilitadas: cero, visibles: cero }, pasaporte: { acceso: 'cerrado', pendientes: cero, en_revision: cero }, quedadas: { proximas: cero, sin_organizador: cero } };
     const html = renderToStaticMarkup(<VistaResumen r={r} />);
     expect(html).toContain('<strong>12</strong><span>Cuentas registradas</span>');
     expect(html).toContain('<strong>9</strong><span>Con el correo verificado</span>');

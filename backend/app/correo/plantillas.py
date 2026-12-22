@@ -366,6 +366,18 @@ def _caducada(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
     ]
 
 
+def _quedada_cancelada(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
+    """Feature 020 (FR-034): a cada persona con plaza, con el motivo tal como se escribió."""
+    return f"Se ha cancelado la quedada «{d['titulo']}»", [
+        _saludo(d),
+        f"Se ha cancelado la quedada «{d['titulo']}», prevista para el "
+        f"{fecha_peninsular(d['inicio'])} (hora peninsular), en la que tenías plaza.",
+        f"Motivo: {d['motivo']}",
+        "No tienes que hacer nada. La ficha de la quedada sigue en el Área Peñasagra:",
+        Enlace("Ver la quedada", d["quedada"]),
+    ]
+
+
 def _prueba(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
     return "Correo de prueba del Trail Peñasagra", [
         "Hola:",
@@ -392,6 +404,7 @@ PLANTILLAS: dict[str, Plantilla] = {
     "vencimiento": _vencimiento,
     "proximo_cargo": _aviso_proximo_cargo,
     "caducada": _caducada,
+    "quedada_cancelada": _quedada_cancelada,
     "prueba": _prueba,
 }
 

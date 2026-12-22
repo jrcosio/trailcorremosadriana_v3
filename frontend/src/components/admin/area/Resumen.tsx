@@ -21,11 +21,14 @@
  * Feature 018 · US7 (FR-029): cuántas empresas están habilitadas y cuántas ventajas se ven ahora.
  *
  * Feature 019 (FR-047): quién puede usar el Pasaporte, y las solicitudes y vinculaciones que esperan.
+ *
+ * Feature 020 (FR-039): las quedadas próximas y las que se han quedado sin organizador.
  */
 import { useState, type FormEvent } from 'react';
-import { Activity, BellRing, BookUser, CalendarClock, CalendarRange, CalendarX, ChevronRight, CircleAlert, CirclePause, CircleX, ClipboardPen, CreditCard, Gift, Hourglass, IdCard, MailCheck, MailWarning, Receipt, RefreshCw, Send, Store, TicketPercent, UserCheck, UserMinus, UserPlus, UserX, Users, type LucideIcon } from 'lucide-react';
+import { Activity, BellRing, BookUser, CalendarClock, CalendarRange, CalendarX, ChevronRight, CircleAlert, CirclePause, CircleX, ClipboardPen, CreditCard, Footprints, Gift, Hourglass, IdCard, MailCheck, MailWarning, Receipt, RefreshCw, Send, Store, TicketPercent, UserCheck, UserMinus, UserPlus, UserX, Users, type LucideIcon } from 'lucide-react';
 import { euros } from '@/area/lib/formato';
-import { consulta, type Indicador, type IndicadorPagos, type OrigenAnualidad, type ProcesoPanel, type ResumenArea, type ResumenAvisos, type ResumenCuotas, type ResumenPasaporte, type ResumenSocios, type ResumenVentajas } from './lib/api';
+import { consulta, type Indicador, type IndicadorPagos, type OrigenAnualidad, type ProcesoPanel, type ResumenArea, type ResumenAvisos, type ResumenCuotas, type ResumenPasaporte, type ResumenQuedadas, type ResumenSocios, type ResumenVentajas } from './lib/api';
+import { RUTA_QUEDADAS } from './lib/quedadas';
 import { RUTA_VENTAJAS } from './lib/ventajas';
 import { RUTA_VINCULACIONES } from './lib/vinculaciones';
 import { ESTADOS_PAGOS, fechaHora } from './lib/formato';
@@ -45,9 +48,9 @@ export function enlaceIndicador(i: Indicador): string {
   return RUTA_SOCIOS + consulta(i.filtro);
 }
 
-/** Dirección del listado (pagos, socios, incidencias, avisos, ventajas o vinculaciones) que reproduce un indicador. */
+/** Dirección del listado (pagos, socios, incidencias, avisos, ventajas, vinculaciones o quedadas) que reproduce un indicador. */
 export function enlaceCuotas(i: IndicadorPagos): string {
-  const rutas = { socios: RUTA_SOCIOS, incidencias: RUTA_INCIDENCIAS, avisos: RUTA_AVISOS, ventajas: RUTA_VENTAJAS, vinculaciones: RUTA_VINCULACIONES, pagos: RUTA_PAGOS };
+  const rutas = { socios: RUTA_SOCIOS, incidencias: RUTA_INCIDENCIAS, avisos: RUTA_AVISOS, ventajas: RUTA_VENTAJAS, vinculaciones: RUTA_VINCULACIONES, quedadas: RUTA_QUEDADAS, pagos: RUTA_PAGOS };
   const ruta = rutas[i.listado ?? 'pagos'];
   const filtro: Record<string, string | number> = {};
   for (const [clave, valor] of Object.entries(i.filtro)) filtro[clave] = String(valor);
@@ -305,6 +308,23 @@ export function Pasaporte({ p }: { p: ResumenPasaporte }) {
   );
 }
 
+/** Lo que hay convocado, y lo que ya solo puede gestionar la administración (feature 020, FR-039). */
+export function BloqueQuedadas({ q }: { q: ResumenQuedadas }) {
+  return (
+    <section className="admin-card area-admin-procesos" aria-labelledby="quedadas-titulo">
+      <div className="admin-card-head">
+        <h3 id="quedadas-titulo">Quedadas</h3>
+        <Footprints size={20} aria-hidden="true" />
+      </div>
+      <p>Publicadas y sin salir todavía.</p>
+      <div className="admin-stat-grid area-admin-avisos-grid">
+        <TarjetaCuotas titulo="Próximas" indicador={q.proximas} Icono={Footprints} />
+        <TarjetaCuotas titulo="Próximas sin organizador" indicador={q.sin_organizador} Icono={UserX} />
+      </div>
+    </section>
+  );
+}
+
 export function VistaResumen({ r, onPeriodo }: { r: ResumenArea; onPeriodo?: (p: Periodo) => void }) {
   const tarjetas = [
     ['Cuentas registradas', r.cuentas.total, Users, CUENTAS],
@@ -325,6 +345,7 @@ export function VistaResumen({ r, onPeriodo }: { r: ResumenArea; onPeriodo?: (p:
       {r.cuotas && <CuotasDelPeriodo c={r.cuotas} periodo={r.socios.periodo} />}
       <EmpresasYVentajas v={r.ventajas} />
       <Pasaporte p={r.pasaporte} />
+      <BloqueQuedadas q={r.quedadas} />
       <AvisosYProcesos avisos={r.avisos} procesos={r.procesos} />
       <div className="admin-stat-grid">
         {tarjetas.map(([titulo, n, Icono, href]) => (

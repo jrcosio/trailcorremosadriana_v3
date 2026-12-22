@@ -17,7 +17,7 @@ const base = process.argv[2] ?? 'http://localhost:8080';
 const pantallasActivas = (await fetch(base + '/pantallas')).status === 200;
 const areaActiva = (await fetch(base + '/api/area/sesion')).status === 200;
 const NO_ENCONTRADA = 'Este sendero no está en el mapa.';
-const ADMIN = ['/area-penasagra', '/area-penasagra/socios', '/area-penasagra/cuentas', '/area-penasagra/pagos', '/area-penasagra/incidencias', '/area-penasagra/planes', '/area-penasagra/ventajas', '/area-penasagra/ventajas/nueva', '/area-penasagra/vinculaciones', '/area-penasagra/auditoria', '/area-penasagra/avisos', '/area-penasagra/ajustes', '/area-penasagra/ajustes/vencimiento', '', '/noticias', '/noticias/nuevo', '/noticias/proxima-edicion', '/clasificaciones', '/clasificaciones/nuevo', '/galeria', '/galeria/nuevo', '/galeria/edicion-2026', '/recorridos', '/recorridos/nuevo', '/recorridos/trail-27k', '/patrocinadores', '/patrocinadores/nuevo', '/colaboradores', '/colaboradores/nuevo', '/inscripciones', '/evento', '/reglamento', '/ajustes'];
+const ADMIN = ['/area-penasagra', '/area-penasagra/socios', '/area-penasagra/cuentas', '/area-penasagra/pagos', '/area-penasagra/incidencias', '/area-penasagra/planes', '/area-penasagra/ventajas', '/area-penasagra/ventajas/nueva', '/area-penasagra/vinculaciones', '/area-penasagra/quedadas', '/area-penasagra/quedadas/nueva', '/area-penasagra/organizadores', '/area-penasagra/auditoria', '/area-penasagra/avisos', '/area-penasagra/ajustes', '/area-penasagra/ajustes/vencimiento', '', '/noticias', '/noticias/nuevo', '/noticias/proxima-edicion', '/clasificaciones', '/clasificaciones/nuevo', '/galeria', '/galeria/nuevo', '/galeria/edicion-2026', '/recorridos', '/recorridos/nuevo', '/recorridos/trail-27k', '/patrocinadores', '/patrocinadores/nuevo', '/colaboradores', '/colaboradores/nuevo', '/inscripciones', '/evento', '/reglamento', '/ajustes'];
 // [ruta, texto que debe aparecer]
 const RUTAS = [
   ['/', 'PEÑASAGRA'],
@@ -81,8 +81,14 @@ const AREA = [
   ['/area-penasagra/pagos/resultado?pago=1&cancelado=1', 'Acceder'],
   ['/area-penasagra/pasaporte', 'Acceder'],
   ['/area-penasagra/pasaporte/vincular', 'Acceder'],
+  // Feature 020: la ruta lleva un número; que exista esa quedada lo dice la API, con la sesión.
+  ['/area-penasagra/entrenamientos', 'Acceder'],
+  ['/area-penasagra/entrenamientos?ver=pasadas', 'Acceder'],
+  ['/area-penasagra/entrenamientos/nueva', 'Acceder'],
+  ['/area-penasagra/entrenamientos/7', 'Acceder'],
+  ['/area-penasagra/entrenamientos/7/editar', 'Acceder'],
 ];
-const AREA_404 = ['/area-penasagra/xyz', '/area-penasagra/index.html', '/area-penasagra/acceso/otra', '/area-penasagra/pagos/otra-cosa', '/area-penasagra/membresia/algo', '/area-penasagra/pagos/resultado/otra', '/area-penasagra/pasaporte/otra-cosa', '/area-penasagra/pasaporte/vincular/otra'];
+const AREA_404 = ['/area-penasagra/xyz', '/area-penasagra/index.html', '/area-penasagra/acceso/otra', '/area-penasagra/pagos/otra-cosa', '/area-penasagra/membresia/algo', '/area-penasagra/pagos/resultado/otra', '/area-penasagra/pasaporte/otra-cosa', '/area-penasagra/pasaporte/vincular/otra', '/area-penasagra/entrenamientos/0', '/area-penasagra/entrenamientos/07', '/area-penasagra/entrenamientos/otra-cosa', '/area-penasagra/entrenamientos/7/otra', '/area-penasagra/entrenamientos/nueva/editar'];
 const SEGURIDAD = ['content-security-policy', 'strict-transport-security', 'x-content-type-options', 'x-frame-options'];
 const titulo = () => page.evaluate(() => document.querySelector('main h1')?.textContent?.trim() ?? '');
 for (const [ruta, previsto] of [...AREA, ...AREA_404.map((r) => [r, null])]) {

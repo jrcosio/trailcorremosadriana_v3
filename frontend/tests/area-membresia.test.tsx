@@ -79,10 +79,10 @@ describe('fechas peninsulares (Europe/Madrid)', () => {
 });
 
 describe('panel: secciones del Área Peñasagra (feature 014)', () => {
-  it('Socios y Planes en su sitio (la 015 añade Cuotas y pagos e Incidencias entre Cuentas y Planes; la 017, Avisos y Ajustes al final; la 018, Empresas y ventajas; la 019, Vinculaciones)', () => {
-    const menus = SECCIONES_AREA.map((s) => s.menu).filter((m) => !['Cuotas y pagos', 'Incidencias', 'Empresas y ventajas', 'Vinculaciones', 'Avisos', 'Ajustes del área'].includes(m));
+  it('Socios y Planes en su sitio (la 015 añade Cuotas y pagos e Incidencias entre Cuentas y Planes; la 017, Avisos y Ajustes al final; la 018, Empresas y ventajas; la 019, Vinculaciones; la 020, Quedadas y Organizadores)', () => {
+    const menus = SECCIONES_AREA.map((s) => s.menu).filter((m) => !['Cuotas y pagos', 'Incidencias', 'Empresas y ventajas', 'Vinculaciones', 'Quedadas', 'Organizadores', 'Avisos', 'Ajustes del área'].includes(m));
     expect(menus).toEqual(['Resumen', 'Socios', 'Cuentas', 'Planes', 'Auditoría']);
-    expect(CON_FICHA.filter((r) => !['pagos', 'ventajas', 'vinculaciones', 'ajustes'].includes(r))).toEqual(['socios', 'cuentas', 'planes']);
+    expect(CON_FICHA.filter((r) => !['pagos', 'ventajas', 'vinculaciones', 'quedadas', 'ajustes'].includes(r))).toEqual(['socios', 'cuentas', 'planes']);
     expect(seccionArea('socios')?.titulo).toBe('Socios');
     expect(seccionArea('planes')?.titulo).toBe('Planes');
   });
@@ -1220,6 +1220,7 @@ const RESUMEN: ResumenArea = {
   procesos: [],
   ventajas: { empresas_habilitadas: { total: 0, filtro: {} }, visibles: { total: 0, filtro: {} } },
   pasaporte: { acceso: 'cerrado', pendientes: { total: 0, filtro: {} }, en_revision: { total: 0, filtro: {} } },
+  quedadas: { proximas: { total: 0, filtro: {} }, sin_organizador: { total: 0, filtro: {} } },
 };
 
 describe('US8: bloque «Socios» del resumen (FR-041, research R15)', () => {

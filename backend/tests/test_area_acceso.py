@@ -118,6 +118,7 @@ def test_yo_sigue_el_contrato(cliente_cuenta):
         "membresia",
         "renovacion",
         "pasaporte",  # feature 019
+        "organizador",  # feature 020
         "puede",
     }
     assert set(yo["perfil"]) == {

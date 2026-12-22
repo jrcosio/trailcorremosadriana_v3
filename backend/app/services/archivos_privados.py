@@ -1,0 +1,138 @@
+"""Archivos reservados: guardar, adjuntar a su recurso, soltar y limpiar (feature 020, R2 y R3).
+
+No sabe de quedadas. Quién puede leer lo decide el recurso del que cuelga cada archivo, en
+`api/area_archivos.py`; aquí solo se garantiza que un archivo es de quien lo subió, que se adjunta
+una vez y que el almacenamiento y la base no se contradicen.
+
+Al borrar va primero el objeto y luego la fila, al revés que en `archivos`: así nunca queda un
+objeto que nadie recuerde.
+"""
+
+import hashlib
+import logging
+import uuid
+from datetime import datetime, timedelta
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import ArchivoPrivado
+from app.services.archivos import EXTENSIONES, ArchivoRechazado, detectar_tipo, sanear_nombre
+from app.services.auditoria import Actor
+from app.services.membresia import DatoInvalido, ahora_utc, con_bloqueo
+from app.storage import Almacenamiento, AlmacenamientoNoDisponible
+
+registro = logging.getLogger(__name__)
+
+PREFIJO = "privado/"
+GPX = "application/gpx+xml"
+# Qué se admite para cada recurso y qué se dice si no lo es. La 021 y la 023 añaden el suyo.
+ADMITIDOS = {"quedada": ((GPX,), "El track debe ser un archivo GPX válido.")}
+NO_ADJUNTABLE = "Revisa el campo «track GPX»: vuelve a elegir el archivo."
+
+
+def subir(
+    db: Session,
+    almacenamiento: Almacenamiento,
+    datos: bytes,
+    nombre: str | None,
+    recurso_tipo: str,
+    actor: Actor,
+) -> ArchivoPrivado:
+    """Valida el contenido y lo guarda suelto: hasta adjuntarlo, nadie puede descargarlo."""
+    tipos, mensaje = ADMITIDOS[recurso_tipo]
+    tipo = detectar_tipo(datos)
+    if tipo not in tipos:
+        raise ArchivoRechazado(mensaje)
+    clave = f"{PREFIJO}{uuid.uuid4().hex}.{EXTENSIONES[tipo]}"
+    almacenamiento.guardar(clave, datos, tipo)  # AlmacenamientoNoDisponible → 503
+    archivo = ArchivoPrivado(
+        clave=clave,
+        tipo=tipo,
+        tamano=len(datos),
+        sha256=hashlib.sha256(datos).hexdigest(),
+        nombre_original=sanear_nombre(nombre),
+        recurso_tipo=recurso_tipo,
+        subido_por_cuenta=actor.id if actor.tipo == "cuenta" else None,
+        subido_por_admin=actor.id if actor.tipo == "administrador" else None,
+    )
+    db.add(archivo)
+    db.commit()
+    return archivo
+
+
+def obtener(db: Session, archivo_id: int) -> ArchivoPrivado | None:
+    return db.get(ArchivoPrivado, archivo_id)
+
+
+def adjuntar(
+    db: Session, archivo_id: int, recurso_tipo: str, recurso_id: int, actor: Actor
+) -> None:
+    """Lo une a su recurso. Solo quien lo subió, una vez y con el bloqueo de la fila (FR-043)."""
+    archivo = db.scalar(con_bloqueo(select(ArchivoPrivado).where(ArchivoPrivado.id == archivo_id)))
+    if archivo is None or archivo.recurso_id is not None or archivo.recurso_tipo != recurso_tipo:
+        raise DatoInvalido(NO_ADJUNTABLE)
+    autor = archivo.subido_por_cuenta if actor.tipo == "cuenta" else archivo.subido_por_admin
+    if autor != actor.id:
+        raise DatoInvalido(NO_ADJUNTABLE)
+    archivo.recurso_id = recurso_id
+
+
+def soltar(db: Session, archivo_id: int) -> None:
+    """Deja de colgar de nada: desde el `commit`, nadie puede descargarlo."""
+    archivo = db.scalar(con_bloqueo(select(ArchivoPrivado).where(ArchivoPrivado.id == archivo_id)))
+    if archivo is not None:
+        archivo.recurso_id = None
+
+
+def borrar(db: Session, almacenamiento: Almacenamiento, archivo_id: int) -> bool:
+    """Borra un archivo suelto. Con la fila bloqueada, por si alguien lo adjunta a la vez."""
+    archivo = db.scalar(
+        con_bloqueo(
+            select(ArchivoPrivado).where(
+                ArchivoPrivado.id == archivo_id, ArchivoPrivado.recurso_id.is_(None)
+            )
+        )
+    )
+    if archivo is None:
+        db.rollback()
+        return False
+    try:
+        almacenamiento.borrar(archivo.clave)
+    except AlmacenamientoNoDisponible:
+        db.rollback()
+        raise
+    db.delete(archivo)
+    db.commit()
+    return True
+
+
+def borrar_sustituido(db: Session, almacenamiento: Almacenamiento, archivo_id: int) -> None:
+    """Tras guardar una edición que sustituye o quita el archivo (R3).
+
+    La edición ya está confirmada: si el almacenamiento falla, no se deshace. El archivo queda
+    suelto, sin que nadie pueda descargarlo, hasta la limpieza del operador.
+    """
+    try:
+        borrar(db, almacenamiento, archivo_id)
+    except AlmacenamientoNoDisponible:
+        registro.warning("No se pudo borrar el archivo privado %s, ya sin uso", archivo_id)
+
+
+def huerfanos(db: Session, horas: int, ahora: datetime | None = None) -> list[ArchivoPrivado]:
+    """Sin recurso y subidos hace más de `horas`: formularios que no se llegaron a guardar."""
+    limite = (ahora or ahora_utc()) - timedelta(hours=horas)
+    return list(
+        db.scalars(
+            select(ArchivoPrivado)
+            .where(ArchivoPrivado.recurso_id.is_(None), ArchivoPrivado.creado_en < limite)
+            .order_by(ArchivoPrivado.creado_en, ArchivoPrivado.id)
+        )
+    )
+
+
+def borrar_huerfanos(
+    db: Session, almacenamiento: Almacenamiento, archivos: list[ArchivoPrivado]
+) -> int:
+    """Cuántos se han borrado: el que se haya adjuntado entretanto se queda (FR-046)."""
+    return sum(borrar(db, almacenamiento, i) for i in [a.id for a in archivos])

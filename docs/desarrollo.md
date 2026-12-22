@@ -266,6 +266,10 @@ ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-ventajas.mjs
 # vincula, la corrige y la borra, y deja los datos como estaban. Reinicia la API: no se lanza a la vez que
 # otra verificación (1 min). Con CAPTURAS=<carpeta> guarda además cada pantalla a 360 y 1440 px
 ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-pasaporte.mjs
+# Quedadas (020), con compose.dev.yaml: seis cuentas ficticias que designan, convocan, se apuntan y cancelan,
+# con sus tracks y sus correos en Mailpit; deja los datos y el disco como estaban. Reinicia la API: no se lanza
+# a la vez que otra verificación (1 min). Con CAPTURAS=<carpeta> guarda cada pantalla a 360 y 1440 px
+ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-quedadas.mjs
 ```
 
 Copia y restauración (solo en un entorno de pruebas): `infra/scripts/verificar-copia.sh`.

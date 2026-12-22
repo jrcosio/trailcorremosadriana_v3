@@ -1,0 +1,128 @@
+"""Archivos reservados: subida y descarga del corredor y del panel (feature 020, R2, R13 y R14).
+
+`/media` no los conoce. Aquí se decide quién puede leer cada uno preguntando, en cada descarga, al
+recurso del que cuelga. Si algo falla se responde 404, exista o no (FR-042).
+"""
+
+from collections.abc import Callable
+from typing import Any
+
+from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
+from sqlalchemy.orm import Session
+from starlette.concurrency import run_in_threadpool
+
+from app.api.archivos import leer_subida
+from app.api.deps import requiere_admin, requiere_escritura
+from app.api.deps_area import (
+    NO_ENCONTRADO,
+    area_activa,
+    contar_uso,
+    requiere_organizador,
+    requiere_verificada,
+)
+from app.api.media import CSP, nombre_seguro
+from app.core.db import get_db
+from app.models import ArchivoPrivado
+from app.schemas.area_quedadas import ARCHIVO_ID_MAXIMO, track
+from app.services import archivos_privados, quedadas
+from app.services.archivos import ArchivoRechazado
+from app.services.auditoria import Actor
+from app.services.sesiones import SesionValida
+from app.services.sesiones_cuenta import SesionCuentaValida
+
+router = APIRouter(prefix="/api", tags=["area-archivos"], dependencies=[Depends(area_activa)])
+
+SUBIDAS_MAX = 20
+
+# Quién puede leer un archivo según de qué cuelgue. La 021 y la 023 añaden aquí el suyo (R2).
+PERMISOS: dict[str, Callable[[Session, ArchivoPrivado, int], bool]] = {
+    "quedada": quedadas.puede_descargar
+}
+
+
+async def _guardar(request: Request, db: Session, actor: Actor) -> dict[str, Any]:
+    datos, nombre = await leer_subida(request)
+    try:
+        archivo = await run_in_threadpool(
+            archivos_privados.subir,
+            db,
+            request.app.state.almacenamiento,
+            datos,
+            nombre,
+            "quedada",
+            actor,
+        )
+    except ArchivoRechazado as exc:
+        raise HTTPException(status_code=exc.estado, detail=exc.mensaje) from exc
+    return track(archivo)
+
+
+def _entregar(request: Request, archivo: ArchivoPrivado) -> Response:
+    """Idéntico al original, como adjunto y sin dejar copia en ninguna memoria (FR-044).
+
+    Sin `ETag`: un 304 confirmaría que existe a quien ya no puede verlo.
+    """
+    datos = request.app.state.almacenamiento.leer(archivo.clave)
+    if datos is None:
+        raise HTTPException(status_code=404, detail=NO_ENCONTRADO)
+    extension = archivo.clave.rsplit(".", 1)[-1]
+    nombre = nombre_seguro(archivo.nombre_original) or "recorrido"
+    return Response(
+        content=datos,
+        media_type=archivo.tipo,
+        headers={
+            "Cache-Control": "private, no-store",
+            "Content-Security-Policy": CSP,
+            "X-Content-Type-Options": "nosniff",
+            "Content-Disposition": f'attachment; filename="{nombre}.{extension}"',
+        },
+    )
+
+
+@router.post("/area/archivos", status_code=201)
+async def subir(
+    request: Request,
+    sesion: SesionCuentaValida = Depends(requiere_organizador),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    await run_in_threadpool(contar_uso, db, "archivo", sesion.cuenta_id, SUBIDAS_MAX)
+    return await _guardar(request, db, Actor("cuenta", sesion.cuenta_id))
+
+
+@router.api_route("/area/archivos/{archivo_id}", methods=["GET", "HEAD"], response_class=Response)
+def descargar(
+    request: Request,
+    archivo_id: int = Path(ge=1, le=ARCHIVO_ID_MAXIMO),
+    sesion: SesionCuentaValida = Depends(requiere_verificada),
+    db: Session = Depends(get_db),
+) -> Response:
+    archivo = archivos_privados.obtener(db, archivo_id)
+    puede = PERMISOS.get(archivo.recurso_tipo) if archivo and archivo.recurso_id else None
+    if archivo is None or puede is None or not puede(db, archivo, sesion.cuenta_id):
+        raise HTTPException(status_code=404, detail=NO_ENCONTRADO)
+    return _entregar(request, archivo)
+
+
+@router.post("/admin/area/archivos", status_code=201)
+async def subir_desde_el_panel(
+    request: Request,
+    sesion: SesionValida = Depends(requiere_escritura),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    return await _guardar(request, db, Actor("administrador", sesion.administrador_id))
+
+
+@router.api_route(
+    "/admin/area/archivos/{archivo_id}", methods=["GET", "HEAD"], response_class=Response
+)
+def descargar_desde_el_panel(
+    request: Request,
+    archivo_id: int = Path(ge=1, le=ARCHIVO_ID_MAXIMO),
+    _: SesionValida = Depends(requiere_admin),
+    db: Session = Depends(get_db),
+) -> Response:
+    """La administración, sin mirar la audiencia; un archivo suelto no es de nadie todavía."""
+    archivo = archivos_privados.obtener(db, archivo_id)
+    if archivo is None or archivo.recurso_id is None:
+        raise HTTPException(status_code=404, detail=NO_ENCONTRADO)
+    return _entregar(request, archivo)

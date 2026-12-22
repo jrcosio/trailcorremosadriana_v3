@@ -8,12 +8,15 @@ import '@/styles/area.css';
 import Estado from './componentes/Estado';
 import { CuerpoArea } from './componentes/Pagina';
 import Acceso from './pantallas/Acceso';
+import EditorQuedada from './pantallas/EditorQuedada';
+import FichaQuedada from './pantallas/FichaQuedada';
 import Inicio from './pantallas/Inicio';
 import Invitacion from './pantallas/Invitacion';
 import Membresia from './pantallas/Membresia';
 import MisPagos from './pantallas/MisPagos';
 import Pasaporte from './pantallas/Pasaporte';
 import Perfil from './pantallas/Perfil';
+import Quedadas from './pantallas/Quedadas';
 import Recuperar from './pantallas/Recuperar';
 import Registro from './pantallas/Registro';
 import ResultadoPago from './pantallas/ResultadoPago';
@@ -114,7 +117,18 @@ const PANTALLAS: Record<string, Pantalla> = {
   // Feature 019: existen también con el Pasaporte cerrado, y lo dicen.
   pasaporte: { privada: true, verificada: true, mostrar: () => <Pasaporte /> },
   'pasaporte/vincular': { privada: true, verificada: true, mostrar: () => <VincularParticipacion /> },
+  // Feature 020: la agenda y el alta; la ficha y el editor van por identificador (`conQuedada`).
+  entrenamientos: { privada: true, verificada: true, mostrar: () => <Quedadas /> },
+  'entrenamientos/nueva': { privada: true, verificada: true, mostrar: () => <EditorQuedada id={null} /> },
 };
+
+/** `/entrenamientos/{id}` y `/entrenamientos/{id}/editar`: las mismas formas que admite Caddy (R17). */
+const CON_QUEDADA = /^\/area-penasagra\/entrenamientos\/([1-9][0-9]{0,9})(\/editar)?\/?$/;
+
+export function conQuedada(path: string): { id: string; editar: boolean } | null {
+  const partes = CON_QUEDADA.exec(path);
+  return partes ? { id: partes[1], editar: Boolean(partes[2]) } : null;
+}
 
 /** Clave de `PANTALLAS`: el resto de la ruta tras `/area-penasagra`, de uno o dos segmentos. */
 export function clavePantalla(path: string): string | undefined {
@@ -129,10 +143,16 @@ function rutaDeVuelta(path: string): string {
   return consulta && destinoSeguro(ruta + consulta) === ruta + consulta ? ruta + consulta : ruta;
 }
 
-export default function Area({ path }: { path: string }) {
+function pantallaDe(path: string): Pantalla | undefined {
+  const quedada = conQuedada(path);
+  if (quedada) return { privada: true, verificada: true, mostrar: () => (quedada.editar ? <EditorQuedada id={quedada.id} /> : <FichaQuedada id={quedada.id} />) };
   const clave = clavePantalla(path);
   // `Object.hasOwn`: «constructor» o «__proto__» no son pantallas.
-  const pantalla = clave !== undefined && Object.hasOwn(PANTALLAS, clave) ? PANTALLAS[clave] : undefined;
+  return clave !== undefined && Object.hasOwn(PANTALLAS, clave) ? PANTALLAS[clave] : undefined;
+}
+
+export default function Area({ path }: { path: string }) {
+  const pantalla = pantallaDe(path);
   const { estado, teniaSesion, recargar } = useSesionArea();
   if (!pantalla) return <NoEncontrada />;
   if (estado === 'cargando')

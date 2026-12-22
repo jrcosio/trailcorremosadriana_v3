@@ -100,6 +100,13 @@ const ACCIONES: Record<string, string> = {
   'vinculo.confirmado': 'Vinculación confirmada de nuevo',
   'vinculo.retirado': 'Vinculación retirada',
   'vinculos.en_revision': 'Vinculaciones en revisión',
+  // Feature 020 (FR-005, FR-038).
+  'organizador.designado': 'Organizador designado',
+  'organizador.revocado': 'Designación de organizador revocada',
+  'quedada.creada': 'Quedada creada',
+  'quedada.editada': 'Quedada modificada',
+  'quedada.cancelada': 'Quedada cancelada',
+  'quedada.plaza_liberada': 'Plaza liberada por la administración',
 };
 
 /** Nombre legible de una acción auditada; si no se conoce, su código. */
