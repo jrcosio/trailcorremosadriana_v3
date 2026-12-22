@@ -330,8 +330,9 @@ const SIN_RENOVAR: Renovar = { onCambio: () => undefined, onSinSesion: () => und
 /** Marcado de Mi membresía con los datos ya cargados, sin efectos (se prueba sin navegador). */
 export function VistaMembresia({ datos, form, aviso = '', onAnulado = () => undefined, renovar = SIN_RENOVAR }: { datos: MembresiaPagos; form: Formulario; aviso?: string; onAnulado?: AlAnular; renovar?: Renovar }) {
   const { renovacion, membresia } = datos;
-  // El bloque Renovación es para quien es o ha sido socio, o tiene algo a medias (016, FR-019).
-  const conRenovacion = renovacion.estado !== 'ninguna' || (membresia.numero !== null && datos.planes.some((p) => p.renovaciones.includes('automatica')));
+  // El bloque Renovación es para quien es o ha sido socio, o tiene algo a medias o una tarjeta que
+  // gestionar en Stripe (016, FR-019 y FR-025).
+  const conRenovacion = renovacion.estado !== 'ninguna' || renovacion.acciones.length > 0 || (membresia.numero !== null && datos.planes.some((p) => p.renovaciones.includes('automatica')));
   let bloque;
   // Un pago sin terminar se puede continuar o anular aunque los pagos nuevos no estén disponibles
   // o la membresía esté suspendida (FR-030, P26, US9.7; convergencia T107).

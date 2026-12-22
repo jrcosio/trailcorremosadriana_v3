@@ -1733,7 +1733,8 @@ def estado_renovacion(
     if s is None:
         s = _ultima_terminada(db, cuenta.id, e, ahora)
         if s is None:
-            return EstadoRenovacion()
+            # Ya no hay nada que explicar, pero su tarjeta sigue en Stripe (FR-025).
+            return EstadoRenovacion(acciones=portal if _tuvo_renovacion(db, cuenta.id) else ())
     plan = db.get(PlanSocio, s.plan_id)
     reanudable = plan is not None and not no_reanudable(db, s, cuenta, plan, ahora)
     acciones = (*portal, "reanudar") if reanudable else portal

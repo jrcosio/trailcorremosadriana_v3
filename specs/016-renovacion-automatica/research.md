@@ -173,6 +173,8 @@ asociación, con la API `2026-12-16.endive`, relojes de prueba y la página de C
 - **(comprobado)** Al cancelar en el portal, Stripe no pone `cancel_at_period_end`, sino `cancel_at` con
   el fin del periodo. Se leen los dos, y `cancel_at_period_end=false` («Volver a activarla») deshace
   ambos.
+- La tarjeta sigue en Stripe cuando la renovación termina: quien tuvo una puede abrir el portal
+  siempre, también con la membresía caducada y sin nada más que mostrar en el bloque **(T070)**.
 
 ## R15. Cobro fallido
 

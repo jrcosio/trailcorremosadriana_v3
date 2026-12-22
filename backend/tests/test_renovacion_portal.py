@@ -1,6 +1,7 @@
 """Feature 016 · US4: el portal de Stripe y el regreso (T034, research R12 y R14)."""
 
 import logging
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -69,13 +70,30 @@ def test_cada_cuenta_abre_solo_el_suyo(caso: Caso):
         assert escribir_cuenta(otra, "POST", PORTAL).status_code == 409
 
 
-def test_suspendida_o_caducada_sigue_pudiendo_gestionar_su_tarjeta(caso: Caso):
+def test_suspendida_sigue_pudiendo_gestionar_su_tarjeta(caso: Caso):
     caso.activar()
     consultar(
         caso.base,
         "UPDATE socios SET suspendido_en = now(), motivo_suspension = 'Prueba de suspensión'",
     )
+    assert "metodo_pago" in caso.bloque()["acciones"]
     assert caso.post(PORTAL).status_code == 200
+
+
+def test_caducada_y_sin_renovacion_sigue_pudiendo_gestionar_su_tarjeta(caso: Caso):
+    """Su tarjeta sigue en Stripe aunque ya no haya nada que explicar (convergencia T070)."""
+    sus = caso.activar(ahora=datetime.now(UTC) - timedelta(days=367))
+    caso.pasarela.cambiar_suscripcion(sus, estado="active")
+    assert caso.cambiar("manual").status_code == 200
+    d = caso.membresia()
+    assert (d["membresia"]["estado"], d["renovacion"]["estado"]) == ("caducada", "ninguna")
+    assert d["renovacion"]["acciones"] == ["metodo_pago"]
+    assert caso.post(PORTAL).status_code == 200
+
+
+def test_quien_nunca_la_tuvo_no_ve_el_metodo_de_pago(caso: Caso):
+    caso.post(CHECKOUT, **MANUAL)  # crea el cliente en Stripe, sin ninguna tarjeta guardada
+    assert caso.bloque()["acciones"] == []
 
 
 # ── Lo hecho en el portal ────────────────────────────────────────────────────────────────

@@ -230,6 +230,9 @@ describe('US3: el bloque Renovación (FR-019, FR-020)', () => {
     expect(enMarcha).toContain('id="renovacion"');
     expect(enMarcha).not.toContain('id="pagar"');
     expect(vista()).not.toContain('id="renovacion"');
+    // Quien la tuvo conserva el acceso a su tarjeta, aunque ya no se ofrezca (FR-025, T070).
+    const conTarjeta: Renovacion = { ...NINGUNA, acciones: ['metodo_pago'] };
+    expect(vista({ ...DATOS, membresia: SOCIA, planes: [COLABORADOR], renovacion: conTarjeta })).toContain('Gestionar el método de pago');
     // Si ningún plan la admite, la pantalla es la de la 015 (FR-056).
     expect(vista({ ...DATOS, membresia: SOCIA, planes: [COLABORADOR] })).not.toContain('id="renovacion"');
   });

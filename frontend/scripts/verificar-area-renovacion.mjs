@@ -396,15 +396,19 @@ async function soloActivar(caro) {
 
 // ── US3–US5 · El bloque Renovación en sus estados, y el inicio ───────────────────────────────
 
-/** Inicio y Mi membresía de una cuenta en un estado, con sus textos y sus botones exactos. */
+/** Inicio y Mi membresía de una cuenta en un estado, con sus textos y sus botones exactos. Con
+ *  `inicio` nulo, el inicio no debe decir nada de la renovación. */
 async function comprobarEstado(cuenta, { nombre, inicio, titulo, textos, botones, formulario }) {
   const c = comprobador(`US3 «${nombre}»`);
   const ctx = await contextoConSesion(cuenta.correo);
-  const pg = await abrir(ctx, RUTA_INICIO, '#mi-renovacion');
-  const aviso = await textoDe(pg, 'section:has(> #mi-renovacion)');
-  for (const t of inicio) c.que(aviso.includes(t), `el inicio no dice «${t}»: «${aviso}»`);
+  const pg = await abrir(ctx, RUTA_INICIO, inicio ? '#mi-renovacion' : `a[href="${RUTA_MEMBRESIA}"]`);
+  if (inicio) {
+    const aviso = await textoDe(pg, 'section:has(> #mi-renovacion)');
+    for (const t of inicio) c.que(aviso.includes(t), `el inicio no dice «${t}»: «${aviso}»`);
+  } else c.que((await pg.locator('#mi-renovacion').count()) === 0, 'el inicio habla de una renovación que ya no hay');
   await revisar(pg, `inicio, ${nombre}`);
-  await pg.click('section:has(> #mi-renovacion) a:has-text("Ver mi renovación")');
+  if (inicio) await pg.click('section:has(> #mi-renovacion) a:has-text("Ver mi renovación")');
+  else await pg.goto(`${base}${RUTA_MEMBRESIA}`);
   await pg.waitForSelector(BLOQUE, { timeout: 15000 });
   c.que((await textoDe(pg, '#renovacion')) === titulo, `título «${await textoDe(pg, '#renovacion')}»`);
   const bloque = await textoDe(pg, BLOQUE);
@@ -415,7 +419,7 @@ async function comprobarEstado(cuenta, { nombre, inicio, titulo, textos, botones
   c.que(pagar === formulario, `${pagar ? 'ofrece' : 'no ofrece'} pagar de otra forma`);
   await revisar(pg, `Mi membresía, ${nombre}`);
   await ctx.close();
-  c.fin(`«${titulo}», ${visibles.length ? visibles.map((b) => `«${b}»`).join(', ') : 'sin botones'}${formulario ? '' : ', sin otra forma de pagar'}, y el inicio lo resume`);
+  c.fin(`«${titulo}», ${visibles.length ? visibles.map((b) => `«${b}»`).join(', ') : 'sin botones'}${formulario ? '' : ', sin otra forma de pagar'}, y el inicio ${inicio ? 'lo resume' : 'no lo menciona'}`);
 }
 
 const HACE_UN_ANIO = "now() - interval '1 year' - interval '2 hours'";
@@ -427,6 +431,7 @@ function sembrarEstados(cu) {
   sembrarRenovacion(cu.gema, { inicio: HACE_UN_ANIO, periodos: 2, estadoStripe: 'past_due', intento: "now() + interval '3 days'" });
   sembrarCobroFallido(cu.gema);
   sembrarRenovacion(cu.hugo, { inicio: HACE_UN_ANIO });
+  sembrarRenovacion(cu.quino, { inicio: HACE_UN_ANIO, situacion: 'terminada', estadoStripe: 'canceled', motivo: 'persona' });
   return { ines: sembrarSinTerminar(cu.ines) };
 }
 
@@ -437,6 +442,8 @@ const ESTADOS = (cu) => [
   () => comprobarEstado(cu.gema, { nombre: 'cobro fallido', inicio: ['No hemos podido cobrar tu renovación', '20,00 € · Se volverá a intentar el '], titulo: 'No hemos podido cobrar tu renovación', textos: ['Se volverá a intentar el ', 'Tu membresía no se amplía hasta que se complete el pago.'], botones: [PORTAL, DESACTIVAR], formulario: false }),
   () => comprobarEstado(cu.hugo, { nombre: 'cobrando', inicio: ['Se está cobrando tu renovación'], titulo: 'Se está cobrando tu renovación', textos: ['Stripe suele tardar alrededor de una hora'], botones: [PORTAL, DESACTIVAR], formulario: false }),
   () => comprobarEstado(cu.ines, { nombre: 'sin terminar', inicio: ['Tienes una activación sin terminar'], titulo: 'Tienes una activación sin terminar', textos: ['Hoy no se cobra nada.', 'Cada cargo20,00 €', 'Primer cargo'], botones: ['Continuar', 'Descartarla'], formulario: false }),
+  // Su tarjeta sigue en Stripe: puede gestionarla aunque la membresía haya caducado (FR-025, T070).
+  () => comprobarEstado(cu.quino, { nombre: 'caducada, sin renovación', inicio: null, titulo: 'Renovación', textos: ['tu cuota no se renueva sola'], botones: [PORTAL, 'Activar la renovación automática'], formulario: true }),
 ];
 
 // ── US4 y US6 · Las acciones, cuando Stripe no las confirma ──────────────────────────────────
@@ -742,7 +749,7 @@ async function nivelSimulado() {
   psql(`UPDATE planes_socio SET importe_centimos = 2000, stripe_price_unico = ${literal(PRECIO_UNICO)}, stripe_price_recurrente = ${literal(PRECIO_ANUAL)}, visible = true, renovacion_manual = true, renovacion_automatica = true WHERE codigo = 'base'`);
   const cu = {};
   await medir('cuentas', async () => {
-    for (const n of ['ana', 'beto', 'caro', 'diego', 'elsa', 'fran', 'gema', 'hugo', 'ines', 'juan', 'kira', 'lola', 'mario', 'nuria', 'oscar', 'pilar']) cu[n] = await crearCuenta(n);
+    for (const n of ['ana', 'beto', 'caro', 'diego', 'elsa', 'fran', 'gema', 'hugo', 'ines', 'juan', 'kira', 'lola', 'mario', 'nuria', 'oscar', 'pilar', 'quino']) cu[n] = await crearCuenta(n);
   });
   const { ines: urlInes } = sembrarEstados(cu);
   sembrarRenovacion(cu.nuria, { situacion: 'terminada', estadoStripe: 'canceled', motivo: 'reembolso', estadoPago: 'reembolsado', reembolsado: 2000, revocada: true });

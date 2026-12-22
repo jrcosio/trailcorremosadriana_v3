@@ -203,7 +203,7 @@ Playwright con axe detrás de Caddy y **validación obligatoria con Stripe en mo
 
 - [X] T066 [P] Documentar en `docs/operacion.md` los avisos nuevos del webhook, los permisos de la clave, la configuración del portal, los reintentos y `conciliar-pagos`; y actualizar `docs/desarrollo.md`, `docs/arquitectura.md` y el mapa de pantallas
 - [X] T067 Revisión del código de la rama con `/code-review` y corrección de lo confirmado
-- [ ] T068 `/speckit-converge` y cierre de lo que añada
+- [X] T068 `/speckit-converge` y cierre de lo que añada
 - [ ] T069 Cierre: retirar `verificacion016`, comprobar que la base local queda como estaba, seguimiento final y merge `--no-ff` a `main`, sin push
 
 ---
@@ -230,3 +230,7 @@ fijado el contrato; T061 y T063 entre sí; T066 con T067.
 2. US6, US5, US10 y US7: lo que protege el dinero de la persona.
 3. US8 y US9: recuperación.
 4. Verificación, Stripe en modo de pruebas y cierre. Sin T065 la feature no se da por terminada.
+
+## Phase 16: Convergence
+
+- [X] T070 Ofrecer «Gestionar el método de pago» en Mi membresía a quien tuvo una renovación automática y ya no la tiene, también con la membresía caducada, en `backend/app/services/renovacion.py` y `frontend/src/area/pantallas/Membresia.tsx`, con sus pruebas per FR-025 (partial)
