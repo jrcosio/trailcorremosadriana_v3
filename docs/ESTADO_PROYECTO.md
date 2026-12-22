@@ -5,13 +5,13 @@
 ## Punto de continuidad
 
 - **Estado**: features 001–011 y 013–019 terminadas y fusionadas en `main`. La 013 y la 014 se
-  fusionaron el 2026-12-21; de la 015 a la 019, el 2026-12-22. La 019 está **sin subir** a `origin`: se
-  sube cuando el propietario lo pida. Repositorio publicado en `origin`
+  fusionaron el 2026-12-21; de la 015 a la 019, el 2026-12-22. Repositorio publicado en `origin`
   (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
-  `016-renovacion-automatica`, `017-avisos-vencimiento` y `018-ventajas-colaboradores`, el 2026-12-22.
+  `016-renovacion-automatica`, `017-avisos-vencimiento`, `018-ventajas-colaboradores` y `019-pasaporte`, el 2026-12-22.
 - **Feature activa**: ninguna. La siguiente es la 020-quedadas.
-- **019-pasaporte ✅** (rama `019-pasaporte`, fusionada en `main` con `--no-ff` el 2026-12-22, sin push):
+- **019-pasaporte ✅** (rama `019-pasaporte`, fusionada en `main` con `--no-ff` y subida a `origin` el
+  2026-12-22):
   vinculación revisada de resultados, historial deportivo y diploma. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`a5ac48c`). Línea base, la del cierre de la 018: pytest 2016,
     vitest 1051, ruff (245 archivos), typecheck y build. Referencias previas en `frontend/capturas/`:
