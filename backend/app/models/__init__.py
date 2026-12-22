@@ -3,6 +3,7 @@
 from app.models.administracion import Administrador, LimiteLogin, Sesion
 from app.models.archivos import Archivo
 from app.models.auditoria import Auditoria
+from app.models.avisos import AjustesArea, Aviso
 from app.models.base import Base
 from app.models.clasificaciones import Clasificacion, ImportacionCsv, Resultado
 from app.models.configuracion import Configuracion
@@ -19,10 +20,12 @@ from app.models.suscripciones import AceptacionRenovacion, Suscripcion
 __all__ = [
     "AceptacionRenovacion",
     "Administrador",
+    "AjustesArea",
     "Album",
     "Anualidad",
     "Archivo",
     "Auditoria",
+    "Aviso",
     "Base",
     "Carnet",
     "Carrera",

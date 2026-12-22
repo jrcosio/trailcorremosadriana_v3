@@ -7,8 +7,11 @@
   Envía fuera de la transacción y deja cada fila `enviado`, reprogramada con espera creciente o
   `fallido`. Si el proceso muere a mitad, las filas vuelven a reclamarse al vencer el plazo.
 - Al enviar, fallar o cancelar se vacía `datos`, que puede contener enlaces con token (FR-042).
+- Feature 017: si el correo lleva un aviso de la cuota, antes de cada intento se comprueba que sigue
+  procediendo, y el aviso acaba igual que su correo, en la misma transacción (research R7).
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -66,6 +69,8 @@ def encolar(
 
 def cancelar_de_cuenta(db: Session, cuenta_id: int, destinatario: str) -> int:
     """Baja (FR-026): los correos aún no enviados se cancelan y pierden dirección y datos."""
+    from app.services import avisos  # importa este módulo
+
     resultado = db.execute(
         update(Correo)
         .where(Correo.cuenta_id == cuenta_id, Correo.estado.in_(("pendiente", "enviando")))
@@ -79,6 +84,7 @@ def cancelar_de_cuenta(db: Session, cuenta_id: int, destinatario: str) -> int:
         .where(Correo.cuenta_id == cuenta_id)
         .values(destinatario=destinatario, datos={})
     )
+    avisos.omitir_de_cuenta(db, cuenta_id, _ahora())
     return resultado.rowcount or 0
 
 
@@ -96,10 +102,13 @@ class ResultadoLote:
     enviados: int = 0
     reprogramados: int = 0
     fallidos: int = 0
+    # Feature 017: ya no procedían, o esperan al horario de envío.
+    omitidos: int = 0
+    aplazados: int = 0
 
     @property
     def total(self) -> int:
-        return self.enviados + self.reprogramados + self.fallidos
+        return self.enviados + self.reprogramados + self.fallidos + self.omitidos + self.aplazados
 
 
 def _reclamar(db: Session, ahora: datetime, limite: int) -> list[_Reclamado]:
@@ -127,11 +136,25 @@ def _reclamar(db: Session, ahora: datetime, limite: int) -> list[_Reclamado]:
     return reclamados
 
 
-def _cerrar(db: Session, correo_id: int, **valores: Any) -> None:
+# Cómo acaba el aviso según cómo acaba su correo (feature 017).
+_FIN_DEL_AVISO = {"enviado": "enviado", "fallido": "fallido", "cancelado": "omitido"}
+
+
+def _cerrar(
+    db: Session, correo_id: int, ahora: datetime, motivo: str | None = None, **valores: Any
+) -> None:
     """Actualiza una fila que sigue `enviando` (una baja intermedia la habrá cancelado)."""
-    db.execute(
-        update(Correo).where(Correo.id == correo_id, Correo.estado == "enviando").values(**valores)
-    )
+    from app.services import avisos
+
+    cerrado = db.execute(
+        update(Correo)
+        .where(Correo.id == correo_id, Correo.estado == "enviando")
+        .values(reclamado_hasta=None, **valores)
+        .returning(Correo.id)
+    ).scalar_one_or_none()
+    fin = _FIN_DEL_AVISO.get(valores["estado"])
+    if cerrado is not None and fin is not None:
+        avisos.resolver(db, correo_id, fin, ahora, motivo)
     db.commit()
 
 
@@ -161,9 +184,15 @@ def procesar_lote(
     transporte: Transporte,
     ahora: datetime | None = None,
     limite: int = LOTE,
+    reloj: Callable[[], datetime] = _ahora,
 ) -> ResultadoLote:
-    """Envía hasta `limite` correos disponibles y registra la vuelta en `procesos`."""
-    ahora = ahora or _ahora()
+    """Envía hasta `limite` correos disponibles y registra la vuelta en `procesos`.
+
+    `ahora` decide qué correos se reclaman; `reloj`, la hora de cada intento.
+    """
+    from app.services import avisos
+
+    ahora = ahora or reloj()
     resultado = ResultadoLote()
     with fabrica() as db:
         if not transporte.activo:
@@ -172,7 +201,27 @@ def procesar_lote(
         reclamados = _reclamar(db, ahora, limite)
         ultimo_error: str | None = None
         for c in reclamados:
+            instante = reloj()
             try:
+                # En una sesión propia: la del lote conservaría lo leído para el correo anterior.
+                with fabrica() as lectura:
+                    decision = avisos.antes_de_enviar(lectura, c.id, instante)
+                if decision.motivo is not None:
+                    _cerrar(db, c.id, instante, decision.motivo, estado="cancelado", datos={})
+                    resultado.omitidos += 1
+                    continue
+                if decision.hasta is not None:
+                    # No es un intento: no se ha hablado con el servidor de correo.
+                    _cerrar(
+                        db,
+                        c.id,
+                        instante,
+                        estado="pendiente",
+                        disponible_en=decision.hasta,
+                        intentos=c.intentos - 1,
+                    )
+                    resultado.aplazados += 1
+                    continue
                 mensaje = plantillas.renderizar(c.plantilla, c.destinatario, c.datos)
                 transporte.enviar(mensaje)
             except (KeyError, ValueError, ErrorPermanente) as exc:
@@ -180,14 +229,7 @@ def procesar_lote(
                 if isinstance(exc, ErrorPermanente):
                     error = f"Error permanente: {exc}"
                 ultimo_error = error
-                _cerrar(
-                    db,
-                    c.id,
-                    estado="fallido",
-                    datos={},
-                    ultimo_error=error[:500],
-                    reclamado_hasta=None,
-                )
+                _cerrar(db, c.id, reloj(), estado="fallido", datos={}, ultimo_error=error[:500])
                 resultado.fallidos += 1
                 continue
             except Exception as exc:  # cualquier otro fallo es temporal
@@ -201,30 +243,32 @@ def procesar_lote(
                     _cerrar(
                         db,
                         c.id,
+                        reloj(),
                         estado="fallido",
                         datos={},
                         ultimo_error=error[:500],
-                        reclamado_hasta=None,
                     )
                     resultado.fallidos += 1
                 else:
+                    momento = reloj()
                     _cerrar(
                         db,
                         c.id,
+                        momento,
                         estado="pendiente",
-                        disponible_en=_ahora() + ESPERAS[c.intentos - 1],
-                        reclamado_hasta=None,
+                        disponible_en=momento + ESPERAS[c.intentos - 1],
                         ultimo_error=error[:500],
                     )
                     resultado.reprogramados += 1
                 continue
+            momento = reloj()
             _cerrar(
                 db,
                 c.id,
+                momento,
                 estado="enviado",
-                enviado_en=_ahora(),
+                enviado_en=momento,
                 datos={},
-                reclamado_hasta=None,
                 ultimo_error=None,
             )
             resultado.enviados += 1

@@ -13,12 +13,11 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
 
 from sqlalchemy import and_, exists, or_, select
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
 from app.correo.plantillas import importe_en_euros
-from app.models import Anualidad, Cuenta, IncidenciaPago, Pago, Proceso, Socio, Suscripcion
+from app.models import Anualidad, Cuenta, IncidenciaPago, Pago, Socio, Suscripcion
 from app.models.pagos import ESTADOS_COBRADOS
 from app.pagos.pasarela import (
     DISPUTA_GANADA,
@@ -27,13 +26,13 @@ from app.pagos.pasarela import (
     ErrorPasarela,
     Pasarela,
 )
-from app.services import auditoria, economia, membresia, pagos, renovacion
+from app.services import auditoria, economia, lotes, membresia, pagos, renovacion
 from app.services.errores import Conflicto, NoEncontrado
 from app.services.fechas import MADRID
 
 registro = logging.getLogger(__name__)
 
-PROCESO = "conciliar-pagos"
+PROCESO = lotes.CONCILIACION
 # Reembolsos, disputas y renovaciones terminadas que se vuelven a mirar (FR-049).
 DIAS = timedelta(days=30)
 SOCIO_NO_EXISTE = "El socio no existe."
@@ -378,22 +377,5 @@ def conciliar(
     r.errores += sin_cancelar
 
     with fabrica() as db:
-        _registrar(db, ahora, r)
+        lotes.registrar(db, PROCESO, ahora, asdict(r), lotes.sin_completar(r.errores))
     return r
-
-
-def _registrar(db: Session, ahora: datetime, r: Conciliacion) -> None:
-    db.execute(
-        insert(Proceso)
-        .values(nombre=PROCESO, detalle={})
-        .on_conflict_do_nothing(index_elements=[Proceso.nombre])
-    )
-    fila = db.get_one(Proceso, PROCESO, with_for_update=True, populate_existing=True)
-    fila.detalle = asdict(r)
-    fila.ultimo_intento_en = ahora
-    if r.errores:
-        plural = "operación" if r.errores == 1 else "operaciones"
-        fila.ultimo_error = f"{r.errores} {plural} sin completar"
-    else:
-        fila.ultimo_exito_en = ahora
-    db.commit()

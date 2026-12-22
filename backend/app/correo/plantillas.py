@@ -283,6 +283,52 @@ def _cobro_fallido(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
     ]
 
 
+# ── Avisos de la cuota (feature 017, FR-003, FR-004, FR-007 y FR-014) ─────────────────────────
+# Dicen fechas y no «quedan 7 días»: un reintento puede salir más tarde.
+
+
+def _vencimiento(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
+    fecha = fecha_corta(d["hasta"])
+    return f"Tu cuota de socio termina el {fecha}", [
+        _saludo(d),
+        f"Tu cuota anual de la Asociación Peñasagra, modalidad {d['modalidad']}, termina el "
+        f"{fecha} (hora peninsular) y no se renueva sola.",
+        "Si quieres seguir siendo socio, renuévala en Mi membresía. Si lo haces antes de esa fecha "
+        "no pierdes ningún día: el año nuevo empieza cuando termina el actual.",
+        Enlace("Renovar mi cuota", d["membresia"]),
+        "Si acabas de renovarla, no tienes que hacer nada.",
+    ]
+
+
+def _aviso_proximo_cargo(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
+    """Un cargo **previsto**: nunca se dice que se haya hecho (FR-004, SC-005)."""
+    fecha = fecha_corta(d["proximo_cargo"])
+    return f"Próximo cargo de tu cuota de socio: {fecha}", [
+        _saludo(d),
+        "Tienes activada la renovación automática de tu cuota anual de la Asociación Peñasagra. "
+        "Este es el próximo cargo previsto; aún no se ha cobrado nada.",
+        f"Modalidad: {d['modalidad']}",
+        f"Importe previsto: {importe_en_euros(d['importe_centimos'])}",
+        f"Fecha prevista: {fecha} (hora peninsular)",
+        "Si quieres seguir igual, no tienes que hacer nada. En Mi membresía puedes cambiar la "
+        "tarjeta o desactivar la renovación antes de esa fecha. Si la desactivas, conservas lo que "
+        "ya has pagado:",
+        Enlace("Ver mi membresía", d["membresia"]),
+    ]
+
+
+def _caducada(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
+    return "Tu cuota de socio ha terminado", [
+        _saludo(d),
+        f"Tu cuota anual de la Asociación Peñasagra, modalidad {d['modalidad']}, terminó el "
+        f"{fecha_corta(d['hasta'])} (hora peninsular) y no consta ninguna renovación. Tu carnet de "
+        "socio ya no está activo.",
+        "Conservas tu cuenta, tu número de socio y el detalle de tus pagos. Si quieres volver, "
+        "puedes renovar cuando quieras en Mi membresía:",
+        Enlace("Renovar mi cuota", d["membresia"]),
+    ]
+
+
 def _prueba(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
     return "Correo de prueba del Trail Peñasagra", [
         "Hola:",
@@ -305,6 +351,9 @@ PLANTILLAS: dict[str, Plantilla] = {
     "renovacion_cancelada": _renovacion_cancelada,
     "cuota_cambiada": _cuota_cambiada,
     "cobro_fallido": _cobro_fallido,
+    "vencimiento": _vencimiento,
+    "proximo_cargo": _aviso_proximo_cargo,
+    "caducada": _caducada,
     "prueba": _prueba,
 }
 

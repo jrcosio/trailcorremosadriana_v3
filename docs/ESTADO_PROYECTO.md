@@ -28,7 +28,14 @@
   - `checklist` ✅: seguridad y privacidad (24). La revisión del autor corrigió antes en la spec 8 huecos;
     uno existía ya: el registro de acceso de la API guarda lo que se busca en el panel.
   - `tasks` ✅ (61 tareas en 13 fases) y `analyze` ✅ (0 críticos; 4 huecos de cobertura corregidos).
-  - **Siguiente acción**: `implement`, desde la fase 2 (T005–T010).
+  - `implement` 🔄:
+    - **base y US1–US4 ✅** (T005–T026): migración `0015_avisos`, `services/avisos.py`, `horario.py`,
+      `ajustes_area.py`, la orden `procesar-avisos`, tres plantillas y la comprobación del `worker` antes
+      de cada envío;
+    - **US5 ✅** (T027–T032): `services/lotes.py` (una orden a la vez y registro en `procesos`),
+      `infra/scripts/tareas.sh` y su llamada desde `deploy.sh`. 300 avisos de 1.000 socios en 1,9 s;
+    - pruebas: pytest 1721, ruff, `probar-tareas.sh` 17 de 17 y shellcheck.
+  - **Siguiente acción**: US10 (confirmación de toda cuota, T033) y US9.
 - **016-renovacion-automatica ✅** (rama `016-renovacion-automatica`, fusionada en `main` con
   `--no-ff` y subida a `origin` el 2026-12-22): suscripción anual, portal de Stripe, reembolsos y
   conciliación.

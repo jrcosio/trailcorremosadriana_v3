@@ -534,3 +534,16 @@ def caso(base_migrada: str):
     c = Caso(base_migrada)
     yield c
     c.cerrar()
+
+
+# ── Avisos de la cuota (feature 017, research R18) ─────────────────────────────────────────
+
+
+@pytest.fixture
+def avisador(base_migrada: str):
+    """La tarea de cada hora y el `worker`, con el reloj en la mano."""
+    from tests.avisador import Avisador
+
+    a = Avisador(base_migrada)
+    yield a
+    a.cerrar()
