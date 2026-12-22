@@ -351,7 +351,7 @@ sus participantes y liberar una plaza.
 **Organizadores**
 
 - **FR-001**: La administración MUST poder designar como organizadora a una cuenta activa con el correo
-  verificado, sea o no socia, buscándola por nombre, correo o número de socio.
+  verificado, sea o no socia, buscándola por nombre o correo.
 - **FR-002**: Cada designación MUST guardar quién y cuándo la concedió y, al revocarse, quién, cuándo y por qué.
   Revocar MUST exigir un motivo de 3 a 500 caracteres. Una cuenta MUST tener como máximo una designación
   vigente; las anteriores MUST conservarse.

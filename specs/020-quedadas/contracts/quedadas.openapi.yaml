@@ -1,0 +1,348 @@
+openapi: 3.1.0
+info:
+  title: Área Peñasagra · Quedadas y archivos privados (feature 020)
+  version: 1.0.0
+  description: >
+    Corredor: `/api/area/...`, con cuenta y correo verificado; escrituras con Origin → sesión → CSRF. Panel:
+    `/api/admin/area/...`, lecturas con `requiere_admin` y escrituras con `requiere_escritura`. Con el área
+    apagada, 404. Una sesión no abre las rutas de la otra (401). Errores `{"error": "…"}`; validación con 400.
+    Listados con `limite` (máximo 100) y `desplazamiento`. `GET /api/content` y `/media/...` no cambian.
+paths:
+  /api/area/yo:
+    get:
+      summary: Existente (013). Añade `organizador`
+      responses:
+        '200': {content: {application/json: {schema: {type: object, properties: {organizador: {type: boolean}}}}}}
+  /api/area/quedadas:
+    get:
+      summary: Agenda de lo que esta persona puede ver (FR-006 a FR-008)
+      parameters:
+        - {name: pasadas, in: query, schema: {type: boolean, default: false}}
+        - {$ref: '#/components/parameters/limite'}
+        - {$ref: '#/components/parameters/desplazamiento'}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [elementos, total, limite, desplazamiento, socio, organizador]
+                properties:
+                  elementos: {type: array, items: {$ref: '#/components/schemas/QuedadaFila'}}
+                  total: {type: integer}
+                  limite: {type: integer}
+                  desplazamiento: {type: integer}
+                  socio: {type: boolean, description: Membresía vigente. Decide si se explica la cuota}
+                  organizador: {type: boolean, description: Decide si se ofrece «Organizar quedada»}
+        '403': {description: Correo sin verificar}
+    post:
+      summary: Crear y publicar (FR-019 a FR-023)
+      requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/QuedadaEntrada'}}}}
+      responses:
+        '201': {content: {application/json: {schema: {$ref: '#/components/schemas/QuedadaFicha'}}}}
+        '400': {description: Un campo no válido, con su nombre}
+        '403': {description: Sin designación vigente}
+  /api/area/quedadas/{id}:
+    get:
+      summary: Ficha (FR-009, FR-011)
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/QuedadaFicha'}}}}
+        '404': {description: No existe o no puede verla}
+    patch:
+      summary: Editar la propia; todos los campos y `version` (FR-024 a FR-027)
+      requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/QuedadaEdicion'}}}}
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/QuedadaFicha'}}}}
+        '404': {description: No existe, es ajena o ya no es organizador}
+        '409': {description: Versión anticuada, aforo por debajo de los inscritos, cancelada o ya realizada}
+  /api/area/quedadas/{id}/cancelar:
+    post:
+      summary: Cancelar la propia y avisar por correo (FR-032 a FR-034)
+      requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/Motivo'}}}}
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/QuedadaFicha'}}}}
+        '404': {description: No existe o es ajena}
+        '409': {description: Versión anticuada, ya cancelada o ya realizada}
+  /api/area/quedadas/{id}/yo:
+    put:
+      summary: Me apunto. Repetirla devuelve la situación actual (FR-012 a FR-016)
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/MiPlaza'}}}}
+        '403': {description: No es socio vigente}
+        '404': {description: No existe o no puede verla}
+        '409': {description: Cancelada, ya realizada, plazo terminado o completa}
+        '429': {description: 60 altas y bajas por hora}
+    delete:
+      summary: Cancelar mi plaza, también un antiguo socio. Repetirla devuelve la situación actual (FR-017)
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/MiPlaza'}}}}
+        '404': {description: No existe o no puede verla ni ha tenido plaza}
+        '409': {description: La quedada está cancelada o ya ha salido}
+        '429': {description: 60 altas y bajas por hora}
+  /api/area/quedadas/{id}/inscritos:
+    get:
+      summary: Recuento y nombres con consentimiento (FR-029, FR-031)
+      parameters: [{$ref: '#/components/parameters/limite'}, {$ref: '#/components/parameters/desplazamiento'}]
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [inscritos, nombres, sin_nombre, total]
+                properties:
+                  inscritos: {type: integer}
+                  nombres: {type: array, items: {type: string, examples: ['Javier L.']}}
+                  sin_nombre: {type: integer}
+                  total: {type: integer, description: Nombres en total, para paginar}
+        '404': {description: No la ve por su audiencia ni la organiza}
+  /api/area/quedadas/{id}/participantes:
+    get:
+      summary: Listado operativo de la propia (FR-030)
+      parameters: [{$ref: '#/components/parameters/limite'}, {$ref: '#/components/parameters/desplazamiento'}]
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Participantes'}}}}
+        '404': {description: No existe o es ajena}
+  /api/area/archivos:
+    post:
+      summary: Subir un track GPX, campo `file` (FR-041, FR-045)
+      responses:
+        '201': {content: {application/json: {schema: {$ref: '#/components/schemas/Track'}}}}
+        '400': {description: Sin archivo o no es un GPX válido}
+        '403': {description: Sin designación vigente}
+        '413': {description: Más de 10 MB}
+        '429': {description: 20 archivos por hora}
+  /api/area/archivos/{id}:
+    get:
+      summary: Descargar; revalida la quedada en cada petición (FR-042, FR-044). También HEAD
+      responses:
+        '200':
+          headers:
+            Cache-Control: {schema: {const: 'private, no-store'}}
+            Content-Disposition: {schema: {type: string, examples: ['attachment; filename="vuelta.gpx"']}}
+          content: {application/gpx+xml: {}}
+        '404': {description: No existe o no tiene permiso; indistinguible}
+  /api/admin/area/quedadas:
+    get:
+      summary: Todas (FR-035)
+      parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 100}, description: 'Título, punto de encuentro o responsable'}
+        - {name: situacion, in: query, schema: {enum: [proximas, pasadas, canceladas, sin_organizador, todas], default: proximas}}
+        - {$ref: '#/components/parameters/limite'}
+        - {$ref: '#/components/parameters/desplazamiento'}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  elementos:
+                    type: array
+                    items:
+                      allOf:
+                        - {$ref: '#/components/schemas/QuedadaBase'}
+                        - type: object
+                          properties:
+                            responsable: {type: string}
+                            organizador: {$ref: '#/components/schemas/OrganizadorPanel'}
+                  total: {type: integer}
+    post:
+      summary: Crear desde el panel; sin organizador (FR-036)
+      requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/QuedadaEntrada'}}}}
+      responses: {'201': {content: {application/json: {schema: {$ref: '#/components/schemas/QuedadaPanel'}}}}}
+  /api/admin/area/quedadas/{id}:
+    get:
+      responses: {'200': {content: {application/json: {schema: {$ref: '#/components/schemas/QuedadaPanel'}}}}}
+    patch:
+      summary: Editar cualquiera, con las mismas reglas
+      requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/QuedadaEdicion'}}}}
+      responses: {'200': {content: {application/json: {schema: {$ref: '#/components/schemas/QuedadaPanel'}}}}, '409': {description: Como la del corredor}}
+  /api/admin/area/quedadas/{id}/cancelar:
+    post:
+      requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/Motivo'}}}}
+      responses: {'200': {content: {application/json: {schema: {$ref: '#/components/schemas/QuedadaPanel'}}}}, '409': {description: Como la del corredor}}
+  /api/admin/area/quedadas/{id}/participantes:
+    get:
+      parameters: [{$ref: '#/components/parameters/limite'}, {$ref: '#/components/parameters/desplazamiento'}]
+      responses: {'200': {content: {application/json: {schema: {$ref: '#/components/schemas/Participantes'}}}}}
+  /api/admin/area/quedadas/{id}/participantes/{inscripcion}/liberar:
+    post:
+      summary: Liberar una plaza confirmada (FR-037)
+      requestBody: {content: {application/json: {schema: {type: object, required: [motivo], properties: {motivo: {type: string, minLength: 3, maxLength: 500}}}}}}
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/QuedadaPanel'}}}}
+        '409': {description: 'La plaza ya no está confirmada, o la quedada está cancelada o ya ha salido'}
+  /api/admin/area/organizadores:
+    get:
+      parameters:
+        - {name: estado, in: query, schema: {enum: [vigentes, revocadas], default: vigentes}}
+        - {$ref: '#/components/parameters/limite'}
+        - {$ref: '#/components/parameters/desplazamiento'}
+      responses:
+        '200': {content: {application/json: {schema: {type: object, properties: {elementos: {type: array, items: {$ref: '#/components/schemas/Designacion'}}, total: {type: integer}}}}}}
+    post:
+      summary: Designar (FR-001)
+      requestBody: {content: {application/json: {schema: {type: object, required: [cuenta_id], properties: {cuenta_id: {type: integer}}}}}}
+      responses:
+        '201': {content: {application/json: {schema: {$ref: '#/components/schemas/Designacion'}}}}
+        '404': {description: La cuenta no existe}
+        '409': {description: 'Ya es organizadora, no está activa o no ha confirmado el correo'}
+  /api/admin/area/organizadores/{id}/revocar:
+    post:
+      summary: '`id` es el de la designación (FR-002)'
+      requestBody: {content: {application/json: {schema: {type: object, required: [motivo], properties: {motivo: {type: string, minLength: 3, maxLength: 500}}}}}}
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Designacion'}}}}
+        '409': {description: Ya estaba revocada}
+  /api/admin/area/archivos:
+    post:
+      summary: Subir un track desde el panel
+      responses: {'201': {content: {application/json: {schema: {$ref: '#/components/schemas/Track'}}}}}
+  /api/admin/area/archivos/{id}:
+    get:
+      summary: Descargar desde el panel un archivo adjunto. También HEAD
+      responses: {'200': {content: {application/gpx+xml: {}}}, '404': {description: No existe o no está adjunto}}
+  /api/admin/area/resumen:
+    get:
+      summary: Existente (014). Añade `quedadas` (FR-039)
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  quedadas:
+                    type: object
+                    properties: {proximas: {type: integer}, sin_organizador: {type: integer}}
+components:
+  parameters:
+    limite: {name: limite, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
+    desplazamiento: {name: desplazamiento, in: query, schema: {type: integer, minimum: 0}}
+  schemas:
+    Situacion: {enum: [abierta, completa, cerrada, realizada, cancelada]}
+    QuedadaBase:
+      type: object
+      required: [id, titulo, inicio, punto_encuentro, distancia_km, desnivel_m, dificultad, inscritos, aforo, situacion]
+      properties:
+        id: {type: integer}
+        titulo: {type: string}
+        inicio: {type: string, format: date-time}
+        punto_encuentro: {type: string}
+        distancia_km: {type: number}
+        desnivel_m: {type: integer}
+        dificultad: {enum: [baja, media, alta]}
+        inscritos: {type: integer}
+        aforo: {type: [integer, 'null']}
+        situacion: {$ref: '#/components/schemas/Situacion'}
+    QuedadaFila:
+      allOf:
+        - {$ref: '#/components/schemas/QuedadaBase'}
+        - type: object
+          required: [apuntado, organizo]
+          properties:
+            apuntado: {type: boolean}
+            organizo: {type: boolean}
+    MiPlaza:
+      type: object
+      required: [apuntado, inscritos, aforo, situacion, motivo_no, puede_apuntarse, puede_cancelar]
+      properties:
+        apuntado: {type: boolean}
+        inscritos: {type: integer}
+        aforo: {type: [integer, 'null']}
+        situacion: {$ref: '#/components/schemas/Situacion'}
+        motivo_no: {enum: [completa, cerrada, realizada, cancelada, solo_socios, null]}
+        puede_apuntarse: {type: boolean}
+        puede_cancelar: {type: boolean}
+    QuedadaFicha:
+      allOf:
+        - {$ref: '#/components/schemas/QuedadaBase'}
+        - {$ref: '#/components/schemas/MiPlaza'}
+        - type: object
+          properties:
+            descripcion: {type: string}
+            limite_inscripcion: {type: [string, 'null'], format: date-time}
+            responsable: {type: string}
+            recorrido: {type: string}
+            ritmo: {type: string}
+            recomendaciones: {type: string}
+            audiencia: {enum: [socios, cuentas]}
+            motivo_cancelacion: {type: [string, 'null']}
+            ve_inscritos: {type: boolean, description: Si puede pedir los nombres}
+            gpx: {oneOf: [{$ref: '#/components/schemas/Track'}, {type: 'null'}], description: Nulo si no hay o no puede descargarlo}
+            organizo: {type: boolean}
+            editable: {type: boolean, description: La organiza, está publicada y no ha salido}
+            version: {type: [integer, 'null'], description: Solo para quien la organiza}
+    QuedadaEntrada:
+      type: object
+      additionalProperties: false
+      required: [titulo, inicio, punto_encuentro, responsable, recorrido, distancia_km, desnivel_m, dificultad, ritmo]
+      properties:
+        titulo: {type: string}
+        descripcion: {type: string, default: ''}
+        inicio: {type: string, examples: ['2027-01-24T09:00'], description: Hora peninsular, sin zona}
+        limite_inscripcion: {type: [string, 'null'], default: null}
+        punto_encuentro: {type: string}
+        responsable: {type: string}
+        recorrido: {type: string}
+        distancia_km: {type: number}
+        desnivel_m: {type: integer}
+        dificultad: {enum: [baja, media, alta]}
+        ritmo: {type: string}
+        recomendaciones: {type: string, default: ''}
+        aforo: {type: [integer, 'null'], default: null}
+        audiencia: {enum: [socios, cuentas], default: socios}
+        gpx_id: {type: [integer, 'null'], default: null}
+    QuedadaEdicion:
+      allOf:
+        - {$ref: '#/components/schemas/QuedadaEntrada'}
+        - {type: object, required: [version], properties: {version: {type: integer}}}
+    Motivo:
+      type: object
+      required: [motivo, version]
+      properties: {motivo: {type: string, minLength: 3, maxLength: 500}, version: {type: integer}}
+    Track:
+      type: object
+      required: [id, nombre, tamano]
+      properties: {id: {type: integer}, nombre: {type: string}, tamano: {type: integer}}
+    Participantes:
+      type: object
+      properties:
+        elementos:
+          type: array
+          items:
+            type: object
+            required: [id, nombre, estado, inscrita_en, cancelada_en]
+            properties:
+              id: {type: integer, description: De la inscripción}
+              nombre: {type: string, description: Nombre y apellidos; «Cuenta dada de baja» si ya no los tiene}
+              estado: {enum: [confirmada, cancelada]}
+              inscrita_en: {type: string, format: date-time}
+              cancelada_en: {type: [string, 'null'], format: date-time}
+        confirmadas: {type: integer}
+        total: {type: integer}
+    OrganizadorPanel:
+      oneOf:
+        - {type: 'null', description: La creó el panel}
+        - type: object
+          properties:
+            cuenta_id: {type: integer}
+            nombre: {type: string}
+            vigente: {type: boolean}
+    QuedadaPanel:
+      allOf:
+        - {$ref: '#/components/schemas/QuedadaBase'}
+        - type: object
+          description: Los campos de QuedadaEntrada (fechas en ISO UTC), `gpx`, `organizador`, `motivo_cancelacion`, `cancelada_en`, `editable`, `version`, `creado_en` y `actualizado_en`
+    Designacion:
+      type: object
+      properties:
+        id: {type: integer}
+        cuenta: {type: object, properties: {id: {type: integer}, nombre: {type: string}, correo: {type: string}, estado: {type: string}}}
+        concedida_en: {type: string, format: date-time}
+        concedida_por: {type: [string, 'null']}
+        revocada_en: {type: [string, 'null'], format: date-time}
+        revocada_por: {type: [string, 'null']}
+        motivo: {type: [string, 'null']}
+        proximas: {type: integer, description: Quedadas próximas publicadas que organiza}
