@@ -140,7 +140,7 @@ export const TEXTOS = {
   cargandoModalidades: 'Cargando las modalidades…',
   sinModalidades: 'La asociación aún no ha publicado las modalidades.',
   importePendiente: 'Importe pendiente de aprobación',
-  cuotaAMano: 'Mientras no exista el pago en línea, la asociación puede registrar tu cuota a mano.',
+  cuotaAMano: 'Si lo prefieres, la asociación puede registrar tu cuota a mano.',
   contactarAsociacion: 'Contactar con la asociación',
   renovar: 'Renovar',
   caducoEl: 'Caducó el',
@@ -159,6 +159,96 @@ export const TEXTOS = {
   abreElEnlace: 'Abre el enlace de tu correo',
   abreElEnlaceTexto: 'Para activar tu cuenta, abre el enlace del correo que te ha enviado la asociación.',
   pedirOtraInvitacion: 'Si aún no has activado tu cuenta, pide otro enlace con tu correo y te llegará una invitación nueva. Si ya la activaste, entra con tu contraseña.',
+  // Feature 015 · US1 · Mi membresía (FR-001, FR-002, P27): solo los hechos que garantiza el
+  // sistema; ningún texto de reembolso ni de desistimiento que la asociación no haya facilitado.
+  miMembresia: 'Mi membresía',
+  miMembresiaTexto: 'Elige tu modalidad y paga la cuota anual de socio en la página segura de Stripe.',
+  cargandoMembresia: 'Cargando tu membresía…',
+  tuMembresia: 'Tu membresía',
+  sinMembresiaAun: 'Aún no tienes ninguna membresía.',
+  activaHasta: 'Activa hasta el',
+  pendienteDePago: 'Pendiente de pago.',
+  suspendidaCorta: 'Suspendida.',
+  pagoDeLaCuota: 'Pago de la cuota',
+  altaIndisponible: 'El alta está temporalmente indisponible',
+  eligeModalidad: 'Elige tu modalidad',
+  irAMiMembresia: 'Elegir modalidad',
+  renovarMiCuota: 'Renovar mi cuota',
+  resumenAntesDePagar: 'Resumen antes de pagar',
+  conceptoEtiqueta: 'Concepto',
+  total: 'Total',
+  periodicidad: 'Periodicidad',
+  periodicidadTexto: 'Pago único que cubre doce meses. Sin renovación automática.',
+  empieza: 'Empieza',
+  alConfirmarse: 'El día en que se confirme el pago.',
+  cobro: 'Cobro',
+  cobroTexto: 'Stripe procesa el cobro; esta web no ve los datos de tu tarjeta.',
+  condiciones: 'Condiciones',
+  sinCondiciones: 'Aún no constan condiciones aceptadas en tu cuenta.',
+  continuarAlPago: 'Continuar al pago',
+  abriendoPago: 'Abriendo la página de pago…',
+  pagoSinTerminar: 'Tienes un pago sin terminar',
+  pagoSinTerminarTexto: 'Continúalo o anúlalo antes de empezar otro.',
+  consultarEstado: 'Consultar el estado',
+  irAMiMembresiaEnlace: 'Ir a Mi membresía',
+  // Feature 015 · US3 · Resultado del pago (FR-027–FR-032, FR-040): solo lo que confirma el
+  // servidor; la vuelta de Stripe, sus parámetros o un botón no activan nada.
+  resultadoPago: 'Resultado del pago',
+  resultadoPagoTexto: 'El estado de tu pago, tal como lo ha confirmado el servidor.',
+  consultandoPago: 'Consultando tu pago…',
+  verificandoPago: 'Verificando el pago',
+  verificandoPagoTexto: 'Estamos esperando la confirmación de Stripe. Suele tardar unos segundos; no hace falta que vuelvas a pagar.',
+  pagoConfirmado: 'Pago confirmado',
+  yaEresSocio: 'Ya eres socio de la Asociación Peñasagra.',
+  cuotaRenovada: 'Hemos renovado tu cuota.',
+  modalidad: 'Modalidad',
+  vigenteHasta: 'Vigente hasta',
+  importePagado: 'Importe pagado',
+  verMiCarnet: 'Ver mi carnet',
+  verMisPagos: 'Ver mis pagos',
+  verRecibo: 'Ver recibo',
+  pagoEnRevision: 'Pago recibido y en revisión',
+  pagoEnRevisionTexto: 'Hemos recibido tu pago y la asociación lo está revisando. Mientras tanto, este pago no cuenta como alta ni como renovación.',
+  // Feature 015 · US8 (FR-040): revisado sigue sin anualidad; nunca se presenta como alta.
+  pagoRevisado: 'Pago revisado por la asociación',
+  pagoRevisadoTexto: 'La asociación ya ha revisado este pago. Por sí solo no cuenta como alta ni como renovación: tu membresía está en el inicio del área.',
+  pagoNoCompletado: 'Pago no completado',
+  pagoNoTerminado: 'No has terminado el pago en Stripe y no se ha activado nada. Puedes continuarlo en la misma página de Stripe o anularlo.',
+  pagoCerrado: 'Este pago no se completó y no ha activado nada. Puedes empezar otro desde Mi membresía.',
+  siguePendiente: 'Sigue pendiente de confirmar',
+  siguePendienteTexto: 'Stripe aún no nos ha confirmado el pago. Te enviaremos un correo cuando se confirme, y puedes consultarlo cuando quieras en Mis pagos.',
+  volverAlInicio: 'Volver al inicio del área',
+  estadoDelPago: 'Estado del pago',
+  pagoNoEncontrado: 'No encontramos ese pago',
+  pagoNoEncontradoTexto: 'Comprueba el enlace o busca la operación en Mis pagos.',
+  // Feature 015 · US5 · Mis pagos (FR-038, FR-039): el justificante es el «recibo» de Stripe.
+  misPagos: 'Mis pagos',
+  misPagosTexto: 'Tus pagos a la Asociación Peñasagra, con su estado y su recibo.',
+  cargandoPagos: 'Cargando tus pagos…',
+  historialPagos: 'Tu historial',
+  sinPagos: 'Aún no has hecho ningún pago',
+  sinPagosTexto: 'Cuando pagues tu cuota de socio, aquí verás el pago y su recibo.',
+  fecha: 'Fecha',
+  importe: 'Importe',
+  estado: 'Estado',
+  otraPestana: 'se abre en otra pestaña',
+  paginasPagos: 'Páginas de Mis pagos',
+  masRecientes: 'Más recientes',
+  masAntiguos: 'Más antiguos',
+  // Feature 015 · US6 · Pago sin terminar (P26, FR-033–FR-035): continuar en la misma página de
+  // Stripe o anularlo, que lo cierra antes en Stripe.
+  continuarPago: 'Continuar el pago',
+  anularlo: 'Anularlo',
+  anularTitulo: '¿Anular este pago?',
+  anularTexto: 'Cerraremos la operación en Stripe y podrás empezar otro pago. Si ya lo habías completado, se confirmará en lugar de anularse.',
+  anularConfirmar: 'Anular el pago',
+  anulando: 'Anulando…',
+  volver: 'Volver',
+  pagoAnulado: 'Pago anulado. Ya puedes empezar otro.',
+  pagoYaCaducado: 'Stripe ya había cerrado este pago sin cobrarlo. Ya puedes empezar otro.',
+  pagoYaCompletado: 'Este pago ya se había completado, así que no se ha anulado.',
+  suEstado: 'Su estado',
+  verResultado: 'Ver el resultado',
 } as const;
 
 export type Destino = { titulo: string; descripcion: string; href?: string };
@@ -171,3 +261,30 @@ export const DESTINOS: readonly Destino[] = [
   { titulo: 'Quedadas', descripcion: 'Entrenamientos y actividades de la asociación.' },
   { titulo: 'Asociación', descripcion: 'Impacto, boletín y documentación de la asociación.' },
 ];
+
+// ── Pagos de la cuota (feature 015; data-model «Estado en palabras» y «Valores derivados») ──
+
+/** Estado de un pago en palabras, igual en el área y en el panel (BASE_COMUN §3). */
+export const ESTADOS_PAGO = {
+  no_iniciado: 'No iniciado',
+  pendiente: 'Pendiente de pago',
+  procesando: 'Procesando',
+  pagado: 'Pagado',
+  en_revision: 'Pagado · en revisión',
+  revisado: 'Pagado · revisado por la asociación',
+  fallido: 'No se pudo iniciar',
+  expirado: 'Caducado',
+  cancelado: 'Anulado',
+  reembolsado_parcial: 'Reembolsado en parte',
+  reembolsado: 'Reembolsado',
+  disputado: 'En disputa',
+} as const;
+
+const FINALIDAD_TEXTO: Record<string, string> = { cuota_alta: 'Alta', cuota_renovacion: 'Renovación' };
+
+/** «Cuota anual de socio · Base · Alta» (data-model «Valores derivados»). */
+export function concepto(nombrePlan: string | null, finalidad: string): string {
+  const tipo = FINALIDAD_TEXTO[finalidad];
+  if (!tipo) return 'Pago';
+  return ['Cuota anual de socio', nombrePlan, tipo].filter(Boolean).join(' · ');
+}

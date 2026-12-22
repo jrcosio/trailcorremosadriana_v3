@@ -2,7 +2,8 @@
  * Textos y formatos de las vistas del área en el panel (feature 013, US8). Funciones puras, para
  * que las pruebas pinten el marcado sin red.
  */
-import type { CuentaPanel, EstadoCuenta, EstadoMembresia, MedioPago, OrigenAnualidad } from './api';
+import { euros } from '@/area/lib/formato';
+import type { CuentaPanel, EstadoCuenta, EstadoFiltroPago, EstadoMembresia, EstadoPago, EstadoPagos, IncidenciaPago, MedioPago, OrigenAnualidad, TipoIncidencia } from './api';
 
 const FECHA_HORA = new Intl.DateTimeFormat('es-ES', {
   day: 'numeric',
@@ -55,6 +56,15 @@ const ACCIONES: Record<string, string> = {
   'cuenta.invitada': 'Cuenta creada e invitada',
   'cuenta.invitacion_reenviada': 'Invitación reenviada',
   'cuenta.invitacion_aceptada': 'Invitación aceptada',
+  // Feature 015 (research R20).
+  'pago.iniciado': 'Pago iniciado',
+  'pago.confirmado': 'Pago confirmado',
+  'pago.anulado': 'Pago anulado',
+  'pago.caducado': 'Pago caducado',
+  'pago.fallido': 'Pago no iniciado',
+  'incidencia.abierta': 'Incidencia abierta',
+  'incidencia.resuelta': 'Incidencia resuelta',
+  'pagos.exportados': 'Pagos exportados',
 };
 
 /** Nombre legible de una acción auditada; si no se conoce, su código. */
@@ -122,3 +132,124 @@ export const ORIGENES: Record<OrigenAnualidad, string> = {
 export function origenTexto(origen: OrigenAnualidad, medio?: MedioPago | null): string {
   return origen === 'manual' && medio ? `${ORIGENES.manual} · ${MEDIOS_PAGO[medio]}` : ORIGENES[origen];
 }
+
+// ── Cuotas, pagos e incidencias (feature 015 · US7, research R18) ──────────────────────────
+
+/**
+ * Opciones del filtro «Estado» del listado de pagos: primero los derivados, que son los que se
+ * usan a diario, y después cada estado de la base con el mismo texto que ve la persona.
+ */
+export const ESTADOS_FILTRO_PAGO: Record<EstadoFiltroPago, string> = {
+  cobrado: 'Cobrados (pagados, reembolsados o en disputa)',
+  abierto: 'Sin terminar (pendientes o procesando)',
+  en_revision: 'Pagado · en revisión',
+  pendiente: 'Pendiente de pago',
+  procesando: 'Procesando',
+  pagado: 'Pagado',
+  fallido: 'No se pudo iniciar',
+  expirado: 'Caducado',
+  cancelado: 'Anulado',
+  reembolsado_parcial: 'Reembolsado en parte',
+  reembolsado: 'Reembolsado',
+  disputado: 'En disputa',
+};
+
+/** Clase de `status-pill` de un pago: verde si se cobró, ocre si espera y gris si se cerró sin cobro. */
+export function clasePago(estado: EstadoPago, enRevision = false): string {
+  if (enRevision || estado === 'disputado') return 'draft';
+  if (estado === 'pagado' || estado === 'reembolsado_parcial' || estado === 'reembolsado') return 'published';
+  if (estado === 'pendiente' || estado === 'procesando') return 'draft';
+  return 'area-estado-baja';
+}
+
+export const TIPOS_INCIDENCIA: Record<TipoIncidencia, string> = {
+  importe: 'Importe distinto',
+  moneda: 'Moneda distinta',
+  plan: 'Modalidad distinta',
+  finalidad: 'Concepto distinto',
+  titular: 'Titular distinto',
+  sesion: 'Operación distinta',
+  pago_desconocido: 'Pago desconocido',
+  entorno: 'Entorno distinto',
+  cuenta_no_activa: 'Cuenta no activa',
+  pago_cerrado: 'Cobro de un pago cerrado',
+  concesion_fallida: 'Anualidad no concedida',
+  duplicado: 'Cobro duplicado',
+};
+
+const MODOS_STRIPE: Record<string, string> = { pruebas: 'modo de pruebas', real: 'modo real' };
+const CONCEPTOS: Record<string, string> = { cuota_alta: 'Alta', cuota_renovacion: 'Renovación', pedido_articulo: 'Pedido' };
+const ESTADOS_PREVIOS: Record<string, string> = { cancelado: 'anulado', expirado: 'caducado', fallido: 'no iniciado' };
+
+function enPalabras(valor: unknown, textos: Record<string, string> = {}): string {
+  if (valor === null || valor === undefined || valor === '') return '—';
+  const texto = String(valor);
+  return textos[texto] ?? texto;
+}
+
+function importe(valor: unknown): string {
+  return typeof valor === 'number' ? euros(valor) : '—';
+}
+
+/** «base» → «Base»: el código de la modalidad tal como lo envió Stripe en los metadatos. */
+function modalidad(valor: unknown): string {
+  const texto = enPalabras(valor);
+  return texto === '—' ? texto : texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+/**
+ * Lo esperado y lo recibido de una incidencia en una línea (feature 015 · US8, FR-017).
+ *
+ * Sale de `datos`, que solo lleva importes, códigos e identificadores de Stripe. Del titular dice
+ * qué cuenta llegó, pero nunca el cliente de Stripe (FR-042, como la exportación de FR-043).
+ */
+export function esperadoRecibido(i: Pick<IncidenciaPago, 'tipo' | 'datos'>): string | null {
+  const { esperado, recibido, motivo } = i.datos;
+  switch (i.tipo) {
+    case 'importe':
+      return `Esperado: ${importe(esperado)} · Recibido: ${importe(recibido)}`;
+    case 'pago_desconocido':
+      return `Cobrado: ${importe(recibido)}`;
+    case 'moneda':
+      return `Esperada: ${enPalabras(esperado).toUpperCase()} · Recibida: ${enPalabras(recibido).toUpperCase()}`;
+    case 'plan':
+      return `Esperada: ${modalidad(esperado)} · Recibida: ${modalidad(recibido)}`;
+    case 'finalidad':
+      return `Esperado: ${enPalabras(esperado, CONCEPTOS)} · Recibido: ${enPalabras(recibido, CONCEPTOS)}`;
+    case 'titular': {
+      const cuentaEsperada = (esperado as { cuenta_id?: unknown } | undefined)?.cuenta_id;
+      const cuentaRecibida = (recibido as { cuenta_id?: unknown } | undefined)?.cuenta_id;
+      if (String(cuentaEsperada) !== String(cuentaRecibida)) return `Cuenta esperada: n.º ${enPalabras(cuentaEsperada)} · Recibida: ${cuentaRecibida ? `n.º ${String(cuentaRecibida)}` : 'ninguna'}`;
+      return 'La cuenta coincide, pero el cliente de Stripe del cobro no es el suyo.';
+    }
+    case 'sesion':
+    case 'duplicado':
+      return `Operación registrada: ${enPalabras(esperado)} · Recibida: ${enPalabras(recibido)}`;
+    case 'entorno':
+      return `Esperado: ${enPalabras(esperado, MODOS_STRIPE)} · Recibido: ${enPalabras(recibido, MODOS_STRIPE)}`;
+    case 'cuenta_no_activa':
+      return `Estado de la cuenta al cobrar: ${enPalabras(recibido, { activa: 'activa', suspendida: 'suspendida', baja: 'dada de baja' })}`;
+    case 'pago_cerrado':
+      return `El pago constaba como ${enPalabras(esperado, ESTADOS_PREVIOS)}.`;
+    case 'concesion_fallida':
+      return motivo ? `Motivo: ${String(motivo)}` : null;
+    default:
+      return null;
+  }
+}
+
+/** Estado de los pagos en línea del servidor, sin ningún secreto (FR-050, US9). */
+export const ESTADOS_PAGOS: Record<EstadoPagos, string> = {
+  desactivados: 'Desactivados',
+  sin_configurar: 'Sin configurar',
+  activos_pruebas: 'Activos · modo de pruebas',
+  activos_reales: 'Activos · modo real',
+};
+
+/** Resultado de un aviso de Stripe en palabras (ficha del pago, US7.3). */
+export const ESTADOS_AVISO: Record<'recibido' | 'procesado' | 'ignorado' | 'error', string> = {
+  recibido: 'Recibido, sin procesar',
+  procesado: 'Procesado',
+  ignorado: 'Sin efecto',
+  error: 'Error al procesarlo',
+};

@@ -470,8 +470,101 @@ openssl rand -hex 32     # pegar el resultado en el .env de la MV como CARNET_SE
 - Revocar una anualidad registrada por error: la anualidad se conserva marcada.
 - Suspender o reactivar una membresía y regenerar el carnet, siempre con motivo.
 - Exportar el listado filtrado en CSV: la exportación queda en la auditoría.
-- Configurar los planes Base y Colaborador. El importe que se escriba no se cobra en ningún sitio
-  hasta la feature 015.
+- Configurar los planes Base y Colaborador. Desde la feature 015, un plan con importe y precio
+  único de Stripe se puede pagar en línea (sección 17).
 - Crear la cuenta de una persona e invitarla por correo (decisión P22).
 
 Con el área apagada, nada de esto se ve: la web y el panel quedan como antes de la 014.
+
+## 17. Área Peñasagra: cuota con pago en Stripe (feature 015)
+
+Los socios pagan la cuota anual en la página alojada por Stripe; la web nunca ve la tarjeta.
+Solo el servidor, al recibir el aviso firmado de Stripe, concede la anualidad. Los pagos están
+**desactivados** mientras `PAGOS_ACTIVOS` no valga `si`: Mi membresía dice que el alta en línea
+está temporalmente indisponible y el alta manual del panel sigue funcionando.
+
+**Variables** (solo del servicio `api`; el `worker` no las necesita):
+
+| Variable | Valor |
+|---|---|
+| `PAGOS_ACTIVOS` | `si` para activarlos (por defecto `no`). Solo tiene efecto con `AREA_ACTIVA=si` |
+| `STRIPE_SECRET_KEY` | Clave **restringida** del modo real (`rk_live_…`); una secreta (`sk_live_…`) también vale. **Nunca** se versiona |
+| `STRIPE_WEBHOOK_SECRET` | Secreto de firma del endpoint del webhook (`whsec_…`). **Nunca** se versiona |
+
+Con el área y los pagos activos en producción, la API no arranca sin las dos credenciales con su
+prefijo, y `deploy.sh` se detiene en el paso 1 diciendo cuáles faltan (nunca su valor). Tras
+cambiarlas: `dc up -d api`. El panel dice en el Resumen y en el editor de cada plan cómo están:
+«Desactivados», «Sin configurar», «Activos · modo de pruebas» o «Activos · modo real».
+
+**Clave restringida** (en Stripe, en el modo real: Desarrolladores → Claves de API → crear una
+clave → «Crea tu propia integración» → «Permisos personalizados»). Ha de empezar por `rk_live_`.
+Lo que usa la web, y nada más:
+
+| Recurso | Permiso | Para qué |
+|---|---|---|
+| Customers | Escritura | Crear el cliente de Stripe de la cuenta (solo con su número interno) |
+| Checkout Sessions | Escritura | Crear, consultar y cerrar la página de pago |
+| Prices | Lectura | Comprobar el precio al guardar el plan |
+| PaymentIntents y Charges | Lectura | Leer el cobro para guardar la página del recibo |
+
+La lista se confirma en la validación con Stripe en modo de pruebas (research R24): si falta un
+permiso, el panel lo dice al guardar el precio («Stripe ha rechazado la comprobación del precio.
+Revisa la clave.») o el pago no se puede iniciar.
+
+**Alta del webhook** (Desarrolladores → Webhooks → Añadir endpoint):
+
+- URL: `https://<dominio>/api/stripe/webhook` (con el dominio en *punycode*:
+  `https://xn--trailpeasagra-okb.com/api/stripe/webhook`);
+- eventos: `checkout.session.completed` y `checkout.session.expired`, solo esos;
+- versión de la API: `2026-12-16.endive`, la misma que fija la web;
+- el secreto de firma que muestra Stripe va a `STRIPE_WEBHOOK_SECRET`.
+
+El webhook no lleva sesión, Origin ni CSRF: lo protege la firma. Un aviso mal firmado responde
+400 sin ningún efecto; con los pagos sin configurar, 503 (Stripe lo reintentará). Con el área
+apagada, 404.
+
+**Precios de los planes**: en el panel, editor de cada plan, se fija el importe aprobado y se
+pega la referencia de su precio de pago único de Stripe (`price_…`), creado en euros y con el
+mismo importe. Al guardar se comprueba en Stripe; si no cuadra, se dice por qué y no se guarda.
+Un pago ya empezado se cobra con el importe con el que se inició.
+
+**La página de pago de Stripe**:
+
+- Además del formulario de tarjeta, Stripe ofrece Apple Pay, Google Pay y Link. Los tres pagan
+  con tarjeta y al momento; P25 solo excluye los métodos diferidos. Si la asociación no los
+  quiere, se quitan en Stripe, en Configuración → Pagos → Métodos de pago.
+- La primera vez, Stripe pide el correo y lo guarda en su cliente, igual que el nombre del titular
+  de la tarjeta en el cobro. La web no se lo envía: crea el cliente solo con el número interno de
+  la cuenta. La asociación debe saber que Stripe tiene esos datos.
+
+**Pagos pendientes antiguos**: la caducidad de la página de pago es la de Stripe. Para cerrar
+los que se quedaron a medias y completar los recibos que falten:
+
+```bash
+dc run --rm api python -m app.cli revisar-pagos            # pendientes de más de 24 h
+dc run --rm api python -m app.cli revisar-pagos --horas 0  # todos los pendientes
+```
+
+Imprime un resumen sin datos personales y deja el resultado en `procesos`. Lanzarla dos veces no
+cambia nada más. En la 015 se lanza a mano; la 017 la incluirá en la tarea programada.
+
+**Un pago en revisión** (panel → «Incidencias»): Stripe cobró, pero algo no coincide (importe,
+moneda, modalidad, titular, una cuenta suspendida o dada de baja, un cobro repetido…). El dinero
+queda registrado y **no** se ha concedido nada; la persona ve «Pago recibido y en revisión».
+
+1. Abrir la incidencia y su pago: muestran lo esperado, lo recibido y la referencia de la
+   operación, que se copia para buscarla en el panel de Stripe.
+2. Decidir con la persona: devolver el dinero desde el panel de Stripe, o registrar la anualidad
+   a mano desde la ficha de su cuenta («Registrar anualidad»).
+3. «Resolver» la incidencia con una nota de lo hecho. Resolverla no cambia el pago ni concede
+   nada; la persona pasa a ver «Pago revisado por la asociación».
+
+**Secretos**: la clave y el secreto no salen en respuestas, registros ni en el panel. Una
+comprobación rápida tras desplegar:
+
+```bash
+dc logs api | grep -c -E 'sk_(test|live)_|rk_(test|live)_|whsec_'   # 0
+```
+
+No se define `STRIPE_LOG`: haría que el SDK escribiera las peticiones fuera del registro.
+

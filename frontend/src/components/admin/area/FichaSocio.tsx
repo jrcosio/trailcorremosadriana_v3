@@ -105,6 +105,12 @@ export function TablaAnualidades({ anualidades, ahora, onRevocar }: PropsTabla) 
               <td>
                 {origenTexto(a.origen, a.medio)}
                 {a.cobrado_el && <small>Cobrada el {a.cobrado_el.split('-').reverse().join('/')}</small>}
+                {/* Feature 015 · US7.9: la anualidad pagada en línea enlaza a su pago. */}
+                {a.pago_id != null && (
+                  <a className="area-admin-ver-pago" href={`/admin/area-penasagra/pagos/${a.pago_id}`} aria-label={`Ver pago de la anualidad del ${fechaHoraPeninsular(a.inicio)}`}>
+                    Ver pago
+                  </a>
+                )}
               </td>
               <td>{euros(a.importe_centimos)}</td>
               <td>{a.motivo || '—'}</td>

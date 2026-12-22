@@ -2,27 +2,39 @@
  * Editor de un plan en el panel (feature 014, US7, FR-038–FR-040, research R14), con el patrón
  * `admin-editor` de los demás editores y la lámina 12 «Editar plan». Se editan el nombre, la
  * descripción, el importe (se escribe en euros y se envía en céntimos), la visibilidad y la
- * renovación manual, con la `version` leída (409 si otra persona guardó antes). La renovación
- * automática y las dos referencias de precio se muestran desactivadas: llegan con el pago en
- * línea (015 y 016). Nunca se propone un importe.
+ * renovación manual, con la `version` leída (409 si otra persona guardó antes). Nunca se propone
+ * un importe.
+ *
+ * Feature 015 · US9 (FR-049, FR-050, research R14): la referencia de precio único se edita y el
+ * servidor la comprueba en Stripe al guardar; si no vale, el 409 trae el motivo y se muestra tal
+ * cual. El editor dice también cómo están los pagos en línea. El precio recurrente y la
+ * renovación automática siguen desactivados hasta la 016.
  */
 import { useEffect, useRef, useState, type FormEvent, type Ref } from 'react';
 import { Check, ChevronLeft, CreditCard, LoaderCircle, RotateCw, Save } from 'lucide-react';
 import { Ayuda, descritoPor } from '@/area/componentes/Campo';
 import { centimosDeEuros, euros } from '@/area/lib/formato';
-import { pedirPanel, type PlanCambio, type PlanPanel } from './lib/api';
+import { pedirPanel, type ConfiguracionPagos, type EstadoPagos, type PlanCambio, type PlanPanel } from './lib/api';
 import { Cargando, ErrorCarga, useDatosPanel } from './comun';
+import { ESTADOS_PAGOS } from './lib/formato';
 import { textoContratacion, textoImporte } from './Planes';
 
 export const NOMBRE_MAX = 60;
 export const DESCRIPCION_MAX = 1000;
 export const IMPORTE_MAX = 100_000_000;
-export const NOTA_PAGO_EN_LINEA = 'Llegan con el pago en línea: hasta entonces se muestran sin poder editarse.';
+export const NOTA_PAGO_EN_LINEA = 'El precio recurrente y la renovación automática llegan con la renovación automática: hasta entonces se muestran sin poder editarse.';
+/** Ayuda del precio único (US9, R14): lo que el servidor comprueba en Stripe al guardar. */
+export const AYUDA_PRECIO_UNICO =
+  'Cópiala de Stripe: empieza por «price_». Al guardar se comprueba en Stripe que existe, está activa, es de pago único, en euros, del mismo modo (pruebas o real) y cobra el importe del plan. Déjala vacía para que esta modalidad no se pueda pagar en línea.';
+export const ERROR_PRECIO = 'Escribe la referencia tal como la da Stripe: «price_» seguido de letras y números.';
+/** El 409 de versión de la API; cualquier otro 409 del plan es el motivo del precio (R14). */
+export const CONFLICTO_VERSION_API = 'Otra persona ha modificado estos datos. Recarga la página antes de guardar.';
+const PRECIO_PATRON = /^price_[A-Za-z0-9]{1,90}$/;
 export const CONFLICTO_PLAN =
   'Otra persona ha guardado este plan mientras lo editabas. No se ha sobrescrito nada: recarga el plan para ver sus datos actuales y vuelve a hacer tus cambios.';
 
-export type FormularioPlan = { nombre: string; descripcion: string; importe: string; visible: boolean; renovacion_manual: boolean };
-type Campo = 'nombre' | 'descripcion' | 'importe';
+export type FormularioPlan = { nombre: string; descripcion: string; importe: string; precio: string; visible: boolean; renovacion_manual: boolean };
+type Campo = 'nombre' | 'descripcion' | 'importe' | 'precio';
 export type ErroresPlan = Partial<Record<Campo, string>>;
 
 /** Céntimos en el formato en que se escriben: 2000 → «20,00»; sin importe, vacío. */
@@ -32,7 +44,14 @@ export function importeEnEuros(centimos: number | null): string {
 }
 
 export function formularioDePlan(plan: PlanPanel): FormularioPlan {
-  return { nombre: plan.nombre, descripcion: plan.descripcion, importe: importeEnEuros(plan.importe_centimos), visible: plan.visible, renovacion_manual: plan.renovacion_manual };
+  return {
+    nombre: plan.nombre,
+    descripcion: plan.descripcion,
+    importe: importeEnEuros(plan.importe_centimos),
+    precio: plan.stripe_price_unico ?? '',
+    visible: plan.visible,
+    renovacion_manual: plan.renovacion_manual,
+  };
 }
 
 /** Errores por campo, con los mismos límites que la API (R14). */
@@ -48,16 +67,19 @@ export function validarPlan(f: FormularioPlan): ErroresPlan {
     else if (centimos < 1) errores.importe = 'El importe tiene que ser mayor que cero. Déjalo vacío si aún no está aprobado.';
     else if (centimos > IMPORTE_MAX) errores.importe = `El importe no puede pasar de ${euros(IMPORTE_MAX)}.`;
   }
+  const precio = f.precio.trim();
+  if (precio && !PRECIO_PATRON.test(precio)) errores.precio = ERROR_PRECIO;
   return errores;
 }
 
-/** Lo que se envía: textos recortados, importe en céntimos (o nulo) y la versión leída. */
+/** Lo que se envía: textos recortados, importe en céntimos (o nulo), precio (o nulo) y la versión. */
 export function cuerpoPlan(f: FormularioPlan, version: number): PlanCambio {
   const importe = f.importe.trim();
   return {
     nombre: f.nombre.trim(),
     descripcion: f.descripcion.trim(),
     importe_centimos: importe ? centimosDeEuros(importe) : null,
+    stripe_price_unico: f.precio.trim() || null,
     visible: f.visible,
     renovacion_manual: f.renovacion_manual,
     version,
@@ -72,13 +94,15 @@ type PropsVista = {
   errores: ErroresPlan;
   enviando: boolean;
   aviso: Aviso | null;
+  /** Estado de los pagos en línea (FR-050); nulo mientras se lee o si no se ha podido leer. */
+  estadoPagos?: EstadoPagos | null;
   onCambio: (cambios: Partial<FormularioPlan>) => void;
   onGuardar: (e: FormEvent) => void;
   onRecargar: () => void;
   refAviso?: Ref<HTMLDivElement>;
 };
 
-export function VistaEditorPlan({ plan, f, errores, enviando, aviso, onCambio, onGuardar, onRecargar, refAviso }: PropsVista) {
+export function VistaEditorPlan({ plan, f, errores, enviando, aviso, estadoPagos = null, onCambio, onGuardar, onRecargar, refAviso }: PropsVista) {
   const error = (campo: Campo) => errores[campo] ?? null;
   return (
     <>
@@ -135,10 +159,25 @@ export function VistaEditorPlan({ plan, f, errores, enviando, aviso, onCambio, o
           </section>
           <section className="admin-card area-admin-pago-en-linea" aria-labelledby="pago-en-linea">
             <h3 id="pago-en-linea">Pago en línea</h3>
+            {estadoPagos && (
+              <p className="area-admin-estado-pagos">
+                Pagos en línea: <strong>{ESTADOS_PAGOS[estadoPagos]}</strong>
+              </p>
+            )}
             <div className="editor-fields">
-              <div className="area-campo">
+              <div className="area-campo wide">
                 <label htmlFor="plan-precio-unico">Referencia de precio único</label>
-                <input id="plan-precio-unico" disabled value={plan.stripe_price_unico ?? ''} placeholder="Sin configurar" aria-describedby="nota-pago-en-linea" />
+                <input
+                  id="plan-precio-unico"
+                  autoComplete="off"
+                  spellCheck={false}
+                  placeholder="price_…"
+                  value={f.precio}
+                  aria-invalid={error('precio') ? true : undefined}
+                  aria-describedby={descritoPor('plan-precio-unico', true, Boolean(error('precio')))}
+                  onChange={(e) => onCambio({ precio: e.target.value })}
+                />
+                <Ayuda id="plan-precio-unico" ayuda={AYUDA_PRECIO_UNICO} error={error('precio')} />
               </div>
               <div className="area-campo">
                 <label htmlFor="plan-precio-recurrente">Referencia de precio recurrente</label>
@@ -199,8 +238,13 @@ export function VistaEditorPlan({ plan, f, errores, enviando, aviso, onCambio, o
   );
 }
 
-const ORDEN_CAMPOS: Campo[] = ['nombre', 'importe', 'descripcion'];
-const ID_CAMPO: Record<Campo, string> = { nombre: 'plan-nombre', importe: 'plan-importe', descripcion: 'plan-descripcion' };
+const ORDEN_CAMPOS: Campo[] = ['nombre', 'importe', 'descripcion', 'precio'];
+const ID_CAMPO: Record<Campo, string> = { nombre: 'plan-nombre', importe: 'plan-importe', descripcion: 'plan-descripcion', precio: 'plan-precio-unico' };
+
+/** Aviso de un 409: el de versión ofrece recargar; los del precio dicen el motivo (R14). */
+export function avisoConflicto(mensaje: string): Aviso {
+  return mensaje === CONFLICTO_VERSION_API ? { tipo: 'conflicto', texto: CONFLICTO_PLAN } : { tipo: 'error', texto: mensaje };
+}
 
 export default function EditorPlan({ id, onSinSesion }: { id: string; onSinSesion: () => void }) {
   const valido = /^[1-9][0-9]{0,9}$/.test(id);
@@ -209,7 +253,19 @@ export default function EditorPlan({ id, onSinSesion }: { id: string; onSinSesio
   const [errores, setErrores] = useState<ErroresPlan>({});
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
+  const [estadoPagos, setEstadoPagos] = useState<EstadoPagos | null>(null);
   const refAviso = useRef<HTMLDivElement>(null);
+
+  // El estado de los pagos es informativo: si no se puede leer, el editor funciona igual.
+  useEffect(() => {
+    let vivo = true;
+    void pedirPanel<ConfiguracionPagos>('/api/admin/area/pagos/configuracion').then((r) => {
+      if (vivo && r.tipo === 'ok') setEstadoPagos(r.datos.estado_pagos);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, []);
 
   // Cada lectura de la API (al cargar, al guardar o al recargar tras un conflicto) rellena el
   // formulario con los datos actuales; mientras se escribe, `estado` no cambia.
@@ -255,7 +311,7 @@ export default function EditorPlan({ id, onSinSesion }: { id: string; onSinSesio
       setEstado({ tipo: 'ok', datos: r.datos });
       setAviso({ tipo: 'ok', texto: 'Plan guardado.' });
     } else if (r.tipo === 'sin_sesion') onSinSesion();
-    else if (r.tipo === 'conflicto') setAviso({ tipo: 'conflicto', texto: CONFLICTO_PLAN });
+    else if (r.tipo === 'conflicto') setAviso(avisoConflicto(r.mensaje));
     else if (r.tipo === 'no_disponible') setAviso({ tipo: 'error', texto: 'Este plan no existe.' });
     else setAviso({ tipo: 'error', texto: r.mensaje });
   }
@@ -267,6 +323,7 @@ export default function EditorPlan({ id, onSinSesion }: { id: string; onSinSesio
       errores={errores}
       enviando={enviando}
       aviso={aviso}
+      estadoPagos={estadoPagos}
       refAviso={refAviso}
       onCambio={(cambios) => {
         setF({ ...formulario, ...cambios });

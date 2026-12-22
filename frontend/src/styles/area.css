@@ -272,3 +272,116 @@ p.area-enlaces{font-size:.875rem}
 /* Feature 014 · US9: «Revocar» en cada anualidad no revocada del historial (FR-036). */
 .area-admin-revocar{display:flex;align-items:center;gap:6px;min-height:44px;margin-top:4px;padding:0;border:0;background:none;color:var(--orange-dark);font-size:.8125rem;font-weight:700;cursor:pointer}
 .area-admin-revocar:hover{text-decoration:underline}
+/*
+ * Feature 015 · US1 · Mi membresía (research R17, FR-001 y FR-002): estado, avisos, modalidades
+ * como grupo de radio y el resumen antes de pagar, en una columna legible desde 320 px.
+ */
+.area-mi-membresia{display:grid;gap:24px;max-width:760px;min-width:0}
+.area-membresia-estado>h2,.area-pago-aviso>h2,.area-pago>h2{margin-bottom:14px}
+.area-membresia-estado p{color:var(--forest)}
+.area-pago-aviso{border-color:var(--orange)}
+.area-pago-aviso>.text-link{margin-top:14px}
+.area-pago-bloqueo{margin-bottom:16px;color:var(--forest);font-weight:700}
+.area-pago-verificacion>.area-verificacion{margin-bottom:0}
+.area-opciones{border:0;padding:0;margin:0;min-width:0;display:grid;gap:12px}
+.area-opciones>legend{padding:0;margin-bottom:12px;font-weight:700;color:var(--forest)}
+.area-opcion{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;align-items:start;padding:14px 16px;background:#fff;border:1px solid var(--line);border-radius:4px}
+.area-opcion:has(input:checked){border-color:var(--orange);box-shadow:0 0 0 1px var(--orange)}
+.area-opcion input[type=radio]{margin:5px 0 0;width:20px;height:20px;accent-color:var(--orange-dark)}
+.area-opcion label{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 12px;min-width:0;cursor:pointer}
+.area-opcion-nombre{font-family:var(--heading);font-size:1.5rem;font-weight:700;line-height:1.2}
+.area-opcion-importe{font-weight:800;color:var(--forest)}
+.area-opcion>.form-help{grid-column:2;margin-top:0;font-size:.8125rem}
+.area-opcion-inactiva label{cursor:default}
+.area-pago-resumen{margin-top:24px;padding:18px 20px;background:#fff;border:1px solid var(--line);border-radius:4px}
+.area-pago-resumen h3{font-size:1.5rem;margin-bottom:14px}
+.area-pago-resumen dl{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:10px 20px;margin:0}
+.area-pago-resumen dt{font-weight:700}
+.area-pago-resumen dd{margin:0;min-width:0;overflow-wrap:anywhere;color:var(--forest)}
+.area-pago-total{font-weight:800}
+.area-socio>.area-ir-membresia+p{margin-top:16px}
+@media (max-width:480px){.area-pago-resumen{padding:16px}.area-pago-resumen dl{grid-template-columns:minmax(0,1fr);gap:2px}.area-pago-resumen dd{margin-bottom:10px}}
+/*
+ * Feature 015 · US3 · Resultado del pago (research R17, FR-027): una tarjeta con el estado que
+ * confirma el servidor, legible desde 320 px. El icono de «Verificando el pago» gira salvo con
+ * movimiento reducido.
+ */
+.area-resultado{max-width:760px;min-width:0}
+.area-resultado-pago>h2{margin-bottom:14px}
+.area-resultado-pago>p+p{margin-top:12px}
+.area-resultado-concepto{color:var(--forest);font-weight:700}
+.area-resultado-icono-ok{color:var(--forest)}
+.area-resultado-girando{animation:area-giro 1.2s linear infinite}
+@media (prefers-reduced-motion:reduce){.area-resultado-girando{animation:none}}
+.area-resultado-datos{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:10px 20px;margin:20px 0 0}
+.area-resultado-datos dt{font-weight:700}
+.area-resultado-datos dd{margin:0;min-width:0;overflow-wrap:anywhere;color:var(--forest)}
+.area-resultado-pago .text-link{display:inline-flex;align-items:center;gap:6px}
+@media (max-width:480px){.area-resultado-datos{grid-template-columns:minmax(0,1fr);gap:2px}.area-resultado-datos dd{margin-bottom:10px}}
+/*
+ * Feature 015 · US5 · Mis pagos (research R17, FR-038): una tarjeta por pago con su lista de
+ * datos, legible desde 320 px, y la paginación debajo. Mis pagos se enlaza desde el resumen del
+ * perfil y desde Mi membresía.
+ */
+.area-mis-pagos{max-width:760px;min-width:0}
+.area-mis-pagos>h2{margin-bottom:6px}
+.area-mis-pagos>h2:focus{outline:none}
+.area-mis-pagos>h2:focus-visible{outline:2px solid var(--orange-dark);outline-offset:4px}
+.area-mis-pagos-rango{color:var(--muted);font-size:.875rem}
+.area-pagos-lista{list-style:none;margin:20px 0 0;padding:0;display:grid;gap:14px}
+.area-pago-fila{min-width:0;padding:18px 20px;background:#fff;border:1px solid var(--line);border-radius:4px}
+.area-pago-fila>h3{font-family:var(--body);font-size:1rem;font-weight:800;line-height:1.4;margin-bottom:10px;overflow-wrap:anywhere}
+.area-pago-fila dl{display:grid;grid-template-columns:minmax(0,auto) minmax(0,1fr);gap:6px 20px;margin:0}
+.area-pago-fila dt{font-weight:700}
+.area-pago-fila dd{margin:0;min-width:0;overflow-wrap:anywhere;color:var(--forest)}
+.area-pago-fila>.area-enlaces{margin-top:14px}
+.area-pago-fila .text-link{display:inline-flex;align-items:center;gap:6px}
+.area-paginacion{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.area-paginacion .button:disabled{cursor:not-allowed}
+.area-membresia-estado>.text-link{margin-top:12px}
+.area-resumen-enlaces{margin-top:0}
+@media (max-width:480px){.area-pago-fila{padding:16px}.area-pago-fila dl{grid-template-columns:minmax(0,1fr);gap:2px}.area-pago-fila dd{margin-bottom:8px}}
+/* Feature 015 · US6 · Pago sin terminar (P26, R17): «Continuar el pago» y «Anularlo», y el
+   resultado de anular, anunciado. La región de estado vacía no ocupa hueco en la rejilla. */
+.area-pago-aviso>.area-pago-acciones{margin-top:18px}
+.area-aviso-anulacion:empty{display:none}
+.area-aviso-anulacion>.success-message{margin-top:0!important;font-size:.875rem!important}
+/*
+ * Feature 015 · US7 · Cuotas y pagos, ficha del pago e incidencias en el panel (research R18).
+ * Las tablas se desplazan en horizontal en pantallas estrechas, como las de socios; sus notas
+ * pequeñas no se cortan. El filtro que llega por la dirección (cuenta o registro por
+ * administración) se avisa en una franja con su botón para quitarlo.
+ */
+.area-admin-nota-lista{font-size:.875rem;margin:-6px 0 20px;max-width:760px;color:var(--muted)}
+.area-admin-filtro-fijo{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:0 0 20px;padding:12px 16px;background:#fafcfb;border:1px solid var(--line);border-radius:4px;font-size:.875rem;overflow-wrap:anywhere}
+.area-admin-filtro-fijo a{text-decoration:underline;font-weight:700}
+.area-admin-filtro-fijo .button{min-height:40px;padding:8px 14px;font-size:.75rem}
+.area-admin-pagos td,.area-admin-incidencias td,.area-admin-avisos td{vertical-align:top}
+.area-admin-pagos td small,.area-admin-incidencias td small,.area-admin-avisos td small{white-space:normal;max-width:none}
+.area-admin-pagos td:first-child strong,.area-admin-pagos td:nth-child(6) strong{white-space:nowrap}
+.area-admin-incidencias td:nth-child(5){min-width:220px}
+.admin-table td .area-admin-alerta{display:flex;align-items:center;gap:5px;color:var(--orange-dark);font-weight:700}
+.area-admin-alerta-bloque{display:flex;align-items:flex-start;gap:8px;margin:0 0 14px;padding:12px 14px;border-left:3px solid var(--orange);background:#fff8f1;color:var(--forest);font-size:.875rem}
+.area-admin-alerta-bloque svg{flex:none;margin-top:3px}
+.area-admin-referencias dd{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px}
+.area-admin-referencias code,.area-admin-avisos code{font-size:.8125rem;color:var(--forest);overflow-wrap:anywhere;word-break:break-all}
+.area-admin-copiar,.area-admin-resolver{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0;border:0;background:none;color:var(--orange-dark);font-size:.8125rem;font-weight:700;cursor:pointer}
+.area-admin-copiar:hover,.area-admin-resolver:hover{text-decoration:underline}
+.area-admin-resolver{display:flex;margin-top:4px}
+.area-admin-aviso-copia{margin:10px 0 0;font-size:.8125rem;color:var(--forest)}
+.area-admin-aviso-copia:empty{display:none}
+.area-admin-incidencias-pago{list-style:none;margin:0;padding:0;display:grid;gap:14px}
+.area-admin-incidencias-pago li{padding:14px 16px;border:1px solid var(--line);border-radius:4px;font-size:.875rem;overflow-wrap:anywhere}
+.area-admin-incidencias-pago p{margin:0 0 6px}
+.area-admin-incidencias-pago small{display:block;margin-top:4px;color:var(--muted)}
+.area-admin-ver-pago{display:inline-flex;align-items:center;min-height:44px;font-size:.8125rem;font-weight:700;color:var(--orange-dark);text-decoration:underline}
+/* Bloque «Cuotas del periodo» del Resumen (US7.8): cuatro indicadores en una fila; por debajo de
+ * 1200 px, de dos en dos, y en móvil uno por fila si no caben. */
+.area-admin-cuotas{margin-bottom:24px}
+.area-admin-cuotas>p{max-width:760px}
+.area-admin-estado-pagos{font-size:.875rem;margin-top:8px}
+.admin-stat-grid.area-admin-cuotas-grid{grid-template-columns:repeat(4,minmax(0,1fr));margin:22px 0}
+.area-admin-cuotas-grid>a{background:#fafcfb}
+.area-admin-importes{max-width:560px}
+@media(max-width:1200px){.admin-stat-grid.area-admin-cuotas-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:560px){.admin-stat-grid.area-admin-cuotas-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}}

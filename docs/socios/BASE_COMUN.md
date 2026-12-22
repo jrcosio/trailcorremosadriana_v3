@@ -193,8 +193,9 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
 - Límites persistentes con `backend/app/services/limites.py`. La tabla `limites_login` no tiene
   columna de ámbito: la clave lleva prefijo, por ejemplo `huella("area:acceso:" + ip)`,
   `huella("area:registro:" + ip)`, `huella("area:reenvio:" + correo)`,
-  `huella("area:verificar:" + ip)` (enlaces del correo, 013) y `huella("area:verificar-carnet:" + ip)`
-  (verificador del carnet, 014). La clave del panel (`huella(ip)`) no se toca.
+  `huella("area:verificar:" + ip)` (enlaces del correo, 013), `huella("area:verificar-carnet:" + ip)`
+  (verificador del carnet, 014) y `huella("area:pago:" + cuenta_id)` (inicio de pagos, 10 por
+  hora, 015). La clave del panel (`huella(ip)`) no se toca.
 - Las respuestas de registro, reenvío y recuperación son **uniformes**: no revelan si un correo
   existe.
 - Tokens de un solo uso (`tokens_cuenta`): por propósito (`verificar_correo`, `restablecer`,
@@ -222,7 +223,8 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
 - Dinero: `importe_centimos` entero y `moneda` (`EUR`). Nunca coma flotante.
 - Recursos editables: `version` entera con `server_default="1"`.
 - Migraciones Alembic a mano, `NNNN_nombre.py`, sobre la cabeza vigente
-  (`0011_area_cuentas` tras la 013; `0012_membresia` tras la 014), con `downgrade` completo y nombres con `op.f(...)`. Solo aditivas:
+  (`0011_area_cuentas` tras la 013; `0012_membresia` tras la 014; `0013_pagos` tras la 015), con
+  `downgrade` completo y nombres con `op.f(...)`. Solo aditivas:
   ninguna migración del área modifica ni borra datos de las tablas existentes. Se prueban sobre
   una base **poblada**.
 - No se borra historial: perfil, resultados vinculados, pagos, anualidades, pedidos y auditoría
@@ -244,7 +246,7 @@ Cada uno lo crea una feature y los demás lo **reutilizan**; nadie crea un segun
 | Plantillas de correo | 013 | Texto plano + HTML, identidad del Trail Peñasagra, nombre del destinatario, fechas en Europe/Madrid y enlace al área. Sin datos de tarjeta. Cada feature añade sus plantillas al mismo registro. |
 | Auditoría | 013 | `services/auditoria.py:registrar(db, actor, accion, entidad, entidad_id, motivo=None, datos=None)` en la misma transacción. Actor: administrador, cuenta o sistema. Datos mínimos, sin secretos. |
 | Membresía | 014 | `services/membresia.py:estado(db, cuenta_id, ahora)` y `conceder_anualidad(...)`: el único sitio que crea anualidades. Lo llaman el alta manual (014), el pago único (015) y la factura (016). |
-| Pasarela de pago | 015 | Interfaz `Pasarela` con implementación Stripe y doble de pruebas. Finalidades por `pagos.finalidad`. La 022 la reutiliza para `pedido_articulo`. |
+| Pasarela de pago | 015 | `app/pagos/pasarela.py`: `Protocol` `Pasarela` (`crear_cliente`, `crear_sesion`, `obtener_sesion`, `caducar_sesion`, `obtener_precio`, `verificar_aviso`) con tipos propios (`SesionPago`, `PrecioPasarela`, `AvisoPasarela`) y errores propios (`PasarelaNoDisponible`, `PasarelaCaida`, `OperacionRechazada`, `SesionNoCaducable`, `PrecioInexistente`, `FirmaInvalida`). `app/pagos/stripe.py` es el único módulo que importa `stripe` (SDK 17.2, API `2026-12-16.endive`, 10 s y 2 reintentos). `app/pagos/__init__.py:obtener_pasarela(settings)` es también la dependencia de FastAPI. El doble vive en `backend/tests/pasarela_simulada.py`: fuera de `app/`, no entra en la imagen `runtime` ni lo activa ninguna variable. Los servicios reciben la pasarela como argumento. `services/pagos.py:aplicar_cobro` es el único que da por cobrado un pago. Finalidades por `pagos.finalidad`. La 022 la reutiliza para `pedido_articulo`. |
 | Proceso periódico | 017 | Órdenes por lotes en `app.cli` lanzadas por una tarea programada del host que invoca Compose (la instala `deploy.sh`, como la copia diaria). Idempotentes y con último éxito en `procesos`. |
 | Archivos privados | 020 | Tabla `archivos_privados`, prefijo reservado en el almacenamiento, `GET /api/area/archivos/{id}` que **revalida el permiso del recurso padre** en cada descarga y responde `Cache-Control: private, no-store`. Nunca pasan por `/media` ni por `archivos`. Los reutilizan 021 y 023. |
 
@@ -337,9 +339,16 @@ Panel:
   `CONDICIONES_VERSION` y los límites `AREA_*`. La 014 cerró `CARNET_SECRETO`: al menos 32
   caracteres (`openssl rand -hex 32`), obligatorio en producción con el área encendida; fuera de
   producción se usa una constante de desarrollo. Cambiarlo invalida todos los QR (cada carnet se
-  regenera al abrirlo), así que solo se cambia ante un compromiso. En producción, la API no
-  arranca con el área encendida si falta el correo, la versión de las condiciones o
-  `CARNET_SECRETO`. Lista original: `AREA_ACTIVA`,
+  regenera al abrirlo), así que solo se cambia ante un compromiso. La 015 cerró los pagos:
+  `PAGOS_ACTIVOS=si|no` (`no` por defecto), `STRIPE_SECRET_KEY` (`sk_…` o, mejor, una clave
+  restringida `rk_…`; el prefijo `_live_` marca el modo real) y `STRIPE_WEBHOOK_SECRET`
+  (`whsec_…`), solo en el servicio `api` y como `SecretStr`. Sin clave o sin secreto, los pagos
+  quedan «sin configurar» y el alta en línea, indisponible; `PAGOS_ACTIVOS=no` cierra los pagos
+  nuevos pero no la recepción de avisos. Para la validación en modo de pruebas, las tres van en
+  `.env.stripe-pruebas` (raíz, permisos 600, ignorado por Git y Docker) y se cargan con
+  `--env-file`. En producción, la API no arranca con el área encendida si falta el correo, la
+  versión de las condiciones o `CARNET_SECRETO`, ni con los pagos activos si faltan las claves
+  de Stripe o no tienen su prefijo. Lista original: `AREA_ACTIVA`,
   `CORREO_TRANSPORTE`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USUARIO`, `SMTP_PASSWORD`,
   `SMTP_SEGURIDAD`, `CORREO_REMITENTE`, `PAGOS_ACTIVOS`, `STRIPE_SECRET_KEY`,
   `STRIPE_WEBHOOK_SECRET`, `CARNET_SECRETO`. Los identificadores de Price **no** van en variables:

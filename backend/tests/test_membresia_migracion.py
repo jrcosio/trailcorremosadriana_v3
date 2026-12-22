@@ -215,6 +215,15 @@ def test_anualidades_rechazan_datos_incoherentes(base_socio, valores):
 
 def test_anualidades_validas_y_pago_unico(base_socio):
     b = base_socio
+    # Feature 015: `pago_id` es ya una clave ajena a `pagos` (FR-026); hace falta un pago real.
+    [(pago,)] = consultar(
+        b["url"],
+        "INSERT INTO pagos (cuenta_id, plan_id, finalidad, renovacion, importe_centimos, "
+        "modo_real, clave_idempotencia) VALUES (:c, :p, 'cuota_alta', 'manual', 2000, false, "
+        "'pago-prueba-014') RETURNING id",
+        c=b["cuenta"],
+        p=b["plan"],
+    )
     _anualidad(b, cobrado="2026-12-01")
     _anualidad(
         b,
@@ -231,7 +240,7 @@ def test_anualidades_validas_y_pago_unico(base_socio):
         origen="stripe",
         medio=None,
         motivo=None,
-        pago=1,
+        pago=pago,
     )
     with pytest.raises(IntegrityError):  # dos anualidades del mismo pago (FR-008)
         _anualidad(
@@ -241,7 +250,7 @@ def test_anualidades_validas_y_pago_unico(base_socio):
             origen="stripe",
             medio=None,
             motivo=None,
-            pago=1,
+            pago=pago,
         )
 
 

@@ -102,6 +102,9 @@ class Cuenta(Base):
     invitada_por: Mapped[int | None] = mapped_column(
         ForeignKey("administradores.id", ondelete="SET NULL")
     )
+    # Feature 015 (data-model `cuentas.stripe_customer_id`): cliente de Stripe creado la primera
+    # vez que paga, sin datos personales en Stripe (research R5). La baja no lo borra.
+    stripe_customer_id: Mapped[str | None] = mapped_column(String(255), unique=True)
 
     @property
     def verificada(self) -> bool:

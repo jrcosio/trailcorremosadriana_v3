@@ -1,5 +1,6 @@
 """Aplicación FastAPI de Trail Peñasagra."""
 
+import re
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -12,6 +13,7 @@ from starlette.formparsers import MultiPartException
 from app.api import (
     admin_albumes,
     admin_area_cuentas,
+    admin_area_pagos,
     admin_area_planes,
     admin_area_socios,
     admin_carreras,
@@ -25,6 +27,7 @@ from app.api import (
     archivos,
     area_cuenta,
     area_membresia,
+    area_pagos,
     area_verificar,
     clasificaciones,
     contenido,
@@ -32,6 +35,7 @@ from app.api import (
     meta,
     salud,
     sesion,
+    stripe_webhook,
 )
 from app.core import registros
 from app.core.config import Settings, get_settings
@@ -139,7 +143,20 @@ ETIQUETAS_AREA = {
     "renovacion_automatica": "renovación automática",
     "stripe_price_unico": "referencia de precio único",
     "stripe_price_recurrente": "referencia de precio recurrente",
+    # Feature 015 (research R15 y R16): pago de la cuota, listado de pagos e incidencias.
+    "importe": "importe",
+    "cuenta_id": "cuenta",
+    "cuenta": "cuenta",
+    "finalidad": "concepto",
+    "nota": "nota",
+    "tipo": "tipo",
+    "con_incidencia": "con incidencia",
+    "pagado_desde": "cobrado desde",
+    "pagado_hasta": "cobrado hasta",
+    "admin_desde": "registradas por la administración desde",
+    "admin_hasta": "registradas por la administración hasta",
 }
+CAMPO_SENCILLO = re.compile(r"[a-z][a-z0-9_]{0,39}")
 ETIQUETAS_POR_RUTA = {
     "/api/admin/entidades/": {"image": "logotipo", "url": "web de la entidad"},
     "/api/area/": ETIQUETAS_AREA,
@@ -201,6 +218,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
                 return JSONResponse(
                     {"error": f"Revisa el campo «{etiquetas[campo]}»."}, status_code=400
                 )
+            # Feature 015 · FR-003: en el área, un campo no previsto se nombra aunque no tenga
+            # etiqueta (solo si es un nombre corto y sencillo; nunca se refleja otra cosa).
+            if (
+                error.get("type") == "extra_forbidden"
+                and request.url.path.startswith("/api/area/")
+                and CAMPO_SENCILLO.fullmatch(campo)
+            ):
+                return JSONResponse({"error": f"Revisa el campo «{campo}»."}, status_code=400)
         return JSONResponse({"error": "Datos no válidos."}, status_code=400)
 
     @app.exception_handler(Conflicto)
@@ -252,6 +277,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(area_verificar.router)
     app.include_router(admin_area_socios.router)
     app.include_router(admin_area_planes.router)
+    # Feature 015 (research R6, R15 y R16): pagos de la cuota, avisos de Stripe y panel.
+    app.include_router(area_pagos.router)
+    app.include_router(stripe_webhook.router)
+    app.include_router(admin_area_pagos.router)
     return app
 
 

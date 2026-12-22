@@ -43,6 +43,8 @@ export type Membresia = {
   renovacion: 'manual' | 'automatica' | null;
   vigente_hasta: string | null;
   caducada_en: string | null;
+  /** Feature 015 · US3 (FR-030): pago de cuota sin terminar, también al renovar. */
+  pago_abierto_id: number | null;
 };
 
 /** Modalidad de `GET /api/area/planes`: importe nulo = «Importe pendiente de aprobación». */

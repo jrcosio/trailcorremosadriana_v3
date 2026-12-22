@@ -18,6 +18,7 @@ from sqlalchemy.engine import make_url
 from alembic import command
 from app.core.config import Settings, get_settings
 from app.main import create_app
+from tests.pasarela_simulada import CLAVE_PRUEBAS, SECRETO_AVISOS_PRUEBAS, PasarelaSimulada
 
 RAIZ = Path(__file__).resolve().parents[1]
 URL_BASE = get_settings().database_url
@@ -334,3 +335,137 @@ def token_carnet(database_url: str, socio_id: int, secreto: str | None = None) -
         s=socio_id,
     )
     return derivar_token(secreto or secreto_de_pruebas(database_url), filas[0].id)
+
+
+# ── Pagos con Stripe (feature 015, research R2 y R23) ──────────────────────────────────────
+
+
+def firmar_aviso(cuerpo: bytes, secreto: str = SECRETO_AVISOS_PRUEBAS, t: int | None = None) -> str:
+    """Cabecera `Stripe-Signature` como la calcula Stripe.
+
+    `t=…,v1=HMAC-SHA256(secreto, "t.cuerpo")`; con `t` se fija la marca de tiempo.
+    """
+    import hashlib
+    import hmac
+    import time
+
+    marca = int(time.time()) if t is None else t
+    firma = hmac.new(secreto.encode(), f"{marca}.".encode() + cuerpo, hashlib.sha256).hexdigest()
+    return f"t={marca},v1={firma}"
+
+
+def aviso_sesion(
+    tipo: str, sesion, *, id: str | None = None, livemode: bool = False, **campos
+) -> bytes:
+    """Cuerpo de un evento de Checkout como lo envía Stripe, a partir de una `SesionPago`."""
+    import json
+
+    objeto = {
+        "id": sesion.id,
+        "object": "checkout.session",
+        "status": sesion.estado,
+        "payment_status": sesion.estado_cobro,
+        "amount_total": sesion.importe_centimos,
+        "currency": sesion.moneda,
+        "customer": sesion.cliente,
+        "client_reference_id": sesion.referencia,
+        "metadata": dict(sesion.metadatos),
+        "livemode": livemode,
+        "payment_intent": sesion.payment_intent,
+        "expires_at": int(sesion.expira_en.timestamp()) if sesion.expira_en else None,
+        "url": sesion.url,
+        "mode": "payment",
+    }
+    objeto.update(campos)
+    evento = {
+        "id": id or f"evt_test_{uuid.uuid4().hex[:16]}",
+        "object": "event",
+        "api_version": "2026-12-16.endive",
+        "created": 1_700_000_000,
+        "livemode": livemode,
+        "type": tipo,
+        "data": {"object": objeto},
+    }
+    return json.dumps(evento).encode()
+
+
+def cliente_pagos(database_url: str, pasarela: PasarelaSimulada, **ajustes) -> TestClient:
+    """Cliente con los pagos activos y configurados, y el doble en lugar de Stripe."""
+    from pydantic import SecretStr
+
+    from app.pagos import obtener_pasarela
+
+    ajustes.setdefault("pagos_activos", "si")
+    ajustes.setdefault("stripe_secret_key", SecretStr(CLAVE_PRUEBAS))
+    ajustes.setdefault("stripe_webhook_secret", SecretStr(SECRETO_AVISOS_PRUEBAS))
+    cliente = crear_cliente(database_url, **ajustes)
+    cliente.app.dependency_overrides[obtener_pasarela] = lambda: pasarela
+    return cliente
+
+
+def preparar_rutas(cliente: TestClient, metodo: str, ruta: str, esperado: int, **kw) -> None:
+    """Una petición sin efectos por la misma ruta, antes de lanzar peticiones a la vez.
+
+    FastAPI prepara cada router incluido en la primera petición que lo recorre. Los routers son
+    del módulo y los comparten todas las aplicaciones de las pruebas, así que varias aplicaciones
+    nuevas con su primera petición a la vez preparan en paralelo los mismos adaptadores de
+    Pydantic, que entonces avisan a veces sin motivo (`UnsupportedFieldAttributeWarning`). En
+    producción hay una sola aplicación y cada router lo prepara una vez, con su cerrojo.
+    """
+    assert cliente.request(metodo, ruta, **kw).status_code == esperado
+
+
+def plan_con_precio(
+    database_url: str,
+    codigo: str = "base",
+    importe: int = 2000,
+    price: str | None = None,
+) -> str:
+    """Fija el importe y el precio único de un plan por SQL y devuelve el precio."""
+    precio = price or f"price_pruebas{codigo}"
+    consultar(
+        database_url,
+        "UPDATE planes_socio SET importe_centimos = :i, stripe_price_unico = :p WHERE codigo = :c",
+        i=importe,
+        p=precio,
+        c=codigo,
+    )
+    return precio
+
+
+def pago_pendiente(
+    database_url: str,
+    cuenta_id: int,
+    *,
+    plan: str = "base",
+    con_sesion: bool = True,
+    estado: str = "pendiente",
+    finalidad: str = "cuota_alta",
+    importe: int = 2000,
+    **kw,
+) -> tuple[int, str | None]:
+    """Inserta un pago de cuota por SQL y devuelve su id y su sesión (`cs_…`) si la tiene."""
+    sesion = f"cs_test_sembrado_{uuid.uuid4().hex[:12]}" if con_sesion else None
+    columnas = {
+        "cuenta_id": cuenta_id,
+        "finalidad": finalidad,
+        "renovacion": "manual",
+        "importe_centimos": importe,
+        "estado": estado,
+        "modo_real": False,
+        "stripe_price_id": f"price_pruebas{plan}",
+        "stripe_checkout_id": sesion,
+        "checkout_url": f"https://checkout.stripe.com/c/pay/{sesion}" if sesion else None,
+        "clave_idempotencia": f"pago-{uuid.uuid4().hex}",
+        **kw,
+    }
+    nombres = ", ".join(columnas)
+    valores = ", ".join(f":{c}" for c in columnas)
+    [(pago_id,)] = consultar(
+        database_url,
+        f"INSERT INTO pagos (plan_id, {nombres}) "
+        f"SELECT id, {valores} FROM planes_socio WHERE codigo = :plan RETURNING id",
+        plan=plan,
+        **columnas,
+    )
+    return pago_id, sesion

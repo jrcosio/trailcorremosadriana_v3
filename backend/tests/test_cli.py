@@ -126,3 +126,31 @@ def test_ejecutable_como_modulo(base_migrada):
     assert r.returncode == 0, r.stderr
     assert PASSWORD not in r.stdout + r.stderr
     assert consultar(base_migrada, "SELECT usuario FROM administradores")[0][0] == "operador"
+
+
+# ── Feature 015 · US6: `revisar-pagos` (T069, research R12) ───────────────────────────────
+
+
+def test_revisar_pagos_tiene_ayuda_y_rechaza_una_antiguedad_no_valida(capsys):
+    with pytest.raises(SystemExit) as salida:
+        cli.main(["revisar-pagos", "--help"])
+    assert salida.value.code == 0
+    assert "--horas" in capsys.readouterr().out
+    for valor in ("-1", "721", "muchas"):
+        with pytest.raises(SystemExit) as salida:
+            cli.main(["revisar-pagos", "--horas", valor])
+        assert salida.value.code == 2
+
+
+def test_revisar_pagos_sin_credenciales_lo_dice_y_no_toca_nada(base_migrada, monkeypatch):
+    from app.core.config import get_settings
+
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "")
+    monkeypatch.setenv("STRIPE_WEBHOOK_SECRET", "")
+    get_settings.cache_clear()
+    try:
+        codigo, texto = ejecutar(base_migrada, "revisar-pagos", "--horas", "0")
+    finally:
+        get_settings.cache_clear()
+    assert (codigo, texto) == (1, "Los pagos no están configurados.\n")
+    assert consultar(base_migrada, "SELECT count(*) FROM procesos")[0][0] == 0

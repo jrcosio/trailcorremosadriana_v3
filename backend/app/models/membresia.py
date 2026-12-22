@@ -161,8 +161,11 @@ class Anualidad(Base):
     registrada_por: Mapped[int | None] = mapped_column(
         ForeignKey("administradores.id", ondelete="SET NULL")
     )
-    # Único: un pago no origina dos anualidades (FR-008). La FK a `pagos` llega con la 015.
-    pago_id: Mapped[int | None] = mapped_column(BigInteger, unique=True)
+    # Único: un pago no origina dos anualidades (FR-008). Feature 015: clave ajena a `pagos`
+    # (data-model `fk_anualidades_pago_id_pagos`, FR-026).
+    pago_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("pagos.id", ondelete="RESTRICT"), unique=True
+    )
     revocada_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     motivo_revocacion: Mapped[str | None] = mapped_column(String(500))
     revocada_por: Mapped[int | None] = mapped_column(

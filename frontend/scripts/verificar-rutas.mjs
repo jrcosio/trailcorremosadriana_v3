@@ -7,6 +7,8 @@
 // noindex, no-referrer y no-store; cualquier otra `/verificar*`, 404) y las rutas nuevas de la API.
 // El verificador cuenta cada «no activo» en `limites_login`: al terminar se borran las claves que
 // haya abierto la pasada.
+// Feature 015 (T021): Mi membresía, Mis pagos y el resultado del pago, también con `?pago=…` y
+// `&cancelado=1` (privadas: sin sesión piden acceso); cualquier otra ruta bajo ellas, 404 real.
 // Uso: node scripts/verificar-rutas.mjs [url-base]
 import { fallo, limpiezaDeLimites, navegador, ok } from './comun.mjs';
 
@@ -15,7 +17,7 @@ const base = process.argv[2] ?? 'http://localhost:8080';
 const pantallasActivas = (await fetch(base + '/pantallas')).status === 200;
 const areaActiva = (await fetch(base + '/api/area/sesion')).status === 200;
 const NO_ENCONTRADA = 'Este sendero no está en el mapa.';
-const ADMIN = ['/area-penasagra', '/area-penasagra/socios', '/area-penasagra/cuentas', '/area-penasagra/planes', '/area-penasagra/auditoria', '', '/noticias', '/noticias/nuevo', '/noticias/proxima-edicion', '/clasificaciones', '/clasificaciones/nuevo', '/galeria', '/galeria/nuevo', '/galeria/edicion-2026', '/recorridos', '/recorridos/nuevo', '/recorridos/trail-27k', '/patrocinadores', '/patrocinadores/nuevo', '/colaboradores', '/colaboradores/nuevo', '/inscripciones', '/evento', '/reglamento', '/ajustes'];
+const ADMIN = ['/area-penasagra', '/area-penasagra/socios', '/area-penasagra/cuentas', '/area-penasagra/pagos', '/area-penasagra/incidencias', '/area-penasagra/planes', '/area-penasagra/auditoria', '', '/noticias', '/noticias/nuevo', '/noticias/proxima-edicion', '/clasificaciones', '/clasificaciones/nuevo', '/galeria', '/galeria/nuevo', '/galeria/edicion-2026', '/recorridos', '/recorridos/nuevo', '/recorridos/trail-27k', '/patrocinadores', '/patrocinadores/nuevo', '/colaboradores', '/colaboradores/nuevo', '/inscripciones', '/evento', '/reglamento', '/ajustes'];
 // [ruta, texto que debe aparecer]
 const RUTAS = [
   ['/', 'PEÑASAGRA'],
@@ -73,8 +75,12 @@ const AREA = [
   ['/area-penasagra/recuperar', 'Recuperar la contraseña'],
   ['/area-penasagra/perfil', 'Acceder'],
   ['/area-penasagra/invitacion', 'Activa tu cuenta'],
+  ['/area-penasagra/membresia', 'Acceder'],
+  ['/area-penasagra/pagos', 'Acceder'],
+  ['/area-penasagra/pagos/resultado', 'Acceder'],
+  ['/area-penasagra/pagos/resultado?pago=1&cancelado=1', 'Acceder'],
 ];
-const AREA_404 = ['/area-penasagra/xyz', '/area-penasagra/index.html', '/area-penasagra/acceso/otra'];
+const AREA_404 = ['/area-penasagra/xyz', '/area-penasagra/index.html', '/area-penasagra/acceso/otra', '/area-penasagra/pagos/otra-cosa', '/area-penasagra/membresia/algo', '/area-penasagra/pagos/resultado/otra'];
 const SEGURIDAD = ['content-security-policy', 'strict-transport-security', 'x-content-type-options', 'x-frame-options'];
 const titulo = () => page.evaluate(() => document.querySelector('main h1')?.textContent?.trim() ?? '');
 for (const [ruta, previsto] of [...AREA, ...AREA_404.map((r) => [r, null])]) {
@@ -125,6 +131,10 @@ for (const ruta of [`/verificar/${DESCONOCIDO}`, ...VERIFICAR_404]) {
   else ok(`${ruta.replace(DESCONOCIDO, '<43>')} → ${admitida ? '«Membresía no activa», noindex, no-referrer y no-store, sin cabecera ni pie' : '404 «no encontrada» con cabeceras de seguridad y no-referrer'}`);
   comprobadas++;
 }
+// Feature 015 · T056 (punto de control del MVP): Mi membresía, el resultado de un pago, el
+// inicio del pago (sin Origin ni CSRF, 403) y el aviso de Stripe sin firma: 503 sin
+// configuración o 400 con ella, nunca 2xx. Con el área apagada, todas en 404.
+// US6: anular un pago sin Origin ni CSRF también da 403, antes de mirar la sesión.
 const API_AREA = {
   '/api/area/sesion': 200,
   '/api/admin/area/resumen': 401,
@@ -132,12 +142,26 @@ const API_AREA = {
   [`/api/area/verificar/${DESCONOCIDO}`]: 200,
   '/api/admin/area/socios': 401,
   '/api/admin/area/planes': 401,
+  '/api/area/yo/membresia': 401,
+  '/api/area/yo/pagos': 401,
+  '/api/area/yo/pagos/1': 401,
+  'POST /api/area/yo/checkout': 403,
+  'POST /api/area/yo/pagos/1/anular': 403,
+  'POST /api/stripe/webhook': [400, 503],
+  // Feature 015 · US7: el panel de pagos e incidencias pide la sesión del panel (y Origin al escribir).
+  '/api/admin/area/pagos': 401,
+  '/api/admin/area/pagos/1': 401,
+  '/api/admin/area/pagos/exportar': 401,
+  '/api/admin/area/incidencias': 401,
+  'POST /api/admin/area/incidencias/1/resolver': 403,
 };
-for (const [ruta, encendida] of Object.entries(API_AREA)) {
-  const estado = (await fetch(base + ruta)).status;
-  const esperado = areaActiva ? encendida : 404;
-  if (estado !== esperado) fallo(`${ruta}: HTTP ${estado} (esperado ${esperado})`);
-  else ok(`${ruta.replace(DESCONOCIDO, '<43>')} → ${estado}`);
+for (const [clave, encendida] of Object.entries(API_AREA)) {
+  const [metodo, ruta] = clave.includes(' ') ? clave.split(' ') : ['GET', clave];
+  const opciones = metodo === 'POST' ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' } : {};
+  const estado = (await fetch(base + ruta, opciones)).status;
+  const esperados = areaActiva ? [encendida].flat() : [404];
+  if (!esperados.includes(estado)) fallo(`${clave}: HTTP ${estado} (esperado ${esperados.join(' o ')})`);
+  else ok(`${clave.replace(DESCONOCIDO, '<43>')} → ${estado}`);
   comprobadas++;
 }
 await browser.close();

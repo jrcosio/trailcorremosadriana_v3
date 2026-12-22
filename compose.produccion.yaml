@@ -27,6 +27,10 @@ services:
   # SMTP_HOST, CORREO_REMITENTE y CONDICIONES_VERSION (validación de la configuración).
   # Feature 014: tampoco sin CARNET_SECRETO de 32 caracteres o más (`openssl rand -hex 32`). No se
   # cambia salvo compromiso: cambiarla invalida todos los QR emitidos (research R21).
+  # Feature 015: PAGOS_ACTIVOS, STRIPE_SECRET_KEY y STRIPE_WEBHOOK_SECRET llegan solo a `api`
+  # (compose.yaml). Con AREA_ACTIVA=si y PAGOS_ACTIVOS=si, la API no arranca sin una clave
+  # secreta o restringida (sk_… o rk_…; mejor rk_ con los permisos mínimos) y sin el secreto del
+  # webhook (whsec_…), que se obtiene al dar de alta el destino en Stripe (docs/operacion.md).
   worker:
     environment:
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}

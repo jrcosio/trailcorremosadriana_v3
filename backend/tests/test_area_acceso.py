@@ -100,6 +100,7 @@ def test_una_cuenta_sin_verificar_entra_y_yo_lo_dice(base_migrada):
         "renovacion": None,
         "vigente_hasta": None,
         "caducada_en": None,
+        "pago_abierto_id": None,
     }
     assert yo["correo"] == CORREO_CUENTA
     assert "hash_password" not in str(yo) and "token" not in str(yo)

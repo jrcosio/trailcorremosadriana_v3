@@ -140,6 +140,8 @@ def test_la_primera_alta_manual_crea_el_socio_0001_su_carnet_y_doce_meses(base, 
         "revocada_en": None,
         "motivo_revocacion": None,
         "revocada_por": None,
+        # Feature 015 · US7.9: campo aditivo; una anualidad manual no tiene pago de Stripe.
+        "pago_id": None,
     }
     # Un carnet vigente con solo la huella del token; el contador queda en 1.
     assert consultar(base, "SELECT count(*) FROM carnets WHERE revocado_en IS NULL")[0][0] == 1
@@ -972,7 +974,8 @@ def test_el_resumen_conserva_lo_de_la_013_y_anade_los_socios(base, admin):
     r = admin.get(RESUMEN)
     assert r.status_code == 200, r.text
     cuerpo = r.json()
-    assert set(cuerpo) == {"cuentas", "correos", "worker", "socios"}
+    # Feature 015 · US7 (FR-046): el bloque `cuotas` es aditivo (test_admin_pagos.py).
+    assert set(cuerpo) == {"cuentas", "correos", "worker", "socios", "cuotas"}
     assert cuerpo["cuentas"]["total"] == 1
     assert set(cuerpo["socios"]) == {*INDICADORES, "periodo", "altas"}
     assert set(cuerpo["socios"]["altas"]) == {"stripe", "manual", "cortesia"}

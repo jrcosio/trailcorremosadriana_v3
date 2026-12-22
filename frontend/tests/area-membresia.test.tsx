@@ -79,9 +79,10 @@ describe('fechas peninsulares (Europe/Madrid)', () => {
 });
 
 describe('panel: secciones del Área Peñasagra (feature 014)', () => {
-  it('orden Resumen, Socios, Cuentas, Planes y Auditoría', () => {
-    expect(SECCIONES_AREA.map((s) => s.menu)).toEqual(['Resumen', 'Socios', 'Cuentas', 'Planes', 'Auditoría']);
-    expect(CON_FICHA).toEqual(['socios', 'cuentas', 'planes']);
+  it('Socios y Planes en su sitio (la 015 añade Cuotas y pagos e Incidencias entre Cuentas y Planes)', () => {
+    const menus = SECCIONES_AREA.map((s) => s.menu).filter((m) => !['Cuotas y pagos', 'Incidencias'].includes(m));
+    expect(menus).toEqual(['Resumen', 'Socios', 'Cuentas', 'Planes', 'Auditoría']);
+    expect(CON_FICHA.filter((r) => r !== 'pagos')).toEqual(['socios', 'cuentas', 'planes']);
     expect(seccionArea('socios')?.titulo).toBe('Socios');
     expect(seccionArea('planes')?.titulo).toBe('Planes');
   });
@@ -281,6 +282,8 @@ const anualidad = (cambios: Partial<AnualidadPanel> = {}): AnualidadPanel => ({
   revocada_en: null,
   motivo_revocacion: null,
   revocada_por: null,
+  // Feature 015 · US7.9: campo aditivo; nulo en las anualidades que no vienen de un pago.
+  pago_id: null,
   ...cambios,
 });
 
@@ -371,10 +374,10 @@ const CON_IMPORTE: PlanArea = {
   nombre: 'Colaborador',
   descripcion: 'Descripción de prueba.',
   importe_centimos: 3000,
-  motivo_no_contratable: 'El pago en línea aún no está disponible.',
+  motivo_no_contratable: 'El alta en línea está temporalmente indisponible.',
 };
 
-const MEMBRESIA: Membresia = { estado: 'sin_membresia', numero: null, plan: null, renovacion: null, vigente_hasta: null, caducada_en: null };
+const MEMBRESIA: Membresia = { estado: 'sin_membresia', numero: null, plan: null, renovacion: null, vigente_hasta: null, caducada_en: null, pago_abierto_id: null };
 
 /** Texto visible del marcado, sin etiquetas. */
 const texto = (html: string) => html.replace(/<[^>]+>/g, '');
@@ -457,7 +460,7 @@ describe('Inicio según la membresía (US2, FR-022)', () => {
     const html = renderToStaticMarkup(<HazteSocio planes={{ tipo: 'ok', datos: { planes: [SIN_IMPORTE, CON_IMPORTE] } }} />);
     expect(texto(html)).toContain('30,00\u00a0€');
     expect(texto(html)).toContain('Descripción de prueba.');
-    expect(texto(html)).toContain('El pago en línea aún no está disponible.');
+    expect(texto(html)).toContain('El alta en línea está temporalmente indisponible.');
     expect(html.indexOf('Base')).toBeLessThan(html.indexOf('Colaborador'));
   });
 
@@ -615,6 +618,9 @@ const TODOS: FiltrosSocios = {
   vence_desde: '2027-02-28',
   vence_hasta: '2028-02-29',
   caducan_en_dias: '30',
+  // Feature 015 · US7.8: filtro del resumen (anualidades registradas por administración).
+  admin_desde: '2026-11-22',
+  admin_hasta: '2026-12-21',
   desplazamiento: 50,
 };
 
@@ -927,7 +933,7 @@ const plan = (cambios: Partial<PlanPanel> = {}): PlanPanel => ({
 
 describe('US7: lista de planes', () => {
   it('dos tarjetas, sin «Nuevo plan» ni importes inventados', () => {
-    const colaborador = plan({ id: 2, codigo: 'colaborador', nombre: 'Colaborador', importe_centimos: 3000, visible: false, motivo_no_contratable: 'El pago en línea aún no está disponible.' });
+    const colaborador = plan({ id: 2, codigo: 'colaborador', nombre: 'Colaborador', importe_centimos: 3000, visible: false, motivo_no_contratable: 'El alta en línea está temporalmente indisponible.' });
     const html = renderToStaticMarkup(<VistaPlanes planes={[plan(), colaborador]} />);
     const t = texto(html);
     expect(t).not.toContain('Nuevo plan');
@@ -938,7 +944,7 @@ describe('US7: lista de planes', () => {
     expect(t).toContain('Visible en el área');
     expect(t).toContain('Oculto en el área');
     expect(t).toContain('Contratación en línea');
-    expect(t).toContain('El pago en línea aún no está disponible.');
+    expect(t).toContain('El alta en línea está temporalmente indisponible.');
     // Sin importe, la contratación no repite «Importe pendiente de aprobación».
     expect(t).toContain('No disponible: falta el importe.');
     expect(t.match(/Importe pendiente de aprobación/g)?.length).toBe(1);
@@ -978,16 +984,18 @@ describe('US7: editor del plan', () => {
     expect(html).toContain('<label for="plan-importe">Importe anual en euros</label>');
   });
 
-  it('renovación automática y referencias de precio desactivadas con la nota', () => {
+  it('renovación automática y precio recurrente desactivados con la nota', () => {
+    // Feature 015 · US9 (R14): el precio único ya se edita; el recurrente llega con la 016.
     const html = vista(plan({ stripe_price_unico: 'price_123' }));
-    expect(html).toMatch(/<input id="plan-precio-unico" disabled=""[^>]* value="price_123"/);
+    expect(html).toMatch(/<input id="plan-precio-unico"[^>]* value="price_123"/);
+    expect(html).not.toMatch(/<input id="plan-precio-unico" disabled/);
     expect(html).toMatch(/<input id="plan-precio-recurrente" disabled=""[^>]* value=""/);
     expect(html).toMatch(/<input type="checkbox" role="switch" disabled=""/);
     expect(texto(html)).toContain('Renovación automática');
     expect(texto(html)).toContain(NOTA_PAGO_EN_LINEA);
-    expect(NOTA_PAGO_EN_LINEA).toContain('Llegan con el pago en línea');
-    // Lo editable: nombre, importe, descripción, visibilidad y renovación manual.
-    expect((html.match(/disabled=""/g) ?? []).length).toBe(3);
+    expect(NOTA_PAGO_EN_LINEA).toContain('llegan con la renovación automática');
+    // Lo editable: nombre, importe, descripción, precio único, visibilidad y renovación manual.
+    expect((html.match(/disabled=""/g) ?? []).length).toBe(2);
     expect(texto(html)).toContain('Visible en el área');
     expect(texto(html)).toContain('Renovación manual disponible');
   });
@@ -1006,8 +1014,8 @@ describe('US7: editor del plan', () => {
   });
 
   it('envía céntimos, textos recortados y la versión leída', () => {
-    const f: FormularioPlan = { nombre: '  Base anual ', descripcion: ' Cuota. ', importe: '12,5', visible: false, renovacion_manual: true };
-    expect(cuerpoPlan(f, 3)).toEqual({ nombre: 'Base anual', descripcion: 'Cuota.', importe_centimos: 1250, visible: false, renovacion_manual: true, version: 3 });
+    const f: FormularioPlan = { nombre: '  Base anual ', descripcion: ' Cuota. ', importe: '12,5', precio: '', visible: false, renovacion_manual: true };
+    expect(cuerpoPlan(f, 3)).toEqual({ nombre: 'Base anual', descripcion: 'Cuota.', importe_centimos: 1250, stripe_price_unico: null, visible: false, renovacion_manual: true, version: 3 });
     expect(cuerpoPlan({ ...f, importe: '  ' }, 3).importe_centimos).toBeNull();
   });
 
@@ -1189,6 +1197,16 @@ const RESUMEN: ResumenArea = {
       manual: indicador(6, { origen_alta: 'manual', ...PERIODO }),
       cortesia: indicador(2, { origen_alta: 'cortesia', ...PERIODO }),
     },
+  },
+  // Feature 015 · US7.8: bloque de cuotas (se prueba en area-pagos.test.tsx).
+  cuotas: {
+    cobradas: { total: 0, importe_centimos: 0, filtro: {}, listado: 'pagos' },
+    reembolsado_centimos: 0,
+    neto_centimos: 0,
+    por_administracion: { total: 0, importe_centimos: 0, filtro: {}, listado: 'socios' },
+    pendientes: { total: 0, filtro: {}, listado: 'pagos' },
+    incidencias_abiertas: { total: 0, filtro: {}, listado: 'incidencias' },
+    estado_pagos: 'desactivados',
   },
 };
 

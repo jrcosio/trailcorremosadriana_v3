@@ -34,6 +34,7 @@ from sqlalchemy.orm import Session, aliased
 
 from app.models import Anualidad, Cuenta, PlanSocio, Socio
 from app.models.membresia import MEDIOS, ORIGENES
+from app.models.pagos import ESTADOS_ABIERTOS, FINALIDADES_CUOTA, Pago
 from app.services import auditoria
 from app.services.errores import Conflicto, NoEncontrado
 from app.services.fechas import MADRID, a_iso
@@ -166,12 +167,35 @@ def socio_de_cuenta(db: Session, cuenta_id: int, bloquear: bool = False) -> Soci
     return db.scalar(consulta.with_for_update() if bloquear else consulta)
 
 
+def pago_de_cuota_abierto(db: Session, cuenta_id: int) -> int | None:
+    """El pago de cuota abierto de la cuenta (pendiente o procesando con sesión de Stripe).
+
+    Feature 015 (data-model «Valores derivados», FR-030). Devuelve su identificador, que el
+    inicio usa para «Consultar el estado» (US3). Un pago sin sesión (Stripe falló al crearla) no
+    cuenta: la persona aún no ha podido pagar nada. Como mucho hay uno (`uq_pagos_cuota_abierta`).
+    """
+    return db.scalar(
+        select(Pago.id).where(
+            Pago.cuenta_id == cuenta_id,
+            Pago.estado.in_(ESTADOS_ABIERTOS),
+            Pago.finalidad.in_(FINALIDADES_CUOTA),
+            Pago.stripe_checkout_id.is_not(None),
+        )
+    )
+
+
 def estado(db: Session, cuenta_id: int, ahora: datetime | None = None) -> EstadoMembresia:
-    """Estado de la membresía de una cuenta en `ahora` (por defecto, este instante)."""
+    """Estado de la membresía de una cuenta en `ahora` (por defecto, este instante).
+
+    `pendiente` (feature 015, research R9 y FR-060): sin fila en `socios` y con un pago de cuota
+    abierto. Quien ya fue socio conserva `activa` o `caducada` mientras paga la renovación, y
+    `estados_sql` no cambia: recorre `socios`, donde una cuenta pendiente aún no está.
+    """
     ahora = ahora or ahora_utc()
     socio = socio_de_cuenta(db, cuenta_id)
     if socio is None:
-        return EstadoMembresia("sin_membresia")
+        pendiente = pago_de_cuota_abierto(db, cuenta_id) is not None
+        return EstadoMembresia("pendiente" if pendiente else "sin_membresia")
     return calcular(socio, anualidades_de(db, socio.id), planes_por_id(db), ahora)
 
 
@@ -562,6 +586,10 @@ class FiltrosSocios:
     vence_desde: date | None = None
     vence_hasta: date | None = None
     caducan_en_dias: int | None = None
+    # Feature 015 · US7 (research R16): socios con alguna anualidad manual o de cortesía
+    # registrada en el periodo; lo usa el indicador «Por administración» del resumen.
+    admin_desde: date | None = None
+    admin_hasta: date | None = None
 
     def comprobar(self) -> None:
         """Un intervalo al revés no tiene sentido: 400 nombrando el campo final."""
@@ -569,6 +597,8 @@ class FiltrosSocios:
             raise DatoInvalido(_revisa("alta hasta"))
         if self.vence_desde and self.vence_hasta and self.vence_desde > self.vence_hasta:
             raise DatoInvalido(_revisa("vencimiento hasta"))
+        if self.admin_desde and self.admin_hasta and self.admin_desde > self.admin_hasta:
+            raise DatoInvalido(_revisa("registradas por la administración hasta"))
 
 
 def _texto_busqueda() -> ColumnElement[str]:
@@ -623,7 +653,45 @@ def _condiciones(sub, filtros: FiltrosSocios, ahora: datetime) -> list[ColumnEle
         limite = ahora + timedelta(days=filtros.caducan_en_dias)
         condiciones.append(sub.c.estado == "activa")
         condiciones.append(sub.c.vencimiento <= limite)
+    if filtros.admin_desde or filtros.admin_hasta:
+        registradas = _registradas_por_administracion(filtros.admin_desde, filtros.admin_hasta)
+        condiciones.append(exists().where(Anualidad.socio_id == sub.c.id, *registradas))
     return condiciones
+
+
+def _registradas_por_administracion(
+    desde: date | None, hasta: date | None
+) -> list[ColumnElement[bool]]:
+    """Anualidades manuales o de cortesía registradas en el periodo (día en Europe/Madrid).
+
+    Feature 015 · US7 (research R16). Una revocada no cuenta: se anuló por error.
+    """
+    condiciones = [Anualidad.origen.in_(("manual", "cortesia")), Anualidad.revocada_en.is_(None)]
+    if desde:
+        condiciones.append(_dia_madrid(Anualidad.creado_en) >= desde)
+    if hasta:
+        condiciones.append(_dia_madrid(Anualidad.creado_en) <= hasta)
+    return condiciones
+
+
+def resumen_administracion(
+    db: Session, desde: date, hasta: date, ahora: datetime | None = None
+) -> dict[str, Any]:
+    """Indicador «Por administración» del bloque de cuotas (feature 015 · US7, FR-046).
+
+    El total sale del mismo filtro que `GET /socios?admin_desde=…&admin_hasta=…`, así que el
+    enlace abre un listado con el mismo total (SC-007); el importe suma esas anualidades.
+    """
+    ahora = ahora or ahora_utc()
+    filtros = FiltrosSocios(admin_desde=desde, admin_hasta=hasta)
+    sub, condiciones = _socios_filtrados(filtros, ahora)
+    total = db.scalar(select(func.count()).select_from(sub).where(*condiciones)) or 0
+    importe = db.scalar(
+        select(func.coalesce(func.sum(Anualidad.importe_centimos), 0)).where(
+            *_registradas_por_administracion(desde, hasta)
+        )
+    )
+    return {"total": total, "importe_centimos": int(importe or 0), "filtro": parametros(filtros)}
 
 
 def listar_socios(

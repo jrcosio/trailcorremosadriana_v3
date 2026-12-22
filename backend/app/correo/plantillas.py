@@ -2,8 +2,9 @@
 
 Cada plantilla recibe los `datos` guardados en la cola (nombre, enlaces y fechas en ISO UTC) y
 devuelve el asunto y una lista de bloques. El HTML escapa todo lo que viene de los datos. Las
-fechas se muestran en hora peninsular. Ninguna plantilla incluye importes, cuotas ni textos
-legales.
+fechas se muestran en hora peninsular. Ninguna plantilla incluye textos legales; solo las de
+confirmación de la cuota (feature 015) llevan el importe cobrado, y nunca referencias de Stripe ni
+datos de la tarjeta.
 """
 
 from collections.abc import Callable
@@ -128,6 +129,52 @@ def _invitacion(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
     ]
 
 
+def fecha_corta(iso: str) -> str:
+    """'2027-12-21T10:00:00.000Z' → '21/12/2027' (en hora peninsular)."""
+    instante = datetime.fromisoformat(iso.replace("Z", "+00:00")).astimezone(MADRID)
+    return instante.strftime("%d/%m/%Y")
+
+
+def importe_en_euros(centimos: int) -> str:
+    """2000 → '20,00 €'; 1234500 → '12.345,00 €' (como `Intl.NumberFormat('es-ES')`)."""
+    euros, resto = divmod(int(centimos), 100)
+    entero = f"{euros:,}".replace(",", ".") if euros >= 10_000 else str(euros)
+    return f"{entero},{resto:02d} €"
+
+
+def _datos_cuota(d: dict[str, Any]) -> list[Bloque]:
+    """Lo común a las dos confirmaciones de la cuota (FR-025, research R19)."""
+    return [
+        f"Número de socio: {d['numero']}",
+        f"Modalidad: {d['modalidad']}",
+        f"Vigente hasta: {fecha_corta(d['hasta'])} (hora peninsular)",
+        f"Importe pagado: {importe_en_euros(d['importe_centimos'])}",
+        "Tu carnet de socio está en el Área Peñasagra:",
+        Enlace("Ver mi carnet", d["carnet"]),
+        "En Mis pagos tienes el detalle de este pago:",
+        Enlace("Ver mis pagos", d["pagos"]),
+    ]
+
+
+def _cuota_alta(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
+    """Feature 015 · US2: primer pago confirmado de la cuota."""
+    return "Ya eres socio de la Asociación Peñasagra", [
+        _saludo(d),
+        "Hemos recibido el pago de tu cuota anual: ya eres socio de la Asociación Peñasagra.",
+        *_datos_cuota(d),
+    ]
+
+
+def _cuota_renovacion(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
+    """Feature 015 · US2 y US4: pago confirmado de la renovación."""
+    return "Hemos renovado tu cuota", [
+        _saludo(d),
+        "Hemos recibido el pago de tu cuota anual y hemos renovado tu membresía de la "
+        "Asociación Peñasagra.",
+        *_datos_cuota(d),
+    ]
+
+
 def _prueba(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
     return "Correo de prueba del Trail Peñasagra", [
         "Hola:",
@@ -144,6 +191,8 @@ PLANTILLAS: dict[str, Plantilla] = {
     "aviso_cambio_correo": _aviso_cambio_correo,
     "password_cambiada": _password_cambiada,
     "invitacion": _invitacion,
+    "cuota_alta": _cuota_alta,
+    "cuota_renovacion": _cuota_renovacion,
     "prueba": _prueba,
 }
 

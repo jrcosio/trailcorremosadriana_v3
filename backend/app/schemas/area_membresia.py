@@ -12,6 +12,7 @@ from typing import Any, Literal
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
+from app.core.config import Settings
 from app.models import Anualidad, Carnet, Cuenta, PlanSocio
 from app.services import planes as servicio_planes
 from app.services.carnets import Verificacion
@@ -30,8 +31,12 @@ def _plan_resumen(plan: PlanResumen | PlanSocio | None) -> dict[str, str] | None
 # ── Área del corredor ──────────────────────────────────────────────────────────────────────
 
 
-def membresia_corredor(e: EstadoMembresia) -> dict[str, Any]:
-    """Campo `membresia` de `GET /api/area/yo` (esquema Membresia)."""
+def membresia_corredor(e: EstadoMembresia, pago_abierto_id: int | None = None) -> dict[str, Any]:
+    """Campo `membresia` de `GET /api/area/yo` (esquema Membresia).
+
+    Feature 015 · US3 (FR-030): `pago_abierto_id` es el pago de cuota sin terminar, también al
+    renovar, para que el inicio ofrezca «Consultar el estado».
+    """
     return {
         "estado": e.estado,
         "numero": e.numero,
@@ -39,12 +44,13 @@ def membresia_corredor(e: EstadoMembresia) -> dict[str, Any]:
         "renovacion": e.renovacion,
         "vigente_hasta": _fecha(e.vigente_hasta),
         "caducada_en": _fecha(e.caducada_en),
+        "pago_abierto_id": pago_abierto_id,
     }
 
 
-def plan_area(plan: PlanSocio) -> dict[str, Any]:
+def plan_area(plan: PlanSocio, ajustes: Settings) -> dict[str, Any]:
     """Modalidad para «Hazte socio» y «Renovar» (PlanArea): sin las referencias de precio."""
-    contratable, motivo = servicio_planes.contratable(plan)
+    contratable, motivo = servicio_planes.contratable(plan, ajustes)
     return {
         "codigo": plan.codigo,
         "nombre": plan.nombre,
@@ -113,9 +119,9 @@ class PlanCambioEntrada(BaseModel):
     """Editar un plan (US7, R14): los campos recibidos y la versión leída del editor.
 
     Estricto: el importe es un entero de céntimos (ni texto ni decimales) y las casillas,
-    booleanos. `codigo`, `moneda`, `renovacion_automatica` y `stripe_price_*` no se aceptan
-    (400 nombrando el campo): llegan con la 015 y la 016 (FR-038). Los límites de cada valor
-    los aplica `planes.actualizar`.
+    booleanos. `codigo`, `moneda`, `renovacion_automatica` y `stripe_price_recurrente` no se
+    aceptan (400 nombrando el campo): llegan con la 016 (FR-038). El precio de pago único sí,
+    desde la 015 (US9, research R14). Los límites de cada valor los aplica `planes`.
     """
 
     model_config = ConfigDict(extra="forbid", strict=True)
@@ -125,6 +131,7 @@ class PlanCambioEntrada(BaseModel):
     importe_centimos: int | None = None
     visible: bool | None = None
     renovacion_manual: bool | None = None
+    stripe_price_unico: str | None = Field(default=None, max_length=200)
     version: int = Field(ge=1)
 
     def cambios(self) -> dict[str, Any]:
@@ -190,6 +197,8 @@ def anualidad_panel(
         "revocada_en": _fecha(a.revocada_en),
         "motivo_revocacion": a.motivo_revocacion,
         "revocada_por": _nombre_admin(a.revocada_por, administradores),
+        # Feature 015 · US7.9: el pago de Stripe que la concedió, para «Ver pago».
+        "pago_id": a.pago_id,
     }
 
 
@@ -243,9 +252,9 @@ def socio_ficha(
     }
 
 
-def plan_panel(plan: PlanSocio) -> dict[str, Any]:
-    """Plan en el panel (PlanPanel), con las referencias de precio en solo lectura."""
-    contratable, motivo = servicio_planes.contratable(plan)
+def plan_panel(plan: PlanSocio, ajustes: Settings) -> dict[str, Any]:
+    """Plan en el panel (PlanPanel), con las referencias de precio."""
+    contratable, motivo = servicio_planes.contratable(plan, ajustes)
     return {
         "id": plan.id,
         "codigo": plan.codigo,

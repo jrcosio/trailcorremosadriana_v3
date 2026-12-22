@@ -7,13 +7,14 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import Site from '@/components/Site';
 import { mapClassification, parseCsv } from '@/lib/classifications';
 import { etiquetaSubida, informacionDe, invitacionVacia, nombreLista } from '@/lib/textosPanel';
-import { DESTINOS, TEXTOS } from '@/area/lib/textos';
+import { concepto, DESTINOS, ESTADOS_PAGO, TEXTOS } from '@/area/lib/textos';
 import { SECCIONES_AREA } from '@/components/admin/area/secciones';
 import { TEXTOS_VERIFICADOR, textoLimite } from '@/area/pantallas/Verificador';
+import { textoCondiciones, textoInicio } from '@/area/pantallas/Membresia';
 import { errorFiltros, SIN_FILTROS, textoExportar } from '@/components/admin/area/Socios';
 import { CONFLICTO_FICHA, EFECTO_REVOCAR_VIGENTE, TEXTOS_ACCION_SOCIO } from '@/components/admin/area/FichaSocio';
 import { NOTA_PLANES, textoContratacion, textoImporte } from '@/components/admin/area/Planes';
-import { CONFLICTO_PLAN, NOTA_PAGO_EN_LINEA, validarPlan } from '@/components/admin/area/EditorPlan';
+import { AYUDA_PRECIO_UNICO, CONFLICTO_PLAN, NOTA_PAGO_EN_LINEA, validarPlan } from '@/components/admin/area/EditorPlan';
 import { INVITACION_PENDIENTE, TEXTO_INVITAR, validarInvitar } from '@/components/admin/area/Cuentas';
 import { condicionesTexto, TEXTO_PENDIENTE, TEXTOS_ACCION } from '@/components/admin/area/FichaCuenta';
 import { validarPeriodo } from '@/components/admin/area/Resumen';
@@ -114,8 +115,10 @@ describe('Área Peñasagra: textos visibles (FR-049)', () => {
     textoContratacion({ contratable: false, importe_centimos: null, motivo_no_contratable: null }),
     NOTA_PAGO_EN_LINEA,
     CONFLICTO_PLAN,
-    ...Object.values(validarPlan({ nombre: '', descripcion: 'x'.repeat(1001), importe: '0', visible: true, renovacion_manual: true })),
-    ...Object.values(validarPlan({ nombre: 'Base', descripcion: '', importe: 'doce', visible: true, renovacion_manual: true })),
+    ...Object.values(validarPlan({ nombre: '', descripcion: 'x'.repeat(1001), importe: '0', precio: '', visible: true, renovacion_manual: true })),
+    ...Object.values(validarPlan({ nombre: 'Base', descripcion: '', importe: 'doce', precio: 'prod_1', visible: true, renovacion_manual: true })),
+    // Feature 015 · US9: el precio único del plan.
+    AYUDA_PRECIO_UNICO,
     // Feature 014 · US10: crear cuenta e invitar (los textos del área ya van en `TEXTOS`).
     TEXTO_INVITAR,
     INVITACION_PENDIENTE,
@@ -147,8 +150,22 @@ describe('Área Peñasagra: textos visibles (FR-049)', () => {
     'Esta anualidad ya no existe. La ficha se ha recargado con los datos actuales.',
     'La anualidad ya está revocada. La ficha se ha recargado con los datos actuales.',
     'Sin anualidad en vigor: la siguiente empieza el 21/12/2027, 11:32.',
+    // Feature 015 · base: estado de los pagos en palabras y concepto (data-model).
+    ...Object.values(ESTADOS_PAGO),
+    concepto('Base', 'cuota_alta'),
+    concepto('Colaborador', 'cuota_renovacion'),
+    // Feature 015 · US1: Mi membresía (los textos fijos van en `TEXTOS`).
+    textoInicio('2027-12-21T10:32:00.000Z'),
+    textoCondiciones({ version: '2027-01', aceptadas_en: '2027-01-10T09:00:00.000Z' }),
+    'Confirma tu correo para poder pagar la cuota.',
+    'Tu membresía está suspendida. Contacta con la asociación.',
+    'Ya tienes pagada la cuota hasta el 21/12/2028.',
+    'El alta en línea está temporalmente indisponible. La asociación puede registrar tu cuota a mano.',
+    'Tienes un pago sin terminar. Continúalo o anúlalo antes de empezar otro.',
+    'No se ha podido iniciar el pago. Inténtalo de nuevo.',
+    'Esta modalidad no está disponible.',
   ];
-  const SIN_TILDE = /\b(Area|area|Penasagra|PENASAGRA|contrasena|sesion|todavia|aqui|podras|proximamente|Proximamente|articulos|Articulos|asociacion|contratacion|publicacion|Auditoria|auditoria|accion|tambien|despues|membresia|Membresia|cortesia|Cortesia|numero|Numero|invitacion|Invitacion|renovacion|Renovacion|codigo|Codigo|caduco|Caduco)\b/;
+  const SIN_TILDE = /\b(Area|area|Penasagra|PENASAGRA|contrasena|sesion|todavia|aqui|podras|proximamente|Proximamente|articulos|Articulos|asociacion|contratacion|publicacion|Auditoria|auditoria|accion|tambien|despues|membresia|Membresia|cortesia|Cortesia|numero|Numero|invitacion|Invitacion|renovacion|Renovacion|codigo|Codigo|caduco|Caduco|revision|Revision)\b/;
 
   it.each(textos)('«%s»', (texto) => {
     expect(texto).not.toMatch(SIN_TILDE);
