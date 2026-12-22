@@ -194,8 +194,8 @@ Playwright con axe detrás de Caddy y **validación obligatoria con Stripe en mo
 
 ## Phase 14: Validación con Stripe en modo de pruebas (SC-010, obligatoria)
 
-- [ ] T064 Comprobar los permisos de la clave restringida del propietario sin mostrarla; si falta alguno, pedírselo
-- [ ] T065 Añadir a `frontend/scripts/verificar-area-renovacion.mjs` el nivel `--stripe` con relojes (los nueve pasos de `quickstart.md`) y ejecutarlo, con 0 cargos reales y los relojes borrados al final
+- [X] T064 Comprobar los permisos de la clave restringida del propietario sin mostrarla; si falta alguno, pedírselo
+- [X] T065 Añadir a `frontend/scripts/verificar-area-renovacion.mjs` el nivel `--stripe` con relojes (los nueve pasos de `quickstart.md`) y ejecutarlo, con 0 cargos reales y los relojes borrados al final
 
 ---
 
@@ -204,7 +204,7 @@ Playwright con axe detrás de Caddy y **validación obligatoria con Stripe en mo
 - [X] T066 [P] Documentar en `docs/operacion.md` los avisos nuevos del webhook, los permisos de la clave, la configuración del portal, los reintentos y `conciliar-pagos`; y actualizar `docs/desarrollo.md`, `docs/arquitectura.md` y el mapa de pantallas
 - [X] T067 Revisión del código de la rama con `/code-review` y corrección de lo confirmado
 - [X] T068 `/speckit-converge` y cierre de lo que añada
-- [ ] T069 Cierre: retirar `verificacion016`, comprobar que la base local queda como estaba, seguimiento final y merge `--no-ff` a `main`, sin push
+- [X] T069 Cierre: retirar `verificacion016`, comprobar que la base local queda como estaba, seguimiento final y merge `--no-ff` a `main`, sin push
 
 ---
 

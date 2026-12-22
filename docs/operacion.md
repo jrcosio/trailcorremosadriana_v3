@@ -505,15 +505,16 @@ Lo que usa la web, y nada más:
 | Customers | Escritura | Crear el cliente de Stripe de la cuenta (solo con su número interno) |
 | Checkout Sessions | Escritura | Crear, consultar y cerrar la página de pago |
 | Prices | Lectura | Comprobar el precio al guardar el plan |
-| PaymentIntents y Charges | Lectura | Leer el cobro: la página del recibo, lo reembolsado y las disputas |
+| Payment Intents, y Charges and Refunds | Lectura | Leer el cobro: la página del recibo, lo reembolsado y las disputas |
 | Subscriptions | Escritura | Consultar la renovación automática, detenerla, reanudarla y cancelarla (016) |
 | Invoices | Escritura | Leer las facturas anuales y anular la que quede abierta al cancelar (016) |
-| Disputes | Lectura | Saber cómo va una disputa (016) |
-| Customer portal | Escritura | Abrir la gestión del método de pago de cada persona (016) |
+| Payment Disputes | Lectura | Saber cómo va una disputa (016) |
+| Customer Portal | Escritura | Abrir la gestión del método de pago de cada persona (016) |
 
-La lista se confirma en la validación con Stripe en modo de pruebas (research R24): si falta un
-permiso, el panel lo dice al guardar el precio («Stripe ha rechazado la comprobación del precio.
-Revisa la clave.») o el pago no se puede iniciar.
+La lista está confirmada en la validación con Stripe en modo de pruebas (2026-12-22): son nueve
+permisos, cuatro de lectura y cinco de escritura. Si falta uno, el panel lo dice al guardar el
+precio («Stripe ha rechazado la comprobación del precio. Revisa la clave.») o el pago no se puede
+iniciar. «Resincronizar» en la ficha de un socio falla si faltan los de la 016.
 
 **Alta del webhook** (Desarrolladores → Webhooks → Añadir endpoint):
 
