@@ -35,15 +35,13 @@ class CambioRenovacion(BaseModel):
 def renovacion_corredor(r: EstadoRenovacion) -> dict[str, Any]:
     """Esquema Renovacion: el bloque de Mi membresía, con solo las acciones que proceden."""
     s = r.suscripcion
-    # Con un cobro en marcha o fallido, el periodo de Stripe ya es el nuevo, aún sin pagar.
-    con_periodo = s is not None and r.estado in ("activa", "desactivada")
     return {
         "modo": r.modo,
         "estado": r.estado,
         "plan": _plan(r.plan),
         "importe_centimos": s.importe_centimos if s else None,
         "proximo_cargo_en": _fecha(r.proximo_cargo_en),
-        "periodo_fin": _fecha(s.periodo_fin) if s and con_periodo else None,
+        "periodo_fin": _fecha(r.periodo_fin),
         "proximo_intento_en": (
             _fecha(s.proximo_intento_en) if s and r.estado == "cobro_fallido" else None
         ),
@@ -69,7 +67,7 @@ def suscripcion_panel(r: ResumenPanel | None) -> dict[str, Any] | None:
         "aceptada_en": _fecha(r.aceptacion.aceptada_en if r.aceptacion else s.creado_en),
         "condiciones_version": r.aceptacion.condiciones_version if r.aceptacion else None,
         "proximo_cargo_en": _fecha(r.proximo_cargo_en),
-        "periodo_fin": _fecha(s.periodo_fin) if r.estado in ("activa", "desactivada") else None,
+        "periodo_fin": _fecha(r.periodo_fin),
         "motivo_texto": motivo_panel(s.motivo_fin),
         "desactivada_en": _fecha(s.desactivada_en),
         "cancelacion_pendiente": r.cancelacion_pendiente,

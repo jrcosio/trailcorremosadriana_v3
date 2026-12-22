@@ -505,7 +505,7 @@ siguen y que quien procede ha recibido su correo.
   un límite de 20 operaciones por hora entre cambios de la renovación y aperturas del portal (429).
 - **FR-024**: Lo que desactivó la propia persona MUST poder deshacerse hasta una hora antes del fin del
   periodo, con una aceptación nueva y sin cobro inmediato, si el importe sigue siendo el del plan y no hay otra
-  anualidad pagada por delante. En los demás casos MUST contratarse de nuevo.
+  anualidad pagada por delante ni un pago a medias. En los demás casos MUST contratarse de nuevo.
 - **FR-025**: El portal MUST abrirse solo para el cliente de Stripe de la cuenta en sesión y volver a Mi
   membresía. El servidor MUST comprobar la configuración del portal y no abrirlo si permite cambiar de
   plan, de cantidad, pausar o cancelar al instante. MUST estar disponible también con la membresía

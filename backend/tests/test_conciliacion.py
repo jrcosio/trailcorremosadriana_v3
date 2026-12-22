@@ -245,3 +245,33 @@ def test_la_orden_da_un_resumen_sin_datos_personales(caso: Caso, monkeypatch, ca
     caso.pasarela.fallar("cobros_con_cambios", PasarelaCaida("sin respuesta"))
     assert cli.main(["conciliar-pagos", "--horas", "1"]) == 1
     assert "Errores: 1" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("donde", ["obtener_sesion", "cancelar_suscripcion"])
+def test_un_error_inesperado_tampoco_impide_lo_demas(caso: Caso, donde):
+    """No solo los de Stripe: un dato raro o la base no paran la conciliación (FR-050)."""
+    sus = caso.activar(ahora=datetime.now(UTC) - timedelta(days=367))
+    intento = caso.pagos()[0]["stripe_payment_intent_id"]
+    caso.pasarela.reembolsar(intento, 500)
+    if donde == "obtener_sesion":
+        consultar(
+            caso.base,
+            "UPDATE suscripciones SET situacion = 'terminada', "
+            "motivo_fin = 'persona', desactivada_en = now()",
+        )
+        caso.post(CHECKOUT, **MANUAL)
+        _envejecer(caso)
+    else:
+        consultar(
+            caso.base,
+            "UPDATE suscripciones SET situacion = 'terminada', "
+            "motivo_fin = 'suspension', desactivada_en = now(), cancelacion_pendiente = true",
+        )
+    # La cancelación se reintenta en la misma pasada, tras aplicar la devolución: falla las dos.
+    caso.pasarela.fallar(donde, KeyError("lines"), veces=1 if donde == "obtener_sesion" else 2)
+    r = _conciliar(caso)
+    assert (r.errores, r.cobros_cambiados) == (1, 1)
+    [p] = caso.filas("SELECT * FROM procesos WHERE nombre = 'conciliar-pagos'")
+    assert "1 operación" in p["ultimo_error"]
+    assert _conciliar(caso).errores == 0
+    assert donde == "obtener_sesion" or caso.pasarela.suscripciones[sus].cancelada

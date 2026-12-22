@@ -8,10 +8,13 @@ from tests.automatica import Caso
 from tests.conftest import (
     PASSWORD_CUENTA,
     cliente_pagos,
+    conceder,
     consultar,
     crear_admin,
     entrar,
+    entrar_cuenta,
     escribir,
+    escribir_cuenta,
 )
 
 BAJA = "/api/area/yo/baja"
@@ -316,3 +319,21 @@ def test_la_baja_con_una_cancelacion_pendiente_tambien_la_completa(caso: Caso, a
     assert caso.post(BAJA, password=PASSWORD_CUENTA).status_code == 503
     assert caso.post(BAJA, password=PASSWORD_CUENTA).status_code == 200
     assert caso.pasarela.suscripciones[sus].cancelada
+
+
+@pytest.mark.parametrize("con_stripe", [True, False])
+def test_la_baja_con_una_contratacion_que_no_llego_a_stripe(caso: Caso, con_stripe):
+    """Stripe falló al abrir la página: no hay ningún cargo que cancelar, aunque no haya claves."""
+    conceder(caso.base, caso.cuenta)
+    consultar(caso.base, "UPDATE anualidades SET fin = now() + interval '90 days'")
+    caso.pasarela.fallar("crear_sesion_suscripcion", PasarelaCaida("sin respuesta"))
+    assert caso.contratar().status_code == 503
+    s = caso.suscripcion()
+    assert (s["situacion"], s["stripe_checkout_id"]) == ("pendiente", None)
+    pasarela = caso.pasarela if con_stripe else None
+    with cliente_pagos(caso.base, pasarela, ip="203.0.113.83") as c:
+        assert entrar_cuenta(c).status_code == 200
+        r = escribir_cuenta(c, "POST", BAJA, json={"password": PASSWORD_CUENTA})
+    assert r.status_code == 200, r.text
+    assert caso.suscripcion()["situacion"] == "descartada"
+    assert caso.filas("SELECT estado FROM cuentas")[0]["estado"] == "baja"

@@ -201,8 +201,8 @@ Playwright con axe detrás de Caddy y **validación obligatoria con Stripe en mo
 
 ## Phase 15: Polish
 
-- [ ] T066 [P] Documentar en `docs/operacion.md` los avisos nuevos del webhook, los permisos de la clave, la configuración del portal, los reintentos y `conciliar-pagos`; y actualizar `docs/desarrollo.md`, `docs/arquitectura.md` y el mapa de pantallas
-- [ ] T067 Revisión del código de la rama con `/code-review` y corrección de lo confirmado
+- [X] T066 [P] Documentar en `docs/operacion.md` los avisos nuevos del webhook, los permisos de la clave, la configuración del portal, los reintentos y `conciliar-pagos`; y actualizar `docs/desarrollo.md`, `docs/arquitectura.md` y el mapa de pantallas
+- [X] T067 Revisión del código de la rama con `/code-review` y corrección de lo confirmado
 - [ ] T068 `/speckit-converge` y cierre de lo que añada
 - [ ] T069 Cierre: retirar `verificacion016`, comprobar que la base local queda como estaba, seguimiento final y merge `--no-ff` a `main`, sin push
 

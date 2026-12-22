@@ -813,6 +813,10 @@ def sincronizar_suscripcion(
     if estado.cancelada:
         ya_detenida = s.cancelar_al_final
         impago = estado.motivo_cancelacion == "payment_failed"
+        # Puede quedar una factura abierta que ya nadie tiene que pagar (FR-033).
+        con_factura = (
+            con_impago or impago or (not ya_detenida and _sin_anualidad(db, cuenta.id, ahora))
+        )
         motivo = (s.motivo_fin or "persona") if ya_detenida else ("impago" if impago else "stripe")
         _terminar(
             db,
@@ -821,8 +825,7 @@ def sincronizar_suscripcion(
             motivo,
             ajustes,
             ahora,
-            # Queda una factura abierta que ya nadie tiene que pagar (FR-033).
-            por_cancelar=con_impago or impago,
+            por_cancelar=con_factura,
             avisar=not ya_detenida,
         )
     elif estado.estado == SUSCRIPCION_SIN_PAGAR:
@@ -1191,7 +1194,8 @@ def completar_cancelaciones(
             try:
                 _cancelar_en_stripe(db, pasarela, suscripcion_id)
                 hechas += 1
-            except ErrorPasarela as exc:
+            except Exception as exc:  # tampoco uno inesperado (FR-050)
+                db.rollback()
                 errores += 1
                 registro.warning(
                     "La renovación %s sigue pendiente de cancelar en Stripe: %s",
@@ -1227,13 +1231,15 @@ def no_reanudable(
     """FR-024: solo la que detuvo la persona, por el mismo importe y sin otro año pagado.
 
     Con `ahora` (desde Mi membresía) exige además que esté al corriente, que el plan admita la
-    automática y una hora hasta el fin del periodo. Lo hecho en el portal ya está hecho (R12).
+    automática, una hora hasta el fin del periodo y ningún pago a medias, que cobraría el mismo
+    año. Lo hecho en el portal ya está hecho (R12).
     """
     en_la_web = ahora is not None and (
         s.estado_stripe != SUSCRIPCION_ACTIVA
         or not plan.renovacion_automatica
         or s.periodo_fin is None
         or s.periodo_fin - ahora <= MARGEN_REANUDAR
+        or membresia.pago_de_cuota_abierto(db, cuenta.id) is not None
     )
     return (
         s.situacion != "vigente"
@@ -1298,6 +1304,8 @@ def cambiar_modo(
     if modo == "manual":
         if s.cancelar_al_final and not al_instante:
             raise Conflicto(NADA_QUE_DESACTIVAR)
+    elif membresia.pago_de_cuota_abierto(db, cuenta_id) is not None:
+        raise Conflicto(pagos.PAGO_ABIERTO)
     elif no_reanudable(db, s, cuenta, plan, ahora):
         raise Conflicto(NO_REANUDABLE)
     if pasarela is None:
@@ -1338,6 +1346,11 @@ def cambiar_modo(
             avisar=not s.cancelar_al_final,
             actor=("cuenta", cuenta_id),
         )
+    elif s.motivo_fin == "stripe":
+        # El aviso de esta misma cancelación llegó antes, sin decir quién la pidió.
+        s.motivo_fin, s.cancelacion_pendiente = "persona", True
+        s.version += 1
+        _auditar(db, "renovacion.desactivada", s, ("cuenta", cuenta_id), causa="persona")
     db.commit()
     _completar_si_puede(db, cuenta_id, pasarela)
 
@@ -1416,6 +1429,20 @@ def desactivar_por_sistema(
     return True
 
 
+def ceder_ante_lo_pagado(db: Session, cuenta_id: int, ajustes: Settings, ahora: datetime) -> None:
+    """Acaba de pagar otro año por su cuenta: la renovación activa lo cobraría dos veces (R11).
+
+    Con la cuenta bloqueada y sin `commit`. Pasa si reanudó en el portal con un pago a medias. La
+    que ya había detenido se queda como está: no habrá ningún cargo más.
+    """
+    s = vigente(db, cuenta_id, bloquear=True)
+    if s is None or s.cancelar_al_final or s.periodo_fin is None:
+        return
+    otro_anio = fin_de_lo_pagado(db, cuenta_id, sin_suscripcion=s.id)
+    if otro_anio is not None and otro_anio > s.periodo_fin + TOLERANCIA:
+        desactivar_por_sistema(db, cuenta_id, "sustituida", ajustes, ahora)
+
+
 def _activas_del_plan(plan_id: int) -> tuple:
     return (
         Suscripcion.plan_id == plan_id,
@@ -1482,6 +1509,13 @@ def cancelar_por_baja(
     """
     ahora = ahora or membresia.ahora_utc()
     s = pendiente(db, cuenta_id)
+    if s is not None and s.stripe_checkout_id is None:
+        # Stripe falló al abrir la página: nadie ha podido pagar ni hay nada que cerrar allí.
+        s, _, _ = _bloquear(db, s.id)
+        if s.stripe_checkout_id is None:
+            descartar_sin_terminar(db, s, "baja")
+            db.commit()
+            s = None
     sin_terminar = (s.id, s.stripe_checkout_id) if s is not None else None
     if (
         sin_terminar is None
@@ -1549,6 +1583,9 @@ class EstadoRenovacion:
     plan: PlanSocio | None = None
     proximo_cargo_en: datetime | None = None
     acciones: tuple[str, ...] = ()
+    # Hasta cuándo llega lo que cobró. Tras un impago o una devolución no es el fin del periodo de
+    # Stripe, que ya es el nuevo o ya no vale (R15).
+    periodo_fin: datetime | None = None
 
     @property
     def modo(self) -> str:
@@ -1581,6 +1618,7 @@ class ResumenPanel:
     plan: PlanSocio | None
     aceptacion: AceptacionRenovacion | None
     proximo_cargo_en: datetime | None
+    periodo_fin: datetime | None
     cancelacion_pendiente: bool
 
 
@@ -1612,6 +1650,7 @@ def resumen_panel(
         plan=db.get(PlanSocio, s.plan_id),
         aceptacion=aceptacion,
         proximo_cargo_en=r.proximo_cargo_en,
+        periodo_fin=r.periodo_fin,
         # De cualquiera de sus renovaciones: mientras quede una, Stripe puede cobrarle.
         cancelacion_pendiente=bool(_cancelaciones(db, cuenta.id)),
     )
@@ -1678,6 +1717,7 @@ def estado_renovacion(
                 base,
                 estado="activa",
                 proximo_cargo_en=s.periodo_fin,
+                periodo_fin=s.periodo_fin,
                 acciones=(*portal, "desactivar"),
             )
     p = pendiente(db, cuenta.id)
@@ -1697,7 +1737,9 @@ def estado_renovacion(
     plan = db.get(PlanSocio, s.plan_id)
     reanudable = plan is not None and not no_reanudable(db, s, cuenta, plan, ahora)
     acciones = (*portal, "reanudar") if reanudable else portal
-    return EstadoRenovacion("desactivada", s, plan, None, acciones)
+    pagado = fin_de_lo_pagado(db, cuenta.id)
+    fin = min(pagado, s.periodo_fin or pagado) if pagado is not None else None
+    return EstadoRenovacion("desactivada", s, plan, None, acciones, fin)
 
 
 # ── Consultar a Stripe al volver (US4; FR-026) ───────────────────────────────────────────────

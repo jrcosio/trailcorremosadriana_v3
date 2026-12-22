@@ -1070,6 +1070,8 @@ def aplicar_cobro(
     concede la anualidad solo si todo coincide y la cuenta está activa, y si no, abre incidencias.
     No hace `commit`. Devuelve el id del pago, o `None` si la sesión no corresponde a ninguno.
     """
+    from app.services import renovacion as auto
+
     ahora = ahora or membresia.ahora_utc()
     pago = _pago_de_sesion(db, sesion)
     if pago is None:
@@ -1129,6 +1131,7 @@ def aplicar_cobro(
     )
     if anualidad is not None:
         encolar_confirmacion(db, ajustes, pago, anualidad, alta)
+        auto.ceder_ante_lo_pagado(db, pago.cuenta_id, ajustes, ahora)
         db.flush()
     return pago.id
 
@@ -1823,10 +1826,10 @@ def revisar_pendientes(
         with fabrica() as db:
             try:
                 caso = revisar_pago(db, pasarela, ajustes, pago_id, ahora)
-            except ErrorPasarela as exc:
+            except Exception as exc:  # tampoco uno inesperado impide los demás (016, FR-050)
                 db.rollback()
                 registro.warning(
-                    "Stripe no respondió al revisar el pago %s: %s", pago_id, resumir_error(exc)
+                    "No se ha podido revisar el pago %s: %s", pago_id, resumir_error(exc)
                 )
                 r.errores += 1
                 continue
@@ -1853,7 +1856,7 @@ def revisar_pendientes(
             try:
                 if _pedir_recibo(db, pasarela, pago_id):
                     r.recibos += 1
-            except ErrorPasarela as exc:
+            except Exception as exc:
                 db.rollback()
                 registro.warning(
                     "No se ha podido obtener el recibo del pago %s: %s",

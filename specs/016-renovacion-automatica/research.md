@@ -62,6 +62,9 @@ asociación, con la API `2026-12-16.endive`, relojes de prueba y la página de C
   endpoint y `invoice.paid` no trae el PaymentIntent. Un estado actual es correcto en cualquier orden.
 - Dos respuestas de Stripe pueden aplicarse en orden inverso al que se pidieron. Cada una lleva el
   instante en que se pidió, y una más antigua que la última aplicada (`sincronizada_en`) se descarta.
+  Un cambio pedido por la web lleva el instante en que Stripe responde: así una lectura hecha mientras
+  se aplicaba no parece más reciente ni deshace lo que acaba de decidir la persona **(corregido en la
+  revisión, T067)**.
 - Un aviso ya procesado no consulta nada. Si Stripe no responde o rechaza la consulta, 500 y el aviso
   queda en `error` para repetirse.
 - Avisos nuevos: `invoice.paid`, `invoice.payment_failed`, `customer.subscription.created`,
@@ -119,10 +122,15 @@ asociación, con la API `2026-12-16.endive`, relojes de prueba y la página de C
   cinco cancelaciones pendientes, en segundo plano: no retrasa la respuesta a Stripe.
 - Con una cancelación pendiente no se contrata otra: se completa antes o se responde 503.
 
+- Si el aviso de una cancelación pedida por la persona llega antes que la respuesta de Stripe, el motivo
+  se corrige a `persona`. Mientras se cobra el año nuevo, cualquier cancelación anula además la factura
+  abierta **(T067)**.
+
 ## R10. La baja cancela primero en Stripe
 
 - **Decisión**: comprobar la contraseña y el motivo, cancelar en Stripe, y solo entonces dar de baja.
-  Si Stripe falla, 503 y nada cambia (FR-037).
+  Si Stripe falla, 503 y nada cambia (FR-037). Una contratación que no llegó a tener página de Stripe
+  se descarta aquí, sin consultarle nada **(T067)**.
 - **Razón**: tras la baja la persona ya no puede entrar a desactivar nada, y la programación de la
   conciliación no llega hasta la 017.
 
@@ -138,9 +146,12 @@ asociación, con la API `2026-12-16.endive`, relojes de prueba y la página de C
 
 - **Decisión**: `POST /yo/renovacion` con `modo: "automatica"` solo reanuda; contratar va siempre por
   `/yo/checkout`. Exige que la desactivara la persona, el mismo importe que el plan, que el plan admita
-  la automática, más de una hora de margen y ninguna anualidad más allá del periodo.
+  la automática, más de una hora de margen, ninguna anualidad más allá del periodo y ningún pago a
+  medias, que cobraría el mismo año **(T067)**.
 - El portal también ofrece «no cancelar». Si alguien lo hace allí y cumple las mismas condiciones, se
-  acepta con origen `portal`; si no, se desactiva por `sustituida`, para no cobrar dos veces.
+  acepta con origen `portal`; si no, se desactiva por `sustituida`, para no cobrar dos veces. Si
+  tenía un pago manual a medias y lo completa después, al conceder ese año termina la renovación por
+  el mismo motivo **(T067)**.
 
 ## R13. Concurrencia de la renovación
 
@@ -170,7 +181,7 @@ asociación, con la API `2026-12-16.endive`, relojes de prueba y la página de C
   factura. Si la factura llega pagada, se aplica R6 y la incidencia se resuelve sola, con
   `resuelta_por` nulo.
 - **(comprobado)** La suscripción pasa a `past_due` y su periodo ya es el nuevo, aunque no esté pagado:
-  la vigencia sale solo de las anualidades.
+  la vigencia sale solo de las anualidades, y también la fecha que se enseña al terminar **(T067)**.
 - `unpaid` se trata como fin por impago y se cancela. Se recomienda configurar en Stripe la cancelación
   tras el último reintento.
 
@@ -199,7 +210,7 @@ asociación, con la API `2026-12-16.endive`, relojes de prueba y la página de C
   - `conciliar-pagos [--horas 24]`: incluye `revisar-pagos`, las cancelaciones pendientes, las
     activaciones sin terminar, las suscripciones con el cargo vencido o en estado dudoso, y los
     reembolsos y disputas de los últimos 30 días que no coincidan. Cada operación, en su transacción.
-    Resumen en `procesos` y salida distinta de 0 si algo falló.
+    Resumen en `procesos` y salida distinta de 0 si algo falló, sea de Stripe o inesperado.
   - `resincronizar(socio)`: la suscripción, sus facturas y los cobros de esa cuenta, con las mismas
     funciones. Los cambios se obtienen comparando el estado de antes y el de después.
 - **Razón** (FR-049): solo se consulta lo que tiene algo pendiente.

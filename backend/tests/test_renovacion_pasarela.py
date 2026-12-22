@@ -418,3 +418,23 @@ def test_del_aviso_solo_se_toman_identificadores(red, tipo, objeto, intento):
     aviso = PasarelaStripe(ajustes()).verificar_aviso(cuerpo, firmar_aviso(cuerpo))
     assert (aviso.tipo, aviso.objeto_id, aviso.payment_intent) == (tipo, objeto["id"], intento)
     assert aviso.sesion is None
+
+
+@pytest.mark.parametrize("cancelar", ["al_final", "ya"])
+def test_una_escritura_es_posterior_a_lo_que_se_leyo_mientras(red, monkeypatch, cancelar):
+    """Lo leído antes de que Stripe la aplique no puede parecer más reciente (R5)."""
+    leidas = []
+    responder = red.request
+
+    def con_una_lectura_a_medias(*a, **kw):
+        leidas.append(datetime.now(UTC))
+        return responder(*a, **kw)
+
+    monkeypatch.setattr(red, "request", con_una_lectura_a_medias)
+    red.responder(_suscripcion(cancel_at_period_end=True))
+    p = PasarelaStripe(ajustes())
+    if cancelar == "ya":
+        estado = p.cancelar_suscripcion("sub_1")
+    else:
+        estado = p.cambiar_cancelacion("sub_1", cancelar=True)
+    assert estado.consultada_en >= leidas[0]

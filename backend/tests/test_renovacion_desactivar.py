@@ -1,6 +1,7 @@
 """Feature 016 · US3: desactivar la siguiente renovación y volver a activarla (T029, R9–R13)."""
 
 import threading
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -257,3 +258,34 @@ def test_el_inicio_del_area_trae_la_renovacion(caso: Caso):
         "version",
         "acciones",
     }
+
+
+@pytest.mark.parametrize("factura", ["open", "draft"])
+def test_si_el_aviso_de_la_cancelacion_llega_antes_consta_quien_la_pidio(
+    caso: Caso, monkeypatch, factura
+):
+    """Stripe avisa mientras responde: ni se pierde el motivo ni queda la factura (FR-033)."""
+    sus = caso.activar(ahora=datetime.now(UTC) - timedelta(days=366, hours=1))
+    abierta = caso.pasarela.renovar(sus, pagada=False)
+    caso.pasarela.facturas[abierta.id] = replace(abierta, estado=factura, intentos=0)
+    caso.pasarela.cambiar_suscripcion(sus, estado="active")
+    assert caso.bloque()["estado"] == "cobrando"
+    cancelar = caso.pasarela.cancelar_suscripcion
+
+    def cancela_y_avisa(suscripcion_id):
+        estado = cancelar(suscripcion_id)
+        monkeypatch.undo()
+        caso.avisar_objeto("customer.subscription.deleted", suscripcion_id)
+        return estado
+
+    monkeypatch.setattr(caso.pasarela, "cancelar_suscripcion", cancela_y_avisa)
+    assert caso.cambiar("manual").status_code == 200
+    s = caso.suscripcion()
+    assert (s["situacion"], s["motivo_fin"], s["cancelacion_pendiente"]) == (
+        "terminada",
+        "persona",
+        False,
+    )
+    # Un borrador de una suscripción cancelada no se cobra; la abierta se anula.
+    assert caso.pasarela.facturas[abierta.id].estado == ("void" if factura == "open" else "draft")
+    assert caso.correos().count("renovacion_cancelada") == 1

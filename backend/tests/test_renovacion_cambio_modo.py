@@ -319,3 +319,36 @@ def test_dos_suscripciones_completadas_dejan_una_vigente(caso: Caso):
     assert caso.pasarela.suscripciones[otra.suscripcion].cancelada
     assert not caso.pasarela.suscripciones[una].cancelada
     assert "suscripcion" in [i["tipo"] for i in caso.incidencias()]
+
+
+def test_con_un_pago_manual_abierto_no_se_reanuda(caso: Caso):
+    """Las dos cosas a la vez cobrarían dos veces el mismo año (FR-030)."""
+    caso.activar()
+    caso.cambiar("manual")
+    assert "reanudar" in caso.bloque()["acciones"]
+    assert caso.post(CHECKOUT, **MANUAL).status_code == 201
+    assert "reanudar" not in caso.bloque()["acciones"]
+    antes = caso.suscripcion()
+    r = caso.cambiar("automatica")
+    assert r.status_code == 409 and "Tienes un pago sin terminar" in r.json()["error"]
+    assert caso.suscripcion() == antes
+
+
+def test_un_pago_manual_que_se_completa_tras_reanudar_detiene_la_renovacion(caso: Caso):
+    """Reanudada en el portal, que no sabe del pago abierto: el año que ya pagó manda (R11)."""
+    sus = caso.activar()
+    caso.cambiar("manual")
+    caso.post(CHECKOUT, **MANUAL)
+    manual = caso.ultima_sesion()
+    caso.pasarela.cambiar_suscripcion(sus, cancelar_al_final=False)
+    caso.avisar_objeto("customer.subscription.updated", sus)
+    assert caso.bloque()["estado"] == "activa"
+    caso.avisar_sesion(caso.pasarela.completar(manual))
+    s = caso.suscripcion()
+    assert (s["situacion"], s["motivo_fin"], s["cancelacion_pendiente"]) == (
+        "terminada",
+        "sustituida",
+        False,
+    )
+    assert caso.pasarela.suscripciones[sus].cancelada
+    assert len(caso.anualidades()) == 2 and caso.incidencias() == []

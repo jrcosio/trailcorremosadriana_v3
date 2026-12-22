@@ -406,18 +406,19 @@ class PasarelaStripe:
         )
         return [suscripcion_de(s, ahora) for s in lista.to_dict().get("data") or []]
 
+    # Lo que se lee vale para cuando se pidió; lo que se escribe, para cuando Stripe responde. Así
+    # una lectura hecha mientras se aplicaba el cambio no parece más reciente (016, research R5).
+
     def cambiar_cancelacion(self, suscripcion_id: str, *, cancelar: bool) -> SuscripcionPasarela:
-        ahora = datetime.now(UTC)
         objeto = self._llamar(
             lambda: self._cliente.v1.subscriptions.update(
                 suscripcion_id, params={"cancel_at_period_end": cancelar}
             ),
             contexto="objeto",
         )
-        return suscripcion_de(objeto.to_dict(), ahora)
+        return suscripcion_de(objeto.to_dict(), datetime.now(UTC))
 
     def cancelar_suscripcion(self, suscripcion_id: str) -> SuscripcionPasarela:
-        ahora = datetime.now(UTC)
         try:
             objeto = self._llamar(
                 lambda: self._cliente.v1.subscriptions.cancel(
@@ -431,7 +432,7 @@ class PasarelaStripe:
             if actual.estado != SUSCRIPCION_CANCELADA:
                 raise
             return actual
-        return suscripcion_de(objeto.to_dict(), ahora)
+        return suscripcion_de(objeto.to_dict(), datetime.now(UTC))
 
     def obtener_factura(self, factura_id: str) -> FacturaPasarela:
         objeto = self._llamar(

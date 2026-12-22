@@ -107,7 +107,7 @@ a ser editables.
 
 **Reanudable** (R12): vigente, `cancelar_al_final`, motivo `persona`, estado `active`, más de una hora
 hasta `periodo_fin`, importe igual al del plan, plan que admite la automática y ninguna anualidad no
-revocada que termine después de `periodo_fin`.
+revocada que termine después de `periodo_fin`, y ningún pago de cuota abierto.
 
 **Estado económico de un pago cobrado** (R16): disputa abierta o perdida → `disputado`; reembolsado =
 cobrado → `reembolsado`; reembolsado > 0 → `reembolsado_parcial`; si no, `pagado`.

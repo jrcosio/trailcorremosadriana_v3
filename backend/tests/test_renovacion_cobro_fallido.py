@@ -2,6 +2,7 @@
 
 from datetime import UTC, datetime, timedelta
 
+from app.services.fechas import a_iso
 from tests.automatica import CHECKOUT, MANUAL, Caso
 from tests.conftest import cliente_pagos, consultar, crear_admin, entrar
 
@@ -155,3 +156,20 @@ def test_con_un_cobro_sin_resolver_no_se_paga_de_otra_forma(caso: Caso):
         "desactivada_en = now()",
     )
     assert caso.post(CHECKOUT, **MANUAL).status_code == 409
+
+
+def test_tras_el_impago_la_fecha_es_la_de_lo_pagado(caso: Caso):
+    """El periodo de Stripe ya es el nuevo, que nadie pagó: no es cuando termina nada (R15)."""
+    sus = caso.activar()
+    pagado = caso.anualidades()[0]["fin"]
+    caso.renovar(sus, pagada=False)
+    caso.pasarela.cambiar_suscripcion(sus, estado="canceled", motivo_cancelacion="payment_failed")
+    caso.avisar_objeto("customer.subscription.deleted", sus)
+    assert caso.suscripcion()["periodo_fin"] > pagado
+    bloque = caso.bloque()
+    assert (bloque["estado"], bloque["periodo_fin"]) == ("desactivada", a_iso(pagado))
+    crear_admin(caso.base)
+    with cliente_pagos(caso.base, caso.pasarela, ip="203.0.113.80") as admin:
+        entrar(admin)
+        ficha = admin.get(f"/api/admin/area/socios/{caso.socio()['id']}").json()
+    assert ficha["suscripcion"]["periodo_fin"] == a_iso(pagado)
