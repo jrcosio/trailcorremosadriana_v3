@@ -61,6 +61,8 @@ function limpiar() {
       'BEGIN',
       `CREATE TEMP TABLE c014 AS ${cuentas}`,
       `CREATE TEMP TABLE s014 AS SELECT id FROM socios WHERE cuenta_id IN (SELECT id FROM c014)`,
+      // Feature 017: cada cuota deja su aviso, que apunta a la anualidad, al pago y a la suscripción.
+      'DELETE FROM avisos WHERE cuenta_id IN (SELECT id FROM c014)',
       'DELETE FROM carnets WHERE socio_id IN (SELECT id FROM s014)',
       'DELETE FROM anualidades WHERE socio_id IN (SELECT id FROM s014)',
       'DELETE FROM socios WHERE id IN (SELECT id FROM s014)',

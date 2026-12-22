@@ -28,11 +28,13 @@ from app.pagos.pasarela import PasarelaNoDisponible
 from app.services import (
     administradores,
     archivos,
+    avisos,
     clasificaciones,
     conciliacion,
     correo,
     cuentas,
     importacion,
+    lotes,
     pagos,
 )
 from app.services.administradores import AdminNoEncontrado, AdminYaExiste
@@ -168,6 +170,8 @@ def _parser() -> argparse.ArgumentParser:
         default=24,
         help="Antigüedad mínima de lo que está sin terminar, en horas (por defecto 24)",
     )
+    # Feature 017 (research R12): la lanza cada hora la tarea del servidor.
+    sub.add_parser("procesar-avisos", help="Pone en la cola los avisos de la cuota que tocan ahora")
     return p
 
 
@@ -198,7 +202,11 @@ def _conciliar_pagos(engine: Engine, horas: float, decir: Callable[[str], None])
         decir(pagos.PAGOS_NO_CONFIGURADOS)
         return ERROR
     fabrica = sessionmaker(bind=engine, expire_on_commit=False)
-    r = conciliacion.conciliar(fabrica, pasarela, ajustes, horas)
+    with lotes.turno(engine, lotes.CONCILIACION) as libre:
+        if not libre:
+            decir(lotes.OCUPADO)
+            return OK
+        r = conciliacion.conciliar(fabrica, pasarela, ajustes, horas)
     decir(
         f"Pagos revisados: {r.revisados}. Confirmados: {r.confirmados}. "
         f"Caducados: {r.caducados}. Fallidos: {r.fallidos}. Recibos completados: {r.recibos}."
@@ -210,6 +218,47 @@ def _conciliar_pagos(engine: Engine, horas: float, decir: Callable[[str], None])
     decir(
         f"Cobros con reembolsos o disputas revisados: {r.cobros}. "
         f"Con cambios: {r.cobros_cambiados}. Errores: {r.errores}."
+    )
+    return ERROR if r.errores else OK
+
+
+def _procesar_avisos(
+    engine: Engine, decir: Callable[[str], None], ahora: datetime | None = None
+) -> int:
+    """Feature 017 (FR-017, FR-021): sin nombres ni direcciones en la salida (FR-042)."""
+    ajustes = get_settings()
+    if not ajustes.area_encendida:
+        decir("El área está apagada: no hay nada que hacer.")
+        return OK
+    ahora = ahora or datetime.now(UTC)
+    fabrica = sessionmaker(bind=engine, expire_on_commit=False)
+    try:
+        with lotes.turno(engine, lotes.AVISOS) as libre:
+            if not libre:
+                decir(lotes.OCUPADO)
+                return OK
+            r = avisos.procesar(fabrica, ajustes, ahora)
+            detalle = {
+                "revisados": r.revisados,
+                "creados": r.creados,
+                "omitidos": r.omitidos,
+                "errores": r.errores,
+            }
+            error = lotes.sin_completar(r.errores)
+            with fabrica() as db:
+                lotes.registrar(
+                    db,
+                    lotes.AVISOS,
+                    ahora,
+                    detalle,
+                    f"{error} ({r.ultimo_error})" if error else None,
+                )
+    except OperationalError:
+        decir("La base de datos no está disponible.")
+        return ERROR
+    decir(
+        f"Avisos: {r.revisados} revisados, {r.creados} creados, {r.omitidos} omitidos, "
+        f"{r.errores} con error."
     )
     return ERROR if r.errores else OK
 
@@ -265,27 +314,30 @@ def _atender(
                 decir("La base de datos no está disponible; se reintentará.")
             sin_base = True
             lote = correo.ResultadoLote()
-        total.enviados += lote.enviados
-        total.reprogramados += lote.reprogramados
-        total.fallidos += lote.fallidos
+        for campo in ("enviados", "reprogramados", "fallidos", "omitidos", "aplazados"):
+            setattr(total, campo, getattr(total, campo) + getattr(lote, campo))
         if continuo and lote.total:
-            decir(
-                f"Lote: {lote.enviados} enviados, {lote.reprogramados} reprogramados, "
-                f"{lote.fallidos} fallidos."
-            )
+            decir(f"Lote: {_recuento(lote)}.")
         if lote.total == correo.LOTE:
             continue  # quedan más correos disponibles: sin esperar
         if not continuo:
             break
         parar.wait(intervalo)
     if not continuo:
-        decir(
-            f"Correos: {total.enviados} enviados, {total.reprogramados} reprogramados, "
-            f"{total.fallidos} fallidos."
-        )
+        decir(f"Correos: {_recuento(total)}.")
     else:
         decir("Servicio de correo detenido.")
     return OK
+
+
+def _recuento(lote: correo.ResultadoLote) -> str:
+    texto = (
+        f"{lote.enviados} enviados, {lote.reprogramados} reprogramados, {lote.fallidos} fallidos"
+    )
+    # Feature 017: avisos que ya no procedían o que esperan al horario de envío.
+    if lote.omitidos or lote.aplazados:
+        texto += f", {lote.omitidos} omitidos, {lote.aplazados} aplazados"
+    return texto
 
 
 def _correo_prueba(
@@ -376,6 +428,8 @@ def main(
             return _revisar_pagos(engine, args.horas, decir)
         if args.orden == "conciliar-pagos":
             return _conciliar_pagos(engine, args.horas, decir)
+        if args.orden == "procesar-avisos":
+            return _procesar_avisos(engine, decir)
         with Session(engine) as db:
             if args.orden == "crear-admin":
                 password = _leer_password(args.password_stdin, entrada)

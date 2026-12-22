@@ -110,6 +110,9 @@ export type ResumenArea = {
   socios: ResumenSocios;
   /** Feature 015 · US7 (FR-046, research R16): cuotas del mismo periodo y estado de los pagos. */
   cuotas: ResumenCuotas;
+  /** Feature 017 · US8 (FR-037–FR-039). */
+  avisos: ResumenAvisos;
+  procesos: ProcesoPanel[];
 };
 
 // ── Socios, anualidades, planes e invitaciones (feature 014; contracts/admin-socios.openapi.yaml) ──
@@ -174,6 +177,8 @@ export type SocioFicha = SocioFila & {
   ultimas_acciones: RegistroAuditoria[];
   /** Feature 016 · US8 (FR-046): la renovación automática más reciente; nula si nunca la tuvo. */
   suscripcion: SuscripcionPanel | null;
+  /** Feature 017 · US6 (FR-028): sus últimos avisos y los que se le pueden reenviar ahora. */
+  avisos: AvisosSocio;
 };
 
 /** Esquema SuscripcionPanel (feature 016; contracts/admin-renovacion.openapi.yaml). */
@@ -363,8 +368,8 @@ export type PaginaIncidencias = { total: number; incidencias: IncidenciaPago[] }
 /** Estado del filtro del listado: los de la base más los derivados (data-model «Estados derivados»). */
 export type EstadoFiltroPago = EstadoPago | 'abierto' | 'en_revision' | 'cobrado';
 
-/** Indicador de dinero del resumen: total de pagos, su importe y el listado que lo reproduce. */
-export type IndicadorPagos = { total: number; importe_centimos?: number; filtro: Record<string, string | number | boolean>; listado?: 'pagos' | 'socios' | 'incidencias' };
+/** Indicador de dinero o de avisos del resumen: su total, su importe y el listado que lo reproduce. */
+export type IndicadorPagos = { total: number; importe_centimos?: number; filtro: Record<string, string | number | boolean>; listado?: 'pagos' | 'socios' | 'incidencias' | 'avisos' };
 
 export type ResumenCuotas = {
   cobradas: IndicadorPagos;
@@ -372,6 +377,8 @@ export type ResumenCuotas = {
   neto_centimos: number;
   por_administracion: IndicadorPagos;
   pendientes: IndicadorPagos;
+  /** Cobros de una cuota que no salieron en el periodo (feature 017, FR-039). */
+  fallidas: IndicadorPagos;
   incidencias_abiertas: IndicadorPagos;
   estado_pagos: EstadoPagos;
 };
@@ -380,3 +387,50 @@ export type ConfiguracionPagos = {
   estado_pagos: EstadoPagos;
   planes: { codigo: CodigoPlan; nombre: string; importe_centimos: number | null; stripe_price_unico: string | null; stripe_price_recurrente: string | null; contratable: boolean; motivo_no_contratable: string | null; contratable_automatica: boolean; motivo_no_contratable_automatica: string | null }[];
 };
+
+// ── Avisos, ajustes y procesos (feature 017; contracts/admin-avisos.openapi.yaml) ───────────
+
+export type TipoAviso = 'alta' | 'renovacion' | 'vencimiento' | 'proximo_cargo' | 'caducada' | 'cobro_fallido' | 'renovacion_activada' | 'renovacion_desactivada' | 'cuota_cambiada';
+export type EstadoAviso = 'pendiente' | 'fallido' | 'enviado' | 'omitido';
+
+/** Ni la dirección ni el contenido del correo (FR-026). */
+export type AvisoPanel = {
+  id: number;
+  tipo: TipoAviso;
+  tipo_texto: string;
+  /** El día de aviso de un recordatorio («30 días antes»); nulo en los demás. */
+  dias: number | null;
+  persona: PersonaPago & { socio_id: number | null };
+  estado: EstadoAviso;
+  estado_texto: string;
+  debido_en: string;
+  creado_en: string;
+  resuelto_en: string | null;
+  intentos: number;
+  proximo_intento_en: string | null;
+  error: string | null;
+  motivo_texto: string | null;
+  reenvio: boolean;
+};
+
+export type PaginaAvisos = Pagina<AvisoPanel> & { totales: Record<EstadoAviso, number> };
+export type AvisoReintentado = { aviso: AvisoPanel; mensaje: string };
+export type Reenviable = { tipo: TipoAviso; texto: string };
+export type AvisosSocio = { ultimos: AvisoPanel[]; total: number; reenviables: Reenviable[] };
+
+export type AjustesPanel = {
+  dias_aviso: number[];
+  aviso_caducidad: boolean;
+  horas_alerta: number;
+  horario: { desde: string; hasta: string };
+  version: number;
+  actualizado_en: string;
+};
+
+export type PlantillaFila = { nombre: string; titulo: string; cuando: string; asunto: string };
+export type BloquePlantilla = { texto: string; url?: string };
+export type PlantillaPanel = PlantillaFila & { bloques: BloquePlantilla[]; pie: BloquePlantilla[] };
+
+/** Un proceso periódico y su alerta, si lleva demasiado sin terminar bien (FR-037, FR-038). */
+export type ProcesoPanel = { nombre: string; titulo: string; ultimo_exito_en: string | null; ultimo_error: string | null; retrasado: boolean; alerta: string | null };
+export type ResumenAvisos = { en_cola: IndicadorPagos; fallidos: IndicadorPagos };

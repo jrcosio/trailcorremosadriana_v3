@@ -39,7 +39,7 @@ def test_sube_y_baja_sobre_base_poblada_sin_tocar_los_datos(base_temporal):
     antes = {t: consultar(url, f"SELECT * FROM {t} ORDER BY 1") for t in ANTERIORES}  # noqa: S608
     existentes = _tablas(url)
 
-    aplicar_migraciones(url)
+    aplicar_migraciones(url, "0014_suscripciones")
     assert _tablas(url) - existentes == NUEVAS
     for tabla, filas in antes.items():
         despues = consultar(url, f"SELECT * FROM {tabla} ORDER BY 1")  # noqa: S608

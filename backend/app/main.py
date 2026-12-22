@@ -12,6 +12,7 @@ from starlette.formparsers import MultiPartException
 
 from app.api import (
     admin_albumes,
+    admin_area_avisos,
     admin_area_cuentas,
     admin_area_pagos,
     admin_area_planes,
@@ -159,6 +160,11 @@ ETIQUETAS_AREA = {
     "pagado_hasta": "cobrado hasta",
     "admin_desde": "registradas por la administración desde",
     "admin_hasta": "registradas por la administración hasta",
+    # Feature 017: listado de avisos y ajustes del área.
+    "socio": "socio",
+    "dias_aviso": "días de aviso",
+    "aviso_caducidad": "aviso de caducidad",
+    "horas_alerta": "horas para la alerta",
 }
 CAMPO_SENCILLO = re.compile(r"[a-z][a-z0-9_]{0,39}")
 ETIQUETAS_POR_RUTA = {
@@ -217,7 +223,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if request.url.path.startswith(prefijo):
                 etiquetas.update(propias)
         for error in exc.errors():
-            campo = str(error.get("loc", ("",))[-1])
+            # El último nombre: en una lista, `loc` acaba en la posición («días de aviso», 017).
+            nombres = [p for p in error.get("loc", ()) if isinstance(p, str)]
+            campo = nombres[-1] if nombres else ""
             if campo in etiquetas:
                 return JSONResponse(
                     {"error": f"Revisa el campo «{etiquetas[campo]}»."}, status_code=400
@@ -285,6 +293,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(area_pagos.router)
     app.include_router(stripe_webhook.router)
     app.include_router(admin_area_pagos.router)
+    # Feature 017: avisos, ajustes y plantillas del panel.
+    app.include_router(admin_area_avisos.router)
     return app
 
 

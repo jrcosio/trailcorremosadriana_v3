@@ -76,6 +76,10 @@ const ACCIONES: Record<string, string> = {
   'pago.reembolsado': 'Reembolso anotado',
   'pago.disputa': 'Disputa anotada',
   'socio.resincronizado': 'Socio resincronizado con Stripe',
+  // Feature 017 (FR-041).
+  'aviso.reintentado': 'Aviso reintentado',
+  'aviso.reenviado': 'Aviso reenviado',
+  'ajustes.modificados': 'Ajustes del área modificados',
 };
 
 /** Nombre legible de una acción auditada; si no se conoce, su código. */

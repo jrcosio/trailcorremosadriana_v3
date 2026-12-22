@@ -20,6 +20,7 @@ from app.core.db import get_db
 from app.models import Administrador, Anualidad, Socio
 from app.pagos import obtener_pasarela
 from app.pagos.pasarela import Pasarela
+from app.schemas.area_avisos import avisos_socio, proceso_panel, resumen_avisos
 from app.schemas.area_cuenta import auditoria_panel, resumen_area
 from app.schemas.area_membresia import (
     AltaAnualidadEntrada,
@@ -32,11 +33,15 @@ from app.schemas.area_membresia import (
 )
 from app.schemas.area_renovacion import suscripcion_panel
 from app.services import (
+    ajustes_area,
     auditoria,
+    avisos,
+    avisos_panel,
     carnets,
     conciliacion,
     correo,
     cuentas,
+    lotes,
     membresia,
     pagos,
     renovacion,
@@ -91,6 +96,8 @@ def ficha_socio(db: Session, socio_id: int) -> dict[str, Any]:
         [auditoria_panel(f, nombres) for f in ultimas],
         # Feature 016 (FR-046): la renovación automática y su aceptación.
         suscripcion_panel(renovacion.resumen_panel(db, cuenta, estado, ahora)),
+        # Feature 017 (FR-028): sus avisos y los que se le pueden reenviar.
+        avisos_socio(avisos_panel.de_socio(db, socio, cuenta, ahora)),
     )
 
 
@@ -157,6 +164,14 @@ def resumen(
         ),
         "socios": socios,
         "cuotas": cuotas,
+        # Feature 017 · US8 (FR-037–FR-039).
+        "avisos": resumen_avisos(
+            avisos_panel.contar(db, "pendiente"), avisos_panel.contar(db, "fallido")
+        ),
+        "procesos": [
+            proceso_panel(s)
+            for s in lotes.salud(db, ajustes_area.leer(db).horas_alerta, ajustes(request), ahora)
+        ],
     }
 
 
@@ -310,6 +325,7 @@ def registrar_anualidad(
         db.rollback()
         raise HTTPException(status_code=400, detail=str(error)) from None
     socio_id = anualidad.socio_id
+    avisos.confirmar(db, anualidad, ajustes(request), membresia.ahora_utc())
     db.commit()
     return ficha_socio(db, socio_id)
 

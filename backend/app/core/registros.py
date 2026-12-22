@@ -4,17 +4,22 @@ Feature 014 (research R10, FR-029): el código del carnet viaja en la URL del QR
 escribe cada petición en su registro de acceso (`"GET /api/area/verificar/<token> HTTP/1.1"`).
 `OcultarTokens` sustituye lo que sigue a `/verificar/` por `…` antes de formatear la línea, así
 que el código nunca llega a un registro. Caddy no tiene registro de acceso (feature 013).
+
+Feature 017 (research R19, FR-042): lo mismo con el texto que se busca en el panel (`?q=…`), que
+suele ser un nombre o una dirección de correo.
 """
 
 import logging
 import re
 
 _TOKEN_EN_RUTA = re.compile(r"(/verificar/)[^\s\"]+")
+_BUSQUEDA = re.compile(r"([?&]q=)[^&\s\"]+")
 OCULTO = "…"
 
 
 def ocultar(texto: str) -> str:
-    return _TOKEN_EN_RUTA.sub(rf"\g<1>{OCULTO}", texto)
+    texto = _TOKEN_EN_RUTA.sub(rf"\g<1>{OCULTO}", texto)
+    return _BUSQUEDA.sub(rf"\g<1>{OCULTO}", texto)
 
 
 class OcultarTokens(logging.Filter):

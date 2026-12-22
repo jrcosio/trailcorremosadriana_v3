@@ -54,12 +54,12 @@ Cada ficha describe objetivo, composición, datos, acciones, estados y criterios
 | Reglamento | `/admin/reglamento` | [Abrir](screens/admin/23-reglamento.md) |
 | Contacto y ajustes | `/admin/ajustes` | [Abrir](screens/admin/24-ajustes.md) |
 
-## Área Peñasagra (features 013 a 016)
+## Área Peñasagra (features 013 a 017)
 
-Añadidas por las features 013 a 016 (decisión P14). No tienen ficha en este paquete: su referencia
+Añadidas por las features 013 a 017 (decisión P14). No tienen ficha en este paquete: su referencia
 es la especificación de cada una (`specs/013-area-cuentas/spec.md`,
-`specs/014-membresia-carnet/spec.md`, `specs/015-pagos-stripe/spec.md` y
-`specs/016-renovacion-automatica/spec.md`, por historia) y las láminas del área. Solo existen con el
+`specs/014-membresia-carnet/spec.md`, `specs/015-pagos-stripe/spec.md`,
+`specs/016-renovacion-automatica/spec.md` y `specs/017-avisos-vencimiento/spec.md`, por historia) y las láminas del área. Solo existen con el
 área encendida (`AREA_ACTIVA=si`); apagada, todas responden 404. Son `noindex` y `robots.txt`
 las excluye.
 
@@ -82,13 +82,13 @@ las excluye.
 
 Las referencias sin número de feature son de la 013.
 
-En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (013 US8; la 014 añade Socios y Planes, y la 015, Cuotas y pagos e Incidencias):
+En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (013 US8; la 014 añade Socios y Planes; la 015, Cuotas y pagos e Incidencias, y la 017, Avisos y Ajustes del área):
 
 | Pantalla | URL | Referencia |
 |---|---|---|
-| Resumen del área (con el bloque de socios, las altas y las cuotas del periodo y el estado de los pagos) | `/admin/area-penasagra` | 013 US8, 014 US8 y 015 US7 y US9 |
+| Resumen del área (con el bloque de socios, las altas y las cuotas del periodo, el estado de los pagos, los avisos y la salud de los procesos, con su alerta) | `/admin/area-penasagra` | 013 US8, 014 US8, 015 US7 y US9, y 017 US8 |
 | Socios · listado (filtros en la dirección y exportación CSV) | `/admin/area-penasagra/socios` | 014 US5 |
-| Socios · ficha (anualidades, renovación automática con «Resincronizar», suspender, reactivar, regenerar el carnet y revocar) | `/admin/area-penasagra/socios/:id` | 014 US1, US5, US6 y US9, y 016 US8 |
+| Socios · ficha (anualidades, renovación automática con «Resincronizar», sus avisos con «Reenviar un aviso», suspender, reactivar, regenerar el carnet y revocar) | `/admin/area-penasagra/socios/:id` | 014 US1, US5, US6 y US9, 016 US8 y 017 US6 |
 | Cuentas · listado (con «Crear cuenta e invitar») | `/admin/area-penasagra/cuentas` | 013 US8 y 014 US10 |
 | Cuentas · ficha (con «Registrar anualidad» y «Reenviar invitación») | `/admin/area-penasagra/cuentas/:id` | 013 US8 y 014 US1 y US10 |
 | Planes · listado | `/admin/area-penasagra/planes` | 014 US7 |
@@ -97,6 +97,9 @@ En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (013 US8; la 014 añ
 | Cuotas y pagos · ficha del pago (solo lectura: referencias, lo devuelto, la disputa, avisos e incidencias) | `/admin/area-penasagra/pagos/:id` | 015 US7 y US8, y 016 US7 |
 | Incidencias (con «Resolver» y nota) | `/admin/area-penasagra/incidencias` | 015 US7 y US8 |
 | Auditoría | `/admin/area-penasagra/auditoria` | 013 US8 |
+| Avisos (en cola, fallidos, enviados y omitidos; filtros en la dirección y «Reintentar») | `/admin/area-penasagra/avisos` | 017 US6 |
+| Ajustes del área (días de aviso, aviso al caducar, horas de la alerta y lista de plantillas) | `/admin/area-penasagra/ajustes` | 017 US7 |
+| Ajustes del área · plantilla (solo lectura, con datos de ejemplo) | `/admin/area-penasagra/ajustes/:plantilla` | 017 US7 |
 
 Sus vistas de diseño (`/pantallas/admin/area-penasagra/…`) muestran un aviso y no llaman a la API.
 

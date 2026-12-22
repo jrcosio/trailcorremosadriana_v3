@@ -109,6 +109,7 @@ Estados (texto en minúsculas, con `CHECK` en la tabla):
 | Pago | `pendiente`, `procesando`, `pagado`, `fallido`, `expirado`, `cancelado`, `reembolsado_parcial`, `reembolsado`, `disputado` |
 | Finalidad de un pago | `cuota_alta`, `cuota_renovacion`, `pedido_articulo` (`aportacion` queda reservada, sin implementar) |
 | Aviso | `pendiente`, `enviado`, `fallido`, `omitido` |
+| Tipo de aviso (017) | `alta`, `renovacion`, `vencimiento`, `proximo_cargo`, `caducada`, `cobro_fallido`, `renovacion_activada`, `renovacion_desactivada`, `cuota_cambiada` |
 | Solicitud de vínculo | `pendiente`, `requiere_informacion`, `aprobada`, `rechazada` |
 | Vínculo | `vigente`, `en_revision` |
 | Quedada | `publicada`, `cancelada` (completa, plazo cerrado y realizada se derivan) |
@@ -228,7 +229,7 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
 - Recursos editables: `version` entera con `server_default="1"`.
 - Migraciones Alembic a mano, `NNNN_nombre.py`, sobre la cabeza vigente
   (`0011_area_cuentas` tras la 013; `0012_membresia` tras la 014; `0013_pagos` tras la 015;
-  `0014_suscripciones` tras la 016), con
+  `0014_suscripciones` tras la 016; `0015_avisos` tras la 017), con
   `downgrade` completo y nombres con `op.f(...)`. Solo aditivas:
   ninguna migración del área modifica ni borra datos de las tablas existentes. Se prueban sobre
   una base **poblada**.
@@ -257,7 +258,9 @@ Cada uno lo crea una feature y los demás lo **reutilizan**; nadie crea un segun
 | Renovación automática | 016 | `services/renovacion.py`: `aplicar_factura` es el único que concede por una factura, con el periodo facturado; `desactivar_por_sistema(db, cuenta_id, motivo)` marca el fin en la transacción de quien lo causa y `completar_cancelaciones` lo confirma en Stripe tras el commit. Los avisos se aplican siempre con el estado actual del objeto en Stripe. La pasarela gana suscripciones, facturas, cobros, disputas y portal. |
 | Reembolsos y disputas | 016 | `services/economia.py`: copia de Stripe el importe reembolsado y la disputa y calcula el estado económico. La 022 lo reutiliza con su propia regla para los pedidos. |
 | Conciliación | 016 | `services/conciliacion.py`: `conciliar` (orden `conciliar-pagos`, que la 017 programa) y `resincronizar(socio)`. Solo consultan lo que tiene algo pendiente y aplican las mismas funciones que los avisos. |
-| Proceso periódico | 017 | Órdenes por lotes en `app.cli` lanzadas por una tarea programada del host que invoca Compose (la instala `deploy.sh`, como la copia diaria). Idempotentes y con último éxito en `procesos`. |
+| Avisos | 017 | `services/avisos.py`: todo correo a un socio sobre su cuota pasa por aquí y deja una fila en `avisos`, con una clave de negocio única en la base (`crear`). `situacion` decide con `membresia.estado` y `estado_renovacion`. El `worker` llama a `antes_de_enviar` en cada intento: seguir, omitir con motivo o aplazar. `services/horario.py` tiene la franja de 9:00 a 21:00 (P32). `services/avisos_panel.py` los lista, reintenta y reenvía desde el panel, y `correo/ejemplos.py` da los datos inventados de la vista de cada plantilla: una plantilla nueva añade allí el suyo. Las features nuevas con avisos a una persona añaden su tipo; los envíos masivos (024) no van aquí. |
+| Ajustes del área | 017 | `services/ajustes_area.py` sobre `ajustes_area` (una fila, con `version`): `leer(db)` y `guardar(db, cambios, version, admin_id)`, con auditoría. Pantalla `Ajustes.tsx`. Una feature con ajustes propios añade su columna y su bloque allí. |
+| Proceso periódico | 017 | Órdenes por lotes en `app.cli` (`procesar-avisos`, `conciliar-pagos`) lanzadas por `cron` en el host. Las instala `infra/scripts/tareas.sh`, que llama `deploy.sh`. `services/lotes.py` da el bloqueo entre ejecuciones (*advisory lock*), el registro en `procesos` y la salud del resumen; una orden nueva lo reutiliza y añade allí su línea. |
 | Archivos privados | 020 | Tabla `archivos_privados`, prefijo reservado en el almacenamiento, `GET /api/area/archivos/{id}` que **revalida el permiso del recurso padre** en cada descarga y responde `Cache-Control: private, no-store`. Nunca pasan por `/media` ni por `archivos`. Los reutilizan 021 y 023. |
 
 ## 8. Frontend
@@ -363,7 +366,8 @@ Panel:
   `SMTP_SEGURIDAD`, `CORREO_REMITENTE`, `PAGOS_ACTIVOS`, `STRIPE_SECRET_KEY`,
   `STRIPE_WEBHOOK_SECRET`, `CARNET_SECRETO`. Los identificadores de Price **no** van en variables:
   viven en `planes_socio` y se comprueban contra Stripe al guardarlos.
-- **`deploy.sh`** (bash 3.2) aprende a arrancar el `worker` y a instalar la tarea programada. No
+- **`deploy.sh`** (bash 3.2) arranca el `worker` (013) e instala las tareas programadas (017);
+  `TAREAS_PROGRAMADAS=no` en el `.env` las retira, como `COPIAS_PROGRAMADAS` con la copia. No
   se ejecuta nada en producción sin que el propietario lo pida.
 
 ## 10. Pruebas y definición de terminado

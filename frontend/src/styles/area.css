@@ -382,10 +382,10 @@ p.area-enlaces{font-size:.875rem}
 .area-admin-cuotas{margin-bottom:24px}
 .area-admin-cuotas>p{max-width:760px}
 .area-admin-estado-pagos{font-size:.875rem;margin-top:8px}
-.admin-stat-grid.area-admin-cuotas-grid{grid-template-columns:repeat(4,minmax(0,1fr));margin:22px 0}
+.admin-stat-grid.area-admin-cuotas-grid{grid-template-columns:repeat(5,minmax(0,1fr));margin:22px 0}
 .area-admin-cuotas-grid>a{background:#fafcfb}
 .area-admin-importes{max-width:560px}
-@media(max-width:1200px){.admin-stat-grid.area-admin-cuotas-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1200px){.admin-stat-grid.area-admin-cuotas-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.area-admin-cuotas-grid>a:first-child{grid-column:1/-1}}
 @media(max-width:560px){.admin-stat-grid.area-admin-cuotas-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))}}
 /*
  * Feature 016 · Renovación automática (FR-055): la elección de la renovación y su aceptación en Mi
@@ -414,3 +414,46 @@ p.area-enlaces{font-size:.875rem}
 .area-admin-resincronizar>.form-help{flex:1 1 220px;margin:0}
 .area-admin-suscripcion>[role=status]:has(*),.area-admin-suscripcion>.error-message{margin-top:16px}
 .area-admin-cambios ul{margin:6px 0 0;padding-left:18px}
+
+/* Feature 017 · avisos-vencimiento. Panel: listado de avisos, histórico del socio, ajustes, plantillas
+   y salud de los procesos. */
+.status-pill.area-admin-fallido{color:#9a3412;background:#fff4ec;border-color:#f3d3bf}
+.area-admin-pestanas{display:flex;flex-wrap:wrap;gap:0 6px;margin:0 0 22px;border-bottom:1px solid var(--line)}
+.area-admin-pestanas a{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;margin-bottom:-1px;border-bottom:3px solid transparent;font-size:.875rem;font-weight:700;color:var(--muted)}
+.area-admin-pestanas a:hover{color:var(--orange-dark)}
+.area-admin-pestanas a[aria-current]{border-bottom-color:var(--orange);color:var(--forest)}
+.area-admin-pestanas span{min-width:24px;padding:2px 8px;border-radius:12px;background:var(--paper);border:1px solid var(--line);font-size:.75rem;line-height:1.5;text-align:center;color:var(--forest)}
+.area-admin-tabla-avisos td,.area-admin-plantillas td{vertical-align:top}
+.area-admin-tabla-avisos td small{white-space:normal;max-width:none}
+.area-admin-tabla-avisos td:last-child{min-width:230px}
+.area-admin-resolver:disabled{cursor:not-allowed;opacity:.7}
+.area-admin-ver-avisos{margin-top:14px}
+.area-admin-reenviar{margin-top:18px}
+.area-admin-reenviables{border:0;padding:0;margin:18px 0 22px;min-width:0;display:grid;gap:10px}
+.area-admin-reenviables>legend{padding:0;margin-bottom:10px;font-size:.875rem;font-weight:700;color:var(--forest)}
+.area-admin-reenviables label{display:flex;align-items:center;gap:12px;min-height:44px;margin:0;padding:8px 14px;border:1px solid var(--line);border-radius:4px;font-size:.875rem;font-weight:600;cursor:pointer}
+.area-admin-reenviables label:has(input:checked){border-color:var(--orange);box-shadow:0 0 0 1px var(--orange)}
+.area-admin-reenviables input[type=radio]{flex:none;width:20px;height:20px;margin:0;accent-color:var(--orange-dark)}
+.area-dialogo .area-admin-reenviables+.error-message{margin-bottom:20px}
+.area-admin-ajustes{margin-bottom:25px}
+.area-admin-ajustes .switch-label{margin:26px 0 0}
+.area-admin-ajustes .switch-label+.editor-fields{margin-top:24px}
+.area-admin-dias{color:var(--forest)}
+.area-admin-icono-texto{vertical-align:-2px;margin-right:4px}
+.area-admin-ajustes .area-admin-aviso-accion>*{margin:16px 0 0}
+.area-admin-plantillas td:first-child{min-width:190px}
+.area-admin-plantillas td:nth-child(n+2){min-width:220px;white-space:normal}
+.area-admin-nota-ejemplo{margin:22px 0}
+.area-admin-correo-ejemplo{max-width:680px;padding:24px;border:1px solid var(--line);border-radius:4px;background:#fff;color:var(--forest);font-size:.9375rem;line-height:1.7;overflow-wrap:anywhere}
+.area-admin-correo-ejemplo p{margin:0 0 14px;white-space:pre-line}
+.area-admin-pie-ejemplo{margin-top:22px;padding-top:16px;border-top:1px solid var(--line);font-size:.8125rem;color:var(--muted)}
+.area-admin-correo-ejemplo p:last-child{margin-bottom:0}
+.area-admin-enlace-ejemplo{display:block;font-size:.8125rem;color:var(--muted)}
+.area-admin-procesos{margin-bottom:24px}
+.area-admin-procesos .area-admin-datos{margin-top:8px}
+.area-admin-procesos dd small{display:block;margin-top:4px;color:var(--orange-dark)}
+.area-admin-alertas{display:grid;gap:12px;margin-bottom:24px}
+.area-admin-alertas .area-admin-alerta-bloque{margin:0}
+.admin-stat-grid.area-admin-avisos-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin:22px 0}
+.area-admin-avisos-grid>a{background:#fafcfb}
+@media(max-width:480px){.admin-stat-grid.area-admin-avisos-grid{grid-template-columns:minmax(0,1fr)}}

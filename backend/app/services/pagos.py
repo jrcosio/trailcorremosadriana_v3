@@ -82,9 +82,9 @@ from app.pagos.pasarela import (
     SuscripcionPasarela,
 )
 from app.pagos.pasarela import resumir_error as _resumir
-from app.services import auditoria, correo, membresia, planes
+from app.services import auditoria, membresia, planes
 from app.services.errores import Conflicto, NoEncontrado
-from app.services.fechas import MADRID, a_iso
+from app.services.fechas import MADRID
 from app.services.membresia import DatoInvalido, EstadoMembresia
 
 registro = logging.getLogger(__name__)
@@ -975,47 +975,6 @@ def _discrepancias(db: Session, pago: Pago, sesion: SesionPago) -> list[tuple[st
     return fallos
 
 
-def encolar_confirmacion(
-    db: Session,
-    ajustes: Settings,
-    pago: Pago,
-    anualidad: Anualidad,
-    alta: bool,
-    proximo: tuple[datetime, int] | None = None,
-) -> None:
-    """Un solo correo de alta o de renovación por pago (FR-025, R19).
-
-    `proximo`: fecha e importe del siguiente cargo automático, si lo habrá (016, FR-017).
-    """
-    from app.services.cuentas import enlace  # `cuentas` importa `membresia`
-
-    cuenta = db.get(Cuenta, pago.cuenta_id)
-    socio = membresia.socio_de_cuenta(db, pago.cuenta_id)
-    plan = db.get(PlanSocio, anualidad.plan_id)
-    if cuenta is None or socio is None or plan is None or not cuenta.correo:
-        return
-    correo.encolar(
-        db,
-        cuenta.correo,
-        "cuota_alta" if alta else "cuota_renovacion",
-        {
-            "nombre": cuenta.nombre,
-            "numero": f"{socio.numero:04d}",
-            "modalidad": plan.nombre,
-            "hasta": a_iso(anualidad.fin),
-            "importe_centimos": anualidad.importe_centimos,
-            "carnet": enlace(ajustes, ""),
-            "pagos": enlace(ajustes, "pagos"),
-            "area": enlace(ajustes, ""),
-            "membresia": enlace(ajustes, "membresia"),
-            "proximo_cargo": a_iso(proximo[0]) if proximo else None,
-            "proximo_importe_centimos": proximo[1] if proximo else None,
-        },
-        cuenta_id=cuenta.id,
-        clave_unica=f"pago-{pago.id}-confirmacion",
-    )
-
-
 def _conceder(
     db: Session,
     pago: Pago,
@@ -1070,6 +1029,7 @@ def aplicar_cobro(
     concede la anualidad solo si todo coincide y la cuenta está activa, y si no, abre incidencias.
     No hace `commit`. Devuelve el id del pago, o `None` si la sesión no corresponde a ninguno.
     """
+    from app.services import avisos
     from app.services import renovacion as auto
 
     ahora = ahora or membresia.ahora_utc()
@@ -1125,12 +1085,11 @@ def aplicar_cobro(
     if sesion.url_recibo:
         pago.url_recibo = sesion.url_recibo
     db.flush()
-    alta = membresia.socio_de_cuenta(db, pago.cuenta_id) is None
     anualidad = concluir_cobro(
         db, pago, fallos, estado_previo, ajustes, ahora, evento_id, operacion={"sesion": sesion.id}
     )
     if anualidad is not None:
-        encolar_confirmacion(db, ajustes, pago, anualidad, alta)
+        avisos.confirmar(db, anualidad, ajustes, ahora)
         auto.ceder_ante_lo_pagado(db, pago.cuenta_id, ajustes, ahora)
         db.flush()
     return pago.id
@@ -2301,6 +2260,9 @@ def resumen_cuotas(
     ).one()
     pendientes = FiltrosPagos(finalidad="cuota", estado="abierto")
     total_pendientes = db.scalar(_filtrada(select(func.count()).select_from(Pago), pendientes))
+    # Feature 017 (FR-039): cobros automáticos fallidos del periodo.
+    fallidas = FiltrosPagos(finalidad="cuota", estado="fallido", desde=desde, hasta=hasta)
+    total_fallidas = db.scalar(_filtrada(select(func.count()).select_from(Pago), fallidas))
     abiertas = db.scalar(
         select(func.count()).select_from(IncidenciaPago).where(IncidenciaPago.estado == "abierta")
     )
@@ -2318,6 +2280,11 @@ def resumen_cuotas(
         "pendientes": {
             "total": total_pendientes or 0,
             "filtro": pendientes.parametros(),
+            "listado": "pagos",
+        },
+        "fallidas": {
+            "total": total_fallidas or 0,
+            "filtro": fallidas.parametros(),
             "listado": "pagos",
         },
         "incidencias_abiertas": {

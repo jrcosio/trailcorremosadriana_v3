@@ -37,6 +37,19 @@ def test_no_cambia_otras_rutas():
         assert ruta in _linea(ruta)
 
 
+def test_oculta_lo_que_se_busca_en_el_panel():
+    """Feature 017 (FR-042): se busca por nombre o por correo."""
+    for ruta in (
+        "/api/admin/area/avisos?q=ana%40example.test&estado=fallido",
+        "/api/admin/area/socios?estado=activa&q=Ana+Prueba",
+    ):
+        linea = _linea(ruta)
+        assert "ana" not in linea.lower() and "q=…" in linea
+        assert "estado=" in linea and '" 200' in linea
+    # Solo el parámetro `q`, y no otro que acabe igual.
+    assert "faq=1" in _linea("/api/content?faq=1")
+
+
 def test_el_filtro_se_instala_una_vez_en_el_registro_de_uvicorn():
     acceso = logging.getLogger("uvicorn.access")
     registros.instalar()

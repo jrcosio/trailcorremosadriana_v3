@@ -26,7 +26,7 @@ from datetime import datetime, timedelta
 from sqlalchemy import exists, func, or_, select, update
 from sqlalchemy.orm import Session
 
-from app.core.config import Settings, get_settings
+from app.core.config import Settings
 from app.correo.plantillas import importe_en_euros
 from app.models import (
     AceptacionRenovacion,
@@ -60,7 +60,7 @@ from app.pagos.pasarela import (
     SesionPago,
     SuscripcionPasarela,
 )
-from app.services import auditoria, correo, membresia, pagos
+from app.services import auditoria, membresia, pagos
 from app.services.errores import Conflicto
 from app.services.fechas import MADRID, a_iso
 from app.services.membresia import EstadoMembresia, con_bloqueo
@@ -260,62 +260,22 @@ def fin_de_lo_pagado(
 # ── Correos (R21, FR-017, FR-022, FR-027, FR-034 y FR-035) ───────────────────────────────────
 
 
-def _correo(
-    db: Session, cuenta: Cuenta, plantilla: str, clave: str, ajustes: Settings | None, **datos
-) -> None:
-    """Uno por `clave`. A una cuenta suspendida o de baja no se le escribe sobre su cuota."""
-    from app.services.cuentas import enlace
-
-    if cuenta.estado != "activa" or not cuenta.correo:
-        return
-    ajustes = ajustes or get_settings()
-    datos = {
-        "nombre": cuenta.nombre,
-        "membresia": enlace(ajustes, "membresia"),
-        "area": enlace(ajustes, ""),
-        **datos,
-    }
-    correo.encolar(db, cuenta.correo, plantilla, datos, cuenta_id=cuenta.id, clave_unica=clave)
-
-
 def _avisar_activada(
-    db: Session, s: Suscripcion, cuenta: Cuenta, plan: PlanSocio, clave: str, ajustes: Settings
+    db: Session, s: Suscripcion, cuenta: Cuenta, clave: str, ajustes: Settings, ahora: datetime
 ) -> None:
-    if s.periodo_fin is None:
-        return
-    _correo(
-        db,
-        cuenta,
-        "renovacion_activada",
-        clave,
-        ajustes,
-        modalidad=plan.nombre,
-        importe_centimos=s.importe_centimos,
-        proximo_cargo=a_iso(s.periodo_fin),
-    )
+    from app.services import avisos  # `avisos` lee el estado de este módulo
+
+    if s.periodo_fin is not None:
+        avisos.de_renovacion(db, "renovacion_activada", s, cuenta, ajustes, ahora, clave)
 
 
 def _avisar_fin(
     db: Session, s: Suscripcion, cuenta: Cuenta, ajustes: Settings | None, ahora: datetime
 ) -> None:
-    plan = db.get(PlanSocio, s.plan_id)
-    fin = fin_de_lo_pagado(db, s.cuenta_id)
-    hasta = a_iso(fin) if fin is not None and fin > ahora else None
+    from app.services import avisos
+
     clave = f"suscripcion-{s.id}-desactivada-{s.version}"
-    if s.motivo_fin == "cambio_cuota" and plan is not None and plan.importe_centimos is not None:
-        _correo(
-            db,
-            cuenta,
-            "cuota_cambiada",
-            clave,
-            ajustes,
-            modalidad=plan.nombre,
-            importe_anterior_centimos=s.importe_centimos,
-            importe_centimos=plan.importe_centimos,
-            hasta=hasta,
-        )
-        return
-    _correo(db, cuenta, "renovacion_cancelada", clave, ajustes, motivo=s.motivo_fin, hasta=hasta)
+    avisos.de_renovacion(db, avisos.tipo_de_fin(db, s), s, cuenta, ajustes, ahora, clave)
 
 
 # ── Contratar (US1 y US6; R3, R4) ────────────────────────────────────────────────────────────
@@ -750,7 +710,7 @@ def _reanudar(
     db.flush()
     _actualizar_preferencia(db, s.cuenta_id)
     _auditar(db, "renovacion.reanudada", s, ("cuenta", cuenta.id))
-    _avisar_activada(db, s, cuenta, plan, f"suscripcion-{s.id}-activada-{s.version}", ajustes)
+    _avisar_activada(db, s, cuenta, f"suscripcion-{s.id}-activada-{s.version}", ajustes, ahora)
 
 
 def _desactivar_al_final(
@@ -851,7 +811,7 @@ def sincronizar_suscripcion(
         if motivo_fin is not None:
             _terminar(db, s, cuenta, motivo_fin, ajustes, ahora, por_cancelar=True, avisar=True)
         elif nueva and s.primer_cargo_en is not None:
-            _avisar_activada(db, s, cuenta, plan, f"suscripcion-{s.id}-activada", ajustes)
+            _avisar_activada(db, s, cuenta, f"suscripcion-{s.id}-activada", ajustes, ahora)
     db.flush()
     return s
 
@@ -947,6 +907,8 @@ def aplicar_factura(
     Antes hay que sincronizar su suscripción, que es lo que la vincula. No hace `commit`. Devuelve
     el pago, o `None` si la factura no es de una renovación de la web o no cobra nada.
     """
+    from app.services import avisos
+
     ahora = ahora or membresia.ahora_utc()
     local_id = db.scalar(
         select(Suscripcion.id).where(
@@ -961,7 +923,7 @@ def aplicar_factura(
     if pago is not None and pago.estado in ESTADOS_COBRADOS:
         return pago.id
     if factura.estado != FACTURA_PAGADA:
-        return _anotar_impago(db, s, cuenta, plan, pago, factura, ajustes, evento_id)
+        return _anotar_impago(db, s, cuenta, pago, factura, ajustes, ahora, evento_id)
     if factura.cobrado_centimos <= 0:
         return pago.id if pago is not None else None  # no es una cuota (FR-015)
 
@@ -988,7 +950,6 @@ def aplicar_factura(
         db.flush()
     pagos.cerrar_incidencia(db, pago.id, "cobro_fallido", COBRO_RECUPERADO, ahora)
 
-    alta = membresia.socio_de_cuenta(db, s.cuenta_id) is None
     periodo = (factura.lineas[0].inicio, factura.lineas[0].fin) if not fallos else None
     anualidad = pagos.concluir_cobro(
         db,
@@ -1006,10 +967,7 @@ def aplicar_factura(
         _actualizar_preferencia(db, s.cuenta_id)
         if s.situacion == "vigente" and not s.cancelar_al_final:
             motivo = _motivo_de_fin(db, s, cuenta, plan, con_cuota=True)
-        proximo = None
-        if s.situacion == "vigente" and not s.cancelar_al_final and motivo is None:
-            proximo = (anualidad.fin, s.importe_centimos)
-        pagos.encolar_confirmacion(db, ajustes, pago, anualidad, alta, proximo)
+        avisos.confirmar(db, anualidad, ajustes, ahora, sin_proximo_cargo=motivo is not None)
     if motivo is not None:
         _terminar(db, s, cuenta, motivo, ajustes, ahora, por_cancelar=True, avisar=True)
     db.flush()
@@ -1020,10 +978,10 @@ def _anotar_impago(
     db: Session,
     s: Suscripcion,
     cuenta: Cuenta,
-    plan: PlanSocio,
     pago: Pago | None,
     factura: FacturaPasarela,
     ajustes: Settings,
+    ahora: datetime,
     evento_id: int | None,
 ) -> int | None:
     """Un cobro de renovación que no se ha conseguido: una vez por factura (FR-027, R15).
@@ -1031,6 +989,8 @@ def _anotar_impago(
     La primera factura no cuenta: la tarjeta rechazada al contratar la resuelve Checkout. Tampoco
     la de una renovación ya terminada, que se anula.
     """
+    from app.services import avisos
+
     fallida = (
         factura.estado in (FACTURA_ABIERTA, FACTURA_INCOBRABLE)
         and factura.intentos > 0
@@ -1053,17 +1013,8 @@ def _anotar_impago(
         datos={"esperado": s.importe_centimos, "factura": factura.id},
     )
     _auditar(db, "pago.cobro_fallido", s, pago_id=pago.id)
-    proximo = factura.proximo_intento_en
-    _correo(
-        db,
-        cuenta,
-        "cobro_fallido",
-        f"factura-{factura.id}-fallida",
-        ajustes,
-        modalidad=plan.nombre,
-        importe_centimos=s.importe_centimos,
-        proximo_intento=a_iso(proximo) if proximo else None,
-    )
+    clave = f"pago-{pago.id}-cobro_fallido"
+    avisos.de_renovacion(db, "cobro_fallido", s, cuenta, ajustes, ahora, clave, pago.id)
     db.flush()
     return pago.id
 

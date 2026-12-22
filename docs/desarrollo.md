@@ -110,6 +110,25 @@ dc up -d api worker web                    # volver a encenderla
 
   Es lo que hace `verificar-area-membresia.mjs` para abrir el verificador.
 
+### Avisos de la cuota en local (feature 017)
+
+- **Sin `cron`**: en local nadie lanza las tareas programadas, así que el resumen del área muestra la
+  alerta «Avisos de la cuota. Todavía no se ha ejecutado bien ninguna vez.» hasta lanzarla a mano. Es lo
+  previsto:
+
+  ```bash
+  dc run --rm api python -m app.cli procesar-avisos   # crea los que tocan ahora
+  ```
+
+- **Horario**: los recordatorios y el de caducidad salen de 9:00 a 21:00, hora peninsular. Fuera de ese
+  horario se quedan «En cola» y no llegan a Mailpit hasta la mañana. Las confirmaciones y los reenvíos
+  salen a cualquier hora.
+- **Probar un recordatorio**: una anualidad manual que termine dentro de 30, 7 o 1 día (ficha de la
+  cuenta → «Registrar anualidad») y la orden de arriba. El aviso sale en Avisos, en la ficha del socio y
+  en Mailpit.
+- **Tareas del servidor**: `bash infra/scripts/probar-tareas.sh` prueba `tareas.sh` y la parte de
+  `deploy.sh` que lo llama con un `crontab` y un `docker` simulados; no toca el crontab real.
+
 ### Pagos con Stripe en local (feature 015)
 
 - **Por defecto, sin Stripe**: `compose.dev.yaml` no da valor a `PAGOS_ACTIVOS`,
@@ -236,6 +255,9 @@ node scripts/verificar-area-worker.mjs
 # los códigos con `docker compose exec api` y deja los datos, el contador de socios y Mailpit
 # como estaban
 ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-membresia.mjs
+# Avisos, ajustes y salud (017), con compose.dev.yaml: siembra socios y avisos por SQL, recorre el
+# panel y deja los datos y la API como estaban (1 min)
+ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-avisos.mjs
 ```
 
 Copia y restauración (solo en un entorno de pruebas): `infra/scripts/verificar-copia.sh`.

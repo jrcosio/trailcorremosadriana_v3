@@ -881,6 +881,7 @@ async function us8({ correo, password }) {
   const rotuloGrupo = await textoDe(p, '.sidebar-label-area');
   // Feature 014 añade Socios y Planes al grupo (research R20).
   // Feature 015 (research R18): «Cuotas y pagos» e «Incidencias» van entre Cuentas y Planes.
+  // Feature 017 (US6 y US7): «Avisos» y «Ajustes del área» van al final.
   const esperado = [
     ['/admin/area-penasagra', 'Resumen'],
     ['/admin/area-penasagra/socios', 'Socios'],
@@ -889,9 +890,11 @@ async function us8({ correo, password }) {
     ['/admin/area-penasagra/incidencias', 'Incidencias'],
     ['/admin/area-penasagra/planes', 'Planes'],
     ['/admin/area-penasagra/auditoria', 'Auditoría'],
+    ['/admin/area-penasagra/avisos', 'Avisos'],
+    ['/admin/area-penasagra/ajustes', 'Ajustes del área'],
   ];
   if (rotuloGrupo !== 'ÁREA PEÑASAGRA' || JSON.stringify(grupo) !== JSON.stringify(esperado)) fallo(`US8 barra lateral: «${rotuloGrupo}» ${JSON.stringify(grupo)}`);
-  else ok('US8 barra lateral: grupo «ÁREA PEÑASAGRA» con Resumen, Socios, Cuentas, Cuotas y pagos, Incidencias, Planes y Auditoría');
+  else ok('US8 barra lateral: grupo «ÁREA PEÑASAGRA» con Resumen, Socios, Cuentas, Cuotas y pagos, Incidencias, Planes, Auditoría, Avisos y Ajustes del área');
 
   // Búsqueda, filtros y paginación en la API (escenario 2).
   await p.click('.admin-sidebar a[href="/admin/area-penasagra/cuentas"]');

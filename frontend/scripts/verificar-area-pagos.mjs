@@ -119,6 +119,8 @@ function limpiar() {
       "DELETE FROM auditoria WHERE entidad = 'incidencia' AND entidad_id IN (SELECT id::text FROM i015)",
       'DELETE FROM incidencias_pago WHERE id IN (SELECT id FROM i015)',
       `DELETE FROM eventos_stripe WHERE pago_id IN (SELECT id FROM p015) OR stripe_event_id LIKE ${literal(`%${sufijo}%`)}`,
+      // Feature 017: cada cuota deja su aviso, que apunta a la anualidad, al pago y a la suscripción.
+      'DELETE FROM avisos WHERE cuenta_id IN (SELECT id FROM c015)',
       'DELETE FROM carnets WHERE socio_id IN (SELECT id FROM s015)',
       'DELETE FROM anualidades WHERE socio_id IN (SELECT id FROM s015)',
       'DELETE FROM pagos WHERE id IN (SELECT id FROM p015)',
@@ -393,9 +395,13 @@ async function mensajesEnMailpit(correo, asunto, segundos = 30) {
 
 const ALTA = 'Ya eres socio de la Asociación Peñasagra';
 
+// Feature 017: la confirmación deja su aviso, con el pago; ya no se busca por la clave del correo.
+const confirmacionDe = (pagoId) =>
+  psql(`SELECT c.plantilla FROM correos c JOIN avisos v ON v.correo_id = c.id WHERE v.pago_id = ${pagoId} AND v.tipo IN ('alta', 'renovacion')`);
+
 const estadoCobro = (pagoId) =>
   psql(
-    `SELECT p.estado || '|' || (SELECT count(*) FROM anualidades a WHERE a.pago_id = p.id AND a.origen = 'stripe') || '|' || (SELECT count(*) FROM socios s WHERE s.cuenta_id = p.cuenta_id) || '|' || (SELECT count(*) FROM correos c WHERE c.clave_unica = 'pago-' || p.id || '-confirmacion' AND c.plantilla = 'cuota_alta') || '|' || (SELECT count(*) FROM eventos_stripe e WHERE e.pago_id = p.id) || '|' || (SELECT coalesce(sum(intentos), 0) FROM eventos_stripe e WHERE e.pago_id = p.id) FROM pagos p WHERE p.id = ${pagoId}`,
+    `SELECT p.estado || '|' || (SELECT count(*) FROM anualidades a WHERE a.pago_id = p.id AND a.origen = 'stripe') || '|' || (SELECT count(*) FROM socios s WHERE s.cuenta_id = p.cuenta_id) || '|' || (SELECT count(*) FROM correos c JOIN avisos v ON v.correo_id = c.id WHERE v.pago_id = p.id AND c.plantilla = 'cuota_alta') || '|' || (SELECT count(*) FROM eventos_stripe e WHERE e.pago_id = p.id) || '|' || (SELECT coalesce(sum(intentos), 0) FROM eventos_stripe e WHERE e.pago_id = p.id) FROM pagos p WHERE p.id = ${pagoId}`,
   );
 
 async function us2Avisos(lucia) {
@@ -608,7 +614,7 @@ async function us4Renovacion(sofia) {
   const dato = (nombre) => textoDe(pg, `.area-resultado-datos dt:text-is("${nombre}") + dd`).catch(() => '');
   const [visto, vigencia] = [await dato('N.º de socio'), await dato('Vigente hasta')];
   const nueva = psql(`SELECT (a.inicio = ${finVigente})::text || '|' || to_char(a.fin AT TIME ZONE 'Europe/Madrid', 'DD/MM/YYYY, HH24:MI') || '|' || (SELECT count(*) FROM socios WHERE cuenta_id = ${sofia.id}) FROM anualidades a WHERE a.pago_id = ${pago.id}`);
-  const plantilla = psql(`SELECT plantilla FROM correos WHERE clave_unica = 'pago-${pago.id}-confirmacion'`);
+  const plantilla = confirmacionDe(pago.id);
   await ctx.close();
   const [encadenada, finNueva, socios] = nueva.split('|');
   if (titulo !== 'Pago confirmado' || visto !== numero || encadenada !== 'true' || vigencia !== finNueva || socios !== '1' || plantilla !== 'cuota_renovacion')
@@ -1008,7 +1014,8 @@ async function us7Panel({ lucia, uma }) {
     await pg.waitForSelector('.area-admin-paginacion', { timeout: 15000 });
     await esperarRango(pg, t.total).catch(async () => resumen.push(`${t.titulo}: ${t.total} y el listado dice «${await textoDe(pg, '.area-admin-paginacion .table-total')}» (${t.href})`));
   }
-  if (tarjetas.length !== 4 || resumen.length || estadoPagos !== 'Activos · modo de pruebas') fallo(`US7 resumen: ${tarjetas.length} tarjetas, «${estadoPagos}», ${resumen.join(' | ')}`);
+  // Cinco desde la feature 017 (US8): se añade «Cobros de cuota fallidos».
+  if (tarjetas.length !== 5 || resumen.length || estadoPagos !== 'Activos · modo de pruebas') fallo(`US7 resumen: ${tarjetas.length} tarjetas, «${estadoPagos}», ${resumen.join(' | ')}`);
   else ok(`US7 bloque «Cuotas del periodo»: ${tarjetas.map((t) => `${t.titulo} ${t.total}`).join(', ')}; cada número abre su listado (pagos, socios o incidencias) con el mismo total, y «Pagos en línea: ${estadoPagos}» (US7.8)`);
 
   // Escenario 9 y «Ver pagos»: de la ficha del socio al pago y de la ficha de la cuenta a sus pagos.
@@ -1070,7 +1077,7 @@ async function us8Revision(yago) {
   aviso.data.object.amount_total = 1500;
   const cuerpo = JSON.stringify(aviso);
   const respuestas = [await enviarAviso(cuerpo), await enviarAviso(cuerpo)].map((r) => r.estado);
-  const cobro = psql(`SELECT estado || '|' || cobrado_centimos || '|' || (SELECT count(*) FROM anualidades WHERE pago_id = ${pago.id}) || '|' || (SELECT count(*) FROM socios WHERE cuenta_id = ${yago.id}) || '|' || (SELECT count(*) FROM correos WHERE clave_unica = 'pago-${pago.id}-confirmacion') FROM pagos WHERE id = ${pago.id}`);
+  const cobro = psql(`SELECT estado || '|' || cobrado_centimos || '|' || (SELECT count(*) FROM anualidades WHERE pago_id = ${pago.id}) || '|' || (SELECT count(*) FROM socios WHERE cuenta_id = ${yago.id}) || '|' || (SELECT count(*) FROM correos c JOIN avisos v ON v.correo_id = c.id WHERE v.pago_id = ${pago.id} AND v.tipo IN ('alta', 'renovacion')) FROM pagos WHERE id = ${pago.id}`);
   const incidencia = psql(`SELECT id || '|' || tipo || '|' || estado || '|' || (datos->>'esperado') || '|' || (datos->>'recibido') FROM incidencias_pago WHERE pago_id = ${pago.id}`);
   const abiertas = psql(`SELECT count(*) FROM auditoria WHERE accion = 'incidencia.abierta' AND datos->>'pago_id' = '${pago.id}'`);
   const incidenciaId = incidencia.split('|')[0];
@@ -1543,7 +1550,7 @@ async function stripeRenovacion(ana, alta) {
   const r = await esperarConfirmado(pg);
   const [visto, vigencia] = [await datoResultado(pg, 'N.º de socio'), await datoResultado(pg, 'Vigente hasta')];
   const nueva = psql(`SELECT (a.inicio = ${finVigente})::text || '|' || to_char(a.fin AT TIME ZONE 'Europe/Madrid', 'DD/MM/YYYY, HH24:MI') || '|' || (SELECT count(*) FROM socios WHERE cuenta_id = ${ana.id}) FROM anualidades a WHERE a.pago_id = ${pago.id}`);
-  const plantilla = psql(`SELECT plantilla FROM correos WHERE clave_unica = 'pago-${pago.id}-confirmacion'`);
+  const plantilla = confirmacionDe(pago.id);
   const correos = await mensajesEnMailpit(ana.correo, RENOVADA);
   const [encadenada, finNueva, socios] = nueva.split('|');
   if (concepto !== 'Cuota anual de socio · Base · Renovación' || empieza !== esperado || r.final !== 'Pago confirmado' || visto !== numero || encadenada !== 'true' || vigencia !== finNueva || socios !== '1' || plantilla !== 'cuota_renovacion' || correos !== 1)

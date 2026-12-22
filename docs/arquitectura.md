@@ -1,6 +1,6 @@
 # Arquitectura
 
-Estado a 2026-12-22 (features 001–011, ajustes de la 012 y features 013 a 016 del Área Peñasagra). Las decisiones detalladas y sus alternativas están en el
+Estado a 2026-12-22 (features 001–011, ajustes de la 012 y features 013 a 017 del Área Peñasagra). Las decisiones detalladas y sus alternativas están en el
 `research.md` de cada feature (`specs/NNN-*/`). Operación y despliegue: `docs/operacion.md`.
 
 ## Procesos
@@ -15,6 +15,9 @@ worker (misma imagen que api, sin puertos) ──► db (cola `correos`) ──�
 
 api ──► Stripe (HTTPS, solo con los pagos configurados; feature 015)
 Stripe ──► web /api/stripe/webhook ──► api (avisos firmados)
+
+cron del servidor ──► `docker compose exec api` (procesar-avisos cada hora, conciliar-pagos cada día;
+                     feature 017)
 ```
 
 | Servicio | Imagen | Responsabilidad | Puertos |
@@ -360,6 +363,40 @@ desactiva), P29 (cambiar la cuota la desactiva) y P30 (la devolución total revo
   resumen en el inicio; en el panel, la renovación en la ficha del socio y el precio anual en el editor
   del plan.
 - **Verificación**: `frontend/scripts/verificar-area-renovacion.mjs`.
+
+## Área Peñasagra: avisos de la cuota y tareas programadas (feature 017)
+
+Quinta feature del área, sobre la cola de correo de la 013. Decisiones detalladas en
+`specs/017-avisos-vencimiento/research.md`; decisiones del propietario P31 (días de aviso) y P32
+(horario de envío).
+
+- **Principio**: un aviso se decide dos veces. Al crearlo, porque toca; al enviarlo, porque sigue siendo
+  verdad. Entre una y otra pueden pasar horas, y la persona puede haber renovado.
+- **Datos** (migración `0015_avisos`, aditiva y con `downgrade`):
+  - `avisos`: uno por correo sobre la cuota, con su clave de negocio única. Es la base, y no el código,
+    la que impide repetir un aviso automático. No guarda la dirección ni el texto;
+  - `ajustes_area`: una sola fila con los días, el aviso de caducidad y las horas de la alerta, con
+    `version`.
+- **Servicios**:
+  - `avisos.py`: `situacion` decide qué toca con los mismos estados que ve la persona en Mi membresía;
+    `procesar` crea los de fecha; `confirmar` y `de_renovacion` crean los demás dentro de la transacción
+    que los causa; el `worker` llama a `antes_de_enviar` en cada intento, que sigue, omite con motivo o
+    aplaza;
+  - `horario.py`: los días y la franja de envío, siempre en hora peninsular;
+  - `lotes.py`: un solo proceso a la vez (*advisory lock*), el registro en `procesos` y la salud que
+    pinta el resumen;
+  - `avisos_panel.py`: listar, reintentar y reenviar. Las dos acciones bloquean la cuenta antes de mirar;
+  - `ajustes_area.py`: leer y guardar los ajustes, con auditoría;
+  - `correo/ejemplos.py`: los datos inventados con los que el panel enseña cada plantilla.
+- **Orden de los bloqueos**: cuenta → correo → aviso.
+- **Tareas**: `infra/scripts/tareas.sh` las escribe en el crontab entre dos marcas y conserva el resto;
+  lo llama `deploy.sh`. Cada una es una orden de `app.cli` que termina: no hay otro servicio residente.
+- **API**: siete rutas bajo `/api/admin/area` (`/avisos`, `/avisos/{id}/reintentar`,
+  `/socios/{id}/avisos`, `/ajustes`, `/plantillas` y `/plantillas/{nombre}`), y el resumen y la ficha
+  del socio llevan sus avisos. Contratos en `specs/017-avisos-vencimiento/contracts/`.
+- **Frontend**: `Avisos.tsx`, `BloqueAvisos.tsx` (en la ficha del socio), `Ajustes.tsx` y `Plantilla.tsx`
+  en `components/admin/area/`, y la alerta y la salud en `Resumen.tsx`.
+- **Verificación**: `frontend/scripts/verificar-area-avisos.mjs` e `infra/scripts/probar-tareas.sh`.
 
 ## Cierre para el lanzamiento (feature 011)
 

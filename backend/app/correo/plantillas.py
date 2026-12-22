@@ -283,6 +283,89 @@ def _cobro_fallido(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
     ]
 
 
+# ── Avisos de la cuota (feature 017, FR-003, FR-004, FR-007 y FR-014) ─────────────────────────
+# Dicen fechas y no «quedan 7 días»: un reintento puede salir más tarde.
+
+
+MEDIOS = {"efectivo": "en efectivo", "transferencia": "por transferencia", "bizum": "por Bizum"}
+
+
+def _cuota_registrada(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
+    """La que registra la asociación: ni «pago recibido» ni Mis pagos, donde no figura (P15)."""
+    asunto = "Ya eres socio de la Asociación Peñasagra" if d["alta"] else "Hemos renovado tu cuota"
+    hecho = "tu alta como socio" if d["alta"] else "la renovación de tu cuota anual"
+    if d.get("importe_centimos") is None:
+        pagado = "Es una cortesía de la asociación: no tienes que pagar nada."
+    else:
+        medio = MEDIOS.get(d.get("medio") or "", "")
+        pagado = f"Importe: {importe_en_euros(d['importe_centimos'])} {medio}".rstrip()
+    bloques: list[Bloque] = [
+        _saludo(d),
+        f"La Asociación Peñasagra ha registrado {hecho}.",
+        f"Número de socio: {d['numero']}",
+        f"Modalidad: {d['modalidad']}",
+        f"Vigencia: del {fecha_corta(d['desde'])} al {fecha_corta(d['hasta'])} (hora peninsular)",
+        pagado,
+    ]
+    if d.get("activar"):
+        return asunto, [
+            *bloques,
+            "Tu carnet de socio está en el Área Peñasagra, pero aún no has activado tu cuenta. "
+            "Actívala antes con el enlace del correo de invitación. Si no lo encuentras o ha "
+            "caducado, pide otro con esta misma dirección de correo:",
+            Enlace("Pedir un enlace nuevo", d["activar"]),
+        ]
+    return asunto, [
+        *bloques,
+        "Tu carnet de socio está en el Área Peñasagra:",
+        Enlace("Ver mi carnet", d["carnet"]),
+        "La vigencia de tu cuota está en Mi membresía:",
+        Enlace("Ver mi membresía", d["membresia"]),
+    ]
+
+
+def _vencimiento(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
+    fecha = fecha_corta(d["hasta"])
+    return f"Tu cuota de socio termina el {fecha}", [
+        _saludo(d),
+        f"Tu cuota anual de la Asociación Peñasagra, modalidad {d['modalidad']}, termina el "
+        f"{fecha} (hora peninsular) y no se renueva sola.",
+        "Si quieres seguir siendo socio, renuévala en Mi membresía. Si lo haces antes de esa fecha "
+        "no pierdes ningún día: el año nuevo empieza cuando termina el actual.",
+        Enlace("Renovar mi cuota", d["membresia"]),
+        "Si acabas de renovarla, no tienes que hacer nada.",
+    ]
+
+
+def _aviso_proximo_cargo(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
+    """Un cargo **previsto**: nunca se dice que se haya hecho (FR-004, SC-005)."""
+    fecha = fecha_corta(d["proximo_cargo"])
+    return f"Próximo cargo de tu cuota de socio: {fecha}", [
+        _saludo(d),
+        "Tienes activada la renovación automática de tu cuota anual de la Asociación Peñasagra. "
+        "Este es el próximo cargo previsto; aún no se ha cobrado nada.",
+        f"Modalidad: {d['modalidad']}",
+        f"Importe previsto: {importe_en_euros(d['importe_centimos'])}",
+        f"Fecha prevista: {fecha} (hora peninsular)",
+        "Si quieres seguir igual, no tienes que hacer nada. En Mi membresía puedes cambiar la "
+        "tarjeta o desactivar la renovación antes de esa fecha. Si la desactivas, conservas lo que "
+        "ya has pagado:",
+        Enlace("Ver mi membresía", d["membresia"]),
+    ]
+
+
+def _caducada(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
+    return "Tu cuota de socio ha terminado", [
+        _saludo(d),
+        f"Tu cuota anual de la Asociación Peñasagra, modalidad {d['modalidad']}, terminó el "
+        f"{fecha_corta(d['hasta'])} (hora peninsular) y no consta ninguna renovación. Tu carnet de "
+        "socio ya no está activo.",
+        "Conservas tu cuenta, tu número de socio y el detalle de tus pagos. Si quieres volver, "
+        "puedes renovar cuando quieras en Mi membresía:",
+        Enlace("Renovar mi cuota", d["membresia"]),
+    ]
+
+
 def _prueba(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
     return "Correo de prueba del Trail Peñasagra", [
         "Hola:",
@@ -305,6 +388,10 @@ PLANTILLAS: dict[str, Plantilla] = {
     "renovacion_cancelada": _renovacion_cancelada,
     "cuota_cambiada": _cuota_cambiada,
     "cobro_fallido": _cobro_fallido,
+    "cuota_registrada": _cuota_registrada,
+    "vencimiento": _vencimiento,
+    "proximo_cargo": _aviso_proximo_cargo,
+    "caducada": _caducada,
     "prueba": _prueba,
 }
 
@@ -345,12 +432,17 @@ def _html(asunto: str, bloques: list[Bloque], pie: list[Bloque]) -> str:
     )
 
 
-def renderizar(plantilla: str, destinatario: str, datos: dict[str, Any]) -> Mensaje:
-    """Construye el mensaje. `PlantillaDesconocida` o `KeyError` si faltan datos."""
+def componer(plantilla: str, datos: dict[str, Any]) -> tuple[str, list[Bloque], list[Bloque]]:
+    """Asunto, bloques y pie. `PlantillaDesconocida`, o `KeyError` si faltan datos."""
     try:
         funcion = PLANTILLAS[plantilla]
     except KeyError:
         raise PlantillaDesconocida(plantilla) from None
     asunto, bloques = funcion(datos)
-    pie = _pie(datos)
+    return asunto, bloques, _pie(datos)
+
+
+def renderizar(plantilla: str, destinatario: str, datos: dict[str, Any]) -> Mensaje:
+    """Construye el mensaje, en texto y en HTML."""
+    asunto, bloques, pie = componer(plantilla, datos)
     return Mensaje(destinatario, asunto, _texto(bloques, pie), _html(asunto, bloques, pie))

@@ -11,7 +11,7 @@
 #   7. para la web anterior que ocupe los puertos 80/443 (sin borrar sus datos);
 #   8. arranca y espera a que la web responda por HTTPS (si falla, vuelve a la web anterior);
 #   9. comprueba redirecciones, cabeceras, certificado, el servicio de correo (worker) y el área;
-#  10. programa la copia diaria.
+#  10. programa la copia diaria y, con el área encendida, los avisos y la conciliación.
 #
 # Uso, en la carpeta del repositorio y con el .env de producción copiado en ella:
 #   sudo ./deploy.sh
@@ -341,8 +341,8 @@ if command -v openssl >/dev/null; then
   info "Certificado: ${emisor:-no se ha podido leer}"
 fi
 
-# --- 10. Copias programadas y limpieza -------------------------------------------------------
-paso "10/10 Copias programadas y limpieza"
+# --- 10. Tareas programadas y limpieza -------------------------------------------------------
+paso "10/10 Tareas programadas y limpieza"
 if [ "$(leer_env COPIAS_PROGRAMADAS)" = no ]; then
   info "Copias programadas desactivadas (COPIAS_PROGRAMADAS=no)."
 elif command -v crontab >/dev/null; then
@@ -354,6 +354,22 @@ elif command -v crontab >/dev/null; then
   ok "copia diaria a las 04:00 en $COPIAS_DIR (se conservan 14 días)"
 else
   aviso "no hay crontab: programa la copia a mano (docs/operacion.md §7)."
+fi
+# Feature 017: avisos de la cuota cada hora y conciliación con Stripe cada día.
+if ! command -v crontab >/dev/null; then
+  [ "$AREA" != si ] || aviso "no hay crontab: programa las tareas del área a mano (docs/operacion.md §19)."
+elif r="$(COPIAS_DIR="$COPIAS_DIR" infra/scripts/tareas.sh instalar 2>&1)"; then
+  ok "$r"
+else
+  falla "tareas del área: ${r}"
+fi
+if [ "$AREA" = si ] && [ "$(leer_env TAREAS_PROGRAMADAS)" != no ]; then
+  # Una vez ahora: comprueba que funcionan y deja la primera ejecución que mira el panel.
+  if r="$(dc exec -T api python -m app.cli procesar-avisos 2>&1)"; then ok "$r"; else falla "procesar-avisos: ${r}"; fi
+  if [ -n "$(leer_env STRIPE_SECRET_KEY)" ] && [ -n "$(leer_env STRIPE_WEBHOOK_SECRET)" ]; then
+    if dc exec -T api python -m app.cli conciliar-pagos >/dev/null 2>&1; then ok "conciliación con Stripe"
+    else aviso "la conciliación con Stripe no ha terminado bien: revisa el Resumen del área."; fi
+  fi
 fi
 docker image prune -f >/dev/null && ok "imágenes sin uso eliminadas"
 
