@@ -106,8 +106,8 @@ peninsular. Errores 400 con el nombre del campo que ve la persona.
 | Campo | Etiqueta | Límites |
 |---|---|---|
 | `titulo` | título | 3–120, una línea |
-| `inicio` | fecha y hora de salida | Posterior a ahora al crear y al cambiarla |
-| `limite_inscripcion` | límite de inscripción | ≤ salida; posterior a ahora al crear |
+| `inicio` | fecha y hora de salida | Año de 2000 a 2100; posterior a ahora al crear y al cambiarla |
+| `limite_inscripcion` | límite de inscripción | Año de 2000 a 2100; ≤ salida; posterior a ahora al crear |
 | `punto_encuentro` | punto de encuentro | 3–200, una línea |
 | `responsable` | responsable | 2–120, una línea |
 | `recorrido` | recorrido | 3–1.000 |

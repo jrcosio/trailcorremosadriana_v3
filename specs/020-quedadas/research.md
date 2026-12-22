@@ -93,7 +93,9 @@ membresía (014), la cola de correo (013 y 017) y el patrón de listado y ficha 
 ## R10 · Fechas
 
 - **Decisión**: el formulario envía `AAAA-MM-DDTHH:MM` sin zona, que `services/fechas.py:a_instante` interpreta en
-  hora peninsular. La API devuelve ISO UTC y el navegador lo pinta en Europe/Madrid. Se rechaza una fecha con zona.
+  hora peninsular. La API devuelve ISO UTC y el navegador lo pinta en Europe/Madrid. Se rechaza una fecha con zona y
+  un año fuera de 2000–2100, como en las ventajas (018): a medio escribir, «0027» es una fecha válida y, como límite,
+  se guardaba y dejaba la ficha en blanco.
 - **Motivo**: es lo que hace la fecha del evento (004). Quien organiza desde otra zona horaria escribe la hora a la
   que hay que estar en Cosío.
 

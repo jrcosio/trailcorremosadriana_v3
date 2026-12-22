@@ -284,7 +284,7 @@ components:
       properties:
         titulo: {type: string}
         descripcion: {type: string, default: ''}
-        inicio: {type: string, examples: ['2027-01-24T09:00'], description: Hora peninsular, sin zona}
+        inicio: {type: string, examples: ['2027-01-24T09:00'], description: 'Hora peninsular, sin zona; año de 2000 a 2100'}
         limite_inscripcion: {type: [string, 'null'], default: null}
         punto_encuentro: {type: string}
         responsable: {type: string}

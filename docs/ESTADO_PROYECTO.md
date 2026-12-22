@@ -4,23 +4,47 @@
 
 ## Punto de continuidad
 
-- **Estado**: features 001–011 y 013–019 terminadas y fusionadas en `main`. La 013 y la 014 se
-  fusionaron el 2026-12-21; de la 015 a la 019, el 2026-12-22. Repositorio publicado en `origin`
+- **Estado**: features 001–011 y 013–020 terminadas y fusionadas en `main`. La 013 y la 014 se
+  fusionaron el 2026-12-21; de la 015 a la 020, el 2026-12-22. Repositorio publicado en `origin`
   (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
   `016-renovacion-automatica`, `017-avisos-vencimiento`, `018-ventajas-colaboradores` y `019-pasaporte`, el 2026-12-22.
-- **Feature activa**: **020-quedadas** (rama `020-quedadas`, sin subir): entrenamientos y quedadas, inscripción
-  con aforo y archivos privados.
+- **Feature activa**: ninguna. La siguiente es la **021-rutas**, cuando el propietario lo pida.
+- **020-quedadas ✅** (rama `020-quedadas`, fusionada en `main` con `--no-ff` el 2026-12-22, **sin subir** a
+  `origin`): entrenamientos y quedadas, inscripción con aforo y archivos privados. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`58f8464`). Línea base, la del cierre de la 019. Referencias previas en
     `frontend/capturas/`: `antes-020` (44), `antes-020-area` (48), `logo-antes-020.json` y `panel-antes-020.json`;
-    axe del panel, 0 en 114 vistas. Las verificaciones del panel usan una cuenta temporal `verificacion020`, que se
-    retira en el cierre (T056).
-  - `specify`, `clarify` (sin preguntas), `plan` (R1–R20), `checklist`, `tasks` (56) y `analyze` ✅.
-  - `implement` 🔄:
-    - US1–US10 ✅: servidor, pantallas del corredor y del panel, y pruebas automáticas (vitest 1469).
-    - `verificar-area-quedadas.mjs` ✅: los dieciséis puntos del quickstart sin fallos en 55 s, axe 0 en 148 vistas
-      y datos y disco como estaban. SC-001: 1 s y dos toques; SC-002: 4 s, con sus errores.
-    - Falta la regresión, el ensayo de la copia, la documentación de operación, la revisión y `converge`.
+    axe del panel, 0 en 114 vistas.
+  - `specify` ✅ (US1–US10, FR-001–FR-053, SC-001–SC-011) y `clarify` ✅ sin preguntas. Las seis decisiones de la
+    ficha §13 se cierran con su recomendación, que el propietario puede cambiar: cancelar una quedada avisa por
+    correo; no hay foto; el organizador no ve teléfonos ni correos; la plaza se puede cancelar hasta la salida; no
+    hay borradores, y apuntarse exige ser socio vigente.
+  - `plan` ✅ (R1–R21, migración `0018_quedadas`), `checklist` ✅ (seguridad y privacidad, sin marcar: es de quien
+    revisa), `tasks` ✅ (56) y `analyze` ✅.
+  - `implement` ✅:
+    - US1 y US10: secciones «Organizadores» y «Quedadas» del panel, con las que se quedan sin organizador en el
+      Resumen. Desde el panel también se libera la plaza de quien no puede hacerlo.
+    - US2 y US9: el organizador publica y corrige desde el móvil, con su track GPX.
+    - US3, US4 y US8: agenda, ficha y plaza. La última es de una sola persona, también con altas simultáneas.
+    - US5: los tracks son privados. Se comprueba el permiso en cada descarga y nunca salen por `/media`. Es el
+      mecanismo que usarán la 021 y la 023.
+    - US6 y US7: listado operativo, cancelación con un correo por plaza, y nombres solo con consentimiento.
+    - `verificar-area-quedadas.mjs` ✅: 16 comprobaciones sin fallos en 55 s, axe 0 en 156 vistas y datos y disco
+      como estaban. SC-001: 1 s y dos toques; SC-002: 4 s, con sus errores.
+    - SC-007 ✅: copia y restauración en un clon aparte, con los tracks idénticos. SC-009 ✅: con 500 quedadas y
+      10.180 inscripciones, 37 ms como máximo.
+  - Regresión ✅ (T051): la web pública, idéntica en las 44 capturas; en el área y el panel, solo lo previsto. Al
+    mirarlas se corrigió un margen de la quedada que alcanzaba a las tarjetas de Ajustes, cuenta y socio.
+  - Revisión del código ✅ (T054): 6 hallazgos, corregidos con su prueba. Los de más alcance: un año a medio escribir
+    en el límite dejaba la ficha en blanco; tras un conflicto no se podía cancelar la quedada; con la sesión caducada
+    no se ofrecía volver a entrar, y desde el panel se podía publicar dos veces.
+  - `converge` ✅ (T055): sin tareas nuevas.
+  - **Cierre ✅** (T056): `verificacion020` retirada con sus sesiones; la base local queda como antes, con la
+    migración `0018_quedadas` aplicada, sin quedadas ni organizadores.
+  - Pruebas finales: pytest 2459, vitest 1477, ruff (284 archivos), typecheck y build. Detalle en «Pruebas
+    ejecutadas».
+  - Pendiente de la asociación: quiénes serán organizadores y confirmar que la audiencia por defecto es «solo
+    socios». Se designan en el panel (`docs/operacion.md` §22); hasta entonces la agenda dice que no hay quedadas.
 - **019-pasaporte ✅** (rama `019-pasaporte`, fusionada en `main` con `--no-ff` y subida a `origin` el
   2026-12-22):
   vinculación revisada de resultados, historial deportivo y diploma. Ciclo SDD completo:
@@ -1435,7 +1459,7 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Empezar la **020-quedadas** cuando el propietario lo pida, con el ciclo del §3 de
+  1. Empezar la **021-rutas** cuando el propietario lo pida, con el ciclo del §3 de
      `docs/socios/ROADMAP.md`. Lo que necesita de la asociación figura en ese roadmap, §5.
      Antes de encender los pagos en producción, la asociación ha de aprobar:
      - la cuota real de cada modalidad;
@@ -1453,10 +1477,10 @@
 
 | Estado | Features |
 |---|---|
-| Terminadas | 0, 001–011 y 013–019 |
-| Siguiente | 020-quedadas (Área Peñasagra: quedadas, inscripción con aforo y archivos privados) |
+| Terminadas | 0, 001–011 y 013–020 |
+| Siguiente | 021-rutas (Área Peñasagra: biblioteca de rutas, P17) |
 | En pausa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
-| Pendientes | 021–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
+| Pendientes | 022–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
 
 ## Decisiones tomadas
 
@@ -1767,6 +1791,14 @@
 | 2026-12-22 | 019 | `/speckit-converge` (T053) | Una tarea (T055), resuelta con su prueba |
 | 2026-12-22 | 019 | Suite final (T051): pytest completo en 8 grupos, ruff, vitest, typecheck y build | pytest **2267 passed**, vitest **1214**, ruff correcto (263 archivos), typecheck y build correctos (fragmento principal 308,58 kB) |
 | 2026-12-22 | 019 | Cierre (T054): retirar `verificacion019` y comprobar | `administradores` solo con `admin`; sus 47 sesiones borradas en cascada; 74 archivos y 8 entidades, como antes; base sin solicitudes, vinculaciones, cuentas del área, socios, correos ni auditoría; `git merge --no-ff` a `main`, sin push |
+| 2026-12-22 | 020 | Verificación en navegador (T050): `verificar-area-quedadas.mjs` | 16 comprobaciones, 0 fallos, axe 0 y sin desbordamiento en 156 vistas, 55 s; apuntarse, 1 s, y publicar, 4 s (SC-001 y SC-002); `/api/content` idéntico; datos, disco y API como estaban |
+| 2026-12-22 | 020 | SC-007 (T029): copia, borrado y restauración en un clon aparte (`COMPOSE_PROJECT_NAME=ensayo020`, retirado) | 43 tablas y 4 archivos, 3 de ellos privados, idénticos |
+| 2026-12-22 | 020 | SC-009 (T049): 500 quedadas y 10.180 inscripciones en una base temporal | Medianas de 3 a 16 ms; máximo, 37 ms |
+| 2026-12-22 | 020 | Regresión (T051): `verificar-rutas`, `-accesibilidad`, `-panel --comparar`, `-panel-aa`, `-logo --comparar` (también `--area`), `-clasificaciones`, `-podio`, `-subida`, los ocho `-area-*` anteriores, y capturas frente a `antes-020` y `antes-020-area` | 126 rutas sin fallos salvo los 2 conocidos de `/noticias`; axe 0 en la web y en 123 vistas del panel; cabecera y pie sin cambios; cuentas 57/57, membresía 51/51, pagos 53/53, renovación 25/25, pasaporte 17/17, ventajas 10/10, avisos 5/5 y `worker` 5/5; 0 de 44 capturas públicas distintas y 32 de 48 del área, por lo previsto (destino y secciones nuevas, Resumen, plantilla en Ajustes, frase de la baja y fechas). La comparación descubrió un margen que se escapaba a otras tarjetas: corregido |
+| 2026-12-22 | 020 | Revisión del código (T054): 6 hallazgos | Corregidos, con 8 pruebas de vitest, 4 casos de pytest y tres comprobaciones nuevas en el navegador |
+| 2026-12-22 | 020 | `/speckit-converge` (T055) | Converged: 53 FR, 11 SC, 10 historias y 7 principios, sin tareas nuevas |
+| 2026-12-22 | 020 | Suite final (T053): pytest completo en 8 grupos, ruff, vitest, typecheck y build | pytest **2459 passed**, vitest **1477**, ruff correcto (284 archivos), typecheck y build correctos (fragmento principal 309,51 kB) |
+| 2026-12-22 | 020 | Cierre (T056): retirar `verificacion020` y comprobar | `administradores` solo con `admin`; sus 46 sesiones borradas en cascada; 74 filas en `archivos` y 8 entidades, como antes; base sin quedadas, organizadores, archivos privados, cuentas del área, socios, correos ni auditoría; `git merge --no-ff` a `main`, sin push |
 
 ## Bloqueos
 
@@ -1795,7 +1827,15 @@ se inventa: mientras falten, la función correspondiente queda desactivada de fo
   Chromium deja esa petición abierta. No afecta al usuario. Las verificaciones con la API caída
   esperan al aviso en lugar de a `networkidle`.
 
-- pytest ya no muestra avisos: se usa `httpx2` desde la feature 011.
+- pytest ya no muestra avisos de dependencias: se usa `httpx2` desde la feature 011. Quedan los de «Duplicate Operation
+  ID» al generar el esquema OpenAPI en dos pruebas: son las rutas que atienden `GET` y `HEAD` (`/media` y, desde la
+  020, las descargas privadas). No afectan a las respuestas.
+
+- `tests/test_renovacion_facturas.py::test_diez_avisos_a_la_vez_no_duplican_nada` falla a veces cuando el equipo va
+  cargado (4 de 20 en `main`, antes de la 020): es una carrera de la 016 entre avisos simultáneos de Stripe, en
+  `_localizar` de `services/renovacion.py`. Está por corregir en una tarea aparte.
+
+- `verificar-subida.mjs` deja en la base y en el disco la imagen que sube. La de la 020 se retiró a mano.
 
 - Resuelto en la 013: las respuestas 404 que genera Caddy (`handle_errors`) salían sin las
   cabeceras de seguridad (CSP, HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Policy`). Ahora las

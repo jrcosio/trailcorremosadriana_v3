@@ -178,12 +178,12 @@ description: "Tareas de implementación de la feature 020-quedadas"
 - [X] T048 Pruebas en `backend/tests/test_quedadas_privacidad.py`: `/api/content`, `?admin=1` y las demás respuestas públicas idénticas con y sin quedadas (FR-049, SC-008), cada ruta sin sesión, sin verificar, con la sesión equivocada, sin CSRF u Origin y con el área apagada (FR-048), y nada privado en registros ni errores
 - [X] T049 Medir SC-009 con 500 quedadas y 10.000 inscripciones en una base temporal
 - [X] T050 Escribir `frontend/scripts/verificar-area-quedadas.mjs` con los dieciséis puntos de `quickstart.md` y ejecutarlo: 0 fallos, axe 0, sin desbordamiento, los estados de FR-052 y datos y disco como estaban; medir SC-001 y SC-002 en el recorrido
-- [ ] T051 Regresión: `verificar-rutas`, `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-panel`, `verificar-logo`, `verificar-subida` y los `verificar-area-*.mjs` anteriores; capturas de antes y después (FR-053, SC-011)
+- [X] T051 Regresión: `verificar-rutas`, `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-panel`, `verificar-logo`, `verificar-subida` y los `verificar-area-*.mjs` anteriores; capturas de antes y después (FR-053, SC-011)
 - [X] T052 [P] Documentación: `docs/operacion.md`, `docs/desarrollo.md`, `docs/arquitectura.md` y el mapa de pantallas
-- [ ] T053 Suite completa: pytest, ruff, typecheck, vitest y build, con sus resultados en el seguimiento
-- [ ] T054 Revisión del código de la rama y corrección de los hallazgos, cada uno con su prueba
-- [ ] T055 `converge`: contrastar el código con `spec.md`, `plan.md` y `tasks.md`
-- [ ] T056 Cierre: retirar `verificacion020` y sus sesiones, comprobar que la base y el disco locales quedan como estaban (con la migración `0018`), seguimiento final y merge `--no-ff` a `main`, sin push
+- [X] T053 Suite completa: pytest, ruff, typecheck, vitest y build, con sus resultados en el seguimiento
+- [X] T054 Revisión del código de la rama y corrección de los hallazgos, cada uno con su prueba
+- [X] T055 `converge`: contrastar el código con `spec.md`, `plan.md` y `tasks.md`
+- [X] T056 Cierre: retirar `verificacion020` y sus sesiones, comprobar que la base y el disco locales quedan como estaban (con la migración `0018`), seguimiento final y merge `--no-ff` a `main`, sin push
 
 ---
 
