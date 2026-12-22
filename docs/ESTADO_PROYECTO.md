@@ -31,6 +31,10 @@
     - P29: si cambia la cuota, se desactiva la renovación de quien aceptó el importe anterior, se le
       avisa y renueva como la primera vez;
     - P30: un reembolso total revoca la anualidad; el parcial y la disputa solo abren incidencia.
+  - `plan` ✅: `research.md` (R1–R24), `data-model.md`, tres contratos, `quickstart.md` y `plan.md`,
+    con el Constitution Check sin violaciones. Lo dudoso se probó antes en el entorno de pruebas de
+    Stripe, con relojes: la activación diferida se ancla al fin de lo pagado (hoy 0 €), la renovación
+    se cobra alrededor de una hora después y una suscripción cancelada deja su factura abierta.
   - Pendiente del propietario:
     - para la validación, ampliar la clave restringida de `.env.stripe-pruebas`: Suscripciones,
       Facturas y Portal de clientes con escritura, y Disputas con lectura;

@@ -78,6 +78,8 @@ de su feature, pero las tablas, los estados y los prefijos de esta sección no s
 | payments | `pagos` | 015 |
 | stripe_webhook_events | `eventos_stripe` | 015 |
 | incidencias de pago | `incidencias_pago` | 015 |
+| campos de suscripción de memberships | `suscripciones` (tabla propia, una fila por contrato) | 016 |
+| consentimiento de la renovación | `aceptaciones_renovacion` (solo inserción) | 016 |
 | membership_notifications | `avisos` | 017 |
 | configuración del área | `ajustes_area` (fila única) | 017 |
 | partner_companies | `fichas_colaborador` (FK única a `entidades`) | 018 |
@@ -100,6 +102,7 @@ Estados (texto en minúsculas, con `CHECK` en la tabla):
 | Membresía (estado efectivo, calculado) | `sin_membresia`, `pendiente`, `activa`, `caducada`, `suspendida` |
 | Modalidad | código del plan: `base`, `colaborador` |
 | Renovación | `manual`, `automatica` |
+| Suscripción | `pendiente`, `vigente`, `terminada`, `descartada` |
 | Origen de una anualidad | `stripe`, `manual`, `cortesia` |
 | Medio de una anualidad manual | `efectivo`, `bizum`, `transferencia` |
 | Propósito de un enlace de cuenta | `verificar_correo`, `restablecer`, `cambiar_correo`, `invitacion` (014) |
@@ -195,7 +198,8 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
   `huella("area:registro:" + ip)`, `huella("area:reenvio:" + correo)`,
   `huella("area:verificar:" + ip)` (enlaces del correo, 013), `huella("area:verificar-carnet:" + ip)`
   (verificador del carnet, 014) y `huella("area:pago:" + cuenta_id)` (inicio de pagos, 10 por
-  hora, 015). La clave del panel (`huella(ip)`) no se toca.
+  hora, 015) y `huella("area:renovacion:" + cuenta_id)` (desactivar, reanudar y abrir el portal,
+  20 por hora, 016). La clave del panel (`huella(ip)`) no se toca.
 - Las respuestas de registro, reenvío y recuperación son **uniformes**: no revelan si un correo
   existe.
 - Tokens de un solo uso (`tokens_cuenta`): por propósito (`verificar_correo`, `restablecer`,
@@ -223,7 +227,8 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
 - Dinero: `importe_centimos` entero y `moneda` (`EUR`). Nunca coma flotante.
 - Recursos editables: `version` entera con `server_default="1"`.
 - Migraciones Alembic a mano, `NNNN_nombre.py`, sobre la cabeza vigente
-  (`0011_area_cuentas` tras la 013; `0012_membresia` tras la 014; `0013_pagos` tras la 015), con
+  (`0011_area_cuentas` tras la 013; `0012_membresia` tras la 014; `0013_pagos` tras la 015;
+  `0014_suscripciones` tras la 016), con
   `downgrade` completo y nombres con `op.f(...)`. Solo aditivas:
   ninguna migración del área modifica ni borra datos de las tablas existentes. Se prueban sobre
   una base **poblada**.
@@ -233,6 +238,8 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
 - Concurrencia: `SELECT … FOR UPDATE` sobre la fila que manda (el socio, la quedada, el artículo)
   **antes** de comprobar el estado, y un único `commit`. Las pruebas de concurrencia usan
   PostgreSQL real con dos conexiones.
+- En los pagos de la cuota, el orden de bloqueo es siempre cuenta → suscripción → pago (016): dos
+  órdenes distintos acaban en interbloqueos.
 - Los handlers son `def` (síncronos) como en el resto del backend; si uno es `async`, la base de
   datos, Stripe y el almacenamiento van por `run_in_threadpool`.
 
@@ -247,6 +254,9 @@ Cada uno lo crea una feature y los demás lo **reutilizan**; nadie crea un segun
 | Auditoría | 013 | `services/auditoria.py:registrar(db, actor, accion, entidad, entidad_id, motivo=None, datos=None)` en la misma transacción. Actor: administrador, cuenta o sistema. Datos mínimos, sin secretos. |
 | Membresía | 014 | `services/membresia.py:estado(db, cuenta_id, ahora)` y `conceder_anualidad(...)`: el único sitio que crea anualidades. Lo llaman el alta manual (014), el pago único (015) y la factura (016). |
 | Pasarela de pago | 015 | `app/pagos/pasarela.py`: `Protocol` `Pasarela` (`crear_cliente`, `crear_sesion`, `obtener_sesion`, `caducar_sesion`, `obtener_precio`, `verificar_aviso`) con tipos propios (`SesionPago`, `PrecioPasarela`, `AvisoPasarela`) y errores propios (`PasarelaNoDisponible`, `PasarelaCaida`, `OperacionRechazada`, `SesionNoCaducable`, `PrecioInexistente`, `FirmaInvalida`). `app/pagos/stripe.py` es el único módulo que importa `stripe` (SDK 17.2, API `2026-12-16.endive`, 10 s y 2 reintentos). `app/pagos/__init__.py:obtener_pasarela(settings)` es también la dependencia de FastAPI. El doble vive en `backend/tests/pasarela_simulada.py`: fuera de `app/`, no entra en la imagen `runtime` ni lo activa ninguna variable. Los servicios reciben la pasarela como argumento. `services/pagos.py:aplicar_cobro` es el único que da por cobrado un pago. Finalidades por `pagos.finalidad`. La 022 la reutiliza para `pedido_articulo`. |
+| Renovación automática | 016 | `services/renovacion.py`: `aplicar_factura` es el único que concede por una factura, con el periodo facturado; `desactivar_por_sistema(db, cuenta_id, motivo)` marca el fin en la transacción de quien lo causa y `completar_cancelaciones` lo confirma en Stripe tras el commit. Los avisos se aplican siempre con el estado actual del objeto en Stripe. La pasarela gana suscripciones, facturas, cobros, disputas y portal. |
+| Reembolsos y disputas | 016 | `services/economia.py`: copia de Stripe el importe reembolsado y la disputa y calcula el estado económico. La 022 lo reutiliza con su propia regla para los pedidos. |
+| Conciliación | 016 | `services/conciliacion.py`: `conciliar` (orden `conciliar-pagos`, que la 017 programa) y `resincronizar(socio)`. Solo consultan lo que tiene algo pendiente y aplican las mismas funciones que los avisos. |
 | Proceso periódico | 017 | Órdenes por lotes en `app.cli` lanzadas por una tarea programada del host que invoca Compose (la instala `deploy.sh`, como la copia diaria). Idempotentes y con último éxito en `procesos`. |
 | Archivos privados | 020 | Tabla `archivos_privados`, prefijo reservado en el almacenamiento, `GET /api/area/archivos/{id}` que **revalida el permiso del recurso padre** en cada descarga y responde `Cache-Control: private, no-store`. Nunca pasan por `/media` ni por `archivos`. Los reutilizan 021 y 023. |
 

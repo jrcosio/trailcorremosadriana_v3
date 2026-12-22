@@ -410,7 +410,9 @@ siguen y que quien procede ha recibido su correo.
   la otra se cancela y se abre una incidencia.
 - **Suscripción cancelada desde el panel de Stripe por la asociación**: se refleja como desactivada; la
   anualidad pagada no cambia.
-- **Aviso de una suscripción desconocida**: se registra, se abre una incidencia y no se concede nada.
+- **Aviso de una suscripción desconocida**: no se concede nada. Si el cliente es de una cuenta nuestra,
+  se abre una sola incidencia por suscripción; si no lo es, se registra y se ignora, porque la cuenta de
+  Stripe puede tener otros cobros.
 - **Anualidad que se solapa con otra ya registrada**: el cobro queda registrado, sin anualidad y con
   incidencia.
 - **Persona suspendida con una factura pagada en ese momento**: la anualidad se concede, porque el

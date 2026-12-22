@@ -1,0 +1,139 @@
+openapi: 3.1.0
+info:
+  title: Área Peñasagra · renovación automática (feature 016)
+  version: 1.0.0
+  description: >
+    Amplía specs/015-pagos-stripe/contracts/area-pagos.openapi.yaml. Cookie `penasagra_socio`; las
+    escrituras exigen Origin y CSRF. Con el área apagada, 404. Ninguna respuesta lleva
+    identificadores de Stripe. Errores `{"error": "…"}`.
+paths:
+  /api/area/yo/checkout:
+    post:
+      summary: Contratar (ampliado con la renovación automática)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [plan, renovacion]
+              properties:
+                plan: {enum: [base, colaborador]}
+                renovacion: {enum: [manual, automatica]}
+                acepta_renovacion:
+                  type: boolean
+                  description: Obligatorio y `true` con `automatica`; con `manual` no se admite.
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pago_id, checkout_url]
+                properties:
+                  pago_id: {type: [integer, 'null'], description: Nulo si hoy no se cobra nada (R4).}
+                  checkout_url: {type: string, format: uri}
+        '400': {description: Campo no válido o falta «aceptación de la renovación automática»}
+        '409': {description: 'Ya activa, plan no contratable, margen de 48 horas o de un año, u otra operación abierta'}
+        '503': {description: Stripe no responde}
+  /api/area/yo/renovacion:
+    post:
+      summary: Desactivar la siguiente renovación o volver a activarla
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [modo, version]
+              properties:
+                modo: {enum: [manual, automatica]}
+                acepta_renovacion: {type: boolean, description: Obligatorio y `true` con `automatica`.}
+                version: {type: integer, minimum: 1}
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Renovacion'}}}}
+        '400': {description: Falta la aceptación o un campo no es válido}
+        '409': {description: La situación ha cambiado o ya no se puede reanudar}
+        '429': {description: Más de 20 cambios por hora}
+        '503': {description: Stripe no responde; no ha cambiado nada}
+  /api/area/yo/renovacion/descartar:
+    post:
+      summary: Descartar una activación sin terminar
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Renovacion'}}}}
+        '409': {description: Ya no hay nada que descartar}
+        '503': {description: Stripe no responde}
+  /api/area/yo/portal:
+    post:
+      summary: Abrir el portal de Stripe de la cuenta en sesión
+      responses:
+        '200':
+          content:
+            application/json:
+              schema: {type: object, required: [portal_url], properties: {portal_url: {type: string, format: uri}}}
+        '409': {description: La cuenta no tiene nada que gestionar en Stripe}
+        '503': {description: 'Portal no disponible (Stripe caído, sin configurar o con opciones no admitidas)'}
+  /api/area/yo/membresia:
+    get:
+      summary: Mi membresía (ampliada)
+      parameters:
+        - {name: actualizar, in: query, schema: {type: boolean, default: false}, description: Consulta antes a Stripe, como mucho cada 5 s.}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                description: Los campos de la 015 más estos.
+                properties:
+                  renovacion: {$ref: '#/components/schemas/Renovacion'}
+                  automatica: {$ref: '#/components/schemas/Automatica'}
+                  planes:
+                    type: array
+                    items:
+                      type: object
+                      description: PlanMembresia de la 015 más `renovaciones`.
+                      properties:
+                        renovaciones:
+                          type: array
+                          items: {enum: [manual, automatica]}
+  /api/area/yo:
+    get:
+      summary: Sesión y cuenta (ampliada)
+      responses:
+        '200': {description: '`renovacion` con el esquema Renovacion, o nulo si no hay nada que mostrar'}
+  /api/area/yo/baja:
+    post:
+      summary: Baja (ampliada)
+      responses:
+        '503': {description: No se han podido cancelar los cargos futuros; la baja no se ha hecho}
+components:
+  schemas:
+    Renovacion:
+      type: object
+      required: [modo, estado, version, acciones]
+      properties:
+        modo: {enum: [manual, automatica]}
+        estado: {enum: [ninguna, activa, desactivada, cobro_fallido, cobrando, sin_terminar]}
+        plan: {type: [object, 'null'], properties: {codigo: {type: string}, nombre: {type: string}}}
+        importe_centimos: {type: [integer, 'null']}
+        proximo_cargo_en: {type: [string, 'null'], format: date-time}
+        periodo_fin: {type: [string, 'null'], format: date-time}
+        proximo_intento_en: {type: [string, 'null'], format: date-time}
+        motivo: {type: [string, 'null'], description: 'Motivo de data-model, solo si está desactivada.'}
+        motivo_texto: {type: [string, 'null']}
+        desactivada_en: {type: [string, 'null'], format: date-time}
+        checkout_url: {type: [string, 'null'], description: Solo en `sin_terminar`.}
+        version: {type: integer, description: 0 si no hay ninguna renovación.}
+        acciones:
+          type: array
+          items: {enum: [metodo_pago, desactivar, reanudar, continuar, descartar]}
+    Automatica:
+      type: object
+      description: Lo que necesita el resumen antes de contratar.
+      required: [disponible]
+      properties:
+        disponible: {type: boolean}
+        motivo: {type: [string, 'null']}
+        primer_cargo_en: {type: [string, 'null'], format: date-time, description: Nulo = hoy.}
+        siguiente_cargo_en: {type: [string, 'null'], format: date-time}
