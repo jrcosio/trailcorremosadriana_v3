@@ -836,3 +836,6 @@ p.area-enlaces{font-size:.875rem}
 .area-admin-unidades td:first-child{min-width:130px}
 .area-admin-falta{margin:8px 0 4px;padding-left:18px;font-size:.8125rem;line-height:1.7}
 .area-admin-pedidos .area-admin-copiar{display:flex;text-align:left}
+
+/* Los enlaces dentro de un texto o de una tabla del panel del área se distinguen del texto corriente. */
+.area-admin-membresia p>a:not([class]),.area-admin-datos+p>a:not([class]),.area-admin-auditoria td>a:not([class]),.area-admin-incidencias td>a:not([class]){color:var(--orange-dark);font-weight:700;text-decoration:underline;text-underline-offset:3px}
