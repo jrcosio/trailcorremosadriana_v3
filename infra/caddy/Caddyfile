@@ -144,7 +144,7 @@ import /etc/caddy/sitios/*.caddy
 		# Solo las rutas admitidas sirven el HTML del área (noindex, sin datos), y sin enviar el
 		# token de la URL a terceros. Con AREA_ACTIVA distinta de «si», todo el área da 404 real.
 		@area {
-			path /area-penasagra /area-penasagra/ /area-penasagra/acceso /area-penasagra/registro /area-penasagra/verificacion /area-penasagra/recuperar /area-penasagra/perfil /area-penasagra/invitacion /area-penasagra/membresia /area-penasagra/pagos /area-penasagra/pagos/resultado /area-penasagra/pasaporte /area-penasagra/pasaporte/vincular /area-penasagra/articulos-exclusivos /area-penasagra/pedidos
+			path /area-penasagra /area-penasagra/ /area-penasagra/acceso /area-penasagra/registro /area-penasagra/verificacion /area-penasagra/recuperar /area-penasagra/perfil /area-penasagra/invitacion /area-penasagra/membresia /area-penasagra/pagos /area-penasagra/pagos/resultado /area-penasagra/pasaporte /area-penasagra/pasaporte/vincular /area-penasagra/articulos-exclusivos /area-penasagra/pedidos /area-penasagra/comunicaciones/baja
 			expression `{env.AREA_ACTIVA} == "si"`
 		}
 		header @area Referrer-Policy "no-referrer"

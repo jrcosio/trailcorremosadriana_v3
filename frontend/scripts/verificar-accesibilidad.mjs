@@ -19,6 +19,8 @@ if ((await fetch(base + '/api/area/sesion')).status === 200) {
   // («Membresía no activa»). Cada carga del verificador cuenta en su límite: al terminar se
   // borran las claves que haya abierto la pasada.
   RUTAS.push('/area-penasagra/invitacion', `/verificar/${'desconocido'.padEnd(43, 'x')}`);
+  // Feature 024 (T025): la baja de las novedades, sin enlace.
+  RUTAS.push('/area-penasagra/comunicaciones/baja');
 }
 const limpiarLimites = limpiezaDeLimites();
 const browser = await navegador();
