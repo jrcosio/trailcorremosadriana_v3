@@ -9,10 +9,11 @@
   (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
   `016-renovacion-automatica`, `017-avisos-vencimiento`, `018-ventajas-colaboradores` y `019-pasaporte`, el 2026-12-22;
-  `main`, `020-quedadas`, `016-avisos-simultaneos`, `012-fallos-anotados` y `021-rutas`, el 2026-12-23.
+  `main`, `020-quedadas`, `016-avisos-simultaneos`, `012-fallos-anotados`, `021-rutas` y
+  `022-articulos-exclusivos`, el 2026-12-23.
 - **Feature activa**: ninguna. La siguiente es la **023-asociacion**, cuando el propietario la pida.
-- **022-articulos-exclusivos ✅** (rama `022-articulos-exclusivos`, fusionada en `main` con `--no-ff` el 2026-12-23, en
-  local y sin subir): campañas de artículos para socios, pedidos y entrega. Ciclo SDD completo:
+- **022-articulos-exclusivos ✅** (rama `022-articulos-exclusivos`, fusionada en `main` con `--no-ff` y subida a
+  `origin` el 2026-12-23): campañas de artículos para socios, pedidos y entrega. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`acd3868`). Línea base, la de `main` del 2026-12-23: pytest 2696, vitest 1685
     y ruff (300 archivos). Referencias previas en `frontend/capturas/`: `antes-022` (44), `antes-022-area` (96),
     `logo-antes-022.json` y `panel-antes-022.json`; axe del panel, 0 en 129 vistas.
