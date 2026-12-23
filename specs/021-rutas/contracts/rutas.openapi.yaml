@@ -1,0 +1,260 @@
+openapi: 3.1.0
+info:
+  title: Área Peñasagra · Biblioteca de rutas (feature 021)
+  version: 1.0.0
+  description: >
+    Corredor: `/api/area/...`, con cuenta y correo verificado; escrituras con Origin → sesión → CSRF. Panel:
+    `/api/admin/area/...`, lecturas con `requiere_admin` y escrituras con `requiere_escritura`. Con el área apagada,
+    404. Una sesión no abre las rutas de la otra (401). Errores `{"error": "…"}`; validación con 400. Listados con
+    `limite` (máximo 100) y `desplazamiento`. `GET /api/content`, `/media/...` y `/api/upload` no cambian.
+paths:
+  /api/area/rutas:
+    get:
+      summary: Biblioteca (FR-003 a FR-005)
+      parameters:
+        - {$ref: '#/components/parameters/dificultad'}
+        - {$ref: '#/components/parameters/distancia'}
+        - {name: mias, in: query, schema: {type: boolean, default: false}, description: 'Las propias, también retiradas. Sin designación, ninguna'}
+        - {$ref: '#/components/parameters/limite'}
+        - {$ref: '#/components/parameters/desplazamiento'}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [elementos, total, limite, desplazamiento, organizador]
+                properties:
+                  elementos: {type: array, items: {$ref: '#/components/schemas/RutaFila'}}
+                  total: {type: integer}
+                  limite: {type: integer}
+                  desplazamiento: {type: integer}
+                  organizador: {type: boolean, description: Decide si se ofrecen «Crear ruta» y «Mis rutas»}
+        '403': {description: Correo sin verificar, o ni socio ni organizador}
+    post:
+      summary: Crear y publicar (FR-008 a FR-012)
+      requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/RutaEntrada'}}}}
+      responses:
+        '201': {content: {application/json: {schema: {$ref: '#/components/schemas/RutaFicha'}}}}
+        '400': {description: Un campo no válido, con su nombre}
+        '403': {description: Sin designación vigente}
+  /api/area/rutas/{id}:
+    get:
+      summary: Ficha y próximas quedadas (FR-006, FR-007, FR-026, FR-029)
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/RutaFicha'}}}}
+        '403': {description: 'Ni socio ni organizador, exista o no'}
+        '404': {description: No existe o está retirada y no es suya}
+    patch:
+      summary: Editar la propia; todos los campos y `version` (FR-021, FR-022)
+      requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/RutaEdicion'}}}}
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/RutaFicha'}}}}
+        '400': {description: Un campo no válido, con su nombre}
+        '404': {description: No existe, es ajena o ya no es organizador}
+        '409': {description: Versión anticuada}
+  /api/area/rutas/{id}/retirar:
+    post:
+      summary: Quitarla de la biblioteca (FR-021)
+      requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/Version'}}}}
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/RutaFicha'}}}}
+        '404': {description: No existe, es ajena o ya no es organizador}
+        '409': {description: Versión anticuada o ya retirada}
+  /api/area/rutas/{id}/publicar:
+    post:
+      summary: Volver a publicarla (FR-021)
+      requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/Version'}}}}
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/RutaFicha'}}}}
+        '404': {description: No existe, es ajena o ya no es organizador}
+        '409': {description: Versión anticuada o ya publicada}
+  /api/area/rutas/{id}/copiar-track:
+    post:
+      summary: Copia suelta del track para una quedada (FR-018, FR-020)
+      responses:
+        '201': {content: {application/json: {schema: {$ref: '#/components/schemas/Track'}}}}
+        '403': {description: Sin designación vigente}
+        '404': {description: 'No existe, está retirada o no tiene track'}
+        '429': {description: 20 archivos por hora, sumadas las subidas}
+  /api/area/archivos:
+    post:
+      summary: Existente (020). Añade `para`
+      parameters: [{$ref: '#/components/parameters/para'}]
+      responses:
+        '201': {content: {application/json: {schema: {$ref: '#/components/schemas/TrackSubido'}}}}
+  /api/area/archivos/{id}:
+    get:
+      summary: Existente (020). Para el track de una ruta, revalida FR-013 en cada petición
+      responses:
+        '200': {content: {application/gpx+xml: {}}}
+        '404': {description: No existe o no tiene permiso; indistinguible}
+  /api/area/quedadas:
+    post:
+      summary: Existente (020). `QuedadaEntrada` añade `ruta_id`, opcional
+      responses:
+        '400': {description: '«ruta de la biblioteca»: no existe o está retirada'}
+  /api/area/quedadas/{id}:
+    get:
+      summary: Existente (020). Añade `ruta`
+      responses:
+        '200': {content: {application/json: {schema: {type: object, properties: {ruta: {$ref: '#/components/schemas/RutaDeQuedada'}}}}}}
+    patch:
+      summary: Existente (020). `QuedadaEdicion` añade `ruta_id`, obligatorio y anulable
+      responses:
+        '400': {description: '«ruta de la biblioteca»: falta, no existe o está retirada y no era la suya'}
+  /api/admin/area/rutas:
+    get:
+      summary: Todas (FR-030)
+      parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 100}, description: Título o punto de salida}
+        - {name: estado, in: query, schema: {enum: [publicadas, retiradas, todas], default: publicadas}}
+        - {$ref: '#/components/parameters/dificultad'}
+        - {$ref: '#/components/parameters/distancia'}
+        - {$ref: '#/components/parameters/limite'}
+        - {$ref: '#/components/parameters/desplazamiento'}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  elementos: {type: array, items: {$ref: '#/components/schemas/RutaPanelFila'}}
+                  total: {type: integer}
+                  limite: {type: integer}
+                  desplazamiento: {type: integer}
+    post:
+      summary: Crear y publicar
+      requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/RutaEntrada'}}}}
+      responses:
+        '201': {content: {application/json: {schema: {$ref: '#/components/schemas/RutaPanel'}}}}
+  /api/admin/area/rutas/{id}:
+    get:
+      summary: Ficha
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/RutaPanel'}}}}
+        '404': {description: No existe}
+    patch:
+      summary: Editar cualquiera
+      requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/RutaEdicion'}}}}
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/RutaPanel'}}}}
+        '409': {description: Versión anticuada}
+  /api/admin/area/rutas/{id}/retirar:
+    post: {summary: Como la del corredor, responses: {'200': {content: {application/json: {schema: {$ref: '#/components/schemas/RutaPanel'}}}}}}
+  /api/admin/area/rutas/{id}/publicar:
+    post: {summary: Como la del corredor, responses: {'200': {content: {application/json: {schema: {$ref: '#/components/schemas/RutaPanel'}}}}}}
+  /api/admin/area/rutas/{id}/copiar-track:
+    post: {summary: Como la del corredor sin límite por hora, responses: {'201': {content: {application/json: {schema: {$ref: '#/components/schemas/Track'}}}}}}
+  /api/admin/area/archivos:
+    post:
+      summary: Existente (020). Añade `para`
+      parameters: [{$ref: '#/components/parameters/para'}]
+      responses:
+        '201': {content: {application/json: {schema: {$ref: '#/components/schemas/TrackSubido'}}}}
+components:
+  parameters:
+    dificultad: {name: dificultad, in: query, schema: {enum: [baja, media, alta]}}
+    distancia: {name: distancia, in: query, schema: {enum: [hasta-10, 10-20, mas-20]}, description: 'Hasta 10 km, más de 10 y hasta 20, y más de 20'}
+    para: {name: para, in: query, schema: {enum: [quedada, ruta], default: quedada}}
+    limite: {name: limite, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
+    desplazamiento: {name: desplazamiento, in: query, schema: {type: integer, minimum: 0, default: 0}}
+  schemas:
+    RutaFila:
+      type: object
+      required: [id, titulo, punto_salida, distancia_km, desnivel_m, dificultad, estado, tiene_track]
+      properties:
+        id: {type: integer}
+        titulo: {type: string}
+        punto_salida: {type: string}
+        distancia_km: {type: number}
+        desnivel_m: {type: integer}
+        dificultad: {enum: [baja, media, alta]}
+        estado: {enum: [publicada, retirada]}
+        tiene_track: {type: boolean}
+    RutaDetalle:
+      allOf:
+        - {$ref: '#/components/schemas/RutaFila'}
+        - type: object
+          properties:
+            descripcion: {type: string}
+            wikiloc_url: {type: [string, 'null']}
+            gpx: {oneOf: [{$ref: '#/components/schemas/Track'}, {type: 'null'}]}
+            perfil: {oneOf: [{$ref: '#/components/schemas/Perfil'}, {type: 'null'}]}
+            quedadas:
+              type: array
+              maxItems: 10
+              items:
+                type: object
+                properties: {id: {type: integer}, titulo: {type: string}, inicio: {type: string, format: date-time}, punto_encuentro: {type: string}}
+            total_quedadas: {type: integer}
+    RutaFicha:
+      allOf:
+        - {$ref: '#/components/schemas/RutaDetalle'}
+        - type: object
+          properties:
+            autor: {type: string, examples: ['Ana V.', Organización]}
+            editable: {type: boolean}
+            organizador: {type: boolean, description: Decide si se ofrece «Organizar quedada» con esta ruta}
+            version: {type: [integer, 'null'], description: Solo si es editable}
+    RutaPanelFila:
+      allOf:
+        - {$ref: '#/components/schemas/RutaFila'}
+        - type: object
+          properties:
+            autor:
+              oneOf:
+                - {type: 'null', description: La administración}
+                - {type: object, properties: {cuenta_id: {type: integer}, nombre: {type: string}, vigente: {type: boolean}}}
+    RutaPanel:
+      allOf:
+        - {$ref: '#/components/schemas/RutaDetalle'}
+        - {$ref: '#/components/schemas/RutaPanelFila'}
+        - type: object
+          properties:
+            version: {type: integer}
+            creado_en: {type: string, format: date-time}
+            actualizado_en: {type: string, format: date-time}
+    RutaEntrada:
+      type: object
+      additionalProperties: false
+      required: [titulo, descripcion, punto_salida, distancia_km, desnivel_m, dificultad]
+      description: Límites en data-model.md «Validación de la entrada»
+      properties:
+        titulo: {type: string}
+        descripcion: {type: string}
+        punto_salida: {type: string}
+        distancia_km: {type: number}
+        desnivel_m: {type: integer}
+        dificultad: {enum: [baja, media, alta]}
+        wikiloc_url: {type: [string, 'null'], default: null}
+        gpx_id: {type: [integer, 'null'], default: null}
+    RutaEdicion:
+      description: Los mismos campos, todos obligatorios, y `version`
+      allOf: [{$ref: '#/components/schemas/RutaEntrada'}, {$ref: '#/components/schemas/Version'}]
+      required: [wikiloc_url, gpx_id]
+    Version: {type: object, required: [version], properties: {version: {type: integer, minimum: 1}}}
+    RutaDeQuedada:
+      oneOf:
+        - {type: 'null'}
+        - {type: object, properties: {id: {type: integer}, titulo: {type: string}, disponible: {type: boolean}}}
+    Track: {type: object, properties: {id: {type: integer}, nombre: {type: string}, tamano: {type: integer}}}
+    TrackSubido:
+      allOf:
+        - {$ref: '#/components/schemas/Track'}
+        - type: object
+          properties:
+            analisis:
+              description: Solo con `para=ruta`
+              type: object
+              properties:
+                distancia_km: {type: [number, 'null']}
+                desnivel_m: {type: [integer, 'null']}
+                perfil: {oneOf: [{$ref: '#/components/schemas/Perfil'}, {type: 'null'}]}
+    Perfil:
+      type: object
+      properties:
+        minima: {type: integer}
+        maxima: {type: integer}
+        puntos: {type: array, minItems: 2, maxItems: 200, items: {type: array, prefixItems: [{type: number}, {type: integer}]}}

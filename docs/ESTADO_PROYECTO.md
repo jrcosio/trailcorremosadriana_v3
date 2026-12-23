@@ -10,7 +10,13 @@
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
   `016-renovacion-automatica`, `017-avisos-vencimiento`, `018-ventajas-colaboradores` y `019-pasaporte`, el 2026-12-22;
   `main`, `020-quedadas`, `016-avisos-simultaneos` y `012-fallos-anotados`, el 2026-12-23.
-- **Feature activa**: ninguna. La siguiente es la **021-rutas**, cuando el propietario lo pida.
+- **Feature activa**: **021-rutas** 🔄 (rama `021-rutas`, desde `main` `ecde774`), biblioteca de rutas. Ciclo SDD:
+  - Preparación ✅: línea base, la de `main` del 2026-12-23. Referencias previas en `frontend/capturas/`: `antes-021`,
+    `antes-021-area`, `logo-antes-021.json` y `panel-antes-021.json`.
+  - `specify` ✅ (US1–US6, FR-001–FR-036, SC-001–SC-010) y `clarify` ✅: cuatro decisiones del propietario (P35–P38).
+  - `plan` ✅ (R1–R18, migración `0019_rutas`), `checklist` ✅ (seguridad y privacidad, 24/24; ocho huecos corregidos en la
+    spec), `tasks` ✅ (38) y `analyze` ✅ (los 46 requisitos y criterios tienen tarea).
+  - `implement` 🔄: siguiente, la base (T005–T008).
 - **Correcciones pendientes ✅** (2026-12-23, ramas `016-avisos-simultaneos` y `012-fallos-anotados`, fusionadas en `main`
   y subidas a `origin` el mismo día). El propietario pidió que ningún fallo conocido quede sin reparar:
   - 016 (T071–T073): dos avisos de Stripe a la vez podían abrir una incidencia falsa que aconsejaba cancelar una
@@ -1496,6 +1502,7 @@
 
 | Fecha | Decisión | Origen |
 |---|---|---|
+| 2026-12-23 | Biblioteca de rutas: la ven socios y organizadores; del track salen una propuesta de distancia y desnivel y un perfil; sin foto; enlace opcional a Wikiloc | Propietario (P35–P38), 021 |
 | 2026-12-23 | Las seis decisiones de la 020 (quedadas) quedan confirmadas, y Claude cierra su lista de seguridad y privacidad | Propietario (P34), 020 |
 | 2026-12-23 | Con la contraseña del servidor de correo rechazada (SMTP 535), los correos se reintentan con las esperas de siempre | Propietario (P33), 013 research R14 |
 | 2026-12-20 | El Área Peñasagra entra en alcance (constitución 1.1.0) y se divide en las features 013–025, con una base común y una ficha por feature | Propietario (P14), `docs/socios/ROADMAP.md` |
