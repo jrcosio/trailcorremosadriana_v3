@@ -91,9 +91,9 @@ description: "Tareas de implementación de la feature 024-comunicaciones"
 
 **Independent Test**: recorrido del quickstart, puntos 1 a 5 y 9 a 13.
 
-- [ ] T021 [US1] Crear `frontend/src/components/admin/area/lib/envios.ts`, `Comunicaciones.tsx`, `FormularioEnvio.tsx` y `CorreoCompuesto.tsx`, que comparte con `Plantilla.tsx` (FR-002 a FR-004, FR-008, FR-009, FR-012, FR-032, FR-033); registrar la sección en `secciones.ts`, `AreaAdmin.tsx` y `Admin.tsx`; estilos en `frontend/src/styles/area.css`; pruebas en `frontend/tests/admin-envios.test.tsx`: textos de cada estado, tipo, audiencia y motivo, validación por campo, audiencias de cada tipo, bloques con enlaces y la lista con sus filtros
-- [ ] T022 [US3] Crear `frontend/src/components/admin/area/FichaEnvio.tsx` y `ConfirmarEnvio.tsx`: vista previa, prueba, enviar, programar, editar, cancelar, detener, reintentar, duplicar, borrar y progreso que se actualiza solo (FR-005, FR-006, FR-010, FR-013, FR-016 a FR-020, FR-026, FR-027, FR-033, FR-034), y los nombres de las acciones en `lib/formato.ts`; pruebas en `frontend/tests/admin-envios.test.tsx`: qué ofrece cada estado, el número que cambia, la espera al horario y las cifras
-- [ ] T023 [US10] Añadir «Información a los socios» a `frontend/src/components/admin/area/Ajustes.tsx`, con lo que hay que confirmar antes (FR-010); actualizar las listas de secciones de los verificadores y las pruebas que las comprueban
+- [x] T021 [US1] Crear `frontend/src/components/admin/area/lib/envios.ts`, `Comunicaciones.tsx`, `FormularioEnvio.tsx` y `CorreoCompuesto.tsx`, que comparte con `Plantilla.tsx` (FR-002 a FR-004, FR-008, FR-009, FR-012, FR-032, FR-033); registrar la sección en `secciones.ts`, `AreaAdmin.tsx` y `Admin.tsx`; estilos en `frontend/src/styles/area.css`; pruebas en `frontend/tests/admin-envios.test.tsx`: textos de cada estado, tipo, audiencia y motivo, validación por campo, audiencias de cada tipo, bloques con enlaces y la lista con sus filtros
+- [x] T022 [US3] Crear `frontend/src/components/admin/area/FichaEnvio.tsx` y `ConfirmarEnvio.tsx`: vista previa, prueba, enviar, programar, editar, cancelar, detener, reintentar, duplicar, borrar y progreso que se actualiza solo (FR-005, FR-006, FR-010, FR-013, FR-016 a FR-020, FR-026, FR-027, FR-033, FR-034), y los nombres de las acciones en `lib/formato.ts`; pruebas en `frontend/tests/admin-envios.test.tsx`: qué ofrece cada estado, el número que cambia, la espera al horario y las cifras
+- [x] T023 [US10] Añadir «Información a los socios» a `frontend/src/components/admin/area/Ajustes.tsx`, con lo que hay que confirmar antes (FR-010); actualizar las listas de secciones de los verificadores y las pruebas que las comprueban
 
 ---
 
@@ -103,8 +103,8 @@ description: "Tareas de implementación de la feature 024-comunicaciones"
 
 **Independent Test**: recorrido del quickstart, punto 8.
 
-- [ ] T024 [US4] Crear `frontend/src/area/pantallas/BajaComunicaciones.tsx` (FR-030, FR-031, FR-040), registrarla en `frontend/src/area/Area.tsx`, `infra/caddy/Caddyfile` y `frontend/scripts/verificar-rutas.mjs`, y explicar la casilla en `frontend/src/area/pantallas/Perfil.tsx` y `lib/textos.ts`; pruebas en `frontend/tests/area-baja.test.tsx`: cada estado, enlace que no vale, de prueba, ya dada de baja, cuenta que ya no existe y error con reintento; ampliar `frontend/tests/ortografia.test.tsx`
-- [ ] T025 Seguimiento y commits `feat(024)` de la interfaz
+- [x] T024 [US4] Crear `frontend/src/area/pantallas/BajaComunicaciones.tsx` (FR-030, FR-031, FR-040), registrarla en `frontend/src/area/Area.tsx`, `infra/caddy/Caddyfile` y `frontend/scripts/verificar-rutas.mjs`, y explicar la casilla en `frontend/src/area/pantallas/Perfil.tsx` y `lib/textos.ts`; pruebas en `frontend/tests/area-baja.test.tsx`: cada estado, enlace que no vale, de prueba, ya dada de baja, cuenta que ya no existe y error con reintento; ampliar `frontend/tests/ortografia.test.tsx`
+- [x] T025 Seguimiento y commits `feat(024)` de la interfaz
 
 ---
 

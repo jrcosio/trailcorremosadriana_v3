@@ -94,6 +94,19 @@ export function Paginacion({ total, limite, desplazamiento, mostrados, onCambiar
   );
 }
 
+/** Un filtro de un listado: su nombre no se ve, porque lo dice su primera opción. */
+export function ListaFiltro({ nombre, valor, opciones, onCambiar }: { nombre: string; valor: string; opciones: readonly (readonly [string, string])[]; onCambiar: (valor: string) => void }) {
+  return (
+    <select aria-label={nombre} value={valor} onChange={(e) => onCambiar(e.target.value)}>
+      {opciones.map(([v, t]) => (
+        <option key={v} value={v}>
+          {t}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 /** Parámetros de la dirección actual (filtros enlazables desde el resumen y la ficha). */
 export function parametrosIniciales(): URLSearchParams {
   return new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);

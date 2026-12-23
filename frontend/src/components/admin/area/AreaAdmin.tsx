@@ -10,6 +10,7 @@ import AltaEmpresa from './AltaEmpresa';
 import Auditoria from './Auditoria';
 import Avisos from './Avisos';
 import Campanas from './Campanas';
+import Comunicaciones from './Comunicaciones';
 import Cuentas from './Cuentas';
 import EditorPlan from './EditorPlan';
 import EditorVentaja from './EditorVentaja';
@@ -17,6 +18,7 @@ import EmpresasVentajas from './EmpresasVentajas';
 import FichaCampana, { NuevaCampana } from './FichaCampana';
 import FichaCuenta from './FichaCuenta';
 import FichaEmpresa from './FichaEmpresa';
+import FichaEnvio, { NuevoEnvio } from './FichaEnvio';
 import FichaPago from './FichaPago';
 import FichaPedido from './FichaPedido';
 import FichaPublicacion, { NuevaPublicacion } from './FichaPublicacion';
@@ -71,11 +73,12 @@ export default function AreaAdmin({ path, previewOnly, areaActiva, onSinSesion }
   // `planes/<id>`; feature 014; `pagos/<id>`, feature 015; `ajustes/<plantilla>`, feature 017;
   // `vinculaciones/<id>`, feature 019; `quedadas/<id>` y `quedadas/nueva`, feature 020; `rutas/<id>`
   // y `rutas/nueva`, feature 021; `campanas/<id>`, `campanas/nueva` y `pedidos/<id>`, feature 022;
-  // `publicaciones/<id>` y `publicaciones/nueva`, feature 023), y las ventajas, otro más
-  // (`ventajas/<empresa>/<ventaja>`, feature 018); cualquier otra ruta no existe.
+  // `publicaciones/<id>` y `publicaciones/nueva`, feature 023; `comunicaciones/<id>` y
+  // `comunicaciones/nueva`, feature 024), y las ventajas, otro más (`ventajas/<empresa>/<ventaja>`,
+  // feature 018); cualquier otra ruta no existe.
   const ventajas = seccion?.ruta === 'ventajas' ? pantallaVentajas(id, segundo) : null;
   const sobra = resto.some(Boolean) || Boolean(segundo && !ventajas) || Boolean(id && !(seccion && CON_FICHA.includes(seccion.ruta)));
-  if (!seccion || sobra || (seccion.ruta === 'ventajas' && !ventajas)) return <Aviso titulo="Esta sección no existe." texto="Elige Resumen, Socios, Cuentas, Cuotas y pagos, Incidencias, Planes, Empresas y ventajas, Campañas, Pedidos, Publicaciones, Vinculaciones, Quedadas, Rutas, Organizadores, Auditoría, Avisos o Ajustes del área en la barra lateral." />;
+  if (!seccion || sobra || (seccion.ruta === 'ventajas' && !ventajas)) return <Aviso titulo="Esta sección no existe." texto="Elige Resumen, Socios, Cuentas, Cuotas y pagos, Incidencias, Planes, Empresas y ventajas, Campañas, Pedidos, Publicaciones, Vinculaciones, Quedadas, Rutas, Organizadores, Auditoría, Comunicaciones, Avisos o Ajustes del área en la barra lateral." />;
   if (seccion.ruta === 'cuentas') return id ? <FichaCuenta key={id} id={id} onSinSesion={onSinSesion} /> : <Cuentas onSinSesion={onSinSesion} />;
   if (seccion.ruta === 'socios') return id ? <FichaSocio key={id} id={id} onSinSesion={onSinSesion} /> : <Socios onSinSesion={onSinSesion} />;
   if (seccion.ruta === 'pagos') return id ? <FichaPago key={id} id={id} onSinSesion={onSinSesion} /> : <Pagos onSinSesion={onSinSesion} />;
@@ -102,6 +105,10 @@ export default function AreaAdmin({ path, previewOnly, areaActiva, onSinSesion }
   }
   if (seccion.ruta === 'organizadores') return <Organizadores onSinSesion={onSinSesion} />;
   if (seccion.ruta === 'auditoria') return <Auditoria onSinSesion={onSinSesion} />;
+  if (seccion.ruta === 'comunicaciones') {
+    if (id === 'nueva') return <NuevoEnvio onSinSesion={onSinSesion} />;
+    return id ? <FichaEnvio key={id} id={id} onSinSesion={onSinSesion} /> : <Comunicaciones onSinSesion={onSinSesion} />;
+  }
   if (seccion.ruta === 'avisos') return <Avisos onSinSesion={onSinSesion} />;
   if (seccion.ruta === 'ajustes') return id ? <Plantilla key={id} nombre={id} onSinSesion={onSinSesion} /> : <Ajustes onSinSesion={onSinSesion} />;
   return <Resumen onSinSesion={onSinSesion} />;

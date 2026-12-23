@@ -888,6 +888,7 @@ async function us8({ correo, password }) {
   // Feature 021 (US5): «Rutas», entre las dos.
   // Feature 022 (US1 y US8): «Campañas» y «Pedidos», después de Empresas y ventajas.
   // Feature 023 (US1): «Publicaciones», después de Pedidos.
+  // Feature 024 (US1): «Comunicaciones», entre Auditoría y Avisos.
   const esperado = [
     ['/admin/area-penasagra', 'Resumen'],
     ['/admin/area-penasagra/socios', 'Socios'],
@@ -904,6 +905,7 @@ async function us8({ correo, password }) {
     ['/admin/area-penasagra/rutas', 'Rutas'],
     ['/admin/area-penasagra/organizadores', 'Organizadores'],
     ['/admin/area-penasagra/auditoria', 'Auditoría'],
+    ['/admin/area-penasagra/comunicaciones', 'Comunicaciones'],
     ['/admin/area-penasagra/avisos', 'Avisos'],
     ['/admin/area-penasagra/ajustes', 'Ajustes del área'],
   ];

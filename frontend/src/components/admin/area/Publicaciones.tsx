@@ -8,7 +8,7 @@ import { TIPOS } from '@/area/lib/asociacion';
 import { consulta, POR_PAGINA } from './lib/api';
 import { BUSQUEDA_MAX } from './lib/quedadas';
 import { API_PUBLICACIONES, AUDIENCIAS, claseEstado, ESTADOS, fechaDia, filtrosDeUrl, hayFiltros, parametros, RUTA_PUBLICACION_NUEVA, rutaPublicacion, textoTipo, urlDePublicaciones, type FiltrosPublicaciones, type PaginaPanel, type PublicacionFila } from './lib/publicaciones';
-import { ErrorCarga, Paginacion, parametrosIniciales, useDatosPanel } from './comun';
+import { ErrorCarga, ListaFiltro, Paginacion, parametrosIniciales, useDatosPanel } from './comun';
 
 const ESPERA_BUSQUEDA = 300;
 const BUSQUEDA = 'Buscar por título';
@@ -61,18 +61,6 @@ export function SinPublicaciones({ f }: { f: FiltrosPublicaciones }) {
   );
 }
 
-function Lista({ nombre, valor, opciones, onCambiar }: { nombre: string; valor: string; opciones: readonly (readonly [string, string])[]; onCambiar: (valor: string) => void }) {
-  return (
-    <select aria-label={nombre} value={valor} onChange={(e) => onCambiar(e.target.value)}>
-      {opciones.map(([v, t]) => (
-        <option key={v} value={v}>
-          {t}
-        </option>
-      ))}
-    </select>
-  );
-}
-
 /** Los que hay, más el elegido: puede venir en la dirección sin que quede ninguna publicación suya. */
 export function opcionesEjercicio(ejercicios: number[], elegido: string): [string, string][] {
   const todos = new Set(ejercicios);
@@ -112,9 +100,9 @@ export default function Publicaciones({ onSinSesion }: { onSinSesion: () => void
           <Search size={18} aria-hidden="true" />
           <input type="search" aria-label={BUSQUEDA} placeholder={BUSQUEDA} maxLength={BUSQUEDA_MAX} value={filtros.q} onChange={(e) => cambiar({ q: e.target.value })} />
         </div>
-        <Lista nombre="Tipo" valor={filtros.tipo} opciones={[['', 'Cualquier tipo'], ...Object.entries(TIPOS)]} onCambiar={(tipo) => cambiar({ tipo })} />
-        <Lista nombre="Estado" valor={filtros.estado} opciones={[['', 'Cualquier estado'], ...Object.entries(ESTADOS)]} onCambiar={(v) => cambiar({ estado: v })} />
-        <Lista nombre="Ejercicio" valor={filtros.ejercicio} opciones={opcionesEjercicio(estado.tipo === 'ok' ? estado.datos.ejercicios : [], filtros.ejercicio)} onCambiar={(ejercicio) => cambiar({ ejercicio })} />
+        <ListaFiltro nombre="Tipo" valor={filtros.tipo} opciones={[['', 'Cualquier tipo'], ...Object.entries(TIPOS)]} onCambiar={(tipo) => cambiar({ tipo })} />
+        <ListaFiltro nombre="Estado" valor={filtros.estado} opciones={[['', 'Cualquier estado'], ...Object.entries(ESTADOS)]} onCambiar={(v) => cambiar({ estado: v })} />
+        <ListaFiltro nombre="Ejercicio" valor={filtros.ejercicio} opciones={opcionesEjercicio(estado.tipo === 'ok' ? estado.datos.ejercicios : [], filtros.ejercicio)} onCambiar={(ejercicio) => cambiar({ ejercicio })} />
       </form>
       {estado.tipo === 'carga' && (
         <p className="area-admin-cargando" role="status">

@@ -4,26 +4,12 @@
  * con su dirección pero no se pueden pulsar: no llevan a ninguna parte.
  */
 import { ChevronLeft, Info } from 'lucide-react';
-import type { BloquePlantilla, PlantillaPanel } from './lib/api';
+import type { PlantillaPanel } from './lib/api';
 import { Cargando, ErrorCarga, useDatosPanel } from './comun';
 import { RUTA_AJUSTES } from './Ajustes';
+import CorreoCompuesto from './CorreoCompuesto';
 
 export const NOTA_EJEMPLO = 'Los datos son de ejemplo: el nombre, las fechas, los importes y los enlaces no son de nadie. En el correo real van los de cada persona.';
-
-function Bloques({ bloques }: { bloques: BloquePlantilla[] }) {
-  return bloques.map((b, i) => (
-    <p key={i}>
-      {b.url ? (
-        <>
-          <strong>{b.texto}</strong>
-          <span className="area-admin-enlace-ejemplo">{b.url}</span>
-        </>
-      ) : (
-        b.texto
-      )}
-    </p>
-  ));
-}
 
 export function VistaPlantilla({ p }: { p: PlantillaPanel }) {
   return (
@@ -48,14 +34,7 @@ export function VistaPlantilla({ p }: { p: PlantillaPanel }) {
         <p className="area-admin-alerta-bloque area-admin-nota-ejemplo" role="note">
           <Info size={16} aria-hidden="true" /> {NOTA_EJEMPLO}
         </p>
-        <div className="area-admin-correo-ejemplo" role="group" aria-label="Texto del correo con datos de ejemplo">
-          <Bloques bloques={p.bloques} />
-          {p.pie.length > 0 && (
-            <div className="area-admin-pie-ejemplo">
-              <Bloques bloques={p.pie} />
-            </div>
-          )}
-        </div>
+        <CorreoCompuesto etiqueta="Texto del correo con datos de ejemplo" bloques={p.bloques} pie={p.pie} />
       </section>
     </>
   );

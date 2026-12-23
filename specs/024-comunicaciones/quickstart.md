@@ -48,5 +48,5 @@ reloj fijo dentro del horario. Comprueba:
 
 ## A mano, en dos minutos
 
-En el panel: **Comunicaciones** → **Escribir un envío**, asunto y texto, **Guardar borrador**, **Mandar una prueba** y abrirla en
-Mailpit. Después, **Enviar**. Fuera de 9:00 a 21:00 se queda programado hasta la mañana siguiente.
+En el panel: **Comunicaciones** → **Crear envío**, asunto y texto, **Guardar borrador**, **Enviar una prueba** y abrirla en
+Mailpit. Después, **Enviar ahora**. Fuera de 9:00 a 21:00 se queda programado hasta la mañana siguiente.

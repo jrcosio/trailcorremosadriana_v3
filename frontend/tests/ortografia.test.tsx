@@ -21,7 +21,10 @@ import { concepto, DESTINOS, ESTADOS_PAGO, TEXTOS } from '@/area/lib/textos';
 import { SECCIONES_AREA } from '@/components/admin/area/secciones';
 import { CAUSAS_EN_PAUSA, ESTADOS_SOLICITUD, siguientePaso, TEXTOS_PASAPORTE } from '@/area/lib/pasaporte';
 import { ENLACE_PASAPORTE, PREGUNTA_PASAPORTE } from '@/area/lib/rotulos';
-import { ACCESOS_PASAPORTE } from '@/components/admin/area/Ajustes';
+import { ACCESOS_PASAPORTE, ANTES_DE_INFORMAR } from '@/components/admin/area/Ajustes';
+import { HECHO as HECHO_ENVIO } from '@/components/admin/area/FichaEnvio';
+import FormularioEnvio from '@/components/admin/area/FormularioEnvio';
+import { AUDIENCIAS as AUDIENCIAS_ENVIO, CATEGORIAS as CATEGORIAS_ENVIO, envioVacio, errorCuando, ESTADOS as ESTADOS_ENVIO, EXPLICA_AUDIENCIA, EXPLICA_CATEGORIA, PUBLICACION_SOLO_SOCIOS, textoMotivo, textoRecuento, textoSalida, validar as validarEnvio } from '@/components/admin/area/lib/envios';
 import { DECISIONES, FALTA_EVIDENCIA, FALTA_FILA, FALTA_TEXTO, LO_LEERA, motivoSinClasificacion, NO_BASTA, SITUACIONES, SOLO_ADMINISTRACION } from '@/components/admin/area/lib/vinculaciones';
 import { TEXTOS_VERIFICADOR, textoLimite } from '@/area/pantallas/Verificador';
 import { textoCondiciones, textoInicio } from '@/area/pantallas/Membresia';
@@ -161,6 +164,15 @@ describe('Área Peñasagra: textos visibles (FR-049)', () => {
       renderToStaticMarkup(<FormularioPublicacion inicial={{ ...publicacionVacia(), tipo }} nueva onGuardar={async () => ({ tipo: 'no_disponible' })} />).replace(/<[^>]+>/g, ' '),
     ]),
     ...['publicacion.creada', 'publicacion.editada', 'publicacion.publicada', 'publicacion.retirada', 'publicacion.borrada'].map(nombreAccion),
+    // Feature 024: los envíos del panel (la página de baja va en `TEXTOS`).
+    ...[ESTADOS_ENVIO, CATEGORIAS_ENVIO, AUDIENCIAS_ENVIO, EXPLICA_CATEGORIA, EXPLICA_AUDIENCIA, HECHO_ENVIO].flatMap((t) => Object.values(t)),
+    ...[PUBLICACION_SOLO_SOCIOS, ANTES_DE_INFORMAR, textoRecuento(0), textoRecuento(1), textoRecuento(12)],
+    ...(['cuenta_no_activa', 'sin_verificar', 'fuera_de_audiencia', 'sin_consentimiento', 'detenido'] as const).flatMap((motivo) => [textoMotivo({ motivo, cuantos: 1 }), textoMotivo({ motivo, cuantos: 12 })]),
+    ...[true, false].map((espera) => textoSalida({ sale_en: '2027-06-18T07:00:00.000Z', espera }, true)),
+    ...['', '2000-01-01T10:00', '2099-01-01T10:00'].map((cuando) => errorCuando(cuando) ?? ''),
+    ...Object.values(validarEnvio({ ...envioVacio, audiencia: 'modalidad' })),
+    ...(['novedades', 'informacion'] as const).map((categoria) => renderToStaticMarkup(<FormularioEnvio inicial={{ ...envioVacio, categoria }} nueva modalidades={[]} publicaciones={[]} onGuardar={async () => ({ tipo: 'no_disponible' })} />).replace(/<[^>]+>/g, ' ')),
+    ...['creado', 'editado', 'borrado', 'programado', 'devuelto', 'cancelado', 'iniciado', 'detenido', 'reintentado', 'duplicado', 'probado'].map((a) => nombreAccion(`envio.${a}`)),
     ...Object.values(TRAMOS),
     ...Object.values(ESTADOS_RUTA),
     ...FILTRO_RUTAS.map(([, t]) => t),
