@@ -2,7 +2,7 @@
 // enlace en pestaña nueva, retirada y borrado (deja los datos como estaban).
 // Uso: ADMIN_USUARIO=… ADMIN_PASSWORD=… node scripts/verificar-entidades.mjs [url-base]
 import { fileURLToPath } from 'node:url';
-import { ANCHOS, cargarTodo, fallo, navegador, ok } from './comun.mjs';
+import { ANCHOS, cargarTodo, fallo, limpiezaDeSubidas, navegador, ok } from './comun.mjs';
 
 const base = process.argv[2] ?? 'http://localhost:8080';
 const { ADMIN_USUARIO: usuario, ADMIN_PASSWORD: password } = process.env;
@@ -13,7 +13,9 @@ const A = 'Colaborador de verificación A';
 const B = 'Colaborador de verificación B';
 const WEB_A = 'https://example.com/verificacion-009';
 const browser = await navegador();
-const page = await (await browser.newContext()).newPage();
+const contexto = await browser.newContext();
+const retirarSubidas = limpiezaDeSubidas(contexto);
+const page = await contexto.newPage();
 
 const rejilla = (n) => page.$$eval('.partners .logo-grid', (grids, n) => [...(grids[n]?.children ?? [])].map((c) => ({
   tag: c.tagName,
@@ -112,4 +114,5 @@ col = await colaboradoresPublicos();
 const vacioFinal = (await page.textContent('.partners')).includes('Próximamente anunciaremos los colaboradores');
 if (finales.collaborators.length === 0 && col.length === 0 && vacioFinal && !(await idDe(A)) && idB) ok('borrado: colaboradores vacíos de nuevo');
 else fallo(`borrado: ${JSON.stringify(finales.collaborators)}`);
+await retirarSubidas();
 await browser.close();

@@ -25,6 +25,9 @@
 | `/admin`, `/admin/*` | 200 | Sin cambios (noindex) |
 | `/pantallas`, `/pantallas/*` | 404 si `PANTALLAS≠si`; 200 si `si` | `404.html` / sin cambios |
 
+Un `HEAD` da el mismo estado que su `GET`, sin cuerpo. Cualquier otro método sobre una página da 405 con
+«Método no permitido.» (feature 012, T066).
+
 ## Errores genéricos de la API
 
 - `404` sin detalle propio: `{"error":"No encontrado."}`.

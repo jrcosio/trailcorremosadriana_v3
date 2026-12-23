@@ -2,7 +2,7 @@
 // HTML como texto y conflicto. Restaura los datos al terminar.
 // Uso: ADMIN_USUARIO=… ADMIN_PASSWORD=… node scripts/verificar-noticias.mjs [url-base]
 import { fileURLToPath } from 'node:url';
-import { fallo, navegador, ok } from './comun.mjs';
+import { fallo, limpiezaDeSubidas, navegador, ok } from './comun.mjs';
 
 const base = process.argv[2] ?? 'http://localhost:8080';
 const { ADMIN_USUARIO: usuario, ADMIN_PASSWORD: password } = process.env;
@@ -10,6 +10,7 @@ if (!usuario || !password) { console.error('Define ADMIN_USUARIO y ADMIN_PASSWOR
 const foto = fileURLToPath(new URL('../public/reused/img/dorsal_solidario.webp', import.meta.url));
 const browser = await navegador();
 const contexto = await browser.newContext();
+const retirarSubidas = limpiezaDeSubidas(contexto);
 const page = await contexto.newPage();
 const texto = () => page.evaluate(() => document.body.innerText);
 const TITULO = 'Noticia de verificación 007';
@@ -17,8 +18,10 @@ const TITULO = 'Noticia de verificación 007';
 // 1. Noticias existentes.
 await page.goto(base + '/noticias', { waitUntil: 'networkidle' });
 let t = await texto();
-if (t.includes('Peñasagra 2027 ya está en el horizonte') && t.includes('¡Gracias por un Trail 2026 inolvidable!')) ok('/noticias: las 2 noticias existentes');
-else fallo('/noticias sin las noticias existentes');
+// Las que haya publicadas ahora: retirar una desde el panel no es un fallo de la web (012, T067).
+const publicadas = (await (await fetch(base + '/api/content')).json()).data.news.map((n) => n.title);
+if (publicadas.length && publicadas.every((titulo) => t.includes(titulo))) ok(`/noticias: las ${publicadas.length} noticias publicadas`);
+else fallo(`/noticias sin las noticias publicadas: ${publicadas.join(', ')}`);
 await page.goto(base + '/noticias/gracias-trail-2026', { waitUntil: 'networkidle' });
 const parrafos = await page.$$eval('.prose p', (ps) => ps.length);
 const imagen = await page.getAttribute('.article-image', 'src');
@@ -107,4 +110,5 @@ const borrar = await page.request.delete(base + '/api/admin/noticias/verificacio
 if (crear.ok() && enLista === '/reused/fondos/fondo.webp' && enDetalle === '/reused/fondos/fondo.webp' && borrar.ok()) ok('sin imagen: paisaje de reserva en la lista y en el detalle (restaurado)');
 else fallo(`sin imagen: ${crear.status()} ${enLista} ${enDetalle} ${borrar.status()}`);
 
+await retirarSubidas();
 await browser.close();

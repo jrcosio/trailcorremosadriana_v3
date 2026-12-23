@@ -89,7 +89,9 @@ async def subir(
     return await _guardar(request, db, Actor("cuenta", sesion.cuenta_id))
 
 
-@router.api_route("/area/archivos/{archivo_id}", methods=["GET", "HEAD"], response_class=Response)
+# `HEAD` va aparte y fuera del esquema: con las dos en una ruta, OpenAPI repite su identificador.
+@router.head("/area/archivos/{archivo_id}", include_in_schema=False)
+@router.get("/area/archivos/{archivo_id}", response_class=Response)
 def descargar(
     request: Request,
     archivo_id: int = Path(ge=1, le=ARCHIVO_ID_MAXIMO),
@@ -112,9 +114,8 @@ async def subir_desde_el_panel(
     return await _guardar(request, db, Actor("administrador", sesion.administrador_id))
 
 
-@router.api_route(
-    "/admin/area/archivos/{archivo_id}", methods=["GET", "HEAD"], response_class=Response
-)
+@router.head("/admin/area/archivos/{archivo_id}", include_in_schema=False)
+@router.get("/admin/area/archivos/{archivo_id}", response_class=Response)
 def descargar_desde_el_panel(
     request: Request,
     archivo_id: int = Path(ge=1, le=ARCHIVO_ID_MAXIMO),

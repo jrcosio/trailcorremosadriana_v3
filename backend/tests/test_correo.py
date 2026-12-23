@@ -402,6 +402,17 @@ def test_el_bucle_continuo_termina_tras_la_senal_sin_dejar_filas_enviando(fabric
     assert signal.getsignal(signal.SIGTERM) is previo
 
 
+def _ajustes_smtp() -> SimpleNamespace:
+    return SimpleNamespace(
+        smtp_host="smtp.example.test",
+        smtp_port=587,
+        smtp_usuario="trail",
+        smtp_password="clave-smtp-secreta",
+        smtp_seguridad="starttls",
+        correo_remitente="Trail Peñasagra <no-responder@example.test>",
+    )
+
+
 class _SmtpQueRechaza:
     """Servidor SMTP simulado: el rechazo repite la dirección, como hacen los servidores reales."""
 
@@ -425,18 +436,47 @@ class _SmtpQueRechaza:
         raise smtplib.SMTPRecipientsRefused({msg["To"]: (550, texto)})
 
 
+class _SmtpSinPermiso(_SmtpQueRechaza):
+    """Rechaza la contraseña mientras `corregida` sea falso y repite el usuario en su respuesta."""
+
+    corregida = False
+    enviados: list[str] = []
+
+    def login(self, usuario, password):
+        if not type(self).corregida:
+            raise smtplib.SMTPAuthenticationError(535, f"5.7.8 bad login: {usuario}".encode())
+
+    def send_message(self, msg):
+        type(self).enviados.append(msg["To"])
+
+
+def test_una_contrasena_rechazada_no_pierde_el_correo(fabrica, base_migrada, monkeypatch):
+    """Decisión P33: se reintenta con las esperas de siempre y sale al corregirla."""
+    monkeypatch.setattr(smtplib, "SMTP", _SmtpSinPermiso)
+    monkeypatch.setattr(_SmtpSinPermiso, "corregida", False)
+    monkeypatch.setattr(_SmtpSinPermiso, "enviados", [])
+    transporte = TransporteSmtp(_ajustes_smtp())
+    _encolar(fabrica, "ana@example.test")
+    antes = datetime.now(UTC)
+    assert correo.procesar_lote(fabrica, transporte).reprogramados == 1
+    [fila] = _filas(fabrica)
+    assert (fila.estado, fila.intentos) == ("pendiente", 1) and fila.datos != {}
+    assert fila.disponible_en >= antes + correo.ESPERAS[0]
+    assert fila.ultimo_error == "Error temporal: SMTPAuthenticationError (código 535)"
+    [(_, exito, error, _)] = _proceso(base_migrada)  # el panel lo muestra desde el primer intento
+    assert exito is None and error == fila.ultimo_error
+
+    _SmtpSinPermiso.corregida = True
+    assert correo.procesar_lote(fabrica, transporte, ahora=fila.disponible_en).enviados == 1
+    [fila] = _filas(fabrica)
+    assert fila.estado == "enviado" and _SmtpSinPermiso.enviados == ["ana@example.test"]
+
+
 def test_rechazo_permanente_queda_fallido_sin_secretos_y_en_el_resumen(
     fabrica, base_migrada, cliente_admin, monkeypatch
 ):
     monkeypatch.setattr(smtplib, "SMTP", _SmtpQueRechaza)
-    ajustes = SimpleNamespace(
-        smtp_host="smtp.example.test",
-        smtp_port=587,
-        smtp_usuario="trail",
-        smtp_password="clave-smtp-secreta",
-        smtp_seguridad="starttls",
-        correo_remitente="Trail Peñasagra <no-responder@example.test>",
-    )
+    ajustes = _ajustes_smtp()
     _encolar(fabrica, "rechazado@example.test")
     assert correo.procesar_lote(fabrica, TransporteSmtp(ajustes)).fallidos == 1
     [fila] = _filas(fabrica)

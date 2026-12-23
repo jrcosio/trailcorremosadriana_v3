@@ -10,54 +10,55 @@
 
 ## Quién ve qué
 
-- [ ] CHK001 ¿Se define quién ve una quedada con cada audiencia y qué responde a los demás? [Completeness, Spec §FR-007, FR-008]
-- [ ] CHK002 ¿Se distingue lo que recibe quien la ve por su plaza de lo que recibe su audiencia? [Clarity, Spec §FR-008]
-- [ ] CHK003 ¿Son coherentes «ampliar la audiencia a cuentas» y «apuntarse exige ser socio»? [Consistency, Spec §FR-007, FR-012, FR-023]
-- [ ] CHK004 ¿Se define qué datos lleva el listado operativo y cuáles no? [Completeness, Spec §FR-030]
-- [ ] CHK005 ¿Se define qué puede hacer cada persona con una quedada ajena? [Coverage, Spec §FR-019, US6.2]
+- [x] CHK001 ¿Se define quién ve una quedada con cada audiencia y qué responde a los demás? [Completeness, Spec §FR-007, FR-008]
+- [x] CHK002 ¿Se distingue lo que recibe quien la ve por su plaza de lo que recibe su audiencia? [Clarity, Spec §FR-008]
+- [x] CHK003 ¿Son coherentes «ampliar la audiencia a cuentas» y «apuntarse exige ser socio»? [Consistency, Spec §FR-007, FR-012, FR-023]
+- [x] CHK004 ¿Se define qué datos lleva el listado operativo y cuáles no? [Completeness, Spec §FR-030]
+- [x] CHK005 ¿Se define qué puede hacer cada persona con una quedada ajena? [Coverage, Spec §FR-019, US6.2]
 
 ## Consentimiento
 
-- [ ] CHK006 ¿Se define cómo se abrevia el nombre y cuándo surte efecto retirar el consentimiento? [Clarity, Spec §FR-029, US7.2]
-- [ ] CHK007 ¿Se prohíbe revelar quién no ha consentido, también en el listado del organizador? [Coverage, Spec §FR-030, FR-031]
-- [ ] CHK008 ¿Se informa al organizador de quién verá el nombre del responsable? [Completeness, Spec §FR-021]
+- [x] CHK006 ¿Se define cómo se abrevia el nombre y cuándo surte efecto retirar el consentimiento? [Clarity, Spec §FR-029, US7.2]
+- [x] CHK007 ¿Se prohíbe revelar quién no ha consentido, también en el listado del organizador? [Coverage, Spec §FR-030, FR-031]
+- [x] CHK008 ¿Se informa al organizador de quién verá el nombre del responsable? [Completeness, Spec §FR-021]
 
 ## Aforo y concurrencia
 
-- [ ] CHK009 ¿Es medible que las plazas no superen el aforo con altas simultáneas? [Measurability, Spec §FR-013, SC-003]
-- [ ] CHK010 ¿Se cubre el cruce de un alta con una edición del aforo o una cancelación? [Coverage, Spec §FR-013, US9.3]
-- [ ] CHK011 ¿Se define el instante exacto del límite y el de la salida? [Clarity, Spec §FR-015, FR-017]
-- [ ] CHK012 ¿Se define qué devuelve repetir una orden? [Clarity, Spec §FR-014]
+- [x] CHK009 ¿Es medible que las plazas no superen el aforo con altas simultáneas? [Measurability, Spec §FR-013, SC-003]
+- [x] CHK010 ¿Se cubre el cruce de un alta con una edición del aforo o una cancelación? [Coverage, Spec §FR-013, US9.3]
+- [x] CHK011 ¿Se define el instante exacto del límite y el de la salida? [Clarity, Spec §FR-015, FR-017]
+- [x] CHK012 ¿Se define qué devuelve repetir una orden? [Clarity, Spec §FR-014]
 
 ## Archivos privados
 
-- [ ] CHK013 ¿Se enumeran las comprobaciones de cada descarga? [Completeness, Spec §FR-042]
-- [ ] CHK014 ¿Se excluye el canal público con cualquier almacenamiento? [Coverage, Spec §FR-040]
-- [ ] CHK015 ¿Se define quién puede adjuntar un archivo y qué pasa con el que no se adjunta? [Completeness, Spec §FR-043, FR-046]
-- [ ] CHK016 ¿Se define qué ocurre con un track sustituido o quitado? [Clarity, Spec §US9.6]
-- [ ] CHK017 ¿Se avisa del riesgo de publicar un track que empieza en un domicilio? [Coverage, Spec §FR-045]
-- [ ] CHK018 ¿Se exige que las copias incluyan los archivos privados, de forma medible? [Measurability, Spec §FR-047, SC-007]
+- [x] CHK013 ¿Se enumeran las comprobaciones de cada descarga? [Completeness, Spec §FR-042]
+- [x] CHK014 ¿Se excluye el canal público con cualquier almacenamiento? [Coverage, Spec §FR-040]
+- [x] CHK015 ¿Se define quién puede adjuntar un archivo y qué pasa con el que no se adjunta? [Completeness, Spec §FR-043, FR-046]
+- [x] CHK016 ¿Se define qué ocurre con un track sustituido o quitado? [Clarity, Spec §US9.6]
+- [x] CHK017 ¿Se avisa del riesgo de publicar un track que empieza en un domicilio? [Coverage, Spec §FR-045]
+- [x] CHK018 ¿Se exige que las copias incluyan los archivos privados, de forma medible? [Measurability, Spec §FR-047, SC-007]
 
 ## Organizadores y administración
 
-- [ ] CHK019 ¿Se define a quién se puede designar y qué deja constancia? [Completeness, Spec §FR-001, FR-002, FR-005]
-- [ ] CHK020 ¿Se define qué pasa con las quedadas tras una revocación, una suspensión o una baja? [Coverage, Spec §FR-004, Edge Cases]
-- [ ] CHK021 ¿Se define qué queda en la auditoría y qué no? [Clarity, Spec §FR-038]
-- [ ] CHK022 ¿Se avisa de que liberar una plaza no se notifica a la persona? [Completeness, Spec §FR-037]
+- [x] CHK019 ¿Se define a quién se puede designar y qué deja constancia? [Completeness, Spec §FR-001, FR-002, FR-005]
+- [x] CHK020 ¿Se define qué pasa con las quedadas tras una revocación, una suspensión o una baja? [Coverage, Spec §FR-004, Edge Cases]
+- [x] CHK021 ¿Se define qué queda en la auditoría y qué no? [Clarity, Spec §FR-038]
+- [x] CHK022 ¿Se avisa de que liberar una plaza no se notifica a la persona? [Completeness, Spec §FR-037]
 
 ## Baja, límites y área apagada
 
-- [ ] CHK023 ¿Se define qué se borra, qué se anonimiza y qué se conserva en la baja, también si coincide con un alta? [Edge Case, Spec §FR-050, Edge Cases]
-- [ ] CHK024 ¿Se cuantifican los límites de altas y de subidas? [Clarity, Spec §FR-018, FR-045]
-- [ ] CHK025 ¿Se definen sesión, verificación, CSRF y Origin para todas las rutas nuevas, y el área apagada? [Completeness, Spec §FR-048]
-- [ ] CHK026 ¿Se prohíben los datos personales en respuestas públicas, registros y errores? [Coverage, Spec §FR-049]
+- [x] CHK023 ¿Se define qué se borra, qué se anonimiza y qué se conserva en la baja, también si coincide con un alta? [Edge Case, Spec §FR-050, Edge Cases]
+- [x] CHK024 ¿Se cuantifican los límites de altas y de subidas? [Clarity, Spec §FR-018, FR-045]
+- [x] CHK025 ¿Se definen sesión, verificación, CSRF y Origin para todas las rutas nuevas, y el área apagada? [Completeness, Spec §FR-048]
+- [x] CHK026 ¿Se prohíben los datos personales en respuestas públicas, registros y errores? [Coverage, Spec §FR-049]
 
 ## Notes
 
 - Mark items `[x]` only after review confirms the requirement-quality criterion is satisfied
 - `/speckit-implement` reads checklist checkbox state as a gate and must not modify markers
-- Las casillas quedan **sin marcar**: son de quien revisa. Lectura del autor (Claude, 2026-12-22), que no las
-  sustituye: las 26 preguntas tienen respuesta en la spec. Dos huecos se corrigieron antes de escribir esta nota:
+- Revisión de Claude por encargo del propietario (2026-12-23), que pidió que la cerrara. Las 26 preguntas se contrastaron
+  de nuevo con la spec. Tres huecos corregidos en ella, dos antes de implementar y uno ahora:
   - CHK023: «Edge Cases» no decía qué pasa si la baja coincide con un alta;
-  - CHK026: FR-049 no hablaba de registros ni de errores.
-- La implementación sigue sin esperar a esa revisión: el propietario pidió el ciclo completo sin paradas.
+  - CHK026: FR-049 no hablaba de registros ni de errores;
+  - CHK016: US9.6 decía que el track sustituido deja de descargarse, pero no que se borra. El código ya lo hacía.
+- `[x]` significa que los requisitos están bien escritos, no que estén implementados.

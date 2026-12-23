@@ -412,8 +412,9 @@ documentados en `.env.example`. Tras cambiar el `.env`: `dc up -d api worker web
 ```bash
 dc run --rm api python -m app.cli correo-prueba <tu-dirección> --ya
 #   «Correo de prueba enviado.»  → ha salido; mira la bandeja (y la de spam)
-#   «No se ha podido enviar: …»  → error permanente (5xx): revisa remitente y credenciales
+#   «No se ha podido enviar: …»  → error permanente (5xx): revisa el remitente y la dirección
 #   «… se reintentará: …»        → error temporal: servidor caído o lento; se reintenta solo
+#   «… SMTPAuthenticationError»  → usuario o contraseña: corrige `SMTP_USUARIO` y `SMTP_PASSWORD`
 dc exec db psql -U trail -c "SELECT ultimo_intento_en, ultimo_exito_en, ultimo_error, detalle FROM procesos"
 dc exec db psql -U trail -c "SELECT estado, count(*) FROM correos GROUP BY estado"
 ```
@@ -427,6 +428,9 @@ correcto y el último error.
 - **Reintentos**: un correo que no sale por un fallo pasajero se reintenta a los 1, 5, 15, 60 y
   240 minutos; tras el sexto fallo queda `fallido`. Un rechazo definitivo del servidor (5xx) lo
   deja `fallido` al momento.
+- **Contraseña rechazada** (decisión P33): también se reintenta. Hay unas 5 h 20 min para corregirla en
+  el `.env` y ejecutar `dc up -d api worker web`; los correos pendientes salen solos. El error se ve en
+  el resumen del panel desde el primer intento.
 - **Reinicios**: un reinicio o una parada del `worker` (`dc restart worker`) no pierde correos.
   Termina el lote en curso y sale; lo pendiente sale al volver.
 - **Datos**: una vez enviado, fallido o cancelado, la cola ya no guarda los datos del mensaje,

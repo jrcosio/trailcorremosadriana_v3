@@ -29,7 +29,9 @@ def _disposicion(tipo: str, nombre: str | None, clave: str) -> str:
     return f'attachment; filename="{base or "recorrido-" + clave[:8]}.gpx"'
 
 
-@router.api_route("/media/{clave}", methods=["GET", "HEAD"])
+# `HEAD` va aparte y fuera del esquema: con las dos en una ruta, OpenAPI repite su identificador.
+@router.head("/media/{clave}", include_in_schema=False)
+@router.get("/media/{clave}")
 async def entregar(clave: str, request: Request, db: Session = Depends(get_db)) -> Response:
     archivo = await run_in_threadpool(obtener, db, clave)
     if archivo is None:

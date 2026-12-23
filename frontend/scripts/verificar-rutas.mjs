@@ -16,6 +16,9 @@ const base = process.argv[2] ?? 'http://localhost:8080';
 // /pantallas solo existe con PANTALLAS=si (revisión local, decisión P5); si no, 404 real.
 const pantallasActivas = (await fetch(base + '/pantallas')).status === 200;
 const areaActiva = (await fetch(base + '/api/area/sesion')).status === 200;
+// Las noticias publicadas las decide el panel: lo esperado sale de la API, no de un título fijo (012, T067).
+const noticias = (await (await fetch(base + '/api/content')).json()).data.news;
+const proxima = noticias.find((n) => n.id === 'proxima-edicion');
 const NO_ENCONTRADA = 'Este sendero no está en el mapa.';
 const ADMIN = ['/area-penasagra', '/area-penasagra/socios', '/area-penasagra/cuentas', '/area-penasagra/pagos', '/area-penasagra/incidencias', '/area-penasagra/planes', '/area-penasagra/ventajas', '/area-penasagra/ventajas/nueva', '/area-penasagra/vinculaciones', '/area-penasagra/quedadas', '/area-penasagra/quedadas/nueva', '/area-penasagra/organizadores', '/area-penasagra/auditoria', '/area-penasagra/avisos', '/area-penasagra/ajustes', '/area-penasagra/ajustes/vencimiento', '', '/noticias', '/noticias/nuevo', '/noticias/proxima-edicion', '/clasificaciones', '/clasificaciones/nuevo', '/galeria', '/galeria/nuevo', '/galeria/edicion-2026', '/recorridos', '/recorridos/nuevo', '/recorridos/trail-27k', '/patrocinadores', '/patrocinadores/nuevo', '/colaboradores', '/colaboradores/nuevo', '/inscripciones', '/evento', '/reglamento', '/ajustes'];
 // [ruta, texto que debe aparecer]
@@ -28,8 +31,10 @@ const RUTAS = [
   ['/recorridos', 'Speed Trail'],
   ['/recorridos/speed-14k', 'Speed Trail'],
   ['/inscripciones', 'Inscripciones'],
-  ['/noticias', 'Peñasagra 2027'],
-  ['/noticias/proxima-edicion', 'Peñasagra 2027 ya está en el horizonte'],
+  ['/noticias', noticias[0]?.title ?? 'Pronto tendremos novedades.'],
+  ...noticias.slice(0, 1).map((n) => ['/noticias/' + n.id, n.title]),
+  // Con la noticia retirada desde el panel, su dirección da 404.
+  ...(proxima === noticias[0] && proxima ? [] : [['/noticias/proxima-edicion', proxima?.title ?? NO_ENCONTRADA]]),
   ['/galeria', 'Volver a sentir la montaña'],
   ['/galeria/edicion-2026', 'Volver a sentir la montaña'],
   ['/clasificaciones', 'Clasificaciones'],
@@ -139,6 +144,22 @@ for (const ruta of [`/verificar/${DESCONOCIDO}`, ...VERIFICAR_404]) {
   else ok(`${ruta.replace(DESCONOCIDO, '<43>')} → ${admitida ? '«Membresía no activa», noindex, no-referrer y no-store, sin cabecera ni pie' : '404 «no encontrada» con cabeceras de seguridad y no-referrer'}`);
   comprobadas++;
 }
+// Feature 012 · T066: un `HEAD` dice lo mismo que su `GET`, sin cuerpo. Daba 200 en las que no existen.
+const METODOS = [...RUTAS, ...AREA].map(([ruta]) => ruta).concat(AREA_404, `/verificar/${DESCONOCIDO}`, VERIFICAR_404, '/assets/inexistente.js', '/noticias/no-existe/extra');
+const distintas = [];
+for (const ruta of METODOS) {
+  const [get, head] = await Promise.all(['GET', 'HEAD'].map((method) => fetch(base + ruta, { method, redirect: 'manual' })));
+  await get.arrayBuffer();
+  if (get.status !== head.status || (await head.arrayBuffer()).byteLength) distintas.push(`${ruta} (GET ${get.status}, HEAD ${head.status})`);
+}
+if (distintas.length) fallo(`HEAD distinto de GET: ${distintas.join('; ')}`);
+else ok(`HEAD responde como GET, sin cuerpo, en ${METODOS.length} rutas`);
+comprobadas++;
+const escrituras = await Promise.all(['/', '/noticias', '/no-existe', '/admin'].map(async (ruta) => [ruta, (await fetch(base + ruta, { method: 'POST' })).status]));
+if (escrituras.some(([, estado]) => estado !== 405)) fallo(`POST a una página: ${escrituras.map((e) => e.join(' ')).join(', ')} (esperado 405)`);
+else ok('POST a una página → 405');
+comprobadas++;
+
 // Feature 015 · T056 (punto de control del MVP): Mi membresía, el resultado de un pago, el
 // inicio del pago (sin Origin ni CSRF, 403) y el aviso de Stripe sin firma: 503 sin
 // configuración o 400 con ella, nunca 2xx. Con el área apagada, todas en 404.
