@@ -78,9 +78,9 @@ y `quickstart.md`.
 
 **Independent Test**: recorrido del quickstart, puntos 2 a 5, 9 y 11 a 13.
 
-- [x] T017 [US1] Crear `frontend/src/area/lib/asociacion.ts` (tipos, textos, fechas y porcentajes) y `frontend/src/area/componentes/VistaPublicacion.tsx` y `Reparto.tsx` (R13, R14; FR-026, FR-027), con sus estilos en `frontend/src/styles/area.css`; pruebas en `frontend/tests/area-asociacion.test.tsx`: tramos del anillo, agrupación, uno, cero y treinta conceptos, porcentajes, texto con marcas y lo que falta en cada tipo
-- [x] T018 [US1] Crear `frontend/src/components/admin/area/lib/publicaciones.ts`, `Publicaciones.tsx`, `FormularioPublicacion.tsx` y `Partidas.tsx` (FR-008, FR-009, FR-028, FR-032), y registrar la sección en `secciones.ts`, `AreaAdmin.tsx` y `Admin.tsx`; pruebas en `frontend/tests/admin-publicaciones.test.tsx`: importes en español a céntimos y vuelta, validación por campo, filas que se añaden, mueven y quitan, y la lista con sus filtros
-- [x] T019 [US2] Crear `frontend/src/components/admin/area/FichaPublicacion.tsx`: estado, vista previa, publicar, retirar con motivo, volver a publicar y borrar (FR-013 a FR-019, FR-033), y los nombres de las acciones en `lib/formato.ts`; pruebas en `frontend/tests/admin-publicaciones.test.tsx`: cada diálogo, la confirmación de audiencia, el conflicto y lo que falta; actualizar las listas de secciones de los verificadores y las pruebas que las comprueban
+- [X] T017 [US1] Crear `frontend/src/area/lib/asociacion.ts` (tipos, textos, fechas y porcentajes) y `frontend/src/area/componentes/VistaPublicacion.tsx` y `Reparto.tsx` (R13, R14; FR-026, FR-027), con sus estilos en `frontend/src/styles/area.css`; pruebas en `frontend/tests/area-asociacion.test.tsx`: tramos del anillo, agrupación, uno, cero y treinta conceptos, porcentajes, texto con marcas y lo que falta en cada tipo
+- [X] T018 [US1] Crear `frontend/src/components/admin/area/lib/publicaciones.ts`, `Publicaciones.tsx`, `FormularioPublicacion.tsx` y `Partidas.tsx` (FR-008, FR-009, FR-028, FR-032), y registrar la sección en `secciones.ts`, `AreaAdmin.tsx` y `Admin.tsx`; pruebas en `frontend/tests/admin-publicaciones.test.tsx`: importes en español a céntimos y vuelta, validación por campo, filas que se añaden, mueven y quitan, y la lista con sus filtros
+- [X] T019 [US2] Crear `frontend/src/components/admin/area/FichaPublicacion.tsx`: estado, vista previa, publicar, retirar con motivo, volver a publicar y borrar (FR-013 a FR-019, FR-033), y los nombres de las acciones en `lib/formato.ts`; pruebas en `frontend/tests/admin-publicaciones.test.tsx`: cada diálogo, la confirmación de audiencia, el conflicto y lo que falta; actualizar las listas de secciones de los verificadores y las pruebas que las comprueban
 
 ---
 
@@ -90,21 +90,21 @@ y `quickstart.md`.
 
 **Independent Test**: recorrido del quickstart, puntos 1, 5 a 7, 10 y 11.
 
-- [x] T020 [US3] Crear `frontend/src/area/pantallas/Asociacion.tsx` y `FichaPublicacion.tsx` y `frontend/src/area/componentes/BotonArchivo.tsx` (FR-021 a FR-027, FR-037); registrar las direcciones en `frontend/src/area/Area.tsx`, el destino en `lib/textos.ts` y las rutas en `infra/caddy/Caddyfile` y `frontend/scripts/verificar-rutas.mjs`
-- [x] T021 [US4] Pruebas en `frontend/tests/area-asociacion.test.tsx`: sección con todo, vacía, de socio y de quien no lo es, sin resumen, cambio de ejercicio, «Ver más», los cinco estados, detalle de cada tipo y que no existe; ampliar `frontend/tests/ortografia.test.tsx`
-- [x] T022 Seguimiento y commits `feat(023)` de la interfaz
+- [X] T020 [US3] Crear `frontend/src/area/pantallas/Asociacion.tsx` y `FichaPublicacion.tsx` y `frontend/src/area/componentes/BotonArchivo.tsx` (FR-021 a FR-027, FR-037); registrar las direcciones en `frontend/src/area/Area.tsx`, el destino en `lib/textos.ts` y las rutas en `infra/caddy/Caddyfile` y `frontend/scripts/verificar-rutas.mjs`
+- [X] T021 [US4] Pruebas en `frontend/tests/area-asociacion.test.tsx`: sección con todo, vacía, de socio y de quien no lo es, sin resumen, cambio de ejercicio, «Ver más», los cinco estados, detalle de cada tipo y que no existe; ampliar `frontend/tests/ortografia.test.tsx`
+- [X] T022 Seguimiento y commits `feat(023)` de la interfaz
 
 ---
 
 ## Phase 7: Polish & Cross-Cutting
 
-- [x] T023 Escribir `frontend/scripts/verificar-area-asociacion.mjs` con los quince puntos de `quickstart.md` y ejecutarlo: 0 fallos, axe 0, sin desbordamiento, los estados de FR-037 y datos y disco como estaban; medir SC-001 y SC-002 en el recorrido
-- [ ] T024 Regresión: `verificar-rutas`, `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-panel`, `verificar-logo`, `verificar-subida` y los `verificar-area-*.mjs` anteriores; capturas de antes y después (FR-035, FR-037, SC-010)
-- [ ] T025 [P] Documentación: `docs/operacion.md`, `docs/desarrollo.md`, `docs/arquitectura.md` y `docs/referencia/03_MAPA_PANTALLAS.md`
-- [ ] T026 Revisión del código de la rama y corrección de los hallazgos, cada uno con su prueba
-- [ ] T027 `converge`: contrastar el código con `spec.md`, `plan.md` y `tasks.md`
-- [ ] T028 Suite completa: pytest, ruff, typecheck, vitest y build, con sus resultados en el seguimiento
-- [ ] T029 Cierre: retirar `verificacion023` y sus sesiones, comprobar que la base y el disco locales quedan como estaban (con la migración `0021`), seguimiento final y merge `--no-ff` a `main`, sin push
+- [X] T023 Escribir `frontend/scripts/verificar-area-asociacion.mjs` con los quince puntos de `quickstart.md` y ejecutarlo: 0 fallos, axe 0, sin desbordamiento, los estados de FR-037 y datos y disco como estaban; medir SC-001 y SC-002 en el recorrido
+- [X] T024 Regresión: `verificar-rutas`, `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-panel`, `verificar-logo`, `verificar-subida` y los `verificar-area-*.mjs` anteriores; capturas de antes y después (FR-035, FR-037, SC-010)
+- [X] T025 [P] Documentación: `docs/operacion.md`, `docs/desarrollo.md`, `docs/arquitectura.md` y `docs/referencia/03_MAPA_PANTALLAS.md`
+- [X] T026 Revisión del código de la rama y corrección de los hallazgos, cada uno con su prueba
+- [X] T027 `converge`: contrastar el código con `spec.md`, `plan.md` y `tasks.md`
+- [X] T028 Suite completa: pytest, ruff, typecheck, vitest y build, con sus resultados en el seguimiento
+- [X] T029 Cierre: retirar `verificacion023` y sus sesiones, comprobar que la base y el disco locales quedan como estaban (con la migración `0021`), seguimiento final y merge `--no-ff` a `main`, sin push
 
 ---
 
