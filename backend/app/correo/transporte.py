@@ -6,7 +6,9 @@
 - `ninguno`: no envía; la cola queda pendiente hasta que haya transporte.
 
 Los errores se clasifican en temporales (se reintentan) y permanentes (el correo queda
-fallido). Su texto nunca incluye direcciones, contraseñas ni el contenido del mensaje.
+fallido). Que el servidor rechace las credenciales es temporal: el correo es bueno y saldrá
+cuando se corrijan (decisión P33). Su texto nunca incluye direcciones, contraseñas ni el contenido
+del mensaje.
 """
 
 import smtplib
@@ -28,7 +30,7 @@ class Mensaje:
 
 
 class ErrorTemporal(Exception):
-    """Fallo pasajero (red, servidor ocupado, 4xx): se reintenta con espera creciente."""
+    """Fallo pasajero (red, servidor ocupado, 4xx, credenciales): se reintenta con más espera."""
 
 
 class ErrorPermanente(Exception):
@@ -116,7 +118,9 @@ class TransporteSmtp:
         except (smtplib.SMTPException, OSError) as exc:
             codigo = _codigo(exc)
             texto = f"{type(exc).__name__}" + (f" (código {codigo})" if codigo else "")
-            if codigo is not None and 500 <= codigo < 600:
+            # El 535 es un 5xx, pero no rechaza el correo, sino nuestra contraseña (P33).
+            credenciales = isinstance(exc, smtplib.SMTPAuthenticationError)
+            if codigo is not None and 500 <= codigo < 600 and not credenciales:
                 raise ErrorPermanente(texto) from None
             raise ErrorTemporal(texto) from None
 

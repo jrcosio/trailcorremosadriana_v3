@@ -302,7 +302,9 @@ constitución o una decisión del propietario (P#).
     implementaciones:
     - `TransporteSmtp`: `smtplib` con `SMTP_SEGURIDAD` igual a `starttls`, `ssl` o `ninguna`,
       tiempo máximo de 20 s y usuario y contraseña opcionales. Un código 5xx es un error
-      permanente y cualquier otro fallo, temporal; el texto lleva solo el tipo y el código;
+      permanente y cualquier otro fallo, temporal; el texto lleva solo el tipo y el código.
+      Que el servidor rechace las credenciales (535) es temporal desde el 2026-12-23 (P33): el
+      correo es bueno y sale al corregirlas;
     - `TransporteMemoria`: lista en memoria, para las pruebas;
     - `TransporteNinguno`: no reclama nada, deja las filas pendientes y anota en `procesos`
       «Transporte de correo desactivado (CORREO_TRANSPORTE=ninguno).».

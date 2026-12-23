@@ -328,6 +328,13 @@ y la auditoría lo registra.
 
 ---
 
+## Phase 14: Corrección · contraseña del correo rechazada (2026-12-23, decisión P33)
+
+- [X] T107 En `backend/app/correo/transporte.py`, que el servidor rechace las credenciales (SMTP 535) es un fallo temporal: el
+  correo se reintenta con las esperas de siempre y sale al corregirlas. Prueba en `backend/tests/test_correo.py`; guía en
+  `docs/operacion.md`.
+  Evidencia: la prueba falla con el código anterior y pasa con el nuevo; un 550 sigue fallando al primer intento.
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies
