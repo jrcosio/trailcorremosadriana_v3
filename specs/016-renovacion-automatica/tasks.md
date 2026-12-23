@@ -234,3 +234,23 @@ fijado el contrato; T061 y T063 entre sí; T066 con T067.
 ## Phase 16: Convergence
 
 - [X] T070 Ofrecer «Gestionar el método de pago» en Mi membresía a quien tuvo una renovación automática y ya no la tiene, también con la membresía caducada, en `backend/app/services/renovacion.py` y `frontend/src/area/pantallas/Membresia.tsx`, con sus pruebas per FR-025 (partial)
+
+## Phase 17: Corrección · avisos simultáneos (2026-12-23)
+
+Petición del propietario al revisar la 020: «todo fallo tiene que ser reparado». Dos avisos de Stripe casi a la vez podían
+abrir una incidencia falsa («no se contrató en la web… cancélala en Stripe») sobre una renovación legítima.
+
+- [X] T071 Buscar la renovación en una sola sentencia en `_localizar`, de `backend/app/services/renovacion.py`, con una prueba que fuerza el cruce en `backend/tests/test_renovacion_facturas.py` (FR-016, research R5)
+
+  Evidencia (2026-12-23): la prueba del cruce falla con el código anterior y pasa con el nuevo.
+  `test_diez_avisos_a_la_vez_no_duplican_nada`, con cuatro contenedores a la vez (60 conexiones de 100): 18 fallos de 48
+  antes, todos `incidencias_pago: 1`, y **0 de 112** después.
+- [X] T072 Comprobar tras el bloqueo, en `sincronizar_suscripcion`, que la renovación no se ha vinculado a otra suscripción de Stripe mientras se esperaba; si es así, no se le aplica un estado ajeno (FR-011, research R5)
+
+  Evidencia (2026-12-23): sin la comprobación, `test_un_cruce_no_aplica_a_la_renovacion_el_estado_de_otra_suscripcion`
+  falla; con ella, pasa y queda la incidencia de la suscripción ajena.
+- [X] T073 Revisar si `pagos.py`, `economia.py` y `conciliacion.py` deciden «no existe» con dos lecturas sin bloqueo
+
+  Evidencia (2026-12-23): ninguno más. Un pago se busca por su `id`, que no cambia, o con la cuenta bloqueada
+  (`bloquear_pago`); la factura se busca después de vincular su suscripción en la misma transacción, y la
+  conciliación usa `sincronizar_suscripcion`.
