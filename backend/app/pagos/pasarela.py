@@ -80,6 +80,14 @@ AVISOS_COBRO = (
 
 
 @dataclass(frozen=True)
+class PrecioEnLinea:
+    """Nombre e importe de lo que se cobra, sin crear antes su precio en Stripe (022, R2)."""
+
+    nombre: str
+    importe_centimos: int
+
+
+@dataclass(frozen=True)
 class SesionPago:
     """Una sesión de Checkout, reducida a lo que necesita la 015 (sin datos de tarjeta)."""
 
@@ -254,7 +262,7 @@ class Pasarela(Protocol):
     def crear_sesion(
         self,
         *,
-        precio: str,
+        precio: str | PrecioEnLinea,
         cliente: str,
         referencia: str,
         metadatos: dict[str, str],

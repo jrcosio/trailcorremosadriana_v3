@@ -54,7 +54,7 @@ se conservan.
 | `modalidad` | String(10) | Copia; mismo `CHECK` |
 | `precio_centimos` | Integer | Copia; mismo `CHECK` |
 | `condiciones` | Text | Copia del texto aceptado; no vacío |
-| `estado_economico` | String(15) | `CHECK IN ('pendiente_pago', 'confirmado', 'expirado', 'cancelado')` |
+| `estado_economico` | String(15) | `CHECK IN ('pendiente_pago', 'confirmado', 'expirado', 'cancelado')`; un regalo, solo confirmado o cancelado |
 | `estado_logistico` | String(15), nulo | `CHECK IN ('reservado', 'en_produccion', 'disponible', 'entregado')`; existe si y solo si está confirmado |
 | `en_corte` | Boolean, nulo | Nulo hasta el cierre (R9) |
 | `pago_id` | FK `pagos`, `RESTRICT`, nulo | Único. `CHECK (modalidad = 'gratis') = (pago_id IS NULL)` |

@@ -118,7 +118,8 @@ Estados (texto en minúsculas, con `CHECK` en la tabla):
 | Acceso al Pasaporte (019, ajuste) | `cerrado` (por defecto), `cuentas`, `socios` |
 | Quedada | `publicada`, `cancelada` (completa, plazo cerrado y realizada se derivan) |
 | Ruta de la biblioteca (021) | `publicada`, `retirada` (se puede volver a publicar) |
-| Campaña | `borrador`, `abierta`, `cerrada` |
+| Campaña (022) | `borrador`, `abierta`, `cerrada`. Se calculan `programada` (abierta sin empezar) y `terminada` (abierta con el plazo vencido) |
+| Modalidad de un artículo (022) | `gratis`, `de_pago` |
 | Pedido, estado económico | `pendiente_pago`, `confirmado`, `expirado`, `cancelado` |
 | Pedido, estado logístico | `reservado`, `en_produccion`, `disponible`, `entregado` |
 | Publicación | `borrador`, `publicada`, `retirada` |
@@ -240,8 +241,8 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
 - Migraciones Alembic a mano, `NNNN_nombre.py`, sobre la cabeza vigente
   (`0011_area_cuentas` tras la 013; `0012_membresia` tras la 014; `0013_pagos` tras la 015;
   `0014_suscripciones` tras la 016; `0015_avisos` tras la 017; `0016_ventajas` tras la 018;
-  `0017_pasaporte` tras la 019; `0018_quedadas` tras la 020; `0019_rutas` tras la 021), con `downgrade`
-  completo y nombres con `op.f(...)`. Solo aditivas:
+  `0017_pasaporte` tras la 019; `0018_quedadas` tras la 020; `0019_rutas` tras la 021;
+  `0020_articulos` tras la 022), con `downgrade` completo y nombres con `op.f(...)`. Solo aditivas:
   ninguna migración del área modifica ni borra datos de las tablas existentes. Se prueban sobre
   una base **poblada**.
 - No se borra historial: perfil, resultados vinculados, pagos, anualidades, pedidos y auditoría
@@ -254,7 +255,9 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
   órdenes distintos acaban en interbloqueos. En las ventajas: colaborador (`entidades`) → ficha →
   ventaja (018). En el Pasaporte: cuenta → clasificación → solicitud → vínculo (019). En las
   quedadas y las rutas: cuenta → quedada → ruta → inscripción o archivo (020 y 021); la cuenta, con
-  `FOR KEY SHARE`, para que dos personas que coinciden en la misma quedada no se esperen entre sí.
+  `FOR KEY SHARE`, para que dos personas que coinciden en la misma quedada no se esperen entre sí. En
+  los artículos: cuenta → suscripción → pago → campaña → pedido (022); la campaña, con `FOR SHARE` al
+  pedir o cambiar un pedido y con `FOR UPDATE` al editarla o cerrarla.
 - Los `id` de `resultados` **cambian en cada importación**. Nada los guarda como referencia
   estable: quien apunte a una fila pasa por `services/vinculos.py`, que la suelta en la misma
   transacción que la sustituye (019).
@@ -273,7 +276,7 @@ Cada uno lo crea una feature y los demás lo **reutilizan**; nadie crea un segun
 | Plantillas de correo | 013 | Texto plano + HTML, identidad del Trail Peñasagra, nombre del destinatario, fechas en Europe/Madrid y enlace al área. Sin datos de tarjeta. Cada feature añade sus plantillas al mismo registro. |
 | Auditoría | 013 | `services/auditoria.py:registrar(db, actor, accion, entidad, entidad_id, motivo=None, datos=None)` en la misma transacción. Actor: administrador, cuenta o sistema. Datos mínimos, sin secretos. |
 | Membresía | 014 | `services/membresia.py:estado(db, cuenta_id, ahora)` y `conceder_anualidad(...)`: el único sitio que crea anualidades. Lo llaman el alta manual (014), el pago único (015) y la factura (016). |
-| Pasarela de pago | 015 | `app/pagos/pasarela.py`: `Protocol` `Pasarela` (`crear_cliente`, `crear_sesion`, `obtener_sesion`, `caducar_sesion`, `obtener_precio`, `verificar_aviso`) con tipos propios (`SesionPago`, `PrecioPasarela`, `AvisoPasarela`) y errores propios (`PasarelaNoDisponible`, `PasarelaCaida`, `OperacionRechazada`, `SesionNoCaducable`, `PrecioInexistente`, `FirmaInvalida`). `app/pagos/stripe.py` es el único módulo que importa `stripe` (SDK 17.2, API `2026-12-16.endive`, 10 s y 2 reintentos). `app/pagos/__init__.py:obtener_pasarela(settings)` es también la dependencia de FastAPI. El doble vive en `backend/tests/pasarela_simulada.py`: fuera de `app/`, no entra en la imagen `runtime` ni lo activa ninguna variable. Los servicios reciben la pasarela como argumento. `services/pagos.py:aplicar_cobro` es el único que da por cobrado un pago. Finalidades por `pagos.finalidad`. La 022 la reutiliza para `pedido_articulo`. |
+| Pasarela de pago | 015 | `app/pagos/pasarela.py`: `Protocol` `Pasarela` (`crear_cliente`, `crear_sesion`, `obtener_sesion`, `caducar_sesion`, `obtener_precio`, `verificar_aviso`) con tipos propios (`SesionPago`, `PrecioPasarela`, `AvisoPasarela`) y errores propios (`PasarelaNoDisponible`, `PasarelaCaida`, `OperacionRechazada`, `SesionNoCaducable`, `PrecioInexistente`, `FirmaInvalida`). `app/pagos/stripe.py` es el único módulo que importa `stripe` (SDK 17.2, API `2026-12-16.endive`, 10 s y 2 reintentos). `app/pagos/__init__.py:obtener_pasarela(settings)` es también la dependencia de FastAPI. El doble vive en `backend/tests/pasarela_simulada.py`: fuera de `app/`, no entra en la imagen `runtime` ni lo activa ninguna variable. Los servicios reciben la pasarela como argumento. `services/pagos.py:aplicar_cobro` es el único que da por cobrado un pago. Finalidades por `pagos.finalidad`. La 022 la reutiliza para `pedido_articulo`: `crear_sesion` admite también un `PrecioEnLinea(nombre, importe_centimos)`, `services/pagos.py:abrir_en_stripe` abre cualquier pago y `VistaPago.cumplido` dice si se dio lo que se pagaba. |
 | Renovación automática | 016 | `services/renovacion.py`: `aplicar_factura` es el único que concede por una factura, con el periodo facturado; `desactivar_por_sistema(db, cuenta_id, motivo)` marca el fin en la transacción de quien lo causa y `completar_cancelaciones` lo confirma en Stripe tras el commit. Los avisos se aplican siempre con el estado actual del objeto en Stripe. La pasarela gana suscripciones, facturas, cobros, disputas y portal. |
 | Reembolsos y disputas | 016 | `services/economia.py`: copia de Stripe el importe reembolsado y la disputa y calcula el estado económico. La 022 lo reutiliza con su propia regla para los pedidos. |
 | Conciliación | 016 | `services/conciliacion.py`: `conciliar` (orden `conciliar-pagos`, que la 017 programa) y `resincronizar(socio)`. Solo consultan lo que tiene algo pendiente y aplican las mismas funciones que los avisos. |

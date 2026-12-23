@@ -8,8 +8,11 @@ Reúne los textos y valores derivados comunes al área y al panel (data-model «
 y «Estado en palabras»), la apertura de incidencias, Mi membresía y el inicio del pago (US1).
 
 La 016 añade la renovación automática: aquí entra por el mismo inicio, los mismos avisos y las
-mismas consultas, y sus reglas están en `renovacion`. Todo lo que cambia un pago bloquea antes su
-cuenta (016 R8): dos órdenes distintos acabarían en interbloqueos entre avisos simultáneos.
+mismas consultas, y sus reglas están en `renovacion`. La 022, los pedidos de artículos: su pago es
+uno más, con otra finalidad, y lo que hace al cobrarse o cerrarse está en `pedidos`.
+
+Todo lo que cambia un pago bloquea antes su cuenta (016 R8): dos órdenes distintos acabarían en
+interbloqueos entre avisos simultáneos.
 """
 
 from __future__ import annotations
@@ -46,6 +49,7 @@ from app.models import (
     EventoStripe,
     IncidenciaPago,
     Pago,
+    Pedido,
     PlanSocio,
     Proceso,
     Socio,
@@ -56,6 +60,7 @@ from app.models.pagos import (
     ESTADOS_CERRADOS_SIN_COBRO,
     ESTADOS_COBRADOS,
     ESTADOS_PAGO,
+    FINALIDAD_PEDIDO,
     FINALIDADES_CUOTA,
 )
 from app.pagos.pasarela import (
@@ -139,12 +144,13 @@ TEXTOS_INCIDENCIA = {
 FINALIDAD_TEXTO = {"cuota_alta": "Alta", "cuota_renovacion": "Renovación"}
 
 
-def concepto(nombre_plan: str | None, finalidad: str) -> str:
-    """«Cuota anual de socio · Base · Alta» (data-model «Valores derivados»)."""
+def concepto(nombre_plan: str | None, finalidad: str, pedido: Pedido | None = None) -> str:
+    """«Cuota anual de socio · Base · Alta» o «Sudadera · Talla M» (022, FR-039)."""
     if finalidad in FINALIDADES_CUOTA:
         partes = ["Cuota anual de socio", nombre_plan, FINALIDAD_TEXTO[finalidad]]
-        return " · ".join(p for p in partes if p)
-    return "Pago"
+    else:
+        partes = [pedido.articulo_nombre, pedido.variante] if pedido else ["Pedido"]
+    return " · ".join(p for p in partes if p)
 
 
 def abierto(pago: Pago) -> bool:
@@ -153,30 +159,31 @@ def abierto(pago: Pago) -> bool:
 
 
 def en_revision(
-    pago: Pago, con_anualidad: bool, incidencias_abiertas: int, incidencias_total: int
+    pago: Pago, cumplido: bool, incidencias_abiertas: int, incidencias_total: int
 ) -> bool:
-    """«Pagado · en revisión» (data-model «En revisión»): pagado, sin anualidad y sin revisar.
+    """«Pagado · en revisión» (data-model «En revisión»): pagado, sin cumplir y sin revisar.
 
+    Cumplido: concedió su anualidad o, si es de un artículo, su pedido está confirmado (022, R6).
     Sin revisar es con alguna incidencia abierta o con ninguna todavía; revisado, cuando la
     asociación ha resuelto todas. Revisado o no, un cobro sin anualidad nunca se presenta como
     alta (FR-040): eso lo decide la anualidad, no este valor (US8).
     """
     return (
         pago.estado == "pagado"
-        and not con_anualidad
+        and not cumplido
         and (incidencias_abiertas > 0 or incidencias_total == 0)
     )
 
 
 def estado_en_palabras(
-    pago: Pago, con_anualidad: bool, incidencias_abiertas: int, incidencias_total: int
+    pago: Pago, cumplido: bool, incidencias_abiertas: int, incidencias_total: int
 ) -> str:
     if pago.estado == "pendiente":
         return PENDIENTE_DE_PAGO if pago.stripe_checkout_id else NO_INICIADO
     if pago.estado == "pagado":
-        if con_anualidad:
+        if cumplido:
             return PAGADO
-        if en_revision(pago, con_anualidad, incidencias_abiertas, incidencias_total):
+        if en_revision(pago, cumplido, incidencias_abiertas, incidencias_total):
             return PAGADO_EN_REVISION
         return PAGADO_REVISADO
     if pago.estado == "fallido" and pago.stripe_invoice_id is not None:
@@ -194,20 +201,28 @@ class VistaPago:
     con_anualidad: bool
     incidencias_abiertas: int
     incidencias_total: int
+    pedido: Pedido | None = None  # feature 022
+
+    @property
+    def cumplido(self) -> bool:
+        """Lo que se pagaba se ha dado: la anualidad o el pedido confirmado (022, R6)."""
+        confirmado = self.pedido is not None and self.pedido.estado_economico == "confirmado"
+        return self.con_anualidad or confirmado
+
+    def concepto(self, pago: Pago) -> str:
+        return concepto(self.plan.nombre if self.plan else None, pago.finalidad, self.pedido)
 
     def texto(self, pago: Pago) -> str:
         return estado_en_palabras(
-            pago, self.con_anualidad, self.incidencias_abiertas, self.incidencias_total
+            pago, self.cumplido, self.incidencias_abiertas, self.incidencias_total
         )
 
     def en_revision(self, pago: Pago) -> bool:
-        return en_revision(
-            pago, self.con_anualidad, self.incidencias_abiertas, self.incidencias_total
-        )
+        return en_revision(pago, self.cumplido, self.incidencias_abiertas, self.incidencias_total)
 
 
 def vistas(db: Session, pagos: Iterable[Pago]) -> dict[int, VistaPago]:
-    """Plan, anualidad e incidencias de varios pagos con tres consultas, sin una por pago."""
+    """Plan, anualidad, pedido e incidencias de varios pagos, sin una consulta por pago."""
     pagos = list(pagos)
     ids = [p.id for p in pagos]
     if not ids:
@@ -219,6 +234,12 @@ def vistas(db: Session, pagos: Iterable[Pago]) -> dict[int, VistaPago]:
         )
     }
     con_anualidad = set(db.scalars(select(Anualidad.pago_id).where(Anualidad.pago_id.in_(ids))))
+    de_articulo = [p.id for p in pagos if p.finalidad == FINALIDAD_PEDIDO]
+    pedidos = (
+        {p.pago_id: p for p in db.scalars(select(Pedido).where(Pedido.pago_id.in_(de_articulo)))}
+        if de_articulo
+        else {}
+    )
     recuento = {
         fila.pago_id: (fila.abiertas, fila.total)
         for fila in db.execute(
@@ -237,6 +258,7 @@ def vistas(db: Session, pagos: Iterable[Pago]) -> dict[int, VistaPago]:
             con_anualidad=p.id in con_anualidad,
             incidencias_abiertas=recuento.get(p.id, (0, 0))[0],
             incidencias_total=recuento.get(p.id, (0, 0))[1],
+            pedido=pedidos.get(p.id),
         )
         for p in pagos
     }
@@ -831,24 +853,44 @@ def iniciar(
     if suscripcion_id is not None:
         metadatos["suscripcion_id"] = str(suscripcion_id)
     resultado = f"{ajustes.origen_publico}{RUTA_RESULTADO}?pago={pago_id}"
-    operacion = f"el pago {pago_id}" if pago_id else f"la renovación {suscripcion_id}"
-    try:
-        cliente = _cliente(db, pasarela, cuenta_id)
+
+    def crear(cliente: str) -> SesionPago:
         if suscripcion is not None:
-            sesion = auto.abrir_sesion(
+            return auto.abrir_sesion(
                 pasarela, suscripcion, pago_id, cliente, metadatos, resultado, ajustes
             )
-        else:
-            assert pago is not None
-            sesion = pasarela.crear_sesion(
-                precio=pago.stripe_price_id or "",
-                cliente=cliente,
-                referencia=str(pago_id),
-                metadatos=metadatos,
-                url_exito=resultado,
-                url_cancelacion=f"{resultado}&cancelado=1",
-                clave_idempotencia=pago.clave_idempotencia,
-            )
+        assert pago is not None
+        return pasarela.crear_sesion(
+            precio=pago.stripe_price_id or "",
+            cliente=cliente,
+            referencia=str(pago_id),
+            metadatos=metadatos,
+            url_exito=resultado,
+            url_cancelacion=f"{resultado}&cancelado=1",
+            clave_idempotencia=pago.clave_idempotencia,
+        )
+
+    url = abrir_en_stripe(db, pasarela, cuenta_id, pago_id, suscripcion_id, crear)
+    return Inicio(pago_id, url)
+
+
+def abrir_en_stripe(
+    db: Session,
+    pasarela: Pasarela,
+    cuenta_id: int,
+    pago_id: int | None,
+    suscripcion_id: int | None,
+    crear: Callable[[str], SesionPago],
+) -> str:
+    """Tras confirmar la transacción A: `crear` abre la sesión con el cliente y se guarda (C).
+
+    Es la misma para una cuota, una renovación y un pedido de artículo (022, R3). Devuelve la
+    página de Stripe. `PagoNoIniciado` (503) si falla: caído, queda recuperable; rechazado,
+    fallido. `Conflicto` si la operación se sustituyó mientras Stripe respondía.
+    """
+    operacion = f"el pago {pago_id}" if pago_id else f"la renovación {suscripcion_id}"
+    try:
+        sesion = crear(_cliente(db, pasarela, cuenta_id))
     except OperacionRechazada as exc:
         db.rollback()
         registro.warning("Stripe rechazó %s: %s", operacion, resumir_error(exc))
@@ -862,7 +904,7 @@ def iniciar(
         raise PagoNoIniciado
     url = _guardar_sesion(db, cuenta_id, pago_id, suscripcion_id, sesion)
     if url is not None:
-        return Inicio(pago_id, url)
+        return url
     # El pago cambió mientras Stripe respondía (se sustituyó): su sesión no debe quedar abierta.
     try:
         pasarela.caducar_sesion(sesion.id)
@@ -1890,8 +1932,12 @@ def _dia_madrid(columna) -> ColumnElement[date]:
     return func.date(func.timezone("Europe/Madrid", columna))
 
 
-def _con_anualidad() -> ColumnElement[bool]:
-    return exists().where(Anualidad.pago_id == Pago.id)
+def _cumplido() -> ColumnElement[bool]:
+    """`VistaPago.cumplido`, en la base."""
+    return or_(
+        exists().where(Anualidad.pago_id == Pago.id),
+        exists().where(Pedido.pago_id == Pago.id, Pedido.estado_economico == "confirmado"),
+    )
 
 
 def _con_incidencias(solo_abiertas: bool) -> ColumnElement[bool]:
@@ -1904,7 +1950,7 @@ def _con_incidencias(solo_abiertas: bool) -> ColumnElement[bool]:
 def condicion_estado(estado: str) -> ColumnElement[bool]:
     """Uno de los nueve estados o un derivado de data-model, como lo dice «Estado en palabras».
 
-    `en_revision` es lo que se lee «Pagado · en revisión»: pagado, sin anualidad y sin estar
+    `en_revision` es lo que se lee «Pagado · en revisión»: pagado, sin cumplir y sin estar
     revisado (alguna incidencia abierta, o ninguna todavía).
     """
     if estado == "abierto":
@@ -1914,7 +1960,7 @@ def condicion_estado(estado: str) -> ColumnElement[bool]:
     if estado == "en_revision":
         return and_(
             Pago.estado == "pagado",
-            ~_con_anualidad(),
+            ~_cumplido(),
             or_(_con_incidencias(True), ~_con_incidencias(False)),
         )
     return Pago.estado == estado
@@ -2091,7 +2137,6 @@ def _euros_csv(centimos: int | None) -> str:
 
 
 def _fila_csv(pago: Pago, cuenta: Cuenta, numero: int | None, vista: VistaPago) -> list[str]:
-    nombre_plan = vista.plan.nombre if vista.plan else None
     return [
         membresia.celda_segura(v)
         for v in (
@@ -2099,8 +2144,8 @@ def _fila_csv(pago: Pago, cuenta: Cuenta, numero: int | None, vista: VistaPago) 
             _momento(pago.pagado_en),
             nombre_persona(cuenta),
             f"{numero:04d}" if numero is not None else "",
-            nombre_plan or "",
-            concepto(nombre_plan, pago.finalidad),
+            vista.plan.nombre if vista.plan else "",
+            vista.concepto(pago),
             membresia.RENOVACION_TEXTO.get(pago.renovacion or "", ""),
             _euros_csv(pago.importe_centimos),
             _euros_csv(pago.cobrado_centimos),

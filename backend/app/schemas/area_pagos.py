@@ -61,7 +61,7 @@ def pago_corredor(pago: Pago, vista: servicio.VistaPago) -> dict[str, Any]:
     return {
         "id": pago.id,
         "finalidad": pago.finalidad,
-        "concepto": servicio.concepto(vista.plan.nombre if vista.plan else None, pago.finalidad),
+        "concepto": vista.concepto(pago),
         "plan": _plan(vista.plan),
         "renovacion": pago.renovacion,
         "importe_centimos": pago.importe_centimos,
@@ -172,7 +172,7 @@ def pago_fila_panel(
         "persona": dict(quien),
         "plan": _plan(vista.plan),
         "finalidad": pago.finalidad,
-        "concepto": servicio.concepto(vista.plan.nombre if vista.plan else None, pago.finalidad),
+        "concepto": vista.concepto(pago),
         "renovacion": pago.renovacion,
         "importe_centimos": pago.importe_centimos,
         "cobrado_centimos": pago.cobrado_centimos,

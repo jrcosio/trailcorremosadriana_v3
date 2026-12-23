@@ -3,6 +3,7 @@
 from app.models.administracion import Administrador, LimiteLogin, Sesion
 from app.models.archivos import Archivo
 from app.models.archivos_privados import ArchivoPrivado
+from app.models.articulos import Articulo, Campana, Pedido
 from app.models.auditoria import Auditoria
 from app.models.avisos import AjustesArea, Aviso
 from app.models.base import Base
@@ -31,9 +32,11 @@ __all__ = [
     "Anualidad",
     "Archivo",
     "ArchivoPrivado",
+    "Articulo",
     "Auditoria",
     "Aviso",
     "Base",
+    "Campana",
     "Carnet",
     "Carrera",
     "Clasificacion",
@@ -54,6 +57,7 @@ __all__ = [
     "LimiteLogin",
     "Noticia",
     "Pago",
+    "Pedido",
     "PlanSocio",
     "Proceso",
     "Quedada",
