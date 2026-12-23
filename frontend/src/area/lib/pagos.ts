@@ -1,10 +1,11 @@
 /**
- * Pagos de la cuota (feature 015; contracts/area-pagos.openapi.yaml). La web nunca decide un
- * pago: solo pide al servidor el estado que Stripe le ha confirmado (FR-013). El importe sale
- * siempre del plan en el servidor; aquí solo se envían la modalidad, la renovación y, con la
- * automática, su aceptación (FR-003; 016, FR-005).
+ * Pagos del área (feature 015; contracts/area-pagos.openapi.yaml): la cuota y, desde la 022, los
+ * artículos exclusivos. La web nunca decide un pago: solo pide al servidor el estado que Stripe le
+ * ha confirmado (FR-013). El importe sale siempre del plan en el servidor; aquí solo se envían la
+ * modalidad, la renovación y, con la automática, su aceptación (FR-003; 016, FR-005).
  */
 import { enviar, pedir, type Resultado } from './api';
+import type { Pedido } from './articulos';
 import type { CodigoPlan, Membresia, PlanResumen } from './cuenta';
 import type { Automatica, ModoRenovacion, Renovacion } from './renovacion';
 
@@ -20,11 +21,12 @@ export type EstadoPago =
   | 'disputado';
 
 export type FinalidadCuota = 'cuota_alta' | 'cuota_renovacion';
+export type FinalidadPago = FinalidadCuota | 'pedido_articulo';
 
 /** Esquema PagoCorredor: sin referencias de Stripe salvo la página para continuar el pago. */
 export type PagoCorredor = {
   id: number;
-  finalidad: FinalidadCuota;
+  finalidad: FinalidadPago;
   concepto: string;
   plan: PlanResumen | null;
   /** Feature 016 (FR-018): si lo cobró una renovación automática. */
@@ -44,7 +46,8 @@ export type PagoCorredor = {
 
 /** Esquema ResultadoPago: con número y vigencia solo si el pago concedió una anualidad. */
 // `alta`: si la anualidad del pago fue la primera del socio, como el correo (FR-010; convergencia T109).
-export type PagoResultado = PagoCorredor & { membresia: { numero: number; vigente_hasta: string; alta: boolean } | null };
+// `pedido`: solo en el pago de un artículo, que nunca toca la cuota (feature 022, FR-019 y FR-039).
+export type PagoResultado = PagoCorredor & { membresia: { numero: number; vigente_hasta: string; alta: boolean } | null; pedido: Pedido | null };
 
 /** Modalidad de Mi membresía: importe nulo = «Importe pendiente de aprobación». */
 export type PlanMembresia = {

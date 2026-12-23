@@ -11,6 +11,9 @@ import { AUDIENCIAS, avisoConInscritos, explicaMotivo, quedadaVacia, SITUACIONES
 import { avisoDelTrack, RUTA_VACIA, TEXTOS_RUTAS, textoRutaAplicada, textoSustituye, TRAMOS, validarRuta } from '@/area/lib/rutas';
 import { FILTRO_SITUACION as FILTRO_QUEDADAS, textoOrganizador } from '@/components/admin/area/lib/quedadas';
 import { ESTADOS_RUTA, FILTRO_ESTADO as FILTRO_RUTAS } from '@/components/admin/area/lib/rutas';
+import { rangoPedidos, TEXTOS_ARTICULOS, textoMiPedido, textoPlazo } from '@/area/lib/articulos';
+import { ARTICULO_VACIO, CAMPANA_VACIA, FILTRO_CAMPANAS, FILTRO_PEDIDOS, validarArticulo, validarCampana, type CampanaPanel } from '@/components/admin/area/lib/articulos';
+import { textosDe } from '@/components/admin/area/FichaCampana';
 import { concepto, DESTINOS, ESTADOS_PAGO, TEXTOS } from '@/area/lib/textos';
 import { SECCIONES_AREA } from '@/components/admin/area/secciones';
 import { CAUSAS_EN_PAUSA, ESTADOS_SOLICITUD, siguientePaso, TEXTOS_PASAPORTE } from '@/area/lib/pasaporte';
@@ -133,6 +136,20 @@ describe('Área Peñasagra: textos visibles (FR-049)', () => {
     ...['organizador.designado', 'organizador.revocado', 'quedada.creada', 'quedada.editada', 'quedada.cancelada', 'quedada.plaza_liberada'].map(nombreAccion),
     // Feature 021: la biblioteca de rutas, del corredor y del panel.
     ...Object.values(TEXTOS_RUTAS),
+    // Feature 022: artículos exclusivos, campañas y pedidos.
+    ...Object.values(TEXTOS_ARTICULOS),
+    textoPlazo('2027-03-31T21:59:00.000Z'),
+    textoMiPedido({ id: 1, estado_texto: 'En producción', variante: 'M', por_abrir: false }),
+    rangoPedidos(45, 20, 20),
+    ...[...FILTRO_CAMPANAS, ...FILTRO_PEDIDOS].map(([, t]) => t),
+    ...Object.values(validarCampana(CAMPANA_VACIA, true)),
+    ...Object.values(validarCampana({ ...CAMPANA_VACIA, titulo: 'x'.repeat(121), inicio: '2027-03-02T10:00', fin: '2027-03-01T10:00' }, false)),
+    ...Object.values(validarArticulo(ARTICULO_VACIO, true)),
+    ...Object.values(validarArticulo({ ...ARTICULO_VACIO, nombre: 'x'.repeat(121), modalidad: 'de_pago', variantes: 'S\ns', orden: 'x' }, false)),
+    ...(['abrir', 'cerrar', 'borrar'] as const).flatMap((tipo) => {
+      const t = textosDe({ inicio: null, pendientes_pago: 2 } as CampanaPanel, { tipo });
+      return [t.titulo, ...t.textos, t.boton, t.enviando];
+    }),
     ...Object.values(TRAMOS),
     ...Object.values(ESTADOS_RUTA),
     ...FILTRO_RUTAS.map(([, t]) => t),
@@ -227,7 +244,7 @@ describe('Área Peñasagra: textos visibles (FR-049)', () => {
     ...Object.values(TIPOS_INCIDENCIA),
     ...['renovacion.aceptada', 'renovacion.activada', 'renovacion.desactivada', 'renovacion.reanudada', 'renovacion.descartada', 'renovacion.cancelada_en_stripe', 'pago.cobro_fallido', 'pago.reembolsado', 'pago.disputa', 'socio.resincronizado'].map(nombreAccion),
   ];
-  const SIN_TILDE = /\b(Area|area|Penasagra|PENASAGRA|contrasena|sesion|todavia|aqui|podras|proximamente|Proximamente|articulos|Articulos|asociacion|contratacion|publicacion|Auditoria|auditoria|accion|tambien|despues|membresia|Membresia|cortesia|Cortesia|numero|Numero|invitacion|Invitacion|renovacion|Renovacion|codigo|Codigo|caduco|Caduco|revision|Revision)\b/;
+  const SIN_TILDE = /\b(Area|area|Penasagra|PENASAGRA|contrasena|sesion|todavia|aqui|podras|proximamente|Proximamente|articulos|Articulos|asociacion|contratacion|publicacion|Auditoria|auditoria|accion|tambien|despues|membresia|Membresia|cortesia|Cortesia|numero|Numero|invitacion|Invitacion|renovacion|Renovacion|codigo|Codigo|caduco|Caduco|revision|Revision|campana|Campana|articulo|Articulo|produccion|Produccion|descripcion|Descripcion)\b/;
 
   it.each(textos)('«%s»', (texto) => {
     expect(texto).not.toMatch(SIN_TILDE);

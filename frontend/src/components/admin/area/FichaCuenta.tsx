@@ -15,6 +15,7 @@ import { Ayuda, descritoPor } from '@/area/componentes/Campo';
 import { fechaHoraPeninsular, numeroSocio } from '@/area/lib/formato';
 import { primerCampoConError } from '@/area/lib/validacion';
 import { enviarPanel, type CuentaPanelFicha, type RegistroAuditoria, type SocioFicha } from './lib/api';
+import { rutaCampana, rutaPedido, urlDePedidos } from './lib/articulos';
 import { rutaEmpresa } from './lib/ventajas';
 import { rutaVinculo } from './lib/vinculaciones';
 import { claseEstado, claseMembresia, errorMotivo, ESTADOS_CUENTA, ESTADOS_MEMBRESIA, fechaHora, MOTIVO_MAX, nombreAccion, nombreCuenta } from './lib/formato';
@@ -93,6 +94,10 @@ export function MembresiaDeCuenta({ c, onRegistrar }: { c: CuentaPanelFicha; onR
       <p>
         <a href={`/admin/area-penasagra/pagos?cuenta=${c.id}`}>Ver pagos de esta cuenta</a>
       </p>
+      {/* Feature 022 (FR-032). */}
+      <p>
+        <a href={urlDePedidos({ cuenta: String(c.id) })}>Ver pedidos de esta cuenta</a>
+      </p>
       {c.estado === 'activa' ? (
         onRegistrar && (
           <button type="button" className="button" onClick={onRegistrar}>
@@ -116,6 +121,10 @@ function SobreQue({ a }: { a: RegistroAuditoria }) {
   if (entidad === 'ventaja' && typeof a.datos.empresa === 'number') return <a href={`${rutaEmpresa(a.datos.empresa)}/${id}`}>Ventaja {id}</a>;
   // Feature 019: tras la baja de la cuenta la solicitud ya no existe, y su ficha lo dice.
   if (entidad === 'solicitud_vinculo') return <a href={rutaVinculo(id)}>Vinculación {id}</a>;
+  // Feature 022: un artículo se gestiona en su campaña, que consta en los datos de la acción.
+  if (entidad === 'campana') return <a href={rutaCampana(id)}>Campaña {id}</a>;
+  if (entidad === 'articulo') return typeof a.datos.campana_id === 'number' ? <a href={rutaCampana(a.datos.campana_id)}>Artículo {id}</a> : `Artículo ${id}`;
+  if (entidad === 'pedido') return <a href={rutaPedido(id)}>Pedido n.º {id}</a>;
   return `${entidad} ${id}`;
 }
 

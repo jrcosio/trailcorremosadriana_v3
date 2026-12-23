@@ -23,11 +23,13 @@
  * Feature 019 (FR-047): quién puede usar el Pasaporte, y las solicitudes y vinculaciones que esperan.
  *
  * Feature 020 (FR-039): las quedadas próximas y las que se han quedado sin organizador.
+ *
+ * Feature 022 (FR-040): lo vendido de los artículos exclusivos, aparte de las cuotas.
  */
 import { useState, type FormEvent } from 'react';
-import { Activity, BellRing, BookUser, CalendarClock, CalendarRange, CalendarX, ChevronRight, CircleAlert, CirclePause, CircleX, ClipboardPen, CreditCard, Footprints, Gift, Hourglass, IdCard, MailCheck, MailWarning, Receipt, RefreshCw, Send, Store, TicketPercent, UserCheck, UserMinus, UserPlus, UserX, Users, type LucideIcon } from 'lucide-react';
+import { Activity, BellRing, BookUser, CalendarClock, CalendarRange, CalendarX, ChevronRight, CircleAlert, CirclePause, CircleX, ClipboardPen, CreditCard, Footprints, Gift, Hourglass, IdCard, MailCheck, MailWarning, Receipt, RefreshCw, Send, ShoppingBag, Store, TicketPercent, UserCheck, UserMinus, UserPlus, UserX, Users, type LucideIcon } from 'lucide-react';
 import { euros } from '@/area/lib/formato';
-import { consulta, type Indicador, type IndicadorPagos, type OrigenAnualidad, type ProcesoPanel, type ResumenArea, type ResumenAvisos, type ResumenCuotas, type ResumenPasaporte, type ResumenQuedadas, type ResumenSocios, type ResumenVentajas } from './lib/api';
+import { consulta, type Indicador, type IndicadorPagos, type OrigenAnualidad, type ProcesoPanel, type ResumenArea, type ResumenArticulos, type ResumenAvisos, type ResumenCuotas, type ResumenPasaporte, type ResumenQuedadas, type ResumenSocios, type ResumenVentajas } from './lib/api';
 import { RUTA_QUEDADAS } from './lib/quedadas';
 import { RUTA_VENTAJAS } from './lib/ventajas';
 import { RUTA_VINCULACIONES } from './lib/vinculaciones';
@@ -178,6 +180,27 @@ function TarjetaCuotas({ titulo, indicador, Icono }: { titulo: string; indicador
   );
 }
 
+function Importes({ bruto, reembolsado, neto }: { bruto: number; reembolsado: number; neto: number }) {
+  return (
+    <dl className="area-admin-datos area-admin-importes">
+      <div>
+        <dt>Cobrado en línea (bruto)</dt>
+        <dd>{euros(bruto)}</dd>
+      </div>
+      <div>
+        <dt>Reembolsado</dt>
+        <dd>{euros(reembolsado)}</dd>
+      </div>
+      <div>
+        <dt>Neto</dt>
+        <dd>
+          <strong>{euros(neto)}</strong>
+        </dd>
+      </div>
+    </dl>
+  );
+}
+
 /** Cuotas del periodo (US7.8). Lo cobrado en la web, no el saldo que liquida Stripe. */
 export function CuotasDelPeriodo({ c, periodo }: { c: ResumenCuotas; periodo: Periodo }) {
   const bruto = c.cobradas.importe_centimos ?? 0;
@@ -200,22 +223,28 @@ export function CuotasDelPeriodo({ c, periodo }: { c: ResumenCuotas; periodo: Pe
         <TarjetaCuotas titulo="Cobros de cuota fallidos" indicador={c.fallidas} Icono={CircleX} />
         <TarjetaCuotas titulo="Incidencias abiertas" indicador={c.incidencias_abiertas} Icono={CircleAlert} />
       </div>
-      <dl className="area-admin-datos area-admin-importes">
-        <div>
-          <dt>Cobrado en línea (bruto)</dt>
-          <dd>{euros(bruto)}</dd>
-        </div>
-        <div>
-          <dt>Reembolsado</dt>
-          <dd>{euros(c.reembolsado_centimos)}</dd>
-        </div>
-        <div>
-          <dt>Neto</dt>
-          <dd>
-            <strong>{euros(c.neto_centimos)}</strong>
-          </dd>
-        </div>
-      </dl>
+      <Importes bruto={bruto} reembolsado={c.reembolsado_centimos} neto={c.neto_centimos} />
+    </section>
+  );
+}
+
+/** Ventas de artículos del mismo periodo, aparte de las cuotas (feature 022, FR-040). */
+export function ArticulosDelPeriodo({ a, periodo }: { a: ResumenArticulos; periodo: Periodo }) {
+  const bruto = a.cobrados.importe_centimos ?? 0;
+  return (
+    <section className="admin-card area-admin-cuotas" aria-labelledby="articulos-titulo">
+      <div className="admin-card-head">
+        <h3 id="articulos-titulo">Artículos exclusivos del periodo</h3>
+        <ShoppingBag size={20} aria-hidden="true" />
+      </div>
+      <p>
+        Del {fechaDia(periodo.desde)} al {fechaDia(periodo.hasta)}. No se suman a las cuotas.
+      </p>
+      <div className="admin-stat-grid area-admin-avisos-grid">
+        <TarjetaCuotas titulo={`Artículos cobrados · ${euros(bruto)} brutos`} indicador={a.cobrados} Icono={ShoppingBag} />
+        <TarjetaCuotas titulo="Pagos de artículos sin terminar" indicador={a.pendientes} Icono={Hourglass} />
+      </div>
+      <Importes bruto={bruto} reembolsado={a.reembolsado_centimos} neto={a.neto_centimos} />
     </section>
   );
 }
@@ -343,6 +372,7 @@ export function VistaResumen({ r, onPeriodo }: { r: ResumenArea; onPeriodo?: (p:
       </div>
       <AltasDelPeriodo s={r.socios} onPeriodo={onPeriodo} />
       {r.cuotas && <CuotasDelPeriodo c={r.cuotas} periodo={r.socios.periodo} />}
+      <ArticulosDelPeriodo a={r.articulos} periodo={r.socios.periodo} />
       <EmpresasYVentajas v={r.ventajas} />
       <Pasaporte p={r.pasaporte} />
       <BloqueQuedadas q={r.quedadas} />

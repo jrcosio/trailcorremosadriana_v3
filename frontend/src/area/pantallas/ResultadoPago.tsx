@@ -14,6 +14,8 @@
  *   sigue abierto, con «Continuar el pago» y «Anularlo» (US6, P26); tras anular se muestra lo que
  *   devuelve el servidor y el foco pasa al título.
  * - Un pago de otra cuenta o inexistente: «No encontramos ese pago» (FR-028, el mismo 404).
+ * - El pago de un artículo (feature 022, FR-039) habla de su pedido, nunca de la cuota, y lleva a Mis
+ *   pedidos.
  * - Sin sesión: entrar y volver a este mismo resultado (FR-031); el destino lo valida
  *   `destinoSeguro` con un patrón cerrado.
  */
@@ -22,7 +24,9 @@ import { CircleAlert, CircleCheck, Clock, LoaderCircle, ReceiptText } from 'luci
 import Estado from '../componentes/Estado';
 import AccionesPagoAbierto from '../componentes/PagoAbierto';
 import { CabeceraArea, CuerpoArea } from '../componentes/Pagina';
+import { Datos } from '../componentes/Datos';
 import type { Resultado } from '../lib/api';
+import { confirmado, porRecoger, RUTA_PEDIDOS, rutaArticulo, TEXTOS_ARTICULOS, type Pedido } from '../lib/articulos';
 import { esFinal, esperasConsulta } from '../lib/consulta';
 import { INICIO_AREA } from '../lib/destino';
 import { euros, fechaHoraPeninsular, numeroSocio } from '../lib/formato';
@@ -77,8 +81,38 @@ function Concepto({ pago }: { pago: PagoResultado }) {
   return <p className="area-resultado-concepto">{`${pago.concepto} · ${euros(pago.importe_centimos)}`}</p>;
 }
 
+/** Las salidas del pago de un artículo: su pedido y, si no se hizo y aún se puede pedir, su ficha. */
+function EnlacesPedido({ pedido, principal }: { pedido: Pedido; principal: 'pedidos' | 'articulo' | null }) {
+  const alArticulo = principal === 'articulo' && pedido.articulo_id !== null;
+  const aPedidos = principal !== null && !alArticulo;
+  return (
+    <div className="area-enlaces">
+      {alArticulo && (
+        <a className="button" href={rutaArticulo(pedido.articulo_id!)}>
+          {TEXTOS_ARTICULOS.volverAlArticulo}
+        </a>
+      )}
+      <a className={aPedidos ? 'button' : 'text-link'} href={RUTA_PEDIDOS}>
+        {TEXTOS_ARTICULOS.verMisPedidos}
+      </a>
+      <a className="text-link" href={RUTA_MIS_PAGOS}>
+        {TEXTOS.verMisPagos}
+      </a>
+    </div>
+  );
+}
+
+/** Lo que cambia según se pague la cuota o un artículo. */
+function textosDe(pago: PagoResultado) {
+  const T = TEXTOS_ARTICULOS;
+  if (pago.pedido) return { revision: T.pagoEnRevision, revisado: T.pagoRevisado, noTerminado: T.pagoNoTerminado, cerrado: T.pagoCerrado, pendiente: T.siguePendiente };
+  const cerrado = pago.estado_texto === ESTADOS_PAGO.cobro_fallido ? TEXTOS_RENOVACION.cobroFallidoResultado : TEXTOS.pagoCerrado;
+  return { revision: TEXTOS.pagoEnRevisionTexto, revisado: TEXTOS.pagoRevisadoTexto, noTerminado: TEXTOS.pagoNoTerminado, cerrado, pendiente: TEXTOS.siguePendienteTexto };
+}
+
 /** Las salidas de cada estado; sin principal cuando ya hay acciones del pago (US6). */
-function EnlacesFinales({ principal }: { principal: 'pagos' | 'membresia' | null }) {
+function EnlacesFinales({ principal, pedido = null }: { principal: 'pagos' | 'membresia' | null; pedido?: Pedido | null }) {
+  if (pedido) return <EnlacesPedido pedido={pedido} principal={principal && (principal === 'pagos' ? 'pedidos' : 'articulo')} />;
   return (
     <div className="area-enlaces">
       {principal === 'membresia' && (
@@ -100,6 +134,15 @@ function EnlacesFinales({ principal }: { principal: 'pagos' | 'membresia' | null
         {TEXTOS.volverAlInicio}
       </a>
     </div>
+  );
+}
+
+function EnlaceRecibo({ url }: { url: string }) {
+  return (
+    <a className="text-link" href={url} target="_blank" rel="noopener noreferrer" aria-label={`${TEXTOS.verRecibo} (${TEXTOS.otraPestana})`}>
+      <ReceiptText size={16} aria-hidden="true" />
+      {TEXTOS.verRecibo}
+    </a>
   );
 }
 
@@ -144,12 +187,35 @@ function Confirmado({ pago, membresia }: { pago: PagoResultado; membresia: NonNu
         <a className="text-link" href={RUTA_MIS_PAGOS}>
           {TEXTOS.verMisPagos}
         </a>
-        {pago.url_recibo && (
-          <a className="text-link" href={pago.url_recibo} target="_blank" rel="noopener noreferrer" aria-label={`${TEXTOS.verRecibo} (${TEXTOS.otraPestana})`}>
-            <ReceiptText size={16} aria-hidden="true" />
-            {TEXTOS.verRecibo}
-          </a>
-        )}
+        {pago.url_recibo && <EnlaceRecibo url={pago.url_recibo} />}
+      </div>
+    </>
+  );
+}
+
+/** El pago de un artículo, ya cobrado y con su pedido reservado (feature 022, FR-039). */
+function PedidoConfirmado({ pago, pedido }: { pago: PagoResultado; pedido: Pedido }) {
+  const T = TEXTOS_ARTICULOS;
+  return (
+    <>
+      <CircleCheck className="area-icono area-resultado-icono-ok" aria-hidden="true" />
+      <h2 id="resultado-pago" tabIndex={-1}>{TEXTOS.pagoConfirmado}</h2>
+      <p>{T.pedidoReservado}</p>
+      <Datos
+        filas={[
+          [T.articulo, pedido.articulo],
+          [T.variante, pedido.variante],
+          [TEXTOS.importePagado, euros(pago.importe_centimos)],
+          [TEXTOS.estado, pedido.estado_texto],
+          [T.recogida, porRecoger(pedido) ? <span className="area-texto-libre">{pedido.recogida}</span> : null],
+          [T.fechasRecogida, porRecoger(pedido) ? <span className="area-texto-libre">{pedido.recogida_fechas}</span> : null],
+        ]}
+      />
+      <div className="area-enlaces">
+        <a className="button" href={RUTA_PEDIDOS}>
+          {T.verMisPedidos}
+        </a>
+        {pago.url_recibo && <EnlaceRecibo url={pago.url_recibo} />}
       </div>
     </>
   );
@@ -159,6 +225,8 @@ type AlAnular = (pago: PagoResultado | null) => void;
 
 /** Cada estado del pago con su título, su explicación y sus salidas. */
 function ContenidoPago({ pago, agotado, cancelado, onAnulado }: { pago: PagoResultado; agotado: boolean; cancelado: boolean; onAnulado: AlAnular }) {
+  const { pedido } = pago;
+  const textos = textosDe(pago);
   // FR-040: cobrado y en revisión nunca se presenta como alta ni renovación.
   if (pago.en_revision)
     return (
@@ -166,8 +234,8 @@ function ContenidoPago({ pago, agotado, cancelado, onAnulado }: { pago: PagoResu
         <CircleAlert className="area-icono" aria-hidden="true" />
         <h2 id="resultado-pago" tabIndex={-1}>{TEXTOS.pagoEnRevision}</h2>
         <Concepto pago={pago} />
-        <p>{TEXTOS.pagoEnRevisionTexto}</p>
-        <EnlacesFinales principal="pagos" />
+        <p>{textos.revision}</p>
+        <EnlacesFinales principal="pagos" pedido={pedido} />
       </>
     );
   // US8: ya revisado por la asociación, pero sin anualidad; tampoco es un alta.
@@ -177,11 +245,12 @@ function ContenidoPago({ pago, agotado, cancelado, onAnulado }: { pago: PagoResu
         <ReceiptText className="area-icono" aria-hidden="true" />
         <h2 id="resultado-pago" tabIndex={-1}>{TEXTOS.pagoRevisado}</h2>
         <Concepto pago={pago} />
-        <p>{TEXTOS.pagoRevisadoTexto}</p>
-        <EnlacesFinales principal="pagos" />
+        <p>{textos.revisado}</p>
+        <EnlacesFinales principal="pagos" pedido={pedido} />
       </>
     );
   if (pago.estado === 'pagado' && pago.membresia) return <Confirmado pago={pago} membresia={pago.membresia} />;
+  if (pago.estado === 'pagado' && pedido && confirmado(pedido)) return <PedidoConfirmado pago={pago} pedido={pedido} />;
   const abierto = !esFinal(pago.estado);
   if ((abierto && cancelado) || CIERRES_SIN_COBRO.has(pago.estado))
     return (
@@ -189,9 +258,9 @@ function ContenidoPago({ pago, agotado, cancelado, onAnulado }: { pago: PagoResu
         <CircleAlert className="area-icono" aria-hidden="true" />
         <h2 id="resultado-pago" tabIndex={-1}>{TEXTOS.pagoNoCompletado}</h2>
         <Concepto pago={pago} />
-        <p>{abierto ? TEXTOS.pagoNoTerminado : pago.estado_texto === ESTADOS_PAGO.cobro_fallido ? TEXTOS_RENOVACION.cobroFallidoResultado : TEXTOS.pagoCerrado}</p>
+        <p>{abierto ? textos.noTerminado : textos.cerrado}</p>
         {abierto && <AccionesPagoAbierto pago={pago} onResultado={onAnulado} />}
-        <EnlacesFinales principal={abierto ? null : 'membresia'} />
+        <EnlacesFinales principal={abierto ? null : 'membresia'} pedido={pedido} />
       </>
     );
   if (abierto && agotado)
@@ -200,8 +269,8 @@ function ContenidoPago({ pago, agotado, cancelado, onAnulado }: { pago: PagoResu
         <Clock className="area-icono" aria-hidden="true" />
         <h2 id="resultado-pago" tabIndex={-1}>{TEXTOS.siguePendiente}</h2>
         <Concepto pago={pago} />
-        <p>{TEXTOS.siguePendienteTexto}</p>
-        <EnlacesFinales principal="pagos" />
+        <p>{textos.pendiente}</p>
+        <EnlacesFinales principal="pagos" pedido={pedido} />
       </>
     );
   if (abierto)
@@ -220,7 +289,7 @@ function ContenidoPago({ pago, agotado, cancelado, onAnulado }: { pago: PagoResu
       <h2 id="resultado-pago" tabIndex={-1}>{TEXTOS.estadoDelPago}</h2>
       <Concepto pago={pago} />
       <p>{`${pago.estado_texto}.`}</p>
-      <EnlacesFinales principal="pagos" />
+      <EnlacesFinales principal="pagos" pedido={pedido} />
     </>
   );
 }

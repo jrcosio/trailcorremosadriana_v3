@@ -4,22 +4,25 @@
  */
 export const RUTA_AREA_PANEL = 'area-penasagra';
 
-export type SeccionArea = { titulo: string; menu: string; ruta: '' | 'socios' | 'cuentas' | 'pagos' | 'incidencias' | 'planes' | 'ventajas' | 'vinculaciones' | 'quedadas' | 'rutas' | 'organizadores' | 'auditoria' | 'avisos' | 'ajustes'; descripcion: string };
+export type SeccionArea = { titulo: string; menu: string; ruta: '' | 'socios' | 'cuentas' | 'pagos' | 'incidencias' | 'planes' | 'ventajas' | 'campanas' | 'pedidos' | 'vinculaciones' | 'quedadas' | 'rutas' | 'organizadores' | 'auditoria' | 'avisos' | 'ajustes'; descripcion: string };
 
 /**
  * Orden de la barra lateral: Resumen, Socios, Cuentas, Cuotas y pagos, Incidencias, Planes y
  * Auditoría (features 014 y 015, research R18); Avisos y Ajustes, al final (feature 017);
  * Empresas y ventajas, tras Planes (feature 018); Vinculaciones, a continuación (feature 019);
- * Quedadas y Organizadores, tras ella (feature 020), con Rutas entre las dos (feature 021).
+ * Quedadas y Organizadores, tras ella (feature 020), con Rutas entre las dos (feature 021);
+ * Campañas y Pedidos, tras Empresas y ventajas (feature 022).
  */
 export const SECCIONES_AREA: readonly SeccionArea[] = [
   { titulo: 'Resumen del área', menu: 'Resumen', ruta: '', descripcion: 'Socios, cuentas, correo y servicio de envío del Área Peñasagra.' },
   { titulo: 'Socios', menu: 'Socios', ruta: 'socios', descripcion: 'Busca y filtra socios, consulta su ficha y gestiona sus anualidades y su carnet.' },
   { titulo: 'Cuentas', menu: 'Cuentas', ruta: 'cuentas', descripcion: 'Busca cuentas de corredor, consulta su ficha y suspéndelas o reactívalas.' },
-  { titulo: 'Cuotas y pagos', menu: 'Cuotas y pagos', ruta: 'pagos', descripcion: 'Pagos de la cuota con Stripe: estado, importes, recibos y avisos, con filtros y exportación.' },
+  { titulo: 'Cuotas y pagos', menu: 'Cuotas y pagos', ruta: 'pagos', descripcion: 'Pagos con Stripe de la cuota y de los artículos exclusivos: estado, importes, recibos y avisos, con filtros y exportación.' },
   { titulo: 'Incidencias', menu: 'Incidencias', ruta: 'incidencias', descripcion: 'Cobros que no coinciden con lo esperado y que la asociación debe revisar.' },
   { titulo: 'Planes', menu: 'Planes', ruta: 'planes', descripcion: 'Modalidades de socio: nombre, descripción, importe y visibilidad.' },
   { titulo: 'Empresas y ventajas', menu: 'Empresas y ventajas', ruta: 'ventajas', descripcion: 'Empresas colaboradoras y lo que ofrecen a los socios.' },
+  { titulo: 'Campañas', menu: 'Campañas', ruta: 'campanas', descripcion: 'Artículos exclusivos para los socios: prepara una campaña, ábrela, ciérrala y encarga lo pedido.' },
+  { titulo: 'Pedidos', menu: 'Pedidos', ruta: 'pedidos', descripcion: 'Lo que han pedido los socios: en qué punto está, su recogida y su entrega.' },
   { titulo: 'Vinculaciones', menu: 'Vinculaciones', ruta: 'vinculaciones', descripcion: 'Solicitudes de los corredores para reunir sus resultados en el Pasaporte.' },
   { titulo: 'Quedadas', menu: 'Quedadas', ruta: 'quedadas', descripcion: 'Entrenamientos y actividades: convócalos, corrígelos, cancélalos y consulta quién va.' },
   { titulo: 'Rutas', menu: 'Rutas', ruta: 'rutas', descripcion: 'La biblioteca de recorridos del grupo: créalos, corrígelos y retíralos.' },
@@ -30,7 +33,7 @@ export const SECCIONES_AREA: readonly SeccionArea[] = [
 ];
 
 /** Secciones que admiten un identificador (`<sección>/<id>`): la ficha, el editor o una plantilla. */
-export const CON_FICHA: readonly SeccionArea['ruta'][] = ['socios', 'cuentas', 'pagos', 'planes', 'ventajas', 'vinculaciones', 'quedadas', 'rutas', 'ajustes'];
+export const CON_FICHA: readonly SeccionArea['ruta'][] = ['socios', 'cuentas', 'pagos', 'planes', 'ventajas', 'campanas', 'pedidos', 'vinculaciones', 'quedadas', 'rutas', 'ajustes'];
 
 export function seccionArea(ruta: string | undefined): SeccionArea | undefined {
   return SECCIONES_AREA.find((s) => s.ruta === (ruta ?? ''));

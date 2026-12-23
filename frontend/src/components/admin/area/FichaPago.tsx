@@ -4,11 +4,14 @@
  * ficha del socio, los avisos de Stripe recibidos (tipo, fecha y resultado) y sus incidencias.
  * Es de solo lectura: no hay ninguna acción que cobre, cree o cambie un pago (US7.7). Las
  * incidencias se resuelven en su propia sección. Nunca muestra secretos ni datos de tarjeta.
+ *
+ * El pago de un artículo exclusivo (feature 022) enlaza su pedido en lugar de una anualidad.
  */
 import { useState, type ReactNode } from 'react';
-import { ChevronLeft, CircleAlert, Copy, ExternalLink, IdCard } from 'lucide-react';
+import { ChevronLeft, CircleAlert, Copy, ExternalLink, IdCard, ShoppingBag } from 'lucide-react';
 import { euros, fechaHoraPeninsular, numeroSocio } from '@/area/lib/formato';
 import type { AvisoStripe, IncidenciaPago, PagoFicha } from './lib/api';
+import { rutaPedido } from './lib/articulos';
 import { clasePago, ESTADOS_AVISO, esperadoRecibido } from './lib/formato';
 import { Cargando, ErrorCarga, useDatosPanel } from './comun';
 import { RUTA_INCIDENCIAS } from './Incidencias';
@@ -36,8 +39,13 @@ export function DatosPago({ p }: { p: PagoFicha }) {
     ],
     ['N.º de socio', p.persona.numero_socio !== null ? numeroSocio(p.persona.numero_socio) : 'Todavía no es socio'],
     ['Concepto', p.concepto],
-    ['Modalidad', p.plan?.nombre ?? '—'],
-    ['Renovación', p.renovacion === 'automatica' ? 'Automática' : p.renovacion === 'manual' ? 'Manual' : '—'],
+    // De la cuota; un artículo no tiene ni una ni otra (feature 022).
+    ...(p.pedido
+      ? []
+      : ([
+          ['Modalidad', p.plan?.nombre ?? '—'],
+          ['Renovación', p.renovacion === 'automatica' ? 'Automática' : p.renovacion === 'manual' ? 'Manual' : '—'],
+        ] as [string, ReactNode][])),
     ['Importe esperado', euros(p.importe_centimos)],
     ['Importe cobrado', p.cobrado_centimos !== null ? euros(p.cobrado_centimos) : 'Sin cobrar'],
   ];
@@ -62,7 +70,7 @@ export function DatosPago({ p }: { p: PagoFicha }) {
       </div>
       {p.en_revision && (
         <p className="area-admin-alerta-bloque" role="note">
-          <CircleAlert size={16} aria-hidden="true" /> Stripe confirmó el cobro, pero no se ha concedido ninguna anualidad. Revisa sus incidencias antes de darlo por revisado.
+          <CircleAlert size={16} aria-hidden="true" /> {p.finalidad === 'pedido_articulo' ? 'Stripe confirmó el cobro, pero el pedido no está confirmado. Admítelo desde su ficha o devuelve el dinero en Stripe.' : 'Stripe confirmó el cobro, pero no se ha concedido ninguna anualidad. Revisa sus incidencias antes de darlo por revisado.'}
         </p>
       )}
       <dl className="area-admin-datos">
@@ -119,6 +127,22 @@ export function ReferenciasStripe({ stripe }: { stripe: PagoFicha['stripe'] }) {
       )}
       <p className="area-admin-aviso-copia" role="status">
         {aviso}
+      </p>
+    </section>
+  );
+}
+
+/** El pago de un artículo no toca la cuota: en lugar de la anualidad, su pedido (feature 022). */
+export function PedidoDelPago({ pedido }: { pedido: NonNullable<PagoFicha['pedido']> }) {
+  return (
+    <section className="admin-card area-admin-membresia">
+      <div className="admin-card-head">
+        <h3>Pedido</h3>
+        <ShoppingBag size={20} aria-hidden="true" />
+      </div>
+      <p>{pedido.estado_texto}.</p>
+      <p>
+        <a href={rutaPedido(pedido.id)}>Ver el pedido n.º {pedido.id}</a>
       </p>
     </section>
   );
@@ -242,7 +266,7 @@ export function VistaFichaPago({ p }: { p: PagoFicha }) {
           <TablaAvisos avisos={p.avisos} />
           <IncidenciasDelPago incidencias={p.incidencias} />
         </div>
-        <AnualidadDelPago p={p} />
+        {p.pedido ? <PedidoDelPago pedido={p.pedido} /> : <AnualidadDelPago p={p} />}
       </div>
     </>
   );

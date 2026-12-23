@@ -79,10 +79,10 @@ describe('fechas peninsulares (Europe/Madrid)', () => {
 });
 
 describe('panel: secciones del Área Peñasagra (feature 014)', () => {
-  it('Socios y Planes en su sitio (la 015 añade Cuotas y pagos e Incidencias entre Cuentas y Planes; la 017, Avisos y Ajustes al final; la 018, Empresas y ventajas; la 019, Vinculaciones; la 020, Quedadas y Organizadores; la 021, Rutas)', () => {
-    const menus = SECCIONES_AREA.map((s) => s.menu).filter((m) => !['Cuotas y pagos', 'Incidencias', 'Empresas y ventajas', 'Vinculaciones', 'Quedadas', 'Rutas', 'Organizadores', 'Avisos', 'Ajustes del área'].includes(m));
+  it('Socios y Planes en su sitio (la 015 añade Cuotas y pagos e Incidencias entre Cuentas y Planes; la 017, Avisos y Ajustes al final; la 018, Empresas y ventajas; la 019, Vinculaciones; la 020, Quedadas y Organizadores; la 021, Rutas; la 022, Campañas y Pedidos)', () => {
+    const menus = SECCIONES_AREA.map((s) => s.menu).filter((m) => !['Cuotas y pagos', 'Incidencias', 'Empresas y ventajas', 'Campañas', 'Pedidos', 'Vinculaciones', 'Quedadas', 'Rutas', 'Organizadores', 'Avisos', 'Ajustes del área'].includes(m));
     expect(menus).toEqual(['Resumen', 'Socios', 'Cuentas', 'Planes', 'Auditoría']);
-    expect(CON_FICHA.filter((r) => !['pagos', 'ventajas', 'vinculaciones', 'quedadas', 'rutas', 'ajustes'].includes(r))).toEqual(['socios', 'cuentas', 'planes']);
+    expect(CON_FICHA.filter((r) => !['pagos', 'ventajas', 'campanas', 'pedidos', 'vinculaciones', 'quedadas', 'rutas', 'ajustes'].includes(r))).toEqual(['socios', 'cuentas', 'planes']);
     expect(seccionArea('socios')?.titulo).toBe('Socios');
     expect(seccionArea('planes')?.titulo).toBe('Planes');
   });
@@ -1221,6 +1221,8 @@ const RESUMEN: ResumenArea = {
   ventajas: { empresas_habilitadas: { total: 0, filtro: {} }, visibles: { total: 0, filtro: {} } },
   pasaporte: { acceso: 'cerrado', pendientes: { total: 0, filtro: {} }, en_revision: { total: 0, filtro: {} } },
   quedadas: { proximas: { total: 0, filtro: {} }, sin_organizador: { total: 0, filtro: {} } },
+  // Feature 022: y el de los artículos (se prueba en area-articulos.test.tsx).
+  articulos: { cobrados: { total: 0, importe_centimos: 0, filtro: {}, listado: 'pagos' }, reembolsado_centimos: 0, neto_centimos: 0, pendientes: { total: 0, filtro: {}, listado: 'pagos' } },
 };
 
 describe('US8: bloque «Socios» del resumen (FR-041, research R15)', () => {

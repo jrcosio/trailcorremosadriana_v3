@@ -72,7 +72,7 @@ export function DialogoAnular({ abierto, enviando, error, onConfirmar, onCerrar 
 }
 
 type Props = {
-  pago: PagoCorredor;
+  pago: Pick<PagoCorredor, 'id' | 'estado' | 'checkout_url'>;
   /** El pago tal como queda tras anular; `null` si ya no estaba abierto (hay que recargar). */
   onResultado: (pago: PagoResultado | null) => void;
 };

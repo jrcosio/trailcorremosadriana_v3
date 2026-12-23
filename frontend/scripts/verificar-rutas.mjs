@@ -20,7 +20,7 @@ const areaActiva = (await fetch(base + '/api/area/sesion')).status === 200;
 const noticias = (await (await fetch(base + '/api/content')).json()).data.news;
 const proxima = noticias.find((n) => n.id === 'proxima-edicion');
 const NO_ENCONTRADA = 'Este sendero no está en el mapa.';
-const ADMIN = ['/area-penasagra', '/area-penasagra/socios', '/area-penasagra/cuentas', '/area-penasagra/pagos', '/area-penasagra/incidencias', '/area-penasagra/planes', '/area-penasagra/ventajas', '/area-penasagra/ventajas/nueva', '/area-penasagra/vinculaciones', '/area-penasagra/quedadas', '/area-penasagra/quedadas/nueva', '/area-penasagra/rutas', '/area-penasagra/rutas/nueva', '/area-penasagra/organizadores', '/area-penasagra/auditoria', '/area-penasagra/avisos', '/area-penasagra/ajustes', '/area-penasagra/ajustes/vencimiento', '', '/noticias', '/noticias/nuevo', '/noticias/proxima-edicion', '/clasificaciones', '/clasificaciones/nuevo', '/galeria', '/galeria/nuevo', '/galeria/edicion-2026', '/recorridos', '/recorridos/nuevo', '/recorridos/trail-27k', '/patrocinadores', '/patrocinadores/nuevo', '/colaboradores', '/colaboradores/nuevo', '/inscripciones', '/evento', '/reglamento', '/ajustes'];
+const ADMIN = ['/area-penasagra', '/area-penasagra/socios', '/area-penasagra/cuentas', '/area-penasagra/pagos', '/area-penasagra/incidencias', '/area-penasagra/planes', '/area-penasagra/ventajas', '/area-penasagra/ventajas/nueva', '/area-penasagra/campanas', '/area-penasagra/campanas/nueva', '/area-penasagra/pedidos', '/area-penasagra/vinculaciones', '/area-penasagra/quedadas', '/area-penasagra/quedadas/nueva', '/area-penasagra/rutas', '/area-penasagra/rutas/nueva', '/area-penasagra/organizadores', '/area-penasagra/auditoria', '/area-penasagra/avisos', '/area-penasagra/ajustes', '/area-penasagra/ajustes/vencimiento', '', '/noticias', '/noticias/nuevo', '/noticias/proxima-edicion', '/clasificaciones', '/clasificaciones/nuevo', '/galeria', '/galeria/nuevo', '/galeria/edicion-2026', '/recorridos', '/recorridos/nuevo', '/recorridos/trail-27k', '/patrocinadores', '/patrocinadores/nuevo', '/colaboradores', '/colaboradores/nuevo', '/inscripciones', '/evento', '/reglamento', '/ajustes'];
 // [ruta, texto que debe aparecer]
 const RUTAS = [
   ['/', 'PEÑASAGRA'],
@@ -97,8 +97,13 @@ const AREA = [
   ['/area-penasagra/entrenamientos/rutas/nueva', 'Acceder'],
   ['/area-penasagra/entrenamientos/rutas/7', 'Acceder'],
   ['/area-penasagra/entrenamientos/rutas/7/editar', 'Acceder'],
+  // Feature 022.
+  ['/area-penasagra/articulos-exclusivos', 'Acceder'],
+  ['/area-penasagra/articulos-exclusivos/7', 'Acceder'],
+  ['/area-penasagra/pedidos', 'Acceder'],
+  ['/area-penasagra/pedidos?desplazamiento=20', 'Acceder'],
 ];
-const AREA_404 = ['/area-penasagra/xyz', '/area-penasagra/index.html', '/area-penasagra/acceso/otra', '/area-penasagra/pagos/otra-cosa', '/area-penasagra/membresia/algo', '/area-penasagra/pagos/resultado/otra', '/area-penasagra/pasaporte/otra-cosa', '/area-penasagra/pasaporte/vincular/otra', '/area-penasagra/entrenamientos/0', '/area-penasagra/entrenamientos/07', '/area-penasagra/entrenamientos/otra-cosa', '/area-penasagra/entrenamientos/7/otra', '/area-penasagra/entrenamientos/nueva/editar', '/area-penasagra/entrenamientos/rutas/0', '/area-penasagra/entrenamientos/rutas/07', '/area-penasagra/entrenamientos/rutas/otra-cosa', '/area-penasagra/entrenamientos/rutas/7/otra', '/area-penasagra/entrenamientos/rutas/nueva/editar'];
+const AREA_404 = ['/area-penasagra/xyz', '/area-penasagra/index.html', '/area-penasagra/acceso/otra', '/area-penasagra/pagos/otra-cosa', '/area-penasagra/membresia/algo', '/area-penasagra/pagos/resultado/otra', '/area-penasagra/pasaporte/otra-cosa', '/area-penasagra/pasaporte/vincular/otra', '/area-penasagra/entrenamientos/0', '/area-penasagra/entrenamientos/07', '/area-penasagra/entrenamientos/otra-cosa', '/area-penasagra/entrenamientos/7/otra', '/area-penasagra/entrenamientos/nueva/editar', '/area-penasagra/entrenamientos/rutas/0', '/area-penasagra/entrenamientos/rutas/07', '/area-penasagra/entrenamientos/rutas/otra-cosa', '/area-penasagra/entrenamientos/rutas/7/otra', '/area-penasagra/entrenamientos/rutas/nueva/editar', '/area-penasagra/articulos-exclusivos/0', '/area-penasagra/articulos-exclusivos/07', '/area-penasagra/articulos-exclusivos/otra-cosa', '/area-penasagra/articulos-exclusivos/7/otra', '/area-penasagra/articulos-exclusivos/12345678901', '/area-penasagra/pedidos/7'];
 const SEGURIDAD = ['content-security-policy', 'strict-transport-security', 'x-content-type-options', 'x-frame-options'];
 const titulo = () => page.evaluate(() => document.querySelector('main h1')?.textContent?.trim() ?? '');
 for (const [ruta, previsto] of [...AREA, ...AREA_404.map((r) => [r, null])]) {

@@ -32,6 +32,8 @@ async function mensajeDe(r: Response, porDefecto: string): Promise<string> {
 /** Respuesta HTTP → resultado. Exportada para probarla sin red. */
 export async function interpretar<T>(r: Response): Promise<Resultado<T>> {
   if (r.ok) {
+    // Un borrado no devuelve nada (feature 022).
+    if (r.status === 204) return { tipo: 'ok', datos: undefined as T };
     try {
       return { tipo: 'ok', datos: (await r.json()) as T };
     } catch {

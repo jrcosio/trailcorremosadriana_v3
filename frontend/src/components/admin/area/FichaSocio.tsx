@@ -16,6 +16,7 @@ import Dialogo from '@/area/componentes/Dialogo';
 import { Ayuda, descritoPor } from '@/area/componentes/Campo';
 import { euros, fechaHoraPeninsular, numeroSocio } from '@/area/lib/formato';
 import { enviarPanel, type AnualidadPanel, type Resincronizacion, type SocioFicha } from './lib/api';
+import { urlDePedidos } from './lib/articulos';
 import { claseMembresia, errorMotivo, ESTADOS_CUENTA, ESTADOS_MEMBRESIA, fechaHora, MOTIVO_MAX, ORIGENES, origenTexto } from './lib/formato';
 import BloqueAvisos from './BloqueAvisos';
 import BloqueSuscripcion, { renovacionEnMarcha, type Sincronizacion } from './BloqueSuscripcion';
@@ -183,6 +184,10 @@ export function DatosSocio({ s }: { s: SocioFicha }) {
           </div>
         ))}
       </dl>
+      {/* Feature 022 (FR-032). */}
+      <p>
+        <a href={urlDePedidos({ cuenta: String(s.cuenta_id) })}>Ver sus pedidos</a>
+      </p>
     </section>
   );
 }
