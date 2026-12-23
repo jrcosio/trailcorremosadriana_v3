@@ -9,9 +9,9 @@
   (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
   `016-renovacion-automatica`, `017-avisos-vencimiento`, `018-ventajas-colaboradores` y `019-pasaporte`, el 2026-12-22;
-  `main`, `020-quedadas`, `016-avisos-simultaneos` y `012-fallos-anotados`, el 2026-12-23.
+  `main`, `020-quedadas`, `016-avisos-simultaneos`, `012-fallos-anotados` y `021-rutas`, el 2026-12-23.
 - **Feature activa**: ninguna. La siguiente es la **022-articulos-exclusivos**, cuando el propietario la pida.
-- **021-rutas ✅** (rama `021-rutas`, fusionada en `main` con `--no-ff` el 2026-12-23, en local y sin subir): biblioteca
+- **021-rutas ✅** (rama `021-rutas`, fusionada en `main` con `--no-ff` y subida a `origin` el 2026-12-23): biblioteca
   de rutas para los socios y para crear quedadas. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`ecde774`). Línea base, la de `main` del 2026-12-23: pytest 2462, vitest
     1477 y ruff (284 archivos). Referencias previas en `frontend/capturas/`: `antes-021` (44), `antes-021-area` (80),
