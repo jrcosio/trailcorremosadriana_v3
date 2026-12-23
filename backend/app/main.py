@@ -13,8 +13,10 @@ from starlette.formparsers import MultiPartException
 from app.api import (
     admin_albumes,
     admin_area_avisos,
+    admin_area_campanas,
     admin_area_cuentas,
     admin_area_pagos,
+    admin_area_pedidos,
     admin_area_planes,
     admin_area_quedadas,
     admin_area_rutas,
@@ -31,6 +33,7 @@ from app.api import (
     admin_reglamento,
     archivos,
     area_archivos,
+    area_articulos,
     area_cuenta,
     area_membresia,
     area_pagos,
@@ -208,6 +211,16 @@ ETIQUETAS_AREA = {
     "distancia": "distancia",
     "mias": "mis rutas",
 }
+ETIQUETAS_ARTICULO = {
+    "articulo_id": "artículo",
+    "nombre": "nombre del artículo",
+    "foto": "foto",
+    "modalidad": "modalidad",
+    "precio_centimos": "precio",
+    "variantes": "variantes",
+    "orden": "orden",
+    "se_ofrece": "se ofrece",
+}
 CAMPO_SENCILLO = re.compile(r"[a-z][a-z0-9_]{0,39}")
 ETIQUETAS_POR_RUTA = {
     "/api/admin/entidades/": {"image": "logotipo", "url": "web de la entidad"},
@@ -243,6 +256,23 @@ ETIQUETAS_POR_RUTA = {
         "hasta": "último día",
         "orden": "orden",
         "publicada": "publicada",
+    },
+    # Feature 022: campañas, artículos y pedidos.
+    "/api/admin/area/campanas": {
+        "inicio": "inicio del plazo",
+        "fin": "fin del plazo",
+        "recogida": "lugar y modo de recogida",
+        "recogida_fechas": "fechas de recogida",
+        "condiciones": "condiciones",
+        "fabricacion": "encarga fabricación",
+        **ETIQUETAS_ARTICULO,
+    },
+    "/api/admin/area/articulos": ETIQUETAS_ARTICULO,
+    "/api/admin/area/pedidos": {"campana": "campaña", "articulo": "artículo"},
+    "/api/area/yo/pedidos": {
+        "articulo_id": "artículo",
+        "variante": "variante",
+        "condiciones_version": "condiciones",
     },
     # Feature 019: ese texto lo lee quien envió la solicitud.
     "/api/admin/area/vinculos": {"motivo": "texto para el solicitante"},
@@ -375,6 +405,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(admin_area_ventajas.router)
     app.include_router(area_pasaporte.router)
     app.include_router(admin_area_vinculos.router)
+    # Feature 022: artículos exclusivos, campañas y pedidos.
+    app.include_router(area_articulos.router)
+    app.include_router(admin_area_campanas.router)
+    app.include_router(admin_area_pedidos.router)
     # Feature 020: quedadas, organizadores y archivos privados.
     app.include_router(area_quedadas.router)
     app.include_router(area_archivos.router)

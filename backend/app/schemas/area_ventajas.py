@@ -60,7 +60,7 @@ def _parrafo(valor: object) -> object:
     return texto
 
 
-def _linea(valor: object) -> object:
+def una_linea(valor: object) -> object:
     texto = _parrafo(valor)
     if isinstance(texto, str) and ("\n" in texto or "\t" in texto):
         raise ValueError("Debe ir en una sola línea")
@@ -92,7 +92,8 @@ def _telefono(valor: str | None) -> str | None:
     return validar_telefono(valor) if valor else None
 
 
-def _imagen(valor: str | None) -> str | None:
+def imagen_subida(valor: str | None) -> str | None:
+    """Una imagen de `/media`, o nada; también la usan los artículos (022)."""
     if valor and not _IMAGEN.fullmatch(valor):
         raise ValueError("Imagen no válida")
     return valor or None
@@ -112,8 +113,8 @@ def _anio(valor: date | None) -> date | None:
 
 
 Parrafo = Annotated[str, BeforeValidator(_parrafo)]
-Linea = Annotated[str, BeforeValidator(_linea)]
-LineaONada = Annotated[str | None, BeforeValidator(_linea), AfterValidator(_nulo)]
+Linea = Annotated[str, BeforeValidator(una_linea)]
+LineaONada = Annotated[str | None, BeforeValidator(una_linea), AfterValidator(_nulo)]
 Nombre = Annotated[Linea, Field(min_length=1, max_length=150)]
 Logo = Annotated[Linea, Field(min_length=1), AfterValidator(_logo)]
 Web = Annotated[Linea, AfterValidator(_web)]
@@ -128,12 +129,12 @@ Valor = Annotated[Linea, Field(min_length=1, max_length=80)]
 Condiciones = Annotated[Parrafo, Field(min_length=1, max_length=2000)]
 # El límite va en el texto y no en la unión: Pydantic no sabe medir un nulo.
 Codigo = Annotated[
-    Annotated[str, Field(max_length=60)] | None, BeforeValidator(_linea), AfterValidator(_nulo)
+    Annotated[str, Field(max_length=60)] | None, BeforeValidator(una_linea), AfterValidator(_nulo)
 ]
 Ambito = Annotated[
-    Annotated[str, Field(max_length=120)] | None, BeforeValidator(_linea), AfterValidator(_nulo)
+    Annotated[str, Field(max_length=120)] | None, BeforeValidator(una_linea), AfterValidator(_nulo)
 ]
-Imagen = Annotated[LineaONada, AfterValidator(_imagen)]
+Imagen = Annotated[LineaONada, AfterValidator(imagen_subida)]
 Modalidad = Literal["base", "colaborador"] | None
 Dia = Annotated[date, BeforeValidator(_dia), AfterValidator(_anio)]
 DiaONada = Annotated[date | None, BeforeValidator(_dia), AfterValidator(_anio)]

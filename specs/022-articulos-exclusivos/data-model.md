@@ -58,7 +58,7 @@ se conservan.
 | `estado_logistico` | String(15), nulo | `CHECK IN ('reservado', 'en_produccion', 'disponible', 'entregado')`; existe si y solo si está confirmado |
 | `en_corte` | Boolean, nulo | Nulo hasta el cierre (R9) |
 | `pago_id` | FK `pagos`, `RESTRICT`, nulo | Único. `CHECK (modalidad = 'gratis') = (pago_id IS NULL)` |
-| `confirmado_en`, `disponible_en`, `entregado_en`, `cancelado_en` | timestamptz, nulos | `CHECK` confirmado con `confirmado_en` y entregado con `entregado_en` |
+| `confirmado_en`, `disponible_en`, `entregado_en`, `cancelado_en` | timestamptz, nulos | `CHECK` confirmado con `confirmado_en` y entregado con `entregado_en`. `cancelado_en` también al caducar |
 | `version` | Integer | Desde 1 |
 | `creado_en`, `actualizado_en` | timestamptz | |
 
@@ -88,10 +88,11 @@ Una devolución total no anula un pedido entregado. Al anularse, `estado_logisti
 | Situación de la campaña | `borrador`; `programada` (abierta y `ahora < inicio`); `abierta`; `terminada` (abierta y `ahora >= fin`); `cerrada` |
 | Se ofrece | Campaña abierta, `inicio <= ahora < fin` y `se_ofrece` (R16) |
 | Pedido vivo | `pendiente_pago` o `confirmado` |
-| En revisión | Su pago está `pagado`, el pedido no está confirmado y la incidencia no se ha resuelto (R6) |
+| En revisión | Cobrado y sin confirmar (R6): `pendiente_pago` con su pago cobrado, que ocupa la unidad hasta que se decide aunque su incidencia ya esté resuelta; o `expirado` o `cancelado` con el pago `pagado` y sin resolver su incidencia |
 | Anulable por el socio | Gratuito, confirmado, no entregado y su campaña abierta y en plazo |
-| Anulable por el panel | Gratuito, confirmado y no entregado; o sin confirmar y con el pago `pagado` |
-| Admisible | Sin confirmar, con el pago `pagado` y sin otro vivo del mismo artículo |
+| Anulable por el panel | Gratuito, confirmado y no entregado; o `pendiente_pago` o `expirado` con el pago cobrado |
+| Admisible | Sin confirmar y con el pago `pagado` o `reembolsado_parcial`. Con otro vivo del mismo artículo se rechaza al intentarlo |
+| Por abrir | `pendiente_pago` cuya página de Stripe no llegó a abrirse. Al volver a pedirlo se reutiliza si es lo mismo y no han pasado 23 horas; si no, se cierra y se crea otro |
 | Unidades | Pedidos confirmados por artículo y variante |
 | Ajustes | Confirmados con `en_corte` falso, menos no confirmados con `en_corte` verdadero |
 

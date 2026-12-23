@@ -174,10 +174,13 @@ def resincronizar(
 def _aplicar_cuenta(
     db: Session, cuenta_id: int, pasarela: Pasarela, ajustes: Settings, ahora: datetime
 ) -> None:
-    abierto_id = db.scalar(
-        select(Pago.id).where(Pago.cuenta_id == cuenta_id, Pago.estado.in_(pagos.ESTADOS_ABIERTOS))
-    )
-    if abierto_id is not None:
+    # Puede haber varios: el de la cuota y uno por cada artículo que se esté comprando (022).
+    abiertos = db.scalars(
+        select(Pago.id)
+        .where(Pago.cuenta_id == cuenta_id, Pago.estado.in_(pagos.ESTADOS_ABIERTOS))
+        .order_by(Pago.id)
+    ).all()
+    for abierto_id in abiertos:
         pagos.revisar_pago(db, pasarela, ajustes, abierto_id, ahora)
     s = renovacion.pendiente(db, cuenta_id)
     if s is not None and s.stripe_checkout_id is not None:

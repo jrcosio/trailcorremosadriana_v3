@@ -271,6 +271,7 @@ components:
         id: { type: integer }
         estado_texto: { type: string }
         variante: { type: [string, "null"] }
+        por_abrir: { type: boolean, description: "Stripe no llegó a abrir su página de pago: se puede volver a pedir" }
     ArticuloCatalogo:
       type: object
       properties:
@@ -338,6 +339,7 @@ components:
           type: [object, "null"]
           properties:
             id: { type: integer }
+            estado: { type: string, description: "El del pago: uno «procesando» no se puede anular" }
             abierto: { type: boolean }
             checkout_url: { type: [string, "null"] }
             url_recibo: { type: [string, "null"] }

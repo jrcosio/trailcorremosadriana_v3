@@ -21,7 +21,11 @@
   - `plan` ✅ (R1–R23, migración `0020_articulos`), `checklist` ✅ (seguridad y privacidad, 22/22; pagos, 21/21; seis huecos
     corregidos en la spec), `tasks` ✅ (40) y `analyze` ✅. Comprobado en Stripe en modo de pruebas que el precio puede ir en
     línea con la clave restringida actual, desde 0,50 €.
-  - `implement` 🔄.
+  - `implement` 🔄:
+    - Base ✅ (T005–T007): tablas de campañas, artículos y pedidos, y pagos preparados para los artículos.
+    - Servidor de US1–US10 ✅ (T008–T030, salvo las pantallas): campañas, catálogo, pedidos gratuitos y de pago, cierre con
+      sus unidades y su fichero, entrega, devoluciones, baja y API del panel. Pytest completo: 2942 correctas.
+    - Pantallas del área y del panel 🔄.
 - **021-rutas ✅** (rama `021-rutas`, fusionada en `main` con `--no-ff` y subida a `origin` el 2026-12-23): biblioteca
   de rutas para los socios y para crear quedadas. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`ecde774`). Línea base, la de `main` del 2026-12-23: pytest 2462, vitest

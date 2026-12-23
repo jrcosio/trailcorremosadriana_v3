@@ -5,6 +5,8 @@ ninguna ruta del corredor y la del corredor no abre ninguna del panel (FR-013). 
 el orden es el mismo: Origin (403) → sesión (401) → CSRF (403).
 """
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import timedelta
 
 from fastapi import Depends, HTTPException, Request, Response
@@ -56,6 +58,15 @@ def contar_uso(db: Session, ambito: str, cuenta_id: int, maximo: int) -> None:
     frenar_si_bloqueado(db, clave, maximo, VENTANA_HORA)
     limites.registrar_fallo(db, clave)
     db.commit()
+
+
+@contextmanager
+def datos_admitidos() -> Iterator[None]:
+    """Un dato que el servicio no admite es un 400 con el nombre del campo."""
+    try:
+        yield
+    except membresia.DatoInvalido as error:
+        raise HTTPException(status_code=400, detail=str(error)) from None
 
 
 def area_activa(request: Request) -> None:

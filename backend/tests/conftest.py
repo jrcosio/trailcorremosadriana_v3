@@ -540,6 +540,16 @@ def caso(base_migrada: str):
 
 
 @pytest.fixture
+def puesto(base_con_admin: str):
+    """Campañas, socios, panel y Stripe simulado de la feature 022 (`tests/encargos.py`)."""
+    from tests.encargos import Puesto
+
+    p = Puesto(base_con_admin)
+    yield p
+    p.cerrar_clientes()
+
+
+@pytest.fixture
 def avisador(base_migrada: str):
     """La tarea de cada hora y el `worker`, con el reloj en la mano."""
     from tests.avisador import Avisador

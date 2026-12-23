@@ -210,8 +210,8 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
   Pasaporte, 10 por hora, 019), `huella("area:diploma:" + cuenta_id)` (descargas, 30 por hora,
   019), `huella("area:plaza:" + cuenta_id)` (apuntarse y cancelar la plaza, 60 por hora, 020) y
   `huella("area:archivo:" + cuenta_id)` (subidas de archivos privados, 20 por hora, 020; copiar el
-  track de una ruta cuenta como una subida, 021). La clave
-  del panel (`huella(ip)`) no se toca.
+  track de una ruta cuenta como una subida, 021) y `huella("area:pedido:" + cuenta_id)` (pedir un
+  artículo o anularlo, 20 por hora, 022). La clave del panel (`huella(ip)`) no se toca.
 - Las respuestas de registro, reenvío y recuperación son **uniformes**: no revelan si un correo
   existe.
 - Tokens de un solo uso (`tokens_cuenta`): por propósito (`verificar_correo`, `restablecer`,
@@ -288,6 +288,8 @@ Cada uno lo crea una feature y los demás lo **reutilizan**; nadie crea un segun
 | Archivos privados | 020 | `services/archivos_privados.py` sobre la tabla `archivos_privados` y el prefijo `privado/` del almacenamiento: `subir`, `adjuntar` (en la transacción del recurso padre), `soltar`, `borrar_sustituido` (tras el commit) y `huerfanos` (orden `limpiar-privados`). `GET /api/area/archivos/{id}` **revalida el permiso del recurso padre** en cada descarga y responde `Cache-Control: private, no-store`; lo que no se puede ver es un 404. Nunca pasan por `/media` ni por `archivos`. Un recurso nuevo añade su entrada en `ADMITIDOS`, con los tipos que acepta, y su regla de permiso en `api/area_archivos.py`. Lo que se calcule al subirlo se declara en `ANALISIS`; `copiar` crea otro archivo, suelto y de quien lo pide (021). Los reutilizan 021 y 023. |
 | Quedadas | 020 | `services/quedadas.py`: `visible_sql(quien)` es la única regla de quién ve una quedada, `situacion_de` la única que decide su situación, y `apuntar`, la única que da una plaza, con la fila de la quedada bloqueada. El recuento nunca se guarda: se cuenta. |
 | Biblioteca de rutas | 021 | `services/rutas.py`: `Quien.ve_biblioteca` (socio vigente u organizador) decide quién la consulta y `_visible_sql`, qué rutas existen para cada persona. Una quedada solo guarda el enlace (`ruta_id`): los datos los copia el formulario y el track, `copiar_track`, en un archivo nuevo. `services/analisis_gpx.py` calcula distancia, desnivel y perfil al subir el track. |
+| Campañas | 022 | `services/campanas.py`: `ofrecido_sql(ahora)` es la única regla de qué se puede pedir (catálogo, ficha y petición). `cerrar` termina antes en Stripe los pagos a medias y fija el corte (`pedidos.en_corte`), que ya no cambia: lo posterior sale como ajuste en `unidades` y en el fichero. `bloquear(db, id, compartida=True)` impide cerrar la campaña mientras cambia un pedido suyo. |
+| Pedidos | 022 | `services/pedidos.py`: `pedir` es la única que crea uno, con la cuenta bloqueada (una unidad de cada artículo, P42). El dinero lo lleva `pagos`: `aplicar_cobro` llama a `concluir_cobro` y cualquier cierre sin cobro, a `soltar`; `economia` llama a `por_reembolso`. `en_revision_sql()` dice qué cobros esperan a una persona. Nada de esto toca la membresía. |
 | Organizadores | 020 | `services/designaciones.py`: `vigente(db, cuenta_id)` y su versión SQL. Es una designación con fecha y motivo de revocación, independiente de la cuota; `requiere_organizador` (`api/deps_area.py`) la comprueba en cada petición. |
 
 ## 8. Frontend

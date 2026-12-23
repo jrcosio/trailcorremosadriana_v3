@@ -34,6 +34,15 @@ COMUNES = {
     "importe_centimos": IMPORTE,
     "proximo_cargo": FIN,
 }
+PEDIDO = {
+    "pedido": 1,
+    "articulo": "Artículo de ejemplo",
+    "variante": "Variante de ejemplo",
+    "precio_centimos": IMPORTE,
+    "recogida": "Lugar de ejemplo.",
+    "recogida_fechas": "Fechas de ejemplo.",
+    "pedidos": f"{AREA}/pedidos",
+}
 
 
 @dataclass(frozen=True)
@@ -123,6 +132,17 @@ EJEMPLOS = {
         inicio=FECHA,
         motivo="Motivo de ejemplo.",
         quedada=f"{AREA}/entrenamientos/1",
+    ),
+    # Feature 022 (FR-031, decisión P40).
+    "pedido_confirmado": _ejemplo(
+        "Pedido confirmado",
+        "Al solicitar un artículo gratuito o al confirmarse el cobro de uno de pago.",
+        **PEDIDO,
+    ),
+    "pedido_disponible": _ejemplo(
+        "Pedido disponible",
+        "Al marcar un pedido como disponible para recogida, una vez por pedido.",
+        **PEDIDO,
     ),
     "prueba": _ejemplo("Correo de prueba", "Al comprobar el envío desde el servidor."),
 }

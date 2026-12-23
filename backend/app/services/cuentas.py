@@ -816,6 +816,8 @@ def dar_de_baja(db: Session, cuenta: Cuenta, password: str, motivo: str | None =
 
     Feature 020 (FR-050): termina su designación de organizador, libera sus plazas en quedadas
     próximas y deja de constar como responsable de las que organizó.
+
+    Feature 022 (FR-046): se anulan sus regalos sin entregar de campañas sin cerrar.
     """
     motivo_n = comprobar_baja(cuenta, password, motivo)
     ahora = _ahora()
@@ -843,10 +845,11 @@ def dar_de_baja(db: Session, cuenta: Cuenta, password: str, motivo: str | None =
     )
     _revocar_carnet_por_baja(db, cuenta.id, ahora)
     # Importación local, como en `_revocar_carnet_por_baja`: `vinculos` usa `membresia`.
-    from app.services import quedadas, vinculos
+    from app.services import pedidos, quedadas, vinculos
 
     vinculos.borrar_de_cuenta(db, cuenta.id)
     quedadas.por_baja(db, cuenta.id, ahora)
+    pedidos.por_baja(db, cuenta.id, ahora)
 
 
 def _revocar_carnet_por_baja(db: Session, cuenta_id: int, ahora: datetime) -> None:

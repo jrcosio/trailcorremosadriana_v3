@@ -979,6 +979,7 @@ def test_el_resumen_conserva_lo_de_la_013_y_anade_los_socios(base, admin):
     # Feature 018 · US7 (FR-029): y `ventajas` (test_ventajas_listados.py).
     # Feature 019 (FR-047): y `pasaporte` (test_pasaporte_revision.py).
     # Feature 020 (FR-039): y `quedadas` (test_quedadas_panel.py).
+    # Feature 022 (FR-040): y `articulos` (test_articulos_panel.py).
     assert set(cuerpo) == {
         "cuentas",
         "correos",
@@ -990,6 +991,7 @@ def test_el_resumen_conserva_lo_de_la_013_y_anade_los_socios(base, admin):
         "ventajas",
         "pasaporte",
         "quedadas",
+        "articulos",
     }
     assert cuerpo["cuentas"]["total"] == 1
     assert set(cuerpo["socios"]) == {*INDICADORES, "periodo", "altas"}

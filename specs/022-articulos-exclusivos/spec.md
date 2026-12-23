@@ -287,7 +287,8 @@ Como administrador, decido qué hacer con un cobro que llega tarde, sin que el e
 - **Una campaña sin ningún pedido**: se puede cerrar; el fichero sale solo con su cabecera.
 - **Nombre de artículo o variante que empieza por «=», «+», «-» o «@»**: el fichero no ejecuta fórmulas.
 - **Sesión caducada al confirmar**: vuelve a la misma ficha tras entrar.
-- **Área apagada**: ninguna ruta nueva responde y la web no cambia. Los avisos de cobros se siguen recibiendo.
+- **Área apagada**: ninguna ruta nueva responde y la web no cambia. Los avisos de Stripe responden 404, como desde la 015: Stripe los
+  repite y la conciliación recupera lo que falte, así que ningún cobro se pierde.
 
 ## Requirements *(mandatory)*
 

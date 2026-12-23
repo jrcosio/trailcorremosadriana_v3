@@ -50,8 +50,8 @@ modo de pruebas.
 
 **Independent Test**: borrador con un regalo y una compra, invisible fuera del panel, y abrirla.
 
-- [ ] T008 [US1] Crear `backend/app/services/campanas.py` con crear, editar, borrar, abrir y los artículos (R11, R16, R17; FR-001 a FR-006, FR-044), `backend/app/schemas/area_articulos.py` con los límites de «Validación de la entrada» de `data-model.md` para `campanas.*` y `articulos.*`, y `backend/app/api/admin_area_campanas.py`, con su router y etiquetas en `backend/app/main.py`; actualizar §7 de `docs/socios/BASE_COMUN.md`
-- [ ] T009 [US1] Pruebas en `backend/tests/test_articulos_campanas.py`: cada límite de cada campo con su etiqueta, variantes repetidas, precio 0, 49, 50, 999.999 y 1.000.000, abrir sin cada dato y sin todos, con el fin pasado, editar abierta y cerrada, quedarse sin artículos, versión anticuada, dos ediciones a la vez, borrar en cada estado, auditoría sin valores, y permisos
+- [X] T008 [US1] Crear `backend/app/services/campanas.py` con crear, editar, borrar, abrir y los artículos (R11, R16, R17; FR-001 a FR-006, FR-044), `backend/app/schemas/area_articulos.py` con los límites de «Validación de la entrada» de `data-model.md` para `campanas.*` y `articulos.*`, y `backend/app/api/admin_area_campanas.py`, con su router y etiquetas en `backend/app/main.py`; actualizar §7 de `docs/socios/BASE_COMUN.md`
+- [X] T009 [US1] Pruebas en `backend/tests/test_articulos_campanas.py`: cada límite de cada campo con su etiqueta, variantes repetidas, precio 0, 49, 50, 999.999 y 1.000.000, abrir sin cada dato y sin todos, con el fin pasado, editar abierta y cerrada, quedarse sin artículos, versión anticuada, dos ediciones a la vez, borrar en cada estado, auditoría sin valores, y permisos
 - [ ] T010 [US1] Crear `frontend/src/components/admin/area/Campanas.tsx`, `FichaCampana.tsx`, `EditorArticulo.tsx` y `lib/articulos.ts`, y registrar la sección en `secciones.ts` y `AreaAdmin.tsx`; pruebas en `frontend/tests/area-articulos.test.tsx`; actualizar las listas de secciones de los verificadores y pruebas que las comprueban
 
 ---
@@ -62,7 +62,7 @@ modo de pruebas.
 
 **Independent Test**: una campaña en cada situación: solo se ve la abierta y en plazo.
 
-- [ ] T011 [US2] Añadir `catalogo` y `ficha` a `backend/app/services/campanas.py` (R16; FR-007 a FR-009) y crear `backend/app/api/area_articulos.py` con `GET /campanas` y `/articulos/{id}`; pruebas en `backend/tests/test_articulos_catalogo.py`: cada situación, los instantes de inicio y fin, orden, mi pedido, lo que no se ofrece (404) y a quien no es socio lo mismo exista o no
+- [X] T011 [US2] Añadir `catalogo` y `ficha` a `backend/app/services/campanas.py` (R16; FR-007 a FR-009) y crear `backend/app/api/area_articulos.py` con `GET /campanas` y `/articulos/{id}`; pruebas en `backend/tests/test_articulos_catalogo.py`: cada situación, los instantes de inicio y fin, orden, mi pedido, lo que no se ofrece (404) y a quien no es socio lo mismo exista o no
 - [ ] T012 [US2] Crear `frontend/src/area/lib/articulos.ts`, `pantallas/Articulos.tsx`, `pantallas/FichaArticulo.tsx` y `componentes/PestanasArticulos.tsx`, con sus direcciones en `Area.tsx`, `lib/destino.ts` e `infra/caddy/Caddyfile`, el destino en `lib/textos.ts` (R20) y sus estilos en `area.css`; pruebas en `frontend/tests/area-articulos.test.tsx`; ampliar `frontend/tests/ortografia.test.tsx` y `frontend/scripts/verificar-rutas.mjs`
 
 ---
@@ -73,9 +73,9 @@ modo de pruebas.
 
 **Independent Test**: con los pagos desactivados, pedirlo; repetir y pedirlo desde dos pestañas.
 
-- [ ] T013 [US3] Crear `backend/app/services/pedidos.py` con `pedir` para regalos (R1, R7, R11, R19; FR-010 a FR-015, FR-017, FR-020) y `POST` y `GET /yo/pedidos` en `backend/app/api/area_articulos.py`; plantilla `pedido_confirmado` y su ejemplo en `backend/app/correo/` (R12, FR-031); actualizar §5 de `docs/socios/BASE_COMUN.md`
-- [ ] T014 [US3] Pruebas en `backend/tests/test_articulos_pedidos.py`: con los pagos desactivados y sin ninguna llamada a la pasarela, cada condición de FR-010, variante que falta, sobra o no existe, condiciones sin aceptar, campos de más (precio, cuenta), versiones anticuadas, copia de lo aceptado, correo único y límite
-- [ ] T015 [US5] Pruebas en `backend/tests/test_articulos_unicidad.py`: 20 peticiones a la vez (SC-003) de un regalo y de una compra, repetir, otra variante, volver a pedir tras anular o caducar, dos artículos, y el índice por sí solo
+- [X] T013 [US3] Crear `backend/app/services/pedidos.py` con `pedir` para regalos (R1, R7, R11, R19; FR-010 a FR-015, FR-017, FR-020) y `POST` y `GET /yo/pedidos` en `backend/app/api/area_articulos.py`; plantilla `pedido_confirmado` y su ejemplo en `backend/app/correo/` (R12, FR-031); actualizar §5 de `docs/socios/BASE_COMUN.md`
+- [X] T014 [US3] Pruebas en `backend/tests/test_articulos_pedidos.py`: con los pagos desactivados y sin ninguna llamada a la pasarela, cada condición de FR-010, variante que falta, sobra o no existe, condiciones sin aceptar, campos de más (precio, cuenta), versiones anticuadas, copia de lo aceptado, correo único y límite
+- [X] T015 [US5] Pruebas en `backend/tests/test_articulos_unicidad.py`: 20 peticiones a la vez (SC-003) de un regalo y de una compra, repetir, otra variante, volver a pedir tras anular o caducar, dos artículos, y el índice por sí solo
 - [ ] T016 [US3] «Solicitar gratis» en `FichaArticulo.tsx` y `pantallas/MisPedidos.tsx` con `componentes/ProgresoPedido.tsx`; pruebas en `frontend/tests/area-articulos.test.tsx`: variante, condiciones, conflicto que vuelve a cargar, los estados y el vacío
 
 ---
@@ -86,8 +86,8 @@ modo de pruebas.
 
 **Independent Test**: comprar con variante y volver; volver sin pagar no confirma nada.
 
-- [ ] T017 [US4] Ampliar `pedir` a las compras y añadir `concluir_cobro` y `soltar` a `backend/app/services/pedidos.py`, y sus llamadas en `backend/app/services/pagos.py` (R3, R4, R5; FR-016, FR-018, FR-019, FR-035); `pedido` en `backend/app/api/area_pagos.py` y `schemas/area_pagos.py` (R20, FR-039)
-- [ ] T018 [US4] Pruebas en `backend/tests/test_articulos_compras.py`: aviso, resultado y conciliación en cualquier orden y repetidos, discrepancias, pasarela caída y reintento, sesión caducada, anular, precio que cambia entre intentos, cuota y vigencia idénticas (SC-007), un pago de cuota y uno de artículo a la vez, y lo que se envía a Stripe, sin datos personales (FR-043, SC-005)
+- [X] T017 [US4] Ampliar `pedir` a las compras y añadir `concluir_cobro` y `soltar` a `backend/app/services/pedidos.py`, y sus llamadas en `backend/app/services/pagos.py` (R3, R4, R5; FR-016, FR-018, FR-019, FR-035); `pedido` en `backend/app/api/area_pagos.py` y `schemas/area_pagos.py` (R20, FR-039)
+- [X] T018 [US4] Pruebas en `backend/tests/test_articulos_compras.py`: aviso, resultado y conciliación en cualquier orden y repetidos, discrepancias, pasarela caída y reintento, sesión caducada, anular, precio que cambia entre intentos, cuota y vigencia idénticas (SC-007), un pago de cuota y uno de artículo a la vez, y lo que se envía a Stripe, sin datos personales (FR-043, SC-005)
 - [ ] T019 [US4] «Reservar y pagar» en `FichaArticulo.tsx`, el pedido en `ResultadoPago.tsx`, `MisPagos.tsx`, `lib/pagos.ts` y `MisPedidos.tsx`; pruebas en `frontend/tests/area-articulos.test.tsx`
 
 ---
@@ -98,8 +98,8 @@ modo de pruebas.
 
 **Independent Test**: regalos, compras, un pago a medias y otro caducado: el fichero coincide con lo confirmado.
 
-- [ ] T020 [US6] Añadir `cerrar`, `unidades` y `exportar` a `backend/app/services/campanas.py` (R8, R9, R10; FR-024 a FR-028) y sus rutas a `backend/app/api/admin_area_campanas.py`
-- [ ] T021 [US6] Pruebas en `backend/tests/test_articulos_cierre.py`: SC-004 completa, cobrado sin aviso, página abierta, pasarela caída, pagos desactivados con y sin pendientes, cobro en revisión, dos cierres a la vez, un pedido que se cruza con el cierre, ajustes en los dos sentidos, variante retirada, campaña vacía, celdas con fórmulas y auditoría
+- [X] T020 [US6] Añadir `cerrar`, `unidades` y `exportar` a `backend/app/services/campanas.py` (R8, R9, R10; FR-024 a FR-028) y sus rutas a `backend/app/api/admin_area_campanas.py`
+- [X] T021 [US6] Pruebas en `backend/tests/test_articulos_cierre.py`: SC-004 completa, cobrado sin aviso, página abierta, pasarela caída, pagos desactivados con y sin pendientes, cobro en revisión, dos cierres a la vez, un pedido que se cruza con el cierre, ajustes en los dos sentidos, variante retirada, campaña vacía, celdas con fórmulas y auditoría
 - [ ] T022 [US6] Unidades, cierre con su aviso y exportación en `FichaCampana.tsx`; pruebas en `frontend/tests/area-articulos.test.tsx`
 
 ---
@@ -110,9 +110,9 @@ modo de pruebas.
 
 **Independent Test**: marcar disponibles los de un artículo, entregar uno, deshacerlo y leerlo en Mis pedidos.
 
-- [ ] T023 [US7] Añadir `anular` a `backend/app/services/pedidos.py` y su ruta (FR-021, FR-022), con la línea de progreso y la recogida en `GET /yo/pedidos` (FR-038); pruebas en `backend/tests/test_articulos_pedidos.py`: en plazo, vencido, cerrada, entregado, pagado y ajeno
-- [ ] T024 [US8] Añadir los pasos, el avance en bloque, el listado, la ficha y la anulación del panel a `backend/app/services/pedidos.py` (R13, R14; FR-023, FR-029, FR-030, FR-032) y crear `backend/app/api/admin_area_pedidos.py`; plantilla `pedido_disponible`
-- [ ] T025 [US8] Pruebas en `backend/tests/test_articulos_panel.py`: cada paso válido y no válido, con y sin fabricación, en bloque con 100 pedidos (SC-009), deshacer, correo único, filtros que suman, búsqueda, versión anticuada, dos a la vez, historial y permisos cruzados
+- [X] T023 [US7] Añadir `anular` a `backend/app/services/pedidos.py` y su ruta (FR-021, FR-022), con la línea de progreso y la recogida en `GET /yo/pedidos` (FR-038); pruebas en `backend/tests/test_articulos_pedidos.py`: en plazo, vencido, cerrada, entregado, pagado y ajeno
+- [X] T024 [US8] Añadir los pasos, el avance en bloque, el listado, la ficha y la anulación del panel a `backend/app/services/pedidos.py` (R13, R14; FR-023, FR-029, FR-030, FR-032) y crear `backend/app/api/admin_area_pedidos.py`; plantilla `pedido_disponible`
+- [X] T025 [US8] Pruebas en `backend/tests/test_articulos_panel.py`: cada paso válido y no válido, con y sin fabricación, en bloque con 100 pedidos (SC-009), deshacer, correo único, filtros que suman, búsqueda, versión anticuada, dos a la vez, historial y permisos cruzados
 - [ ] T026 [US7] Progreso, recogida y anular en `MisPedidos.tsx`; pruebas en `frontend/tests/area-articulos.test.tsx`
 - [ ] T027 [US8] Crear `frontend/src/components/admin/area/Pedidos.tsx` y `FichaPedido.tsx`, el avance en bloque en `FichaCampana.tsx`, el enlace desde la ficha del socio y las acciones en `lib/formato.ts`; pruebas en `frontend/tests/area-articulos.test.tsx`
 
@@ -124,9 +124,9 @@ modo de pruebas.
 
 **Independent Test**: caducar la cuota y mirar Mis pedidos; cobrar un pedido anulado antes y después del cierre.
 
-- [ ] T028 [US10] Reembolsos y disputas en `backend/app/services/economia.py`, varios pagos abiertos en `conciliacion.py` y `pagos.py`, `admitir` en `pedidos.py` y su ruta (R5, R15; FR-033 a FR-037)
-- [ ] T029 [US9] Baja en `backend/app/services/cuentas.py` y `pedidos.py` (R18, FR-046)
-- [ ] T030 [US10] Pruebas en `backend/tests/test_articulos_devoluciones.py`: cada fila de R5, dos cobros del mismo artículo, total, parcial, entregado, disputa, reembolso que falla, admitir con la campaña abierta y cerrada, y resincronizar con dos pagos abiertos; y en `backend/tests/test_articulos_privacidad.py`: SC-006 completa, antiguo socio, baja, cada ruta sin sesión, sin CSRF u Origin, con la sesión equivocada y con el área apagada (FR-041), `/api/content` idéntico (FR-042, SC-010) y nada personal en registros
+- [X] T028 [US10] Reembolsos y disputas en `backend/app/services/economia.py`, varios pagos abiertos en `conciliacion.py` y `pagos.py`, `admitir` en `pedidos.py` y su ruta (R5, R15; FR-033 a FR-037)
+- [X] T029 [US9] Baja en `backend/app/services/cuentas.py` y `pedidos.py` (R18, FR-046)
+- [X] T030 [US10] Pruebas en `backend/tests/test_articulos_devoluciones.py`: cada fila de R5, dos cobros del mismo artículo, total, parcial, entregado, disputa, reembolso que falla, admitir con la campaña abierta y cerrada, y resincronizar con dos pagos abiertos; y en `backend/tests/test_articulos_privacidad.py`: SC-006 completa, antiguo socio, baja, cada ruta sin sesión, sin CSRF u Origin, con la sesión equivocada y con el área apagada (FR-041), `/api/content` idéntico (FR-042, SC-010) y nada personal en registros
 - [ ] T031 [US10] Revisión, admitir y anular en `FichaPedido.tsx`; ventas aparte en `Resumen.tsx`, filtro en `Pagos.tsx` y pedido en `FichaPago.tsx`, con `resumen_articulos` en `backend/app/services/pagos.py` y el filtro en `backend/app/api/admin_area_pagos.py` (R21, FR-040); pruebas en `backend/tests/test_articulos_panel.py` y `frontend/tests/area-articulos.test.tsx`
 
 ---

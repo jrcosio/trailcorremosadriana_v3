@@ -80,9 +80,7 @@ class Campana(Base):
     condiciones: Mapped[str] = mapped_column(Text, nullable=False, server_default="")
     # Sube cada vez que cambia el texto: quien confirma acepta el que ha leído (research R11).
     condiciones_version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
-    fabricacion: Mapped[bool] = mapped_column(
-        Boolean, nullable=False, server_default=text("false")
-    )
+    fabricacion: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     estado: Mapped[str] = mapped_column(String(10), nullable=False, server_default="borrador")
     cerrada_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cerrada_por: Mapped[int | None] = mapped_column(
