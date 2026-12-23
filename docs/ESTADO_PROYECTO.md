@@ -8,10 +8,11 @@
   fusionaron el 2026-12-21; de la 015 a la 020, el 2026-12-22. Repositorio publicado en `origin`
   (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
-  `016-renovacion-automatica`, `017-avisos-vencimiento`, `018-ventajas-colaboradores` y `019-pasaporte`, el 2026-12-22.
+  `016-renovacion-automatica`, `017-avisos-vencimiento`, `018-ventajas-colaboradores` y `019-pasaporte`, el 2026-12-22;
+  `main`, `020-quedadas`, `016-avisos-simultaneos` y `012-fallos-anotados`, el 2026-12-23.
 - **Feature activa**: ninguna. La siguiente es la **021-rutas**, cuando el propietario lo pida.
-- **Correcciones pendientes ✅** (2026-12-23, ramas `016-avisos-simultaneos` y `012-fallos-anotados`, fusionadas en `main`,
-  **sin subir**). El propietario pidió que ningún fallo conocido quede sin reparar:
+- **Correcciones pendientes ✅** (2026-12-23, ramas `016-avisos-simultaneos` y `012-fallos-anotados`, fusionadas en `main`
+  y subidas a `origin` el mismo día). El propietario pidió que ningún fallo conocido quede sin reparar:
   - 016 (T071–T073): dos avisos de Stripe a la vez podían abrir una incidencia falsa que aconsejaba cancelar una
     renovación legítima.
   - 013 (T107, decisión P33): con la contraseña del correo rechazada, los correos se reintentan en vez de perderse.
@@ -19,8 +20,8 @@
     avisos de OpenAPI y la petición que `Site.tsx` dejaba abierta sin la API.
   - 020: el propietario confirma las seis decisiones (P34) y encarga a Claude cerrar la lista de seguridad y privacidad
     (26/26).
-- **020-quedadas ✅** (rama `020-quedadas`, fusionada en `main` con `--no-ff` el 2026-12-22, **sin subir** a
-  `origin`): entrenamientos y quedadas, inscripción con aforo y archivos privados. Ciclo SDD completo:
+- **020-quedadas ✅** (rama `020-quedadas`, fusionada en `main` con `--no-ff` el 2026-12-22 y subida a
+  `origin` el 2026-12-23): entrenamientos y quedadas, inscripción con aforo y archivos privados. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`58f8464`). Línea base, la del cierre de la 019. Referencias previas en
     `frontend/capturas/`: `antes-020` (44), `antes-020-area` (48), `logo-antes-020.json` y `panel-antes-020.json`;
     axe del panel, 0 en 114 vistas.
