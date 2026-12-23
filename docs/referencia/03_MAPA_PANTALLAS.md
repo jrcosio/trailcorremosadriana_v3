@@ -88,11 +88,15 @@ las excluye.
 | Quedadas: agenda de próximas y pasadas, con «Organizar quedada» para quien organiza | `/area-penasagra/entrenamientos` y `?ver=pasadas` | 020 US3 · [lámina 06](../socios/imagen_mockup/06-quedadas.png) |
 | Ficha de una quedada: la salida, «Tu plaza», el recorrido con «Descargar GPX» y quién va; para quien la organiza, además, el listado, «Editar» y «Cancelar la quedada» | `/area-penasagra/entrenamientos/:id` | 020 US3 a US8 · [lámina 06](../socios/imagen_mockup/06-quedadas.png) |
 | Organizar una quedada, o editarla (o por qué no se puede) | `/area-penasagra/entrenamientos/nueva` y `/area-penasagra/entrenamientos/:id/editar` | 020 US2 y US9 |
+| Organizar una quedada · «Elegir una ruta», con la biblioteca en un diálogo; y, en la ficha de la quedada, el enlace a su ruta | `/area-penasagra/entrenamientos/nueva`, `/:id/editar` y `/:id` | 021 US3 y US4 |
+| Rutas: la biblioteca, con sus filtros, y «Mis rutas» y «Crear ruta» para quien organiza (o por qué no se puede ver) | `/area-penasagra/entrenamientos/rutas`, con `?dificultad=`, `?distancia=` y `?ver=mias` | 021 US2 y US5 (decisiones P35 y P37) |
+| Ficha de una ruta: el recorrido, «Descargar GPX», Wikiloc, el perfil de altitud y las próximas quedadas que la usan; para su autor, «Editar la ruta» y «Retirar la ruta» | `/area-penasagra/entrenamientos/rutas/:id` | 021 US2, US4, US5 y US6 (decisiones P36 y P38) |
+| Crear una ruta, o editarla (o por qué no se puede) | `/area-penasagra/entrenamientos/rutas/nueva` y `/area-penasagra/entrenamientos/rutas/:id/editar` | 021 US1, US5 y US6 |
 | Verificador del carnet, sin cabecera ni pie: «Socio activo», «Membresía no activa», «No se ha podido verificar» o el límite | `/verificar/:codigo` (43 caracteres) | 014 US3 · [lámina 04](../socios/imagen_mockup/04-verificar.png) |
 
 Las referencias sin número de feature son de la 013.
 
-En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (013 US8; la 014 añade Socios y Planes; la 015, Cuotas y pagos e Incidencias; la 017, Avisos y Ajustes del área; la 018, Empresas y ventajas; la 019, Vinculaciones, y la 020, Quedadas y Organizadores):
+En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (013 US8; la 014 añade Socios y Planes; la 015, Cuotas y pagos e Incidencias; la 017, Avisos y Ajustes del área; la 018, Empresas y ventajas; la 019, Vinculaciones; la 020, Quedadas y Organizadores, y la 021, Rutas):
 
 | Pantalla | URL | Referencia |
 |---|---|---|
@@ -115,6 +119,9 @@ En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (013 US8; la 014 añ
 | Quedadas · listado (filtros en la dirección) | `/admin/area-penasagra/quedadas` | 020 US10 · [lámina 11](../socios/imagen_mockup/11-operaciones.png) |
 | Quedadas · organizar una desde el panel | `/admin/area-penasagra/quedadas/nueva` | 020 US10 |
 | Quedadas · ficha: el formulario (o los datos, si ya ha salido o está cancelada), los participantes con «Liberar plaza» y «Cancelar la quedada» | `/admin/area-penasagra/quedadas/:id` | 020 US10 · [lámina 11](../socios/imagen_mockup/11-operaciones.png) |
+| Rutas · listado (filtros en la dirección) | `/admin/area-penasagra/rutas` | 021 US5 |
+| Rutas · crear una desde el panel | `/admin/area-penasagra/rutas/nueva` | 021 US1 |
+| Rutas · ficha: el formulario, el perfil, «Retirar la ruta» o «Volver a publicar» y las quedadas que la usan | `/admin/area-penasagra/rutas/:id` | 021 US5 |
 | Organizadores · vigentes y revocadas, con «Designar» y «Revocar» | `/admin/area-penasagra/organizadores` y `?estado=revocadas` | 020 US1 |
 | Auditoría | `/admin/area-penasagra/auditoria` | 013 US8 |
 | Avisos (en cola, fallidos, enviados y omitidos; filtros en la dirección y «Reintentar») | `/admin/area-penasagra/avisos` | 017 US6 |

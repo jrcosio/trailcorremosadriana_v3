@@ -191,7 +191,7 @@ describe('invitación a quien no es socio (US5, FR-023 y FR-024)', () => {
 describe('panel: direcciones y filtros (US7, FR-026)', () => {
   it('la sección va entre Planes y Auditoría', () => {
     const rutas = SECCIONES_AREA.map((s) => s.ruta);
-    expect(rutas.slice(rutas.indexOf('planes'), rutas.indexOf('auditoria') + 1)).toEqual(['planes', 'ventajas', 'vinculaciones', 'quedadas', 'organizadores', 'auditoria']);
+    expect(rutas.slice(rutas.indexOf('planes'), rutas.indexOf('auditoria') + 1)).toEqual(['planes', 'ventajas', 'vinculaciones', 'quedadas', 'rutas', 'organizadores', 'auditoria']);
     expect(renderToStaticMarkup(<Admin path="/admin" previewOnly />)).toContain('href="/admin/area-penasagra/ventajas"');
   });
 

@@ -599,10 +599,10 @@ async function caducidad(otto, carla) {
   await rellenar(pg, titulo);
   caducar(otto.cuenta);
   await boton(pg, 'Publicar la quedada').click();
-  await pg.waitForSelector('#quedada-volver-a-entrar');
-  c.que(await espera(pg, 'quedada-volver-a-entrar'), 'con la sesión caducada, el foco no va a «Volver a entrar»');
+  await pg.waitForSelector('#envio-volver-a-entrar');
+  c.que(await espera(pg, 'envio-volver-a-entrar'), 'con la sesión caducada, el foco no va a «Volver a entrar»');
   await revisar(pg, 'crear con la sesión caducada');
-  const [otra] = await Promise.all([otto.ctx.waitForEvent('page'), pg.click('#quedada-volver-a-entrar')]);
+  const [otra] = await Promise.all([otto.ctx.waitForEvent('page'), pg.click('#envio-volver-a-entrar')]);
   await volverAEntrar(otra, otto.cuenta);
   await otra.waitForURL(`**${AGENDA}`);
   await otra.close();

@@ -107,6 +107,11 @@ const ACCIONES: Record<string, string> = {
   'quedada.editada': 'Quedada modificada',
   'quedada.cancelada': 'Quedada cancelada',
   'quedada.plaza_liberada': 'Plaza liberada por la administración',
+  // Feature 021 (FR-022).
+  'ruta.creada': 'Ruta creada',
+  'ruta.editada': 'Ruta modificada',
+  'ruta.retirada': 'Ruta retirada de la biblioteca',
+  'ruta.publicada': 'Ruta publicada de nuevo',
 };
 
 /** Nombre legible de una acción auditada; si no se conoce, su código. */

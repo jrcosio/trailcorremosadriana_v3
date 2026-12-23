@@ -54,6 +54,7 @@ def cuerpo(**cambios: Any) -> dict[str, Any]:
         "aforo": 5,
         "audiencia": "socios",
         "gpx_id": None,
+        "ruta_id": None,
         **cambios,
     }
 
@@ -149,9 +150,14 @@ def sesion(url: str, correo: str, **ajustes: Any) -> Iterator[TestClient]:
 
 
 def subir_track(
-    cliente: TestClient, datos: bytes = GPX, nombre: str = "vuelta.gpx", panel: bool = False
+    cliente: TestClient,
+    datos: bytes = GPX,
+    nombre: str = "vuelta.gpx",
+    panel: bool = False,
+    para: str | None = None,
 ):
     ruta = "/api/admin/area/archivos" if panel else "/api/area/archivos"
+    ruta += f"?para={para}" if para else ""
     token = csrf(cliente) if panel else csrf_cuenta(cliente)
     return cliente.post(
         ruta,

@@ -87,6 +87,9 @@ dc up -d api worker web                    # volver a encenderla
   `limites_login`, como los del panel. La orden `DELETE FROM limites_login` de arriba los
   desbloquea todos. Para desbloquear solo el área no hay una orden aparte: las claves son
   huellas.
+- Con el entorno de desarrollo en marcha, todas las órdenes llevan los dos archivos, también `run`: sin
+  `compose.dev.yaml`, Compose recrea `db` sin sus puertos y corta lo que esté usando la base, como una
+  pasada de pytest.
 - `compose.yaml` sin `compose.dev.yaml` deja el área apagada y el `worker` sin transporte
   (`CORREO_TRANSPORTE=ninguno`): los correos esperan en la cola.
 
@@ -270,6 +273,10 @@ ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-pasaporte.mjs
 # con sus tracks y sus correos en Mailpit; deja los datos y el disco como estaban. Reinicia la API: no se lanza
 # a la vez que otra verificación (1 min). Con CAPTURAS=<carpeta> guarda cada pantalla a 360 y 1440 px
 ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-quedadas.mjs
+# Biblioteca de rutas (021), con compose.dev.yaml: cuentas ficticias que crean rutas con sus tracks, las filtran,
+# las eligen en una quedada y las retiran; deja los datos y el disco como estaban. Reinicia la API: no se lanza a
+# la vez que otra verificación (1 min). Con CAPTURAS=<carpeta> guarda cada pantalla a 360 y 1440 px
+ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-rutas.mjs
 ```
 
 Copia y restauración (solo en un entorno de pruebas): `infra/scripts/verificar-copia.sh`.

@@ -255,7 +255,7 @@ correo: el correo transaccional es solo del Área Peñasagra (sección 15).
 
 - **Archivos subidos sin uso**: `dc run --rm api python -m app.cli limpiar-archivos` lista los
   archivos sin referencias con más de 24 horas. Con `--borrar` los elimina después de escribir
-  `BORRAR`. Haz antes una copia. Los tracks de las quedadas tienen su propia orden (§22).
+  `BORRAR`. Haz antes una copia. Los tracks de las quedadas y las rutas tienen su propia orden (§22).
 - **Registros**: `dc logs --since 24h api web worker`. El `worker` no escribe direcciones ni
   enlaces.
 - **Vistas de revisión `/pantallas`**: desactivadas en producción. Para revisarlas en local,
@@ -815,3 +815,32 @@ sin dominio público.
 - **Tracks sin usar**: si alguien sube un track y no llega a guardar la quedada, queda suelto y nadie puede
   descargarlo. `dc run --rm api python -m app.cli limpiar-privados` lista los que tienen más de 24 horas; con
   `--borrar` los elimina después de escribir `BORRAR`.
+
+## 23. Área Peñasagra: biblioteca de rutas (feature 021)
+
+Una ruta es un recorrido que el grupo repite, con su punto de salida, su distancia, su dificultad y, si se quiere, un
+track GPX y un enlace a Wikiloc. Sirve para entrenar por libre y para no teclear cada vez la misma quedada. No tiene
+relación con las pruebas de «Carreras». No hay variables ni tareas nuevas: solo la migración `0019_rutas`, que
+`deploy.sh` aplica como las demás. La biblioteca empieza vacía.
+
+**Quién las crea**: los organizadores (§22), desde «Quedadas → Rutas» en su área, y la administración, en
+Área Peñasagra → Rutas. Se publican al guardarlas.
+
+| Persona | Qué puede hacer |
+|---|---|
+| Socio con la membresía activa | Ver la biblioteca, filtrarla y descargar los tracks |
+| Organizador, aunque no tenga cuota | Lo mismo y, además, crear rutas, corregir y retirar las suyas, y elegirlas en una quedada |
+| Cuenta sin membresía | Nada: la biblioteca le explica que es para los socios. En una quedada abierta no ve el enlace a la ruta |
+| Administración | Todas, también las de quien ya no organiza |
+
+- **Elegir una ruta en una quedada** copia sus datos y su track. Desde ese momento son independientes: corregir o
+  retirar la ruta no cambia las quedadas que ya la usaban, y ajustar la quedada no cambia la ruta.
+- **Distancia y desnivel**: al subir un GPX, la web los propone y dibuja el perfil de altitud. Son aproximados y se
+  pueden corregir. Si el track no lleva altitudes, solo propone la distancia.
+- **Retirar** quita la ruta de la biblioteca y de las que se pueden elegir. Se puede volver a publicar cuando se
+  quiera, no avisa a nadie y queda en Auditoría.
+- **Quién la propuso**: sale abreviado («Ana P.») solo si esa persona acepta figurar en listados; si no, o si da de
+  baja su cuenta, pone «Organización». Sus rutas siguen publicadas.
+- **Track**: es privado, con las mismas garantías, copias y limpieza que los de las quedadas (§22). Se entrega tal como
+  se subió: conviene comprobar antes que no empieza ni termina en un domicilio. Cada persona puede subir veinte
+  archivos por hora; copiar el de una ruta cuenta como una subida.

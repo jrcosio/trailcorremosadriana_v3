@@ -30,6 +30,8 @@ def test_sube_y_baja_sobre_base_poblada_sin_tocar_los_datos(base_temporal):
     for tabla in NUEVAS:  # nada sembrado (FR-051)
         assert consultar(url, f"SELECT count(*) FROM {tabla}") == [(0,)]
 
+    # Las quedadas se crean con el servicio de hoy, que necesita las columnas posteriores.
+    aplicar_migraciones(url)
     crear_admin(url)
     olga = organizador(url)
     con_plaza(url, quedada(url, olga), olga)

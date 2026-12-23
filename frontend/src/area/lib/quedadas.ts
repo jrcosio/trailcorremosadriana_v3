@@ -23,6 +23,8 @@ export type MotivoNo = Exclude<Situacion, 'abierta'> | 'solo_socios';
 export type Dificultad = 'baja' | 'media' | 'alta';
 export type Audiencia = 'socios' | 'cuentas';
 export type Track = { id: number; nombre: string; tamano: number };
+/** De qué ruta de la biblioteca partió (feature 021): `disponible`, si sigue publicada. */
+export type RutaDeQuedada = { id: number; titulo: string; disponible: boolean };
 
 export type QuedadaBase = {
   id: number;
@@ -47,6 +49,7 @@ export type QuedadaDetalle = {
   audiencia: Audiencia;
   motivo_cancelacion: string | null;
   gpx: Track | null;
+  ruta: RutaDeQuedada | null;
 };
 
 export type MiPlaza = { apuntado: boolean; inscritos: number; aforo: number | null; situacion: Situacion; motivo_no: MotivoNo | null; puede_apuntarse: boolean; puede_cancelar: boolean };
@@ -301,6 +304,7 @@ export function textoTamano(bytes: number): string {
 
 /** Lo que se escribe, como texto: así no se pierde nada de lo que no valga. */
 export type DatosQuedada = {
+  ruta: RutaDeQuedada | null;
   titulo: string;
   inicio: string;
   limite_inscripcion: string;
@@ -321,18 +325,19 @@ export type CampoQuedada = keyof DatosQuedada;
 export type ErroresQuedada = Partial<Record<CampoQuedada, string>>;
 
 /** En el orden en que se ven. */
-export const CAMPOS_QUEDADA: readonly CampoQuedada[] = ['titulo', 'inicio', 'limite_inscripcion', 'punto_encuentro', 'responsable', 'recorrido', 'distancia_km', 'desnivel_m', 'dificultad', 'ritmo', 'gpx', 'descripcion', 'recomendaciones', 'aforo', 'audiencia'];
+export const CAMPOS_QUEDADA: readonly CampoQuedada[] = ['ruta', 'titulo', 'inicio', 'limite_inscripcion', 'punto_encuentro', 'responsable', 'recorrido', 'distancia_km', 'desnivel_m', 'dificultad', 'ritmo', 'gpx', 'descripcion', 'recomendaciones', 'aforo', 'audiencia'];
 
 export const LIMITES = { titulo: 120, punto_encuentro: 200, responsable: 120, recorrido: 1000, ritmo: 120, descripcion: 2000, recomendaciones: 1000, motivo: 500 } as const;
 
 export function quedadaVacia(responsable = ''): DatosQuedada {
-  return { titulo: '', inicio: '', limite_inscripcion: '', punto_encuentro: '', responsable: responsable.slice(0, LIMITES.responsable), recorrido: '', distancia_km: '', desnivel_m: '', dificultad: '', ritmo: '', gpx: null, descripcion: '', recomendaciones: '', aforo: '', audiencia: 'socios' };
+  return { ruta: null, titulo: '', inicio: '', limite_inscripcion: '', punto_encuentro: '', responsable: responsable.slice(0, LIMITES.responsable), recorrido: '', distancia_km: '', desnivel_m: '', dificultad: '', ritmo: '', gpx: null, descripcion: '', recomendaciones: '', aforo: '', audiencia: 'socios' };
 }
 
-const conComa = (n: number) => String(n).replace('.', ',');
+export const conComa = (n: number) => String(n).replace('.', ',');
 
 export function datosDe(q: QuedadaBase & QuedadaDetalle): DatosQuedada {
   return {
+    ruta: q.ruta,
     titulo: q.titulo,
     inicio: horaDeFormulario(q.inicio),
     limite_inscripcion: horaDeFormulario(q.limite_inscripcion),
@@ -364,17 +369,20 @@ export function leerEntero(texto: string): number | null {
   return /^\d{1,6}$/.test(limpio) ? Number(limpio) : null;
 }
 
+export const DISTANCIA_NO_VALIDA = 'Escribe la distancia en kilómetros, hasta 300 y con dos decimales como mucho.';
+export const DESNIVEL_NO_VALIDO = 'Escribe el desnivel en metros, de 0 a 20.000 y sin decimales.';
+
 const LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
 /** Entre 2000 y 2100, como el servidor: a medio escribir, el año «0027» también es una fecha. */
 const fechaValida = (valor: string) => LOCAL.test(valor) && valor >= '2000' && valor < '2101';
 
-function texto(valor: string, minimo: number, maximo: number, falta: string, etiqueta: string): string | null {
+export function textoEntre(valor: string, minimo: number, maximo: number, falta: string, etiqueta: string): string | null {
   const n = valor.trim().length;
   if (!n && minimo) return falta;
   return n >= minimo && n <= maximo ? null : revisa(etiqueta);
 }
 
-function entre(valor: number | null, minimo: number, maximo: number, mensaje: string): string | null {
+export function entre(valor: number | null, minimo: number, maximo: number, mensaje: string): string | null {
   return valor !== null && valor >= minimo && valor <= maximo ? null : mensaje;
 }
 
@@ -387,19 +395,19 @@ export function validarQuedada(d: DatosQuedada, nueva: boolean, ahora: Date = ne
   const inicioValido = fechaValida(d.inicio);
   const limite = d.limite_inscripcion;
   return erroresDe({
-    titulo: texto(d.titulo, 3, LIMITES.titulo, 'Escribe el título.', 'título'),
+    titulo: textoEntre(d.titulo, 3, LIMITES.titulo, 'Escribe el título.', 'título'),
     // Las horas peninsulares con la misma forma se comparan como texto.
     inicio: !d.inicio ? 'Elige la fecha y la hora de salida.' : !inicioValido ? revisa('fecha y hora de salida') : d.inicio > actual ? null : 'La salida tiene que ser posterior a este momento.',
     limite_inscripcion: !limite ? null : !fechaValida(limite) ? revisa('límite de inscripción') : inicioValido && limite > d.inicio ? 'El límite no puede ser posterior a la salida.' : nueva && limite <= actual ? 'El límite tiene que ser posterior a este momento.' : null,
-    punto_encuentro: texto(d.punto_encuentro, 3, LIMITES.punto_encuentro, 'Escribe el punto de encuentro.', 'punto de encuentro'),
-    responsable: texto(d.responsable, 2, LIMITES.responsable, 'Escribe quién es el responsable.', 'responsable'),
-    recorrido: texto(d.recorrido, 3, LIMITES.recorrido, 'Describe el recorrido.', 'recorrido'),
-    distancia_km: entre(leerDistancia(d.distancia_km), 0.01, 300, 'Escribe la distancia en kilómetros, hasta 300 y con dos decimales como mucho.'),
-    desnivel_m: entre(leerEntero(d.desnivel_m), 0, 20_000, 'Escribe el desnivel en metros, de 0 a 20.000 y sin decimales.'),
+    punto_encuentro: textoEntre(d.punto_encuentro, 3, LIMITES.punto_encuentro, 'Escribe el punto de encuentro.', 'punto de encuentro'),
+    responsable: textoEntre(d.responsable, 2, LIMITES.responsable, 'Escribe quién es el responsable.', 'responsable'),
+    recorrido: textoEntre(d.recorrido, 3, LIMITES.recorrido, 'Describe el recorrido.', 'recorrido'),
+    distancia_km: entre(leerDistancia(d.distancia_km), 0.01, 300, DISTANCIA_NO_VALIDA),
+    desnivel_m: entre(leerEntero(d.desnivel_m), 0, 20_000, DESNIVEL_NO_VALIDO),
     dificultad: d.dificultad ? null : 'Elige la dificultad.',
-    ritmo: texto(d.ritmo, 2, LIMITES.ritmo, 'Escribe el ritmo previsto.', 'ritmo'),
-    descripcion: texto(d.descripcion, 0, LIMITES.descripcion, '', 'descripción'),
-    recomendaciones: texto(d.recomendaciones, 0, LIMITES.recomendaciones, '', 'recomendaciones'),
+    ritmo: textoEntre(d.ritmo, 2, LIMITES.ritmo, 'Escribe el ritmo previsto.', 'ritmo'),
+    descripcion: textoEntre(d.descripcion, 0, LIMITES.descripcion, '', 'descripción'),
+    recomendaciones: textoEntre(d.recomendaciones, 0, LIMITES.recomendaciones, '', 'recomendaciones'),
     aforo: !d.aforo.trim() ? null : entre(leerEntero(d.aforo), 1, 500, 'Escribe un número de plazas de 1 a 500, o déjalo vacío.'),
   }) as ErroresQuedada;
 }
@@ -422,12 +430,14 @@ export function cuerpoQuedada(d: DatosQuedada) {
     aforo: d.aforo.trim() ? leerEntero(d.aforo) : null,
     audiencia: d.audiencia,
     gpx_id: d.gpx?.id ?? null,
+    ruta_id: d.ruta?.id ?? null,
   };
 }
 export type CuerpoQuedada = ReturnType<typeof cuerpoQuedada>;
 
 /** A qué campo se refiere un error del servidor («Hay 5 personas apuntadas…» es de las plazas). */
 const CLAVES: Record<CampoQuedada, RegExp> = {
+  ruta: /«ruta de la biblioteca»/,
   titulo: /«título»/,
   inicio: /«fecha y hora de salida»/,
   limite_inscripcion: /«límite de inscripción»/,

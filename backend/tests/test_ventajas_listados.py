@@ -52,6 +52,23 @@ def test_filtros_de_las_empresas(base_con_admin, cliente_admin):
     assert (r.status_code, r.json()) == (400, {"error": "Revisa el campo «estado»."})
 
 
+def test_a_igual_orden_van_por_nombre_como_en_espanol(base_con_admin, cliente_admin):
+    """Ni las tildes ni la «ñ» mandan una empresa al final (corregido en la 021)."""
+    en_orden = ["Abedul", "Ángulo", "nogal", "Ñandú", "Óptica", "zarza"]
+    for nombre in reversed(en_orden):
+        ventaja(base_con_admin, empresa(base_con_admin, nombre, orden=1), "Descuento")
+        colaborador(base_con_admin, nombre)
+    assert _nombres(_pedir(cliente_admin, EMPRESAS)) == en_orden
+    libres = cliente_admin.get(f"{EMPRESAS}/disponibles").json()
+    assert [e["nombre"] for e in libres["elementos"]] == en_orden
+    socio_vigente(base_con_admin, ahora=AHORA)
+    with crear_cliente(base_con_admin, ip="203.0.113.23") as area:
+        assert entrar_cuenta(area).status_code == 200
+        assert _nombres({"elementos": area.get("/api/area/yo/ventajas").json()["empresas"]}) == (
+            en_orden
+        )
+
+
 def test_se_busca_por_el_nombre_y_el_titulo_nunca_por_el_codigo(base_con_admin, cliente_admin):
     c = cliente_admin
     cafe = empresa(base_con_admin, "Café 100%_real", orden=1)

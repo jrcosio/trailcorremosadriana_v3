@@ -17,6 +17,7 @@ from app.api import (
     admin_area_pagos,
     admin_area_planes,
     admin_area_quedadas,
+    admin_area_rutas,
     admin_area_socios,
     admin_area_ventajas,
     admin_area_vinculos,
@@ -35,6 +36,7 @@ from app.api import (
     area_pagos,
     area_pasaporte,
     area_quedadas,
+    area_rutas,
     area_ventajas,
     area_verificar,
     clasificaciones,
@@ -199,12 +201,20 @@ ETIQUETAS_AREA = {
     "audiencia": "quién puede verla",
     "gpx_id": "track GPX",
     "pasadas": "pasadas",
+    # Feature 021: la ruta de la biblioteca y, en una quedada, cuál se ha elegido.
+    "punto_salida": "punto de salida",
+    "wikiloc_url": "enlace a Wikiloc",
+    "ruta_id": "ruta de la biblioteca",
+    "distancia": "distancia",
+    "mias": "mis rutas",
 }
 CAMPO_SENCILLO = re.compile(r"[a-z][a-z0-9_]{0,39}")
 ETIQUETAS_POR_RUTA = {
     "/api/admin/entidades/": {"image": "logotipo", "url": "web de la entidad"},
     "/api/area/": ETIQUETAS_AREA,
     "/api/admin/area/": ETIQUETAS_AREA,
+    "/api/area/rutas": {"descripcion": "descripción del recorrido"},
+    "/api/admin/area/rutas": {"descripcion": "descripción del recorrido"},
     # Feature 018: el contacto es el de la empresa, y el código, el que presenta el socio.
     "/api/admin/area/empresas": {
         "entidad_id": "colaborador",
@@ -369,6 +379,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(area_quedadas.router)
     app.include_router(area_archivos.router)
     app.include_router(admin_area_quedadas.router)
+    # Feature 021: biblioteca de rutas.
+    app.include_router(area_rutas.router)
+    app.include_router(admin_area_rutas.router)
     return app
 
 

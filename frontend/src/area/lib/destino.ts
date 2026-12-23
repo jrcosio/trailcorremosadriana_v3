@@ -9,17 +9,20 @@
  * entrar si la sesión caducó mientras se pagaba en Stripe.
  *
  * Feature 016 (FR-026): también la vuelta de Stripe a Mi membresía, tal cual.
+ *
+ * Feature 021 (R10): y la biblioteca de rutas con sus dos filtros, solo con sus valores.
  */
 import { INICIO_AREA } from './inicio';
 
 export { INICIO_AREA };
 const PATRON_DESTINO = /^\/area-penasagra(\/[a-z0-9-]+)*$/;
 const PATRON_RESULTADO = /^\/area-penasagra\/pagos\/resultado\?pago=[0-9]{1,18}(&cancelado=1)?$/;
+const PATRON_BIBLIOTECA = /^\/area-penasagra\/entrenamientos\/rutas\?(dificultad=(baja|media|alta)(&distancia=(hasta-10|10-20|mas-20))?|distancia=(hasta-10|10-20|mas-20))$/;
 const VUELTA_MEMBRESIA = '/area-penasagra/membresia?actualizar=1';
 const NO_DESTINO = new Set(['acceso', 'registro', 'recuperar', 'verificacion']);
 
 export function destinoSeguro(valor: string | null | undefined): string {
-  if (valor && (PATRON_RESULTADO.test(valor) || valor === VUELTA_MEMBRESIA)) return valor;
+  if (valor && (PATRON_RESULTADO.test(valor) || PATRON_BIBLIOTECA.test(valor) || valor === VUELTA_MEMBRESIA)) return valor;
   if (!valor || valor.length > 200 || !PATRON_DESTINO.test(valor)) return INICIO_AREA;
   const segundo = valor.split('/')[2];
   return segundo && NO_DESTINO.has(segundo) ? INICIO_AREA : valor;

@@ -19,7 +19,7 @@ from sqlalchemy import ColumnElement, and_, false, func, or_, select, true, upda
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
-from app.models import ArchivoPrivado, Cuenta, InscripcionQuedada, Quedada
+from app.models import ArchivoPrivado, Cuenta, InscripcionQuedada, Quedada, Ruta
 from app.services import archivos_privados, auditoria, correo, designaciones, membresia
 from app.services.auditoria import Actor
 from app.services.carnets import titular
@@ -46,6 +46,9 @@ MOTIVOS = {"cancelada": CANCELADA, "realizada": REALIZADA, "cerrada": CERRADA, "
 SALIDA_PASADA = "Revisa el campo «fecha y hora de salida»: tiene que ser posterior a este momento."
 LIMITE_TARDE = "Revisa el campo «límite de inscripción»: no puede ser posterior a la salida."
 LIMITE_PASADO = "Revisa el campo «límite de inscripción»: tiene que ser posterior a este momento."
+RUTA_NO_DISPONIBLE = (
+    "Revisa el campo «ruta de la biblioteca»: ya no está disponible. Elige otra o quítala."
+)
 PLAZA_NO_EXISTE = "La inscripción no existe."
 PLAZA_LIBRE = "Esa plaza ya no está confirmada. Recarga la página."
 
@@ -81,6 +84,8 @@ class DatosQuedada:
     aforo: int | None
     audiencia: str
     gpx_id: int | None
+    # De qué ruta de la biblioteca partió. Solo un enlace: los datos son de la quedada (021, R7).
+    ruta_id: int | None = None
 
 
 CAMPOS = tuple(DatosQuedada.__dataclass_fields__)
@@ -93,6 +98,11 @@ class Quien:
     cuenta_id: int
     socio: bool
     organizador: bool
+
+    @property
+    def ve_biblioteca(self) -> bool:
+        """La biblioteca de rutas es de los socios y de quienes organizan (021, decisión P35)."""
+        return self.socio or self.organizador
 
     def organiza(self, quedada: Quedada) -> bool:
         return self.organizador and quedada.organizador_id == self.cuenta_id
@@ -126,6 +136,7 @@ class Ficha:
     # Nombres y track: por la audiencia o por organizarla, no por tener plaza (FR-008).
     ve_inscritos: bool
     gpx: ArchivoPrivado | None
+    ruta: Ruta | None
     editable: bool
 
 
@@ -160,6 +171,7 @@ class FilaPanel:
 @dataclass(frozen=True)
 class FichaPanel(FilaPanel):
     gpx: ArchivoPrivado | None
+    ruta: Ruta | None
     editable: bool
 
 
@@ -308,6 +320,22 @@ def _track(db: Session, quedada: Quedada) -> ArchivoPrivado | None:
     return archivos_privados.obtener(db, quedada.gpx_id)
 
 
+def _ruta(db: Session, quedada: Quedada) -> Ruta | None:
+    return None if quedada.ruta_id is None else db.get(Ruta, quedada.ruta_id)
+
+
+def _ruta_visible(db: Session, quedada: Quedada, q: Quien, organizo: bool) -> Ruta | None:
+    """Quien la organiza la ve siempre, para no perderla al guardar.
+
+    Los demás, solo si pueden abrirla: a quien no ve la biblioteca no se le cuenta ni su título
+    (021, FR-028).
+    """
+    ruta = _ruta(db, quedada)
+    if ruta is None or organizo:
+        return ruta
+    return ruta if ruta.estado == "publicada" and q.ve_biblioteca else None
+
+
 def ficha(db: Session, cuenta_id: int, quedada_id: int) -> Ficha:
     ahora = ahora_utc()
     q = quien(db, cuenta_id, ahora)
@@ -326,6 +354,7 @@ def ficha(db: Session, cuenta_id: int, quedada_id: int) -> Ficha:
         organizo=organizo,
         ve_inscritos=con_permiso,
         gpx=_track(db, quedada) if descargable else None,
+        ruta=_ruta_visible(db, quedada, q, organizo),
         editable=organizo and _editable(quedada, ahora),
     )
 
@@ -343,7 +372,7 @@ def puede_descargar(db: Session, archivo: ArchivoPrivado, cuenta_id: int) -> boo
 # ── Plazas (US4, R6 y R7) ────────────────────────────────────────────────────────────────────
 
 
-def _bloquear_cuenta(db: Session, cuenta_id: int) -> str | None:
+def bloquear_cuenta(db: Session, cuenta_id: int) -> str | None:
     """El estado de la cuenta, que no puede cambiar hasta el final: la baja y la suspensión esperan.
 
     `FOR KEY SHARE`: compatible consigo mismo y con lo que toma una clave foránea (R7).
@@ -365,7 +394,7 @@ def _bloquear_quedada(db: Session, quedada_id: int) -> Quedada:
 def _para_mi_plaza(
     db: Session, cuenta_id: int, quedada_id: int
 ) -> tuple[Quedada, InscripcionQuedada | None, Quien, datetime]:
-    if _bloquear_cuenta(db, cuenta_id) != "activa":
+    if bloquear_cuenta(db, cuenta_id) != "activa":
         raise CuentaNoActiva
     quedada = _bloquear_quedada(db, quedada_id)
     # La hora se toma con el bloqueo: quien esperó en la cola no entra con la de su llegada (R6).
@@ -433,13 +462,14 @@ def crear(db: Session, actor: Actor, datos: DatosQuedada) -> Quedada:
     """Se publica al guardarla (FR-020). La del panel no tiene organizador (FR-036)."""
     organizador_id = actor.id if actor.tipo == "cuenta" else None
     if organizador_id is not None:
-        _bloquear_cuenta(db, organizador_id)
+        bloquear_cuenta(db, organizador_id)
         if not designaciones.vigente(db, organizador_id):
             raise SinDesignacion(designaciones.SIN_DESIGNACION)
     ahora = ahora_utc()
     _comprobar_fechas(datos, ahora)
     if datos.limite_inscripcion is not None and datos.limite_inscripcion <= ahora:
         raise DatoInvalido(LIMITE_PASADO)
+    _comprobar_ruta(db, datos.ruta_id)
     quedada = Quedada(organizador_id=organizador_id, **_valores(datos))
     db.add(quedada)
     db.flush()
@@ -462,6 +492,14 @@ def _comprobar_fechas(datos: DatosQuedada, ahora: datetime) -> None:
         raise DatoInvalido(LIMITE_TARDE)
 
 
+def _comprobar_ruta(db: Session, ruta_id: int | None) -> None:
+    """Solo se elige una publicada. La que ya tenía se conserva aunque se retire (021, FR-019)."""
+    if ruta_id is not None and not db.scalar(
+        select(Ruta.id).where(Ruta.id == ruta_id, Ruta.estado == "publicada")
+    ):
+        raise DatoInvalido(RUTA_NO_DISPONIBLE)
+
+
 def _poner_track(db: Session, quedada: Quedada, archivo_id: int, actor: Actor) -> None:
     archivos_privados.adjuntar(db, archivo_id, RECURSO, quedada.id, actor)
     quedada.gpx_id = archivo_id
@@ -475,7 +513,7 @@ def _para_gestionar(db: Session, actor: Actor, quedada_id: int) -> tuple[Quedada
     """
     organizador_id = db.scalar(select(Quedada.organizador_id).where(Quedada.id == quedada_id))
     if organizador_id is not None:
-        _bloquear_cuenta(db, organizador_id)
+        bloquear_cuenta(db, organizador_id)
     if actor.tipo == "cuenta" and (
         organizador_id != actor.id or not designaciones.vigente(db, actor.id)
     ):
@@ -515,6 +553,8 @@ def editar(
     cambios = [campo for campo in CAMPOS if getattr(datos, campo) != getattr(quedada, campo)]
     if not cambios:
         return None
+    if "ruta_id" in cambios:
+        _comprobar_ruta(db, datos.ruta_id)
     for campo, valor in _valores(datos).items():
         setattr(quedada, campo, valor)
     sobrante = None
@@ -612,7 +652,7 @@ def nombres(
     return Nombres(total, [titular(nombre, apellidos) for nombre, apellidos in filas], con_nombre)
 
 
-def _nombre_completo(nombre: str, apellidos: str) -> str:
+def nombre_completo(nombre: str, apellidos: str) -> str:
     return f"{nombre} {apellidos}".strip() or CUENTA_DE_BAJA
 
 
@@ -651,7 +691,7 @@ def participantes(
         .offset(desplazamiento)
     ).all()
     return (
-        [Participante(i, _nombre_completo(nombre, apellidos)) for i, nombre, apellidos in filas],
+        [Participante(i, nombre_completo(nombre, apellidos)) for i, nombre, apellidos in filas],
         _inscritos(db, quedada_id),
         total or 0,
     )
@@ -689,7 +729,7 @@ def contar(db: Session, situacion: str, ahora: datetime | None = None) -> int:
 def _organizador(quedada: Quedada, cuenta: Cuenta | None, vigente: bool) -> Organizador | None:
     if quedada.organizador_id is None or cuenta is None:
         return None
-    return Organizador(cuenta.id, _nombre_completo(cuenta.nombre, cuenta.apellidos), vigente)
+    return Organizador(cuenta.id, nombre_completo(cuenta.nombre, cuenta.apellidos), vigente)
 
 
 def _con_organizador():
@@ -745,6 +785,7 @@ def ficha_panel(db: Session, quedada_id: int) -> FichaPanel:
         situacion_de(quedada, inscritos, ahora),
         _organizador(quedada, cuenta, vigente),
         _track(db, quedada),
+        _ruta(db, quedada),
         _editable(quedada, ahora),
     )
 

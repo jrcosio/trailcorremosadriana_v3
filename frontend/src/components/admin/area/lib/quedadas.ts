@@ -11,7 +11,7 @@ export const RUTA_ORGANIZADORES = '/admin/area-penasagra/organizadores';
 export const rutaQuedada = (id: number) => `${RUTA_QUEDADAS}/${id}`;
 export const API_QUEDADAS = '/api/admin/area/quedadas';
 export const API_ORGANIZADORES = '/api/admin/area/organizadores';
-const API_ARCHIVOS = '/api/admin/area/archivos';
+export const API_ARCHIVOS = '/api/admin/area/archivos';
 export const BUSQUEDA_MAX = 100;
 
 /** `vigente`: conserva la designación y puede gestionarla; si no, solo queda el panel (FR-004). */
@@ -43,7 +43,7 @@ export const FILTRO_SITUACION: readonly [string, string][] = [
 
 export type FiltrosQuedadas = { q: string; situacion: string; desplazamiento: number };
 
-function desplazamientoDe(p: URLSearchParams): number {
+export function desplazamientoDe(p: URLSearchParams): number {
   const n = Number(p.get('desplazamiento') ?? '0');
   return Number.isInteger(n) && n > 0 ? n : 0;
 }

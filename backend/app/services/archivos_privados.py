@@ -11,12 +11,15 @@ objeto que nadie recuerde.
 import hashlib
 import logging
 import uuid
+from collections.abc import Callable
 from datetime import datetime, timedelta
+from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import ArchivoPrivado
+from app.services import analisis_gpx
 from app.services.archivos import EXTENSIONES, ArchivoRechazado, detectar_tipo, sanear_nombre
 from app.services.auditoria import Actor
 from app.services.membresia import DatoInvalido, ahora_utc, con_bloqueo
@@ -26,8 +29,11 @@ registro = logging.getLogger(__name__)
 
 PREFIJO = "privado/"
 GPX = "application/gpx+xml"
-# Qué se admite para cada recurso y qué se dice si no lo es. La 021 y la 023 añaden el suyo.
-ADMITIDOS = {"quedada": ((GPX,), "El track debe ser un archivo GPX válido.")}
+SOLO_GPX = ((GPX,), "El track debe ser un archivo GPX válido.")
+# Qué se admite para cada recurso y qué se dice si no lo es. La 023 añade el suyo.
+ADMITIDOS = {"quedada": SOLO_GPX, "ruta": SOLO_GPX}
+# Lo que se calcula una vez, al subirlo, y se guarda con el archivo (021, R4).
+ANALISIS: dict[str, Callable[[bytes], dict[str, Any] | None]] = {"ruta": analisis_gpx.analizar}
 NO_ADJUNTABLE = "Revisa el campo «track GPX»: vuelve a elegir el archivo."
 
 
@@ -44,6 +50,42 @@ def subir(
     tipo = detectar_tipo(datos)
     if tipo not in tipos:
         raise ArchivoRechazado(mensaje)
+    analizar = ANALISIS.get(recurso_tipo)
+    analisis = analizar(datos) if analizar else None
+    return _guardar(
+        db, almacenamiento, datos, tipo, sanear_nombre(nombre), recurso_tipo, actor, analisis
+    )
+
+
+def copiar(
+    db: Session,
+    almacenamiento: Almacenamiento,
+    origen: ArchivoPrivado,
+    recurso_tipo: str,
+    actor: Actor,
+) -> ArchivoPrivado | None:
+    """Otro archivo con el mismo contenido, suelto y de quien lo pide; nulo si falta el objeto.
+
+    A partir de aquí no comparten nada: borrar uno no toca el otro (021, R1).
+    """
+    datos = almacenamiento.leer(origen.clave)
+    if datos is None:
+        return None
+    return _guardar(
+        db, almacenamiento, datos, origen.tipo, origen.nombre_original, recurso_tipo, actor
+    )
+
+
+def _guardar(
+    db: Session,
+    almacenamiento: Almacenamiento,
+    datos: bytes,
+    tipo: str,
+    nombre: str | None,
+    recurso_tipo: str,
+    actor: Actor,
+    analisis: dict[str, Any] | None = None,
+) -> ArchivoPrivado:
     clave = f"{PREFIJO}{uuid.uuid4().hex}.{EXTENSIONES[tipo]}"
     almacenamiento.guardar(clave, datos, tipo)  # AlmacenamientoNoDisponible → 503
     archivo = ArchivoPrivado(
@@ -51,7 +93,8 @@ def subir(
         tipo=tipo,
         tamano=len(datos),
         sha256=hashlib.sha256(datos).hexdigest(),
-        nombre_original=sanear_nombre(nombre),
+        nombre_original=nombre,
+        analisis=analisis,
         recurso_tipo=recurso_tipo,
         subido_por_cuenta=actor.id if actor.tipo == "cuenta" else None,
         subido_por_admin=actor.id if actor.tipo == "administrador" else None,

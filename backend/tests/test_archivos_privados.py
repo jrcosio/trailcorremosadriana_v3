@@ -14,6 +14,7 @@ from app.services.auditoria import Actor
 from app.services.membresia import DatoInvalido
 from app.storage import AlmacenamientoNoDisponible, crear_almacenamiento
 from app.storage.local import AlmacenamientoLocal
+from tests.caminos import camino, montes
 from tests.conftest import (
     GPX,
     JPEG,
@@ -104,6 +105,40 @@ def test_ciclo_completo_en_los_dos_almacenamientos(base_con_admin, disco, bucket
     assert en_sesion(base_con_admin, lambda db: archivos_privados.borrar(db, almacen, archivo))
     assert almacen.leer(clave) is None
     assert consultar(base_con_admin, "SELECT count(*) FROM archivos_privados") == [(0,)]
+
+
+@pytest.mark.parametrize("donde", ["local", "s3"])
+def test_una_copia_no_comparte_nada_con_el_original(base_con_admin, disco, bucket, donde):  # noqa: F811
+    """021, R1: es de quien la pide, está suelta y sobrevive al original."""
+    from app.core.config import Settings
+
+    url = base_con_admin
+    olga, otra = organizador(url), organizador(url, "otra@example.test")
+    ajustes = _ajustes_s3(bucket) if donde == "s3" else {"media_dir": disco}
+    almacen = crear_almacenamiento(Settings(database_url=url, **ajustes))
+    original = _suelto(url, almacen, olga)
+
+    def copiar(db):
+        origen = archivos_privados.obtener(db, original)
+        copia = archivos_privados.copiar(db, almacen, origen, "ruta", Actor("cuenta", otra))
+        return copia and copia.id
+
+    copia = en_sesion(url, copiar)
+    filas = consultar(
+        url,
+        "SELECT id, clave, sha256, tamano, tipo, nombre_original, recurso_tipo, recurso_id, "
+        "subido_por_cuenta FROM archivos_privados ORDER BY id",
+    )
+    assert [f[0] for f in filas] == [original, copia]
+    assert filas[0][1] != filas[1][1] and filas[0][2:6] == filas[1][2:6]
+    assert filas[1][6:] == ("ruta", None, otra)
+    assert en_sesion(url, lambda db: archivos_privados.borrar(db, almacen, original))
+    assert almacen.leer(filas[1][1]) == GPX
+    # Si el objeto ya no está, no se crea nada.
+    almacen.borrar(filas[1][1])
+    original = copia
+    assert en_sesion(url, copiar) is None
+    assert consultar(url, "SELECT count(*) FROM archivos_privados") == [(1,)]
 
 
 @pytest.mark.parametrize(
@@ -243,6 +278,44 @@ def test_quien_puede_subir(base_con_admin, disco):
         entrar(c)
         assert subir_track(c, panel=True).status_code == 404
     assert len(_privados(disco)) == 1
+
+
+def test_el_track_de_una_ruta_se_analiza_al_subirlo(base_con_admin, disco):
+    """021, R4 y R5: solo con `para=ruta`; sin decirlo, la respuesta es la de siempre."""
+    organizador(base_con_admin)
+    datos = camino(12.4, montes(3, 210, 12.4))
+    with sesion(base_con_admin, ORG, media_dir=disco) as c:
+        normal, de_ruta = subir_track(c, datos), subir_track(c, datos, para="ruta")
+        assert subir_track(c, para="quedada").status_code == 201
+        assert subir_track(c, para="noticia").status_code == 400
+        corto = subir_track(c, para="ruta").json()
+    assert set(normal.json()) == {"id", "nombre", "tamano"}
+    analisis = de_ruta.json()["analisis"]
+    # El suavizado redondea las cimas: unos metros menos de los 630 (SC-005 admite un 10 %).
+    assert analisis["distancia_km"] == 12.4 and 600 <= analisis["desnivel_m"] <= 630
+    assert corto["analisis"] is None  # un solo punto: vale, pero no hay nada que proponer
+    guardados = consultar(
+        base_con_admin, "SELECT recurso_tipo, analisis FROM archivos_privados ORDER BY id"
+    )
+    assert guardados == [
+        ("quedada", None),
+        ("ruta", analisis),
+        ("quedada", None),
+        ("ruta", None),
+    ]
+
+
+def test_el_panel_tambien_sube_tracks_de_rutas(cliente_admin, base_con_admin):
+    r = subir_track(cliente_admin, camino(5), panel=True, para="ruta")
+    assert r.status_code == 201 and r.json()["analisis"]["distancia_km"] == 5.0
+
+
+def test_un_track_de_ruta_no_sirve_para_una_quedada(base_con_admin, disco):
+    organizador(base_con_admin)
+    with sesion(base_con_admin, ORG, media_dir=disco) as c:
+        archivo = subir_track(c, para="ruta").json()["id"]
+        r = escribir_cuenta(c, "POST", QUEDADAS, json=cuerpo(gpx_id=archivo))
+    assert (r.status_code, r.json()) == (400, {"error": archivos_privados.NO_ADJUNTABLE})
 
 
 # ── Descarga (FR-040, FR-042, FR-044; SC-004) ────────────────────────────────────────────────

@@ -2,16 +2,18 @@
  * Alta y ficha de una quedada en el panel (feature 020 · US10; FR-036 y FR-037): el formulario del
  * organizador, sus participantes, el track, la cancelación y la plaza que hay que liberar.
  */
-import { useState } from 'react';
-import { Ban, ChevronLeft, Download } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Ban, ChevronLeft } from 'lucide-react';
 import FormularioQuedada from '@/area/componentes/FormularioQuedada';
 import { textoConfirmadas, textoParticipante } from '@/area/componentes/InscritosQuedada';
-import { guardarArchivo, textoDesnivel, textoKm } from '@/area/lib/pasaporte';
-import { AUDIENCIAS, claseSituacionQuedada, datosDe, DIFICULTADES, fechaLarga, quedadaVacia, SITUACIONES_QUEDADA, textoPlazas, textoTamano, TEXTOS_QUEDADAS as T, type CuerpoQuedada, type ParticipanteQuedada, type Participantes as DatosParticipantes, type Track } from '@/area/lib/quedadas';
+import { textoDesnivel, textoKm } from '@/area/lib/pasaporte';
+import { AUDIENCIAS, claseSituacionQuedada, datosDe, DIFICULTADES, fechaLarga, quedadaVacia, SITUACIONES_QUEDADA, textoPlazas, TEXTOS_QUEDADAS as T, type CuerpoQuedada, type ParticipanteQuedada, type Participantes as DatosParticipantes } from '@/area/lib/quedadas';
 import { consulta, POR_PAGINA } from './lib/api';
 import { fechaHora } from './lib/formato';
-import { API_QUEDADAS, cancelarQuedada, crearQuedada, editarQuedada, liberarPlaza, pedirTrack, RUTA_QUEDADAS, rutaQuedada, subirTrack, textoOrganizador, type QuedadaPanel } from './lib/quedadas';
+import { API_QUEDADAS, cancelarQuedada, crearQuedada, editarQuedada, liberarPlaza, RUTA_QUEDADAS, rutaQuedada, subirTrack, textoOrganizador, type QuedadaPanel } from './lib/quedadas';
+import { rutaDeRuta, useRutasDelPanel } from './lib/rutas';
 import { AvisoGuardar, avisoSinGuardar, Cargando, ErrorCarga, Paginacion, useDatosPanel, type AvisoGuardado } from './comun';
+import DescargaTrack from './DescargaTrack';
 import DialogoMotivo from './DialogoMotivo';
 
 function Volver() {
@@ -38,6 +40,7 @@ export function trasLiberar(q: QuedadaPanel, nueva: QuedadaPanel): QuedadaPanel 
 }
 
 export function NuevaQuedada({ onSinSesion }: { onSinSesion: () => void }) {
+  const rutas = useRutasDelPanel(onSinSesion);
   async function guardar(cuerpo: CuerpoQuedada) {
     const r = await crearQuedada(cuerpo);
     // Sustituye al formulario en el historial: con «Atrás» no se vuelve a uno ya publicado.
@@ -51,7 +54,7 @@ export function NuevaQuedada({ onSinSesion }: { onSinSesion: () => void }) {
       <h2 className="area-admin-titulo-ficha">Organizar una quedada</h2>
       <div className="area-admin-quedada">
         <p className="area-admin-nota-lista">Se publica al guardarla y la gestiona la administración. Podrás corregirla hasta la hora de salida.</p>
-        <FormularioQuedada inicial={quedadaVacia()} nueva volver={RUTA_QUEDADAS} onGuardar={guardar} onSubir={(archivo) => subir(archivo, onSinSesion)} />
+        <FormularioQuedada inicial={quedadaVacia()} nueva volver={RUTA_QUEDADAS} onGuardar={guardar} onSubir={(archivo) => subir(archivo, onSinSesion)} rutas={rutas} />
       </div>
     </>
   );
@@ -59,7 +62,7 @@ export function NuevaQuedada({ onSinSesion }: { onSinSesion: () => void }) {
 
 /** Ya ha salido o está cancelada: se consulta, pero no se cambia (FR-027). */
 export function DatosQuedadaPanel({ q }: { q: QuedadaPanel }) {
-  const filas: [string, string][] = [
+  const filas: [string, ReactNode][] = [
     [T.salida, fechaLarga(q.inicio)],
     [T.limiteInscripcion, q.limite_inscripcion ? fechaLarga(q.limite_inscripcion) : 'Hasta la hora de salida'],
     [T.puntoEncuentro, q.punto_encuentro],
@@ -72,6 +75,14 @@ export function DatosQuedadaPanel({ q }: { q: QuedadaPanel }) {
     [T.descripcionCampo, q.descripcion],
     [T.recomendaciones, q.recomendaciones],
     [T.quienPuedeVerla, AUDIENCIAS[q.audiencia].titulo],
+    [
+      'Ruta de la biblioteca',
+      q.ruta && (
+        <a className="area-admin-enlace" href={rutaDeRuta(q.ruta.id)}>
+          {q.ruta.titulo}
+        </a>
+      ),
+    ],
   ];
   return (
     <section className="admin-card" aria-labelledby="quedada-datos">
@@ -87,36 +98,6 @@ export function DatosQuedadaPanel({ q }: { q: QuedadaPanel }) {
           ))}
       </dl>
     </section>
-  );
-}
-
-function DescargaTrack({ track, onSinSesion }: { track: Track; onSinSesion: () => void }) {
-  const [ocupado, setOcupado] = useState(false);
-  const [error, setError] = useState('');
-  async function descargar() {
-    if (ocupado) return;
-    setOcupado(true);
-    setError('');
-    const r = await pedirTrack(track.id);
-    setOcupado(false);
-    if (r.tipo === 'ok') guardarArchivo(r.datos, track.nombre);
-    else if (r.tipo === 'sin_sesion') onSinSesion();
-    else setError(r.tipo === 'no_disponible' ? T.trackNoDisponible : r.mensaje);
-  }
-  return (
-    <>
-      <button type="button" className="button secondary" onClick={descargar} aria-disabled={ocupado || undefined}>
-        <Download size={17} aria-hidden="true" /> {ocupado ? T.preparandoGpx : T.descargarGpx}
-      </button>
-      <p>
-        {track.nombre} · {textoTamano(track.tamano)}
-      </p>
-      {error && (
-        <p className="area-error-campo" role="alert">
-          {error}
-        </p>
-      )}
-    </>
   );
 }
 
@@ -249,6 +230,7 @@ export default function FichaQuedada({ id, onSinSesion }: { id: string; onSinSes
   const [fallo, setFallo] = useState('');
   const [aviso, setAviso] = useState<AvisoGuardado | null>(null);
   const [vez, setVez] = useState(0);
+  const rutas = useRutasDelPanel(onSinSesion);
 
   if (estado.tipo === 'carga') return <Cargando texto="Cargando la quedada…" />;
   if (estado.tipo === 'error')
@@ -302,6 +284,7 @@ export default function FichaQuedada({ id, onSinSesion }: { id: string; onSinSes
               volver={RUTA_QUEDADAS}
               onGuardar={guardar}
               onSubir={(archivo) => subir(archivo, onSinSesion)}
+              rutas={rutas}
               onRecargar={() => {
                 setVez((v) => v + 1);
                 void cargar();

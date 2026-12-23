@@ -111,6 +111,10 @@ class Quedada(Base):
     gpx_id: Mapped[int | None] = mapped_column(
         BigInteger, ForeignKey("archivos_privados.id", ondelete="SET NULL"), unique=True
     )
+    # De qué ruta de la biblioteca partió (feature 021). Sus datos y su track no dependen de ella.
+    ruta_id: Mapped[int | None] = mapped_column(
+        ForeignKey("rutas.id", ondelete="SET NULL"), index=True
+    )
     audiencia: Mapped[str] = mapped_column(String(10), nullable=False, server_default="socios")
     estado: Mapped[str] = mapped_column(String(10), nullable=False, server_default="publicada")
     motivo_cancelacion: Mapped[str | None] = mapped_column(String(500))

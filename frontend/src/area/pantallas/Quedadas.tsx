@@ -8,9 +8,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CalendarPlus, ChevronLeft, ChevronRight, Info } from 'lucide-react';
 import Estado from '../componentes/Estado';
 import { CabeceraArea, CuerpoArea } from '../componentes/Pagina';
+import PestanasEntrenamientos from '../componentes/PestanasEntrenamientos';
 import type { Resultado } from '../lib/api';
 import { textoDesnivel, textoKm } from '../lib/pasaporte';
-import { DIFICULTADES, fechaCorta, pedirAgenda, POR_PAGINA_QUEDADAS, RUTA_NUEVA, RUTA_PASADAS, RUTA_QUEDADAS, rutaQuedada, SITUACIONES_QUEDADA, textoPlazas, TEXTOS_QUEDADAS as T, type Agenda, type QuedadaAgenda } from '../lib/quedadas';
+import { DIFICULTADES, fechaCorta, pedirAgenda, POR_PAGINA_QUEDADAS, RUTA_NUEVA, RUTA_QUEDADAS, rutaQuedada, SITUACIONES_QUEDADA, textoPlazas, TEXTOS_QUEDADAS as T, type Agenda, type QuedadaAgenda } from '../lib/quedadas';
 import { RUTA_MEMBRESIA } from '../lib/renovacion';
 import { TEXTOS } from '../lib/textos';
 import { EstadoFallo } from './Pasaporte';
@@ -39,19 +40,6 @@ function FilaQuedada({ quedada: q }: { quedada: QuedadaAgenda }) {
   );
 }
 
-function Pestanas({ pasadas }: { pasadas: boolean }) {
-  return (
-    <nav className="area-pestanas" aria-label={T.verQuedadas}>
-      <a href={RUTA_QUEDADAS} aria-current={pasadas ? undefined : 'page'}>
-        {T.proximas}
-      </a>
-      <a href={RUTA_PASADAS} aria-current={pasadas ? 'page' : undefined}>
-        {T.pasadas}
-      </a>
-    </nav>
-  );
-}
-
 type PropsCuerpo = { resultado: Resultado<Agenda> | null; pasadas: boolean; enfocar?: boolean; onCambiar?: (desplazamiento: number) => void; onReintentar?: () => void };
 
 export function CuerpoAgenda({ resultado, pasadas, enfocar = false, onCambiar, onReintentar }: PropsCuerpo) {
@@ -77,7 +65,7 @@ export function CuerpoAgenda({ resultado, pasadas, enfocar = false, onCambiar, o
         </p>
       )}
       <div className="area-agenda-cabecera">
-        <Pestanas pasadas={pasadas} />
+        <PestanasEntrenamientos actual={pasadas ? 'pasadas' : 'proximas'} rutas={socio || organizador} />
         {organizador && (
           <a className="button" href={RUTA_NUEVA}>
             <CalendarPlus size={18} aria-hidden="true" /> {T.organizar}

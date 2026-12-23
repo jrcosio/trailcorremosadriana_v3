@@ -5,16 +5,18 @@
  * cancelación. Solo ofrece lo que la persona puede hacer, y dice por qué no puede lo demás. Si al
  * apuntarse la situación había cambiado, explica el motivo y muestra la actual (US8.5).
  */
-import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Ban, Download, Pencil } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { Ban, Pencil } from 'lucide-react';
+import BotonTrack from '../componentes/BotonTrack';
 import { AreaTexto } from '../componentes/Campo';
+import { Datos } from '../componentes/Datos';
 import Dialogo from '../componentes/Dialogo';
 import Estado from '../componentes/Estado';
 import { ListadoOperativo, NombresQuedada } from '../componentes/InscritosQuedada';
 import { CabeceraArea, CuerpoArea, ErrorFormulario } from '../componentes/Pagina';
 import { falloDeRespuesta, type FalloRespuesta } from '../componentes/SolicitudesVinculo';
 import type { Resultado } from '../lib/api';
-import { guardarArchivo, textoDesnivel, textoKm } from '../lib/pasaporte';
+import { textoDesnivel, textoKm } from '../lib/pasaporte';
 import {
   apuntarme,
   cancelarPlaza,
@@ -25,19 +27,18 @@ import {
   fechaLarga,
   LIMITES,
   pedirQuedada,
-  pedirTrack,
   RUTA_QUEDADAS,
   rutaEditar,
   rutaQuedada,
   SITUACIONES_QUEDADA,
   textoPlazas,
-  textoTamano,
   TEXTOS_QUEDADAS as T,
   type MiPlaza,
   type Quedada,
-  type Track,
+  type RutaDeQuedada,
 } from '../lib/quedadas';
 import { RUTA_MEMBRESIA } from '../lib/renovacion';
+import { rutaFicha, TEXTOS_RUTAS } from '../lib/rutas';
 import { TEXTOS } from '../lib/textos';
 import { EstadoFallo } from './Pasaporte';
 
@@ -49,21 +50,6 @@ export function QuedadaNoExiste() {
         {T.verTodas}
       </a>
     </Estado>
-  );
-}
-
-function Datos({ filas }: { filas: [string, ReactNode][] }) {
-  return (
-    <dl className="area-resultado-datos">
-      {filas
-        .filter(([, valor]) => valor !== '' && valor !== null)
-        .map(([rotulo, valor]) => (
-          <div key={rotulo} className="area-dato">
-            <dt>{rotulo}</dt>
-            <dd>{valor}</dd>
-          </div>
-        ))}
-    </dl>
   );
 }
 
@@ -84,42 +70,18 @@ function LaSalida({ quedada: q }: { quedada: Quedada }) {
   );
 }
 
-/** La descarga con su espera y su error al lado. */
-export function BotonTrack({ track, error: errorInicial = '', onSinSesion }: { track: Track; error?: string; onSinSesion?: () => void }) {
-  const [estado, setEstado] = useState<'reposo' | 'preparando' | 'hecho'>('reposo');
-  const [error, setError] = useState(errorInicial);
-
-  async function descargar() {
-    if (estado === 'preparando') return;
-    setEstado('preparando');
-    setError('');
-    const r = await pedirTrack(track.id);
-    if (r.tipo === 'ok') {
-      guardarArchivo(r.datos, track.nombre);
-      return setEstado('hecho');
-    }
-    if (r.tipo === 'sin_sesion') return onSinSesion?.();
-    setEstado('reposo');
-    setError(r.tipo === 'no_disponible' ? T.trackNoDisponible : falloDeRespuesta(r).mensaje);
-  }
-
+/** De qué ruta de la biblioteca partió (021, FR-028): retirada, solo lo sabe quien la organiza. */
+function SuRuta({ ruta }: { ruta: RutaDeQuedada }) {
+  if (!ruta.disponible)
+    return (
+      <>
+        {ruta.titulo} <small>{TEXTOS_RUTAS.retiradaDeLaBiblioteca}</small>
+      </>
+    );
   return (
-    <div className="area-descarga">
-      <button type="button" className="button secondary" onClick={descargar} aria-disabled={estado === 'preparando' || undefined}>
-        <Download size={16} aria-hidden="true" /> {estado === 'preparando' ? T.preparandoGpx : T.descargarGpx}
-      </button>
-      <small>
-        {track.nombre} · {textoTamano(track.tamano)}
-      </small>
-      <span className="area-oculto" role="status">
-        {estado === 'preparando' ? T.preparandoGpx : estado === 'hecho' ? T.gpxDescargado : ''}
-      </span>
-      {error && (
-        <p className="area-error-campo" role="alert">
-          {error}
-        </p>
-      )}
-    </div>
+    <a className="text-link area-ruta-enlace" href={rutaFicha(ruta.id)}>
+      {ruta.titulo}
+    </a>
   );
 }
 
@@ -135,6 +97,7 @@ function ElRecorrido({ quedada: q, onSinSesion }: { quedada: Quedada; onSinSesio
           [T.dificultad, DIFICULTADES[q.dificultad]],
           [T.ritmo, q.ritmo],
           [T.recomendaciones, q.recomendaciones && <span className="area-texto-libre">{q.recomendaciones}</span>],
+          [TEXTOS_RUTAS.ruta, q.ruta && <SuRuta ruta={q.ruta} />],
         ]}
       />
       {q.gpx && <BotonTrack track={q.gpx} onSinSesion={onSinSesion} />}
