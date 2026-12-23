@@ -125,16 +125,28 @@ if (modo === '--referencia') {
 
 const ref = JSON.parse(readFileSync(archivo, 'utf8'));
 const problemas = [];
+// El marco depende de cuántas fotos hay: una noticia sola lleva la tarjeta ancha del diseño aprobado
+// (`.news-card:only-child`). Si se publica o se retira algo tras la referencia, sus marcos no son
+// comparables: se avisa y se sigue comprobando que la foto está completa y con su relleno.
+const cuantas = (l, sel) => l.filter((x) => x.id.startsWith(`${sel}#`)).length;
+const distintas = new Map();
+let comparados = 0;
 for (const [clave, lista] of Object.entries(medidas)) {
   for (const f of lista) {
     if (f.ajuste !== 'contain' || !f.completa) problemas.push(`${clave} ${f.id}: recortada (${f.ajuste}, −${f.perdida}%)`);
     if (f.difiere && !f.relleno) problemas.push(`${clave} ${f.id}: sin relleno`);
+    const sel = f.id.slice(0, f.id.lastIndexOf('#'));
+    const [habia, hay] = [cuantas(ref.medidas[clave] ?? [], sel), cuantas(lista, sel)];
+    if (habia && habia !== hay) { distintas.set(`${clave.split('@')[0]} ${sel}`, `${habia} → ${hay}`); continue; }
     const antes = ref.medidas[clave]?.find((x) => x.id === f.id);
+    if (antes) comparados += 1;
     if (antes && ['x', 'y', 'w', 'h'].some((k) => Math.abs(antes.marco[k] - f.marco[k]) > 0.5)) problemas.push(`${clave} ${f.id}: el marco ha cambiado`);
   }
 }
-if (!problemas.length) ok(`${total} fotos completas a ${ANCHOS.join('/')} px${conPanel ? ' (con el panel y un álbum temporal)' : ''}; marcos idénticos a la referencia; relleno donde las proporciones difieren`);
+if (!problemas.length) ok(`${total} fotos completas a ${ANCHOS.join('/')} px${conPanel ? ' (con el panel y un álbum temporal)' : ''}; ${comparados} marcos idénticos a la referencia; relleno donde las proporciones difieren`);
 else fallo(`${problemas.length} problemas:\n  ${problemas.slice(0, 15).join('\n  ')}`);
+if (!comparados) fallo('ningún marco es comparable con la referencia: hay que tomar otra');
+for (const [donde, cambio] of distintas) console.log(`INFO  ${donde}: el contenido ha cambiado desde la referencia (${cambio} fotos); sus marcos no se comparan`);
 // El visor y la vista previa solo se miden con el panel (credenciales).
 const igualesOtros = JSON.stringify(otros.logos) === JSON.stringify(ref.otros.logos) && (!conPanel || (otros.visor === ref.otros.visor && otros.vistaPrevia === ref.otros.vistaPrevia));
 if (igualesOtros && otros.sinCarga === 'rgb(23, 46, 40)') ok(`logotipos${conPanel ? ', visor y vista previa' : ''} sin cambios; una foto que no carga deja el marco en #172e28`);
