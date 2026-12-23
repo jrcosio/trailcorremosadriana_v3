@@ -4,14 +4,15 @@
 
 ## Punto de continuidad
 
-- **Estado**: features 001–011 y 013–021 terminadas y fusionadas en `main`. La 013 y la 014 se
-  fusionaron el 2026-12-21; de la 015 a la 020, el 2026-12-22; la 021, el 2026-12-23. Repositorio publicado en `origin`
+- **Estado**: features 001–011 y 013–022 terminadas y fusionadas en `main`. La 013 y la 014 se
+  fusionaron el 2026-12-21; de la 015 a la 020, el 2026-12-22; la 021 y la 022, el 2026-12-23. Repositorio publicado en `origin`
   (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
   `016-renovacion-automatica`, `017-avisos-vencimiento`, `018-ventajas-colaboradores` y `019-pasaporte`, el 2026-12-22;
   `main`, `020-quedadas`, `016-avisos-simultaneos`, `012-fallos-anotados` y `021-rutas`, el 2026-12-23.
-- **Feature activa**: **022-articulos-exclusivos** 🔄 (rama `022-articulos-exclusivos`): campañas de artículos para socios,
-  pedidos y entrega. Ciclo SDD:
+- **Feature activa**: ninguna. La siguiente es la **023-asociacion**, cuando el propietario la pida.
+- **022-articulos-exclusivos ✅** (rama `022-articulos-exclusivos`, fusionada en `main` con `--no-ff` el 2026-12-23, en
+  local y sin subir): campañas de artículos para socios, pedidos y entrega. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`acd3868`). Línea base, la de `main` del 2026-12-23: pytest 2696, vitest 1685
     y ruff (300 archivos). Referencias previas en `frontend/capturas/`: `antes-022` (44), `antes-022-area` (96),
     `logo-antes-022.json` y `panel-antes-022.json`; axe del panel, 0 en 129 vistas.
@@ -19,13 +20,30 @@
     anula solo los gratuitos, en plazo (P39); correo cuando se puede recoger (P40); una devolución total anula el pedido no
     entregado (P41); una unidad de cada artículo por socio (P42).
   - `plan` ✅ (R1–R23, migración `0020_articulos`), `checklist` ✅ (seguridad y privacidad, 22/22; pagos, 21/21; seis huecos
-    corregidos en la spec), `tasks` ✅ (40) y `analyze` ✅. Comprobado en Stripe en modo de pruebas que el precio puede ir en
-    línea con la clave restringida actual, desde 0,50 €.
-  - `implement` 🔄:
-    - Base ✅ (T005–T007): tablas de campañas, artículos y pedidos, y pagos preparados para los artículos.
-    - Servidor de US1–US10 ✅ (T008–T030, salvo las pantallas): campañas, catálogo, pedidos gratuitos y de pago, cierre con
-      sus unidades y su fichero, entrega, devoluciones, baja y API del panel. Pytest completo: 2942 correctas.
-    - Pantallas del área y del panel 🔄.
+    corregidos en la spec), `tasks` ✅ (40) y `analyze` ✅.
+  - `implement` ✅:
+    - La administración prepara una campaña con sus artículos, gratuitos o de pago, su plazo y su entrega, y la publica.
+    - El socio pide una unidad de cada artículo desde el móvil. Los de pago se cobran en Stripe y solo el servidor
+      confirma el pedido, con el cobro verificado.
+    - Al terminar el plazo, la campaña se cierra con las unidades exactas de cada variante y su fichero para el proveedor.
+    - El panel lleva la preparación, el aviso de recogida, la entrega, las devoluciones y las incidencias.
+    - `verificar-area-articulos.mjs` ✅: 19 comprobaciones sin fallos, axe 0 en 164 vistas y datos y disco como estaban;
+      con `--stripe`, 6 sin fallos en el modo de pruebas (compra, devolución parcial y total, y cierre con la página de pago
+      abierta). SC-001 y SC-002: 1 s. SC-008 (20 campañas, 100 artículos y 5.000 pedidos): 55 ms como máximo.
+  - Regresión ✅ (T035): la web pública, idéntica en las 44 capturas; en las 96 del área y del panel, solo lo previsto
+    (la tarjeta «Artículos exclusivos», «Campañas», «Pedidos», su bloque del Resumen, los dos correos nuevos y los
+    enlaces a los pedidos), además del QR, los números y las horas de cada carga. Al mirarlas se corrigió un defecto que
+    venía de antes: en las fichas de cuenta, socio y pago, y en las tablas de auditoría e incidencias, los enlaces
+    parecían texto corriente.
+  - Revisión del código ✅ (T037): 1 hallazgo, corregido con su prueba. Un pedido admitido de nuevo tras una devolución
+    fallida conservaba la fecha del aviso de recogida anterior.
+  - `converge` ✅ (T038): 22 operaciones del contrato y 47 requisitos, con código y prueba. Una tarea nueva, resuelta: la
+    prueba de que un cobro confirma el pedido aunque la cuota caduque entre medias (T041).
+  - **Cierre ✅** (T040): `verificacion022` retirada con sus sesiones; la base local queda como antes, con la migración
+    `0020_articulos` aplicada y sin campañas.
+  - Pruebas finales: pytest 2943, vitest 1883, ruff (320 archivos), typecheck y build. Detalle en «Pruebas ejecutadas».
+  - No hay campañas: las crea la administración (`docs/operacion.md` §24). Los artículos de pago necesitan los pagos
+    encendidos.
 - **021-rutas ✅** (rama `021-rutas`, fusionada en `main` con `--no-ff` y subida a `origin` el 2026-12-23): biblioteca
   de rutas para los socios y para crear quedadas. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`ecde774`). Línea base, la de `main` del 2026-12-23: pytest 2462, vitest
@@ -1515,7 +1533,7 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Continuar la **022-articulos-exclusivos** por la primera tarea sin marcar de su `tasks.md`, con el ciclo del §3
+  1. Empezar la **023-asociacion** cuando el propietario la pida, con el ciclo del §3
      de `docs/socios/ROADMAP.md`. Lo que necesita de la asociación figura en ese roadmap, §5.
      Antes de encender los pagos en producción, la asociación ha de aprobar:
      - la cuota real de cada modalidad;
@@ -1533,10 +1551,10 @@
 
 | Estado | Features |
 |---|---|
-| Terminadas | 0, 001–011 y 013–021 |
-| En curso | 022-articulos-exclusivos (Área Peñasagra: campañas, pedidos y entrega) |
+| Terminadas | 0, 001–011 y 013–022 |
+| Siguiente | 023-asociacion (Área Peñasagra: boletín, documentos y transparencia) |
 | En pausa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
-| Pendientes | 023–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
+| Pendientes | 024–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
 
 ## Decisiones tomadas
 
@@ -1867,6 +1885,12 @@
 | 2026-12-23 | 021 | Capturas antes y después: 44 públicas y 80 del área y del panel | Públicas, idénticas. En el área y el panel, solo la pestaña y la entrada «Rutas», el bloque de ruta de la quedada y el texto de «Organizadores», además del QR y las horas de cada carga |
 | 2026-12-23 | 012 | `verificar-titulo`, `-podio` y `-fotos`, contra sus referencias de la 012 | Título y podio, sin fallos. Fotos daba 10 falsos fallos por una noticia despublicada tras la referencia; corregido el guion: 165 fotos completas y 155 marcos idénticos |
 | 2026-12-23 | 021 | Suite completa (T037): pytest, ruff, vitest, typecheck y build | pytest **2696 passed**; vitest 1685; ruff (300 archivos); typecheck y build correctos |
+| 2026-12-23 | 022 | Navegador (T033): `verificar-area-articulos.mjs`, repetido tras la revisión del código | 19 OK, 0 fallos en 74 s; axe 0 y sin desbordamiento en 164 vistas; SC-001 0,9 s y SC-002 0,8 s; datos y disco como estaban |
+| 2026-12-23 | 022 | Stripe en modo de pruebas: `verificar-area-articulos.mjs --stripe` | 6 OK, 0 fallos en 32 s: compra, devolución parcial y total, y cierre con la página de pago abierta. Sin ningún cargo real |
+| 2026-12-23 | 022 | SC-008: 20 campañas, 100 artículos y 5.000 pedidos, contra PostgreSQL | Catálogo 33 ms, «Mis pedidos» 7, listado del panel 48, resumen 55 y cierre de 250 pedidos 13, como máximo |
+| 2026-12-23 | 022 | Regresión (T035): `verificar-rutas`, `-accesibilidad`, `-panel --comparar`, `-panel-aa`, `-logo --comparar`, `-subida`, `-acceso`, `-titulo`, `-fotos`, `-podio` y los diez `-area-*` anteriores | 0 fallos en todas: rutas 155 OK, accesibilidad 3, panel-aa 0 en 138 vistas, subida 3, acceso 7, cuentas 57, pagos 53, membresía 51, renovación 25, pasaporte 17, quedadas 16, rutas del área 11, ventajas 10, avisos 8, worker 5, título 5, fotos 2 y podio 1 |
+| 2026-12-23 | 022 | Capturas antes y después: 44 públicas y 96 del área y del panel | La web pública, idéntica en las 44 capturas; en las 96 del área y del panel, solo lo previsto (la tarjeta «Artículos exclusivos», «Campañas», «Pedidos», su bloque del Resumen, los dos correos nuevos y los enlaces a los pedidos), además del QR, los números y las horas de cada carga. |
+| 2026-12-23 | 022 | Suite completa (T039): pytest, ruff, vitest, typecheck y build | pytest **2943 passed**; vitest 1883; ruff (320 archivos); typecheck y build correctos |
 
 ## Bloqueos
 
