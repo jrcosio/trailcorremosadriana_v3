@@ -2,7 +2,7 @@
  * Quedadas y organizadores en el panel (feature 020 · US1 y US10; contracts/quedadas.openapi.yaml):
  * tipos, filtros de la dirección y textos. El formulario y los formatos son los del área.
  */
-import { cuerpoArchivo, descargarTrack, type CuerpoQuedada, type QuedadaBase, type QuedadaDetalle, type Track } from '@/area/lib/quedadas';
+import { cuerpoArchivo, descargarArchivo, type CuerpoQuedada, type QuedadaBase, type QuedadaDetalle, type Track } from '@/area/lib/quedadas';
 import { consulta, enviarPanel, pedirPanel, type EstadoCuenta, type Resultado } from './api';
 
 export const RUTA_QUEDADAS = '/admin/area-penasagra/quedadas';
@@ -125,5 +125,5 @@ export function subirTrack(archivo: File): Promise<Resultado<Track>> {
 }
 
 export function pedirTrack(id: number): Promise<Resultado<Blob>> {
-  return descargarTrack(`${API_ARCHIVOS}/${id}`);
+  return descargarArchivo(`${API_ARCHIVOS}/${id}`);
 }

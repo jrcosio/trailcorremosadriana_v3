@@ -122,7 +122,9 @@ Estados (texto en minúsculas, con `CHECK` en la tabla):
 | Modalidad de un artículo (022) | `gratis`, `de_pago` |
 | Pedido, estado económico | `pendiente_pago`, `confirmado`, `expirado`, `cancelado` |
 | Pedido, estado logístico | `reservado`, `en_produccion`, `disponible`, `entregado` |
-| Publicación | `borrador`, `publicada`, `retirada` |
+| Publicación (023) | `borrador`, `publicada`, `retirada` (se puede corregir y volver a publicar) |
+| Tipo de publicación (023) | `boletin`, `documento`, `resumen_economico` |
+| Categoría de un documento (023) | `estatutos`, `acta`, `convocatoria`, `memoria`, `otro` |
 | Audiencia | `socios` (por defecto), `cuentas` |
 
 Textos visibles: el estado se muestra **en palabras** («Activa», «Caducada», «Pendiente de
@@ -242,7 +244,8 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
   (`0011_area_cuentas` tras la 013; `0012_membresia` tras la 014; `0013_pagos` tras la 015;
   `0014_suscripciones` tras la 016; `0015_avisos` tras la 017; `0016_ventajas` tras la 018;
   `0017_pasaporte` tras la 019; `0018_quedadas` tras la 020; `0019_rutas` tras la 021;
-  `0020_articulos` tras la 022), con `downgrade` completo y nombres con `op.f(...)`. Solo aditivas:
+  `0020_articulos` tras la 022; `0021_asociacion` tras la 023), con `downgrade` completo y nombres con
+  `op.f(...)`. Solo aditivas:
   ninguna migración del área modifica ni borra datos de las tablas existentes. Se prueban sobre
   una base **poblada**.
 - No se borra historial: perfil, resultados vinculados, pagos, anualidades, pedidos y auditoría
@@ -257,7 +260,8 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
   quedadas y las rutas: cuenta → quedada → ruta → inscripción o archivo (020 y 021); la cuenta, con
   `FOR KEY SHARE`, para que dos personas que coinciden en la misma quedada no se esperen entre sí. En
   los artículos: cuenta → suscripción → pago → campaña → pedido (022); la campaña, con `FOR SHARE` al
-  pedir o cambiar un pedido y con `FOR UPDATE` al editarla o cerrarla.
+  pedir o cambiar un pedido y con `FOR UPDATE` al editarla o cerrarla. En lo que publica la asociación:
+  publicación → archivo (023).
 - Los `id` de `resultados` **cambian en cada importación**. Nada los guarda como referencia
   estable: quien apunte a una fila pasa por `services/vinculos.py`, que la suelta en la misma
   transacción que la sustituye (019).
@@ -285,7 +289,9 @@ Cada uno lo crea una feature y los demás lo **reutilizan**; nadie crea un segun
 | Proceso periódico | 017 | Órdenes por lotes en `app.cli` (`procesar-avisos`, `conciliar-pagos`) lanzadas por `cron` en el host. Las instala `infra/scripts/tareas.sh`, que llama `deploy.sh`. `services/lotes.py` da el bloqueo entre ejecuciones (*advisory lock*), el registro en `procesos` y la salud del resumen; una orden nueva lo reutiliza y añade allí su línea. |
 | Ventajas | 018 | `services/ventajas.py`: `estado_sql(ahora)` es la única regla que decide si una ventaja se ve. La usan los listados, los recuentos, la vista previa y `directorio(db, cuenta_id, ahora)`, lo único que sale hacia un socio. `fichas_colaborador` se apoya en `entidades` sin copiar nada, así que un colaborador con ficha no se borra. Nada de esto sale por la API pública. |
 | Pasaporte | 019 | `services/vinculos.py`: solicitudes, decisiones y vinculaciones. Solo una decisión humana crea o confirma una, e `invalidar` las deja en revisión desde `services/clasificaciones.py` cuando se sustituye, se borra o se cambia de prueba una clasificación; quien añada otra forma de tocar sus filas la llama. `services/pasaporte.py`: `acceso(db, cuenta_id, ahora)` (el ajuste `pasaporte_acceso`), `historial` y `para_diploma`. `services/diploma.py` dibuja el PDF con ReportLab, sin guardarlo. |
-| Archivos privados | 020 | `services/archivos_privados.py` sobre la tabla `archivos_privados` y el prefijo `privado/` del almacenamiento: `subir`, `adjuntar` (en la transacción del recurso padre), `soltar`, `borrar_sustituido` (tras el commit) y `huerfanos` (orden `limpiar-privados`). `GET /api/area/archivos/{id}` **revalida el permiso del recurso padre** en cada descarga y responde `Cache-Control: private, no-store`; lo que no se puede ver es un 404. Nunca pasan por `/media` ni por `archivos`. Un recurso nuevo añade su entrada en `ADMITIDOS`, con los tipos que acepta, y su regla de permiso en `api/area_archivos.py`. Lo que se calcule al subirlo se declara en `ANALISIS`; `copiar` crea otro archivo, suelto y de quien lo pide (021). Los reutilizan 021 y 023. |
+| Archivos privados | 020 | `services/archivos_privados.py` sobre la tabla `archivos_privados` y el prefijo `privado/` del almacenamiento: `subir`, `adjuntar` (en la transacción del recurso padre), `soltar`, `borrar_sustituido` (tras el commit) y `huerfanos` (orden `limpiar-privados`). `GET /api/area/archivos/{id}` **revalida el permiso del recurso padre** en cada descarga y responde `Cache-Control: private, no-store`; lo que no se puede ver es un 404. Nunca pasan por `/media` ni por `archivos`. Un recurso nuevo añade su entrada en `ADMITIDOS`, con los tipos que acepta, y su regla de permiso en `api/area_archivos.py`. Lo que se calcule al subirlo se declara en `ANALISIS`; `copiar` crea otro archivo, suelto y de quien lo pide (021). `adjuntar` recibe el tipo de contenido que espera el hueco: un PDF no vale como foto (023). Los reutilizan 021 y 023. |
+| Fotos privadas | 023 | `services/fotos.py:preparar(datos)`: endereza, reduce a 1600 px y codifica de nuevo en JPEG, sin ningún dato de la original (ni ubicación, ni fecha, ni comentario). `archivos_privados.subir(..., para="foto")` guarda esa versión, sin nombre y con sus medidas. Rechaza lo que pasa de 50 megapíxeles. |
+| Publicaciones | 023 | `services/publicaciones.py`: `visible_sql(es_socio)` es la única regla de quién ve una publicación; la usan la sección, los ejercicios que se ofrecen, el detalle y la descarga. `lo_que_falta` dice qué impide publicarla y también se aplica al corregir una publicada. Un índice único impide dos resúmenes publicados del mismo ejercicio. Nada de esto sale por la API pública. |
 | Quedadas | 020 | `services/quedadas.py`: `visible_sql(quien)` es la única regla de quién ve una quedada, `situacion_de` la única que decide su situación, y `apuntar`, la única que da una plaza, con la fila de la quedada bloqueada. El recuento nunca se guarda: se cuenta. |
 | Biblioteca de rutas | 021 | `services/rutas.py`: `Quien.ve_biblioteca` (socio vigente u organizador) decide quién la consulta y `_visible_sql`, qué rutas existen para cada persona. Una quedada solo guarda el enlace (`ruta_id`): los datos los copia el formulario y el track, `copiar_track`, en un archivo nuevo. `services/analisis_gpx.py` calcula distancia, desnivel y perfil al subir el track. |
 | Campañas | 022 | `services/campanas.py`: `ofrecido_sql(ahora)` es la única regla de qué se puede pedir (catálogo, ficha y petición). `cerrar` termina antes en Stripe los pagos a medias y fija el corte (`pedidos.en_corte`), que ya no cambia: lo posterior sale como ajuste en `unidades` y en el fichero. `bloquear(db, id, compartida=True)` impide cerrar la campaña mientras cambia un pedido suyo. |

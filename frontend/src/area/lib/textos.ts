@@ -276,7 +276,7 @@ export const DESTINOS: readonly Destino[] = [
   { titulo: 'Artículos exclusivos', descripcion: 'Artículos de la asociación para sus socios.', href: '/area-penasagra/articulos-exclusivos' },
   { titulo: 'Pasaporte', descripcion: 'Tu historial en el Trail Peñasagra y tus diplomas.' },
   { titulo: 'Quedadas', descripcion: 'Entrenamientos y actividades de la asociación.', href: '/area-penasagra/entrenamientos' },
-  { titulo: 'Asociación', descripcion: 'Impacto, boletín y documentación de la asociación.' },
+  { titulo: 'Asociación', descripcion: 'Impacto, boletín y documentación de la asociación.', href: '/area-penasagra/asociacion' },
 ];
 
 /** Con el Pasaporte abierto (feature 019, R18), su destino es un enlace. */

@@ -206,9 +206,9 @@ describe('Los cinco destinos (FR-028)', () => {
     expect(titulos).toEqual(['Mi perfil y carnet', 'Artículos exclusivos', 'Pasaporte', 'Quedadas', 'Asociación']);
   });
 
-  it('enlazan «Mi perfil y carnet», «Artículos exclusivos» (feature 022) y «Quedadas» (feature 020); los demás dicen «Disponible próximamente»', () => {
-    expect([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(['/area-penasagra/perfil', '/area-penasagra/articulos-exclusivos', '/area-penasagra/entrenamientos']);
-    expect(html.match(/Disponible próximamente/g)).toHaveLength(2);
+  it('enlazan «Mi perfil y carnet», «Artículos exclusivos» (feature 022) «Quedadas» (feature 020) y «Asociación» (feature 023); el Pasaporte dice «Disponible próximamente»', () => {
+    expect([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(['/area-penasagra/perfil', '/area-penasagra/articulos-exclusivos', '/area-penasagra/entrenamientos', '/area-penasagra/asociacion']);
+    expect(html.match(/Disponible próximamente/g)).toHaveLength(1);
   });
 });
 

@@ -128,6 +128,12 @@ const ACCIONES: Record<string, string> = {
   'pedido.expirado': 'Pedido caducado sin pagar',
   'pedido.estado': 'Cambio de estado del pedido',
   'pedido.admitido': 'Pedido admitido',
+  // Feature 023 (FR-020).
+  'publicacion.creada': 'Publicación creada',
+  'publicacion.editada': 'Publicación modificada',
+  'publicacion.publicada': 'Publicada en Asociación',
+  'publicacion.retirada': 'Publicación retirada',
+  'publicacion.borrada': 'Publicación borrada',
 };
 
 /** Nombre legible de una acción auditada; si no se conoce, su código. */

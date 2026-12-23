@@ -1,0 +1,241 @@
+openapi: 3.1.0
+info:
+  title: Área Peñasagra · Boletín, documentos y transparencia (feature 023)
+  version: 1.0.0
+  description: >
+    Corredor: `/api/area/...`, con cuenta y correo verificado. Panel: `/api/admin/area/...`, lecturas con `requiere_admin` y
+    escrituras con `requiere_escritura` (Origin → sesión → CSRF). Con el área apagada, 404. Una sesión no abre las rutas de la
+    otra (401). Errores `{"error": "…"}`; validación con 400. Lo que una persona no puede ver responde 404, como si no
+    existiera. `GET /api/content`, `/media/...` y `/api/upload` no cambian.
+paths:
+  /api/area/asociacion:
+    get:
+      summary: Sección de un ejercicio (FR-003, FR-022 a FR-025)
+      parameters:
+        - {name: ejercicio, in: query, schema: {type: integer, minimum: 2000, maximum: 2100}, description: 'Si no está entre los ofrecidos, se usa el de por defecto'}
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Seccion'}}}}
+        '403': {description: Correo sin verificar}
+  /api/area/asociacion/publicaciones:
+    get:
+      summary: Más entradas del boletín o más documentos (FR-023)
+      parameters:
+        - {name: tipo, in: query, required: true, schema: {type: string, enum: [boletin, documento]}}
+        - {name: ejercicio, in: query, required: true, schema: {type: integer, minimum: 2000, maximum: 2100}}
+        - {$ref: '#/components/parameters/limite'}
+        - {$ref: '#/components/parameters/desplazamiento'}
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Pagina'}}}}
+  /api/area/asociacion/{id}:
+    get:
+      summary: Detalle (FR-027)
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Publicacion'}}}}
+        '404': {description: 'No existe, no está publicada o no es para esta persona'}
+  /api/area/archivos/{id}:
+    get:
+      summary: Existente (020). Para el PDF o la foto de una publicación, revalida FR-003 en cada petición (FR-030)
+      responses:
+        '200': {content: {application/pdf: {}, image/jpeg: {}}}
+        '404': {description: 'No existe, está suelto o su publicación no es visible para esta persona'}
+  /api/admin/area/archivos:
+    post:
+      summary: Existente (020). `para` admite además `publicacion` (PDF) y `foto` (JPG, PNG o WebP, que se rehace)
+      parameters:
+        - {name: para, in: query, schema: {type: string, enum: [quedada, ruta, publicacion, foto], default: quedada}}
+      responses:
+        '201': {content: {application/json: {schema: {$ref: '#/components/schemas/Archivo'}}}}
+        '400': {description: 'No es un PDF, o la foto no se puede leer o es demasiado grande'}
+        '413': {description: Más de 10 MB}
+  /api/admin/area/publicaciones:
+    get:
+      summary: Listado (FR-032)
+      parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 100}}
+        - {name: tipo, in: query, schema: {$ref: '#/components/schemas/Tipo'}}
+        - {name: estado, in: query, schema: {$ref: '#/components/schemas/Estado'}}
+        - {name: ejercicio, in: query, schema: {type: integer, minimum: 2000, maximum: 2100}}
+        - {$ref: '#/components/parameters/limite'}
+        - {$ref: '#/components/parameters/desplazamiento'}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [publicaciones, total, ejercicios]
+                properties:
+                  publicaciones: {type: array, items: {$ref: '#/components/schemas/FilaPanel'}}
+                  total: {type: integer}
+                  ejercicios: {type: array, items: {type: integer}, description: Los que tiene alguna publicación}
+    post:
+      summary: Crear en borrador (FR-010, FR-011)
+      requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/Nueva'}}}}
+      responses:
+        '201': {content: {application/json: {schema: {$ref: '#/components/schemas/FichaPanel'}}}}
+        '400': {description: Un campo no válido, con su nombre}
+  /api/admin/area/publicaciones/{id}:
+    get:
+      summary: Ficha
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/FichaPanel'}}}}
+        '404': {description: No existe}
+    patch:
+      summary: Editar; solo los campos que cambian, y `version` (FR-015, FR-016, FR-020)
+      requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/Edicion'}}}}
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/FichaPanel'}}}}
+        '400': {description: 'Un campo no válido, una publicada que quedaría incompleta o falta `confirma_audiencia`'}
+        '409': {description: 'Versión anticuada, u otro resumen publicado de ese ejercicio'}
+    delete:
+      summary: Borrar un borrador o una retirada, con sus archivos (FR-019)
+      parameters: [{name: version, in: query, required: true, schema: {type: integer}}]
+      responses:
+        '204': {description: Borrada}
+        '409': {description: Versión anticuada o publicada}
+  /api/admin/area/publicaciones/{id}/vista-previa:
+    get:
+      summary: Lo mismo que recibe su audiencia, en cualquier estado (FR-013)
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Publicacion'}}}}
+  /api/admin/area/publicaciones/{id}/publicar:
+    post:
+      summary: Publicar o volver a publicar (FR-012, FR-014, FR-016, FR-029)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version: {type: integer}
+                confirma_audiencia: {type: boolean, default: false}
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/FichaPanel'}}}}
+        '400': {description: Es para todas las cuentas y no se ha confirmado}
+        '409': {description: 'Versión anticuada, ya publicada, falta algo (dice qué) u otro resumen publicado de ese ejercicio'}
+  /api/admin/area/publicaciones/{id}/retirar:
+    post:
+      summary: Retirar (FR-017)
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, required: [version, motivo], properties: {version: {type: integer}, motivo: {type: string, minLength: 3, maxLength: 500}}}
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/FichaPanel'}}}}
+        '409': {description: Versión anticuada o no publicada}
+components:
+  parameters:
+    limite: {name: limite, in: query, schema: {type: integer, minimum: 1, maximum: 100}}
+    desplazamiento: {name: desplazamiento, in: query, schema: {type: integer, minimum: 0, default: 0}}
+  schemas:
+    Tipo: {type: string, enum: [boletin, documento, resumen_economico]}
+    Categoria: {type: [string, 'null'], enum: [estatutos, acta, convocatoria, memoria, otro, null]}
+    Estado: {type: string, enum: [borrador, publicada, retirada]}
+    Audiencia: {type: string, enum: [socios, cuentas]}
+    Archivo:
+      type: object
+      required: [id, nombre, tamano]
+      properties: {id: {type: integer}, nombre: {type: string}, tamano: {type: integer}}
+    Foto:
+      type: object
+      required: [id, alt, ancho, alto]
+      properties: {id: {type: integer}, alt: {type: string}, ancho: {type: integer}, alto: {type: integer}}
+    Partida:
+      type: object
+      required: [concepto, importe_centimos]
+      properties: {concepto: {type: string}, importe_centimos: {type: integer}}
+    Fila:
+      type: object
+      description: Lo que recibe un corredor en un listado
+      required: [id, tipo, categoria, titulo, fecha, ejercicio, extracto, tiene_texto, archivo]
+      properties:
+        id: {type: integer}
+        tipo: {$ref: '#/components/schemas/Tipo'}
+        categoria: {$ref: '#/components/schemas/Categoria'}
+        titulo: {type: string}
+        fecha: {type: string, format: date}
+        ejercicio: {type: [integer, 'null']}
+        extracto: {type: string}
+        tiene_texto: {type: boolean}
+        archivo: {oneOf: [{$ref: '#/components/schemas/Archivo'}, {type: 'null'}]}
+    Publicacion:
+      description: El detalle. Sin autor, estado, audiencia ni versión (FR-027)
+      allOf:
+        - {$ref: '#/components/schemas/Fila'}
+        - type: object
+          required: [cuerpo, foto, partidas, total_centimos]
+          properties:
+            cuerpo: {type: string}
+            foto: {oneOf: [{$ref: '#/components/schemas/Foto'}, {type: 'null'}]}
+            partidas: {type: array, items: {$ref: '#/components/schemas/Partida'}}
+            total_centimos: {type: integer}
+    Pagina:
+      type: object
+      required: [elementos, total]
+      properties: {elementos: {type: array, items: {$ref: '#/components/schemas/Fila'}}, total: {type: integer}}
+    Seccion:
+      type: object
+      required: [es_socio, ejercicios, ejercicio, resumen, boletin, documentos]
+      properties:
+        es_socio: {type: boolean}
+        ejercicios: {type: array, items: {type: integer}}
+        ejercicio: {type: integer}
+        resumen: {oneOf: [{$ref: '#/components/schemas/Publicacion'}, {type: 'null'}]}
+        boletin: {$ref: '#/components/schemas/Pagina'}
+        documentos: {$ref: '#/components/schemas/Pagina'}
+    FilaPanel:
+      type: object
+      required: [id, tipo, categoria, titulo, fecha, ejercicio, audiencia, estado]
+      properties:
+        id: {type: integer}
+        tipo: {$ref: '#/components/schemas/Tipo'}
+        categoria: {$ref: '#/components/schemas/Categoria'}
+        titulo: {type: string}
+        fecha: {type: string, format: date}
+        ejercicio: {type: [integer, 'null']}
+        audiencia: {$ref: '#/components/schemas/Audiencia'}
+        estado: {$ref: '#/components/schemas/Estado'}
+    FichaPanel:
+      allOf:
+        - {$ref: '#/components/schemas/FilaPanel'}
+        - type: object
+          required: [extracto, cuerpo, foto, archivo, partidas, total_centimos, falta, publicada_en, retirada_en, motivo_retirada, autor, version, creado_en, actualizado_en]
+          properties:
+            extracto: {type: string}
+            cuerpo: {type: string}
+            foto: {oneOf: [{$ref: '#/components/schemas/Foto'}, {type: 'null'}]}
+            archivo: {oneOf: [{$ref: '#/components/schemas/Archivo'}, {type: 'null'}]}
+            partidas: {type: array, items: {$ref: '#/components/schemas/Partida'}}
+            total_centimos: {type: integer}
+            falta: {type: array, items: {type: string}, description: Lo que impide publicarla}
+            publicada_en: {type: [string, 'null'], format: date-time}
+            retirada_en: {type: [string, 'null'], format: date-time}
+            motivo_retirada: {type: [string, 'null']}
+            autor: {type: [string, 'null'], description: Nulo si ese administrador ya no existe}
+            version: {type: integer}
+            creado_en: {type: string, format: date-time}
+            actualizado_en: {type: string, format: date-time}
+    Campos:
+      type: object
+      properties:
+        titulo: {type: string, minLength: 3, maxLength: 200}
+        fecha: {type: string, format: date}
+        ejercicio: {type: [integer, 'null'], minimum: 2000, maximum: 2100}
+        categoria: {$ref: '#/components/schemas/Categoria'}
+        extracto: {type: string, maxLength: 500}
+        cuerpo: {type: string, maxLength: 50000}
+        audiencia: {$ref: '#/components/schemas/Audiencia'}
+        adjunto_id: {type: [integer, 'null']}
+        foto_id: {type: [integer, 'null']}
+        foto_alt: {type: string, maxLength: 200}
+        partidas: {type: array, maxItems: 30, items: {$ref: '#/components/schemas/Partida'}}
+    Nueva:
+      description: Sin `fecha`, la de hoy; sin `audiencia`, `socios`
+      allOf:
+        - {$ref: '#/components/schemas/Campos'}
+        - {type: object, required: [tipo, titulo], properties: {tipo: {$ref: '#/components/schemas/Tipo'}}}
+    Edicion:
+      allOf:
+        - {$ref: '#/components/schemas/Campos'}
+        - {type: object, required: [version], properties: {version: {type: integer}, confirma_audiencia: {type: boolean, default: false}}}

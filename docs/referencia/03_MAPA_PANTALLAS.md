@@ -96,11 +96,13 @@ las excluye.
 | Ficha de un artículo: foto, precio, plazo, recogida, condiciones y «Solicitar gratis» o «Reservar y pagar» | `/area-penasagra/articulos-exclusivos/:id` | 022 US3, US4 y US5 (decisión P42) |
 | Mis pedidos: el progreso, la recogida, el recibo, continuar o anular un pago y anular un regalo | `/area-penasagra/pedidos` | 022 US7 y US9 (decisión P39) |
 | Resultado del pago y Mis pagos · la compra de un artículo, con su nombre | `/area-penasagra/pagos/resultado` y `/area-penasagra/pagos` | 022 US4 |
+| Asociación: el destino de las aportaciones, el boletín interno y los documentos del ejercicio elegido | `/area-penasagra/asociacion` y `?ejercicio=` | 023 US3, US5 y US7 · [lámina 08](../socios/imagen_mockup/08-asociacion.png) |
+| Una publicación: el texto, la foto, el reparto con su tabla y su anillo, y «Descargar» | `/area-penasagra/asociacion/:id` | 023 US3, US4 y US5 |
 | Verificador del carnet, sin cabecera ni pie: «Socio activo», «Membresía no activa», «No se ha podido verificar» o el límite | `/verificar/:codigo` (43 caracteres) | 014 US3 · [lámina 04](../socios/imagen_mockup/04-verificar.png) |
 
 Las referencias sin número de feature son de la 013.
 
-En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (013 US8; la 014 añade Socios y Planes; la 015, Cuotas y pagos e Incidencias; la 017, Avisos y Ajustes del área; la 018, Empresas y ventajas; la 019, Vinculaciones; la 020, Quedadas y Organizadores; la 021, Rutas, y la 022, Campañas y Pedidos):
+En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (013 US8; la 014 añade Socios y Planes; la 015, Cuotas y pagos e Incidencias; la 017, Avisos y Ajustes del área; la 018, Empresas y ventajas; la 019, Vinculaciones; la 020, Quedadas y Organizadores; la 021, Rutas; la 022, Campañas y Pedidos, y la 023, Publicaciones):
 
 | Pantalla | URL | Referencia |
 |---|---|---|
@@ -131,6 +133,9 @@ En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (013 US8; la 014 añ
 | Campañas · ficha: los artículos, las unidades pedidas, el avance de los pedidos, los datos, y abrir, cerrar o descargar el encargo | `/admin/area-penasagra/campanas/:id` | 022 US1, US6 y US8 · [lámina 12](../socios/imagen_mockup/12-editores.png) |
 | Pedidos · listado (filtros en la dirección) | `/admin/area-penasagra/pedidos` | 022 US8 |
 | Pedidos · ficha: lo pedido, su pago, el siguiente paso, anular o admitir con un motivo y el historial | `/admin/area-penasagra/pedidos/:id` | 022 US8 y US10 |
+| Publicaciones · listado (filtros en la dirección) | `/admin/area-penasagra/publicaciones` | 023 US1 · [lámina 11](../socios/imagen_mockup/11-operaciones.png) |
+| Publicaciones · crear una | `/admin/area-penasagra/publicaciones/nueva` | 023 US1 y US6 |
+| Publicaciones · ficha: el formulario, la vista previa y publicar, retirar, volver a publicar o borrar | `/admin/area-penasagra/publicaciones/:id` | 023 US2, US6 y US8 |
 | Organizadores · vigentes y revocadas, con «Designar» y «Revocar» | `/admin/area-penasagra/organizadores` y `?estado=revocadas` | 020 US1 |
 | Auditoría | `/admin/area-penasagra/auditoria` | 013 US8 |
 | Avisos (en cola, fallidos, enviados y omitidos; filtros en la dirección y «Reintentar») | `/admin/area-penasagra/avisos` | 017 US6 |

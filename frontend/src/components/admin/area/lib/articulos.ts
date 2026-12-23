@@ -3,7 +3,7 @@
  * filtros de la dirección, formularios con los límites de la API y peticiones.
  */
 import { centimosDeEuros, euros } from '@/area/lib/formato';
-import { descargarTrack, entre, horaDeFormulario, leerEntero, textoEntre } from '@/area/lib/quedadas';
+import { descargarArchivo, entre, horaDeFormulario, leerEntero, textoEntre } from '@/area/lib/quedadas';
 import type { EstadoConfirmado, EstadoPedido, Modalidad } from '@/area/lib/articulos';
 import { campoDelMensaje, erroresDe } from '@/area/lib/validacion';
 import { consulta, enviarPanel, pedirPanel, type PersonaPago, type RegistroAuditoria, type Resultado } from './api';
@@ -307,7 +307,7 @@ export const borrarCampana = (c: ConVersion): Promise<Resultado<void>> => pedirP
 export const cambiarCampana = (c: ConVersion, accion: 'abrir' | 'cerrar'): Promise<Resultado<CampanaPanel>> => enviarPanel(`${API_CAMPANAS}/${c.id}/${accion}`, { version: c.version });
 export const avanzarPedidos = (campana: number, estado: 'en_produccion' | 'disponible', articulo: number | null): Promise<Resultado<{ cambiados: number }>> => enviarPanel(`${API_CAMPANAS}/${campana}/avanzar`, { estado, articulo_id: articulo });
 /** El fichero del encargo: queda en la auditoría. */
-export const pedirEncargo = (campana: number): Promise<Resultado<Blob>> => descargarTrack(`${API_CAMPANAS}/${campana}/exportar`);
+export const pedirEncargo = (campana: number): Promise<Resultado<Blob>> => descargarArchivo(`${API_CAMPANAS}/${campana}/exportar`);
 
 export function guardarArticulo(campana: number, articulo: ConVersion | null, cuerpo: CuerpoArticulo): Promise<Resultado<ArticuloPanel>> {
   if (!articulo) return enviarPanel(`${API_CAMPANAS}/${campana}/articulos`, cuerpo);

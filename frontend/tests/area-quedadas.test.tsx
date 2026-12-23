@@ -16,6 +16,7 @@ import {
   avisoConInscritos,
   campoDeQuedada,
   CAMPOS_QUEDADA,
+  conSiguientes,
   cuerpoQuedada,
   datosDe,
   errorMotivo,
@@ -307,6 +308,17 @@ describe('US6 · organizar la propia quedada (FR-030, FR-032)', () => {
     expect(texto(html)).toContain('Cancelada el 02/07/2027, 12:00');
     expect(textoConfirmadas(1)).toBe('1 plaza confirmada');
     expect(textoConfirmadas(3)).toBe('3 plazas confirmadas');
+  });
+
+  it('si entre dos páginas cambian las plazas, el listado se pide otra vez: no puede faltar nadie', () => {
+    const fila = (id: number) => ({ id, nombre: `Persona ${id}`, estado: 'confirmada' as const, inscrita_en: '2027-07-01T10:00:00.000Z', cancelada_en: null });
+    const pagina = (ids: number[], confirmadas = 3, total = 3) => ({ elementos: ids.map(fila), confirmadas, total, limite: 2, desplazamiento: 0 });
+    expect(conSiguientes(pagina([1, 2]), pagina([3]))?.elementos.map((p) => p.id)).toEqual([1, 2, 3]);
+    // La 1 anula: la 3 sube a la primera página y aquí llega otra vez la 1.
+    expect(conSiguientes(pagina([1, 2]), pagina([1], 2))).toBeNull();
+    expect(conSiguientes(pagina([1, 2]), pagina([3, 4], 4, 4))).toBeNull();
+    // Una anula y otra recupera la suya: las cuentas casan, pero llega una repetida.
+    expect(conSiguientes(pagina([1, 2]), pagina([2]))).toBeNull();
   });
 
   it('con la versión anticuada, el diálogo ofrece recargar en lugar de cancelar', () => {

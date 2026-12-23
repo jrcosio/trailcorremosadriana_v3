@@ -1,8 +1,8 @@
 """Archivos reservados: guardar, adjuntar a su recurso, soltar y limpiar (feature 020, R2 y R3).
 
-No sabe de quedadas. Quién puede leer lo decide el recurso del que cuelga cada archivo, en
-`api/area_archivos.py`; aquí solo se garantiza que un archivo es de quien lo subió, que se adjunta
-una vez y que el almacenamiento y la base no se contradicen.
+No sabe de quedadas ni de publicaciones. Quién puede leer lo decide el recurso del que cuelga cada
+archivo, en `api/area_archivos.py`; aquí solo se garantiza que un archivo es de quien lo subió, que
+se adjunta una vez y que el almacenamiento y la base no se contradicen.
 
 Al borrar va primero el objeto y luego la fila, al revés que en `archivos`: así nunca queda un
 objeto que nadie recuerde.
@@ -19,7 +19,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import ArchivoPrivado
-from app.services import analisis_gpx
+from app.services import analisis_gpx, fotos
 from app.services.archivos import EXTENSIONES, ArchivoRechazado, detectar_tipo, sanear_nombre
 from app.services.auditoria import Actor
 from app.services.membresia import DatoInvalido, ahora_utc, con_bloqueo
@@ -29,12 +29,27 @@ registro = logging.getLogger(__name__)
 
 PREFIJO = "privado/"
 GPX = "application/gpx+xml"
+PDF = "application/pdf"
+JPEG = "image/jpeg"
 SOLO_GPX = ((GPX,), "El track debe ser un archivo GPX válido.")
-# Qué se admite para cada recurso y qué se dice si no lo es. La 023 añade el suyo.
-ADMITIDOS = {"quedada": SOLO_GPX, "ruta": SOLO_GPX}
+FOTO = "foto"
+# Para qué se puede subir, qué se admite y qué se dice si no lo es.
+ADMITIDOS = {
+    "quedada": SOLO_GPX,
+    "ruta": SOLO_GPX,
+    "publicacion": ((PDF,), "El archivo debe ser un PDF."),
+    FOTO: ((JPEG, "image/png", "image/webp"), "La foto debe ser una imagen JPG, PNG o WebP."),
+}
+# De qué cuelga lo que no se llama igual que su recurso (023, R2).
+RECURSO = {FOTO: "publicacion"}
 # Lo que se calcula una vez, al subirlo, y se guarda con el archivo (021, R4).
 ANALISIS: dict[str, Callable[[bytes], dict[str, Any] | None]] = {"ruta": analisis_gpx.analizar}
-NO_ADJUNTABLE = "Revisa el campo «track GPX»: vuelve a elegir el archivo."
+# Por su contenido: cada hueco de un formulario espera uno solo.
+NO_ADJUNTABLE = {
+    GPX: "Revisa el campo «track GPX»: vuelve a elegir el archivo.",
+    PDF: "Revisa el campo «archivo PDF»: vuelve a elegir el archivo.",
+    JPEG: "Revisa el campo «foto»: vuelve a elegirla.",
+}
 
 
 def subir(
@@ -42,15 +57,21 @@ def subir(
     almacenamiento: Almacenamiento,
     datos: bytes,
     nombre: str | None,
-    recurso_tipo: str,
+    para: str,
     actor: Actor,
 ) -> ArchivoPrivado:
     """Valida el contenido y lo guarda suelto: hasta adjuntarlo, nadie puede descargarlo."""
-    tipos, mensaje = ADMITIDOS[recurso_tipo]
+    tipos, mensaje = ADMITIDOS[para]
     tipo = detectar_tipo(datos)
     if tipo not in tipos:
         raise ArchivoRechazado(mensaje)
-    analizar = ANALISIS.get(recurso_tipo)
+    recurso_tipo = RECURSO.get(para, para)
+    if para == FOTO:
+        # Se guarda rehecha y sin nombre: el de un móvil dice cuándo se hizo (023, R3).
+        foto = fotos.preparar(datos)
+        medidas = {"ancho": foto.ancho, "alto": foto.alto}
+        return _guardar(db, almacenamiento, foto.datos, JPEG, None, recurso_tipo, actor, medidas)
+    analizar = ANALISIS.get(para)
     analisis = analizar(datos) if analizar else None
     return _guardar(
         db, almacenamiento, datos, tipo, sanear_nombre(nombre), recurso_tipo, actor, analisis
@@ -109,15 +130,28 @@ def obtener(db: Session, archivo_id: int) -> ArchivoPrivado | None:
 
 
 def adjuntar(
-    db: Session, archivo_id: int, recurso_tipo: str, recurso_id: int, actor: Actor
+    db: Session,
+    archivo_id: int,
+    recurso_tipo: str,
+    recurso_id: int,
+    actor: Actor,
+    tipo: str = GPX,
 ) -> None:
-    """Lo une a su recurso. Solo quien lo subió, una vez y con el bloqueo de la fila (FR-043)."""
+    """Lo une a su recurso. Solo quien lo subió, una vez y con el bloqueo de la fila (FR-043).
+
+    `tipo` es el contenido que espera ese hueco: un PDF no vale como foto (023, R2).
+    """
     archivo = db.scalar(con_bloqueo(select(ArchivoPrivado).where(ArchivoPrivado.id == archivo_id)))
-    if archivo is None or archivo.recurso_id is not None or archivo.recurso_tipo != recurso_tipo:
-        raise DatoInvalido(NO_ADJUNTABLE)
+    if (
+        archivo is None
+        or archivo.recurso_id is not None
+        or archivo.recurso_tipo != recurso_tipo
+        or archivo.tipo != tipo
+    ):
+        raise DatoInvalido(NO_ADJUNTABLE[tipo])
     autor = archivo.subido_por_cuenta if actor.tipo == "cuenta" else archivo.subido_por_admin
     if autor != actor.id:
-        raise DatoInvalido(NO_ADJUNTABLE)
+        raise DatoInvalido(NO_ADJUNTABLE[tipo])
     archivo.recurso_id = recurso_id
 
 

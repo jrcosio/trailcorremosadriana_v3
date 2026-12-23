@@ -20,6 +20,8 @@ dependencies = [
     "stripe>=17.2,<17.3",
     # Diploma en PDF, sin dependencias del sistema (feature 019, research R14).
     "reportlab>=5.2,<5.3",
+    # Rehace las fotos del boletín sin sus metadatos (feature 023, research R3). Ya la traía ReportLab.
+    "pillow>=13.0,<13.1",
 ]
 
 [dependency-groups]

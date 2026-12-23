@@ -9,9 +9,11 @@ import Estado from './componentes/Estado';
 import { CuerpoArea } from './componentes/Pagina';
 import Acceso from './pantallas/Acceso';
 import Articulos from './pantallas/Articulos';
+import Asociacion from './pantallas/Asociacion';
 import EditorQuedada from './pantallas/EditorQuedada';
 import EditorRuta from './pantallas/EditorRuta';
 import FichaArticulo from './pantallas/FichaArticulo';
+import FichaPublicacion from './pantallas/FichaPublicacion';
 import FichaQuedada from './pantallas/FichaQuedada';
 import FichaRuta from './pantallas/FichaRuta';
 import Inicio from './pantallas/Inicio';
@@ -131,6 +133,8 @@ const PANTALLAS: Record<string, Pantalla> = {
   // Feature 022: el catálogo es para socios y lo dice; Mis pedidos se abre también sin cuota (US9).
   'articulos-exclusivos': { privada: true, verificada: true, mostrar: () => <Articulos /> },
   pedidos: { privada: true, verificada: true, mostrar: () => <MisPedidos /> },
+  // Feature 023: cada persona ve lo que su cuenta permite; lo decide el servidor.
+  asociacion: { privada: true, verificada: true, mostrar: () => <Asociacion /> },
 };
 
 /** `/entrenamientos/{id}` y `/entrenamientos/{id}/editar`: las mismas formas que admite Caddy (R17). */
@@ -158,6 +162,13 @@ export function conArticulo(path: string): string | null {
   return CON_ARTICULO.exec(path)?.[1] ?? null;
 }
 
+/** `/asociacion/{id}` (feature 023). */
+const CON_PUBLICACION = /^\/area-penasagra\/asociacion\/([1-9][0-9]{0,9})\/?$/;
+
+export function conPublicacion(path: string): string | null {
+  return CON_PUBLICACION.exec(path)?.[1] ?? null;
+}
+
 /** Clave de `PANTALLAS`: el resto de la ruta tras `/area-penasagra`, de uno o dos segmentos. */
 export function clavePantalla(path: string): string | undefined {
   const segmentos = path.replace(/\/+$/, '').split('/');
@@ -178,6 +189,8 @@ function pantallaDe(path: string): Pantalla | undefined {
   if (ruta) return { privada: true, verificada: true, mostrar: () => (ruta.id === null || ruta.editar ? <EditorRuta id={ruta.id} /> : <FichaRuta id={ruta.id} />) };
   const articulo = conArticulo(path);
   if (articulo) return { privada: true, verificada: true, mostrar: () => <FichaArticulo id={articulo} /> };
+  const publicacion = conPublicacion(path);
+  if (publicacion) return { privada: true, verificada: true, mostrar: () => <FichaPublicacion id={publicacion} /> };
   const clave = clavePantalla(path);
   // `Object.hasOwn`: «constructor» o «__proto__» no son pantallas.
   return clave !== undefined && Object.hasOwn(PANTALLAS, clave) ? PANTALLAS[clave] : undefined;

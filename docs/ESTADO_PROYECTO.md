@@ -4,14 +4,42 @@
 
 ## Punto de continuidad
 
-- **Estado**: features 001–011 y 013–022 terminadas y fusionadas en `main`. La 013 y la 014 se
-  fusionaron el 2026-12-21; de la 015 a la 020, el 2026-12-22; la 021 y la 022, el 2026-12-23. Repositorio publicado en `origin`
+- **Estado**: features 001–011 y 013–023 terminadas y fusionadas en `main`. La 013 y la 014 se
+  fusionaron el 2026-12-21; de la 015 a la 020, el 2026-12-22; de la 021 a la 023, el 2026-12-23. Repositorio publicado en `origin`
   (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
   `016-renovacion-automatica`, `017-avisos-vencimiento`, `018-ventajas-colaboradores` y `019-pasaporte`, el 2026-12-22;
   `main`, `020-quedadas`, `016-avisos-simultaneos`, `012-fallos-anotados`, `021-rutas` y
   `022-articulos-exclusivos`, el 2026-12-23.
-- **Feature activa**: ninguna. La siguiente es la **023-asociacion**, cuando el propietario la pida.
+- **Feature activa**: ninguna. La siguiente del Área Peñasagra es la 024, cuando el propietario la pida.
+- **023-asociacion ✅** (rama `023-asociacion`, fusionada en `main` con `--no-ff` el 2026-12-23, en local y sin subir):
+  boletín interno, documentos y resúmenes económicos para los socios. Ciclo SDD completo:
+  - Preparación ✅: rama desde `main` limpio (`ec30410`). Línea base, la de `main` del 2026-12-23: pytest 2943, vitest 1883
+    y ruff (320 archivos). Referencias previas en `frontend/capturas/`: `antes-023` (44), `antes-023-area` (116),
+    `logo-antes-023.json` y `panel-antes-023.json`; axe del panel, 0 en 138 vistas.
+  - `specify` ✅ (US1–US8, FR-001–FR-037, SC-001–SC-010) y `clarify` ✅ sin preguntas: las cinco decisiones de la ficha §13
+    se cierran con su recomendación.
+  - `plan` ✅ (R1–R16, migración `0021_asociacion`), `checklist` ✅ (seguridad y privacidad, 27/27; un hueco corregido en la
+    spec), `tasks` ✅ (29) y `analyze` ✅.
+  - `implement` ✅:
+    - La administración prepara entradas del boletín, documentos y resúmenes económicos en borrador, los ve como los verá
+      su audiencia, los publica, los corrige, los retira con un motivo y los borra.
+    - El socio lee, por ejercicios, el destino de las aportaciones, con su tabla y su anillo, el boletín y los documentos, y
+      descarga cada PDF. Quien no es socio ve solo lo abierto a todas las cuentas.
+    - Los archivos son privados: se comprueba el permiso en cada descarga. La foto se guarda sin los datos de la original.
+    - `verificar-area-asociacion.mjs` ✅: 16 comprobaciones sin fallos, axe 0 en 116 vistas y datos y disco como estaban.
+      SC-007 (500 publicaciones): 47 ms como máximo.
+  - Regresión ✅ (T024): los verificadores, sin fallos. La web pública, idéntica en las 44 capturas; en las 116 del área y
+    del panel, solo lo previsto (detalle en «Pruebas ejecutadas»).
+  - Revisión del código ✅ (T026): 1 hallazgo de la 023, corregido con su prueba («Ver más» podía quedarse sin efecto si se
+    publicaba algo entre tanto). Al buscar el mismo patrón apareció uno anterior, de la 020, también corregido: con más de 100
+    filas, el listado de participantes podía saltarse a un confirmado.
+  - `converge` ✅ (T027): 13 operaciones del contrato y 37 requisitos, con código y prueba. Sin tareas nuevas.
+  - **Cierre ✅** (T029): `verificacion023` retirada con sus sesiones; la base local queda como antes, con la migración
+    `0021_asociacion` aplicada y sin publicaciones.
+  - Pruebas finales: pytest 3153, vitest 2006, ruff (335 archivos), typecheck y build. Detalle en «Pruebas ejecutadas».
+  - No hay publicaciones: las crea la administración (`docs/operacion.md` §25). Antes, la asociación tiene que decidir quién
+    revisa los adjuntos y los importes, y qué documentos se abren a todas las cuentas.
 - **022-articulos-exclusivos ✅** (rama `022-articulos-exclusivos`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-23): campañas de artículos para socios, pedidos y entrega. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`acd3868`). Línea base, la de `main` del 2026-12-23: pytest 2696, vitest 1685
@@ -1534,7 +1562,7 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Empezar la **023-asociacion** cuando el propietario la pida, con el ciclo del §3
+  1. Empezar la **024** cuando el propietario la pida, con el ciclo del §3
      de `docs/socios/ROADMAP.md`. Lo que necesita de la asociación figura en ese roadmap, §5.
      Antes de encender los pagos en producción, la asociación ha de aprobar:
      - la cuota real de cada modalidad;
@@ -1552,8 +1580,8 @@
 
 | Estado | Features |
 |---|---|
-| Terminadas | 0, 001–011 y 013–022 |
-| Siguiente | 023-asociacion (Área Peñasagra: boletín, documentos y transparencia) |
+| Terminadas | 0, 001–011 y 013–023 |
+| En curso | Ninguna |
 | En pausa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
 | Pendientes | 024–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
 
@@ -1892,6 +1920,11 @@
 | 2026-12-23 | 022 | Regresión (T035): `verificar-rutas`, `-accesibilidad`, `-panel --comparar`, `-panel-aa`, `-logo --comparar`, `-subida`, `-acceso`, `-titulo`, `-fotos`, `-podio` y los diez `-area-*` anteriores | 0 fallos en todas: rutas 155 OK, accesibilidad 3, panel-aa 0 en 138 vistas, subida 3, acceso 7, cuentas 57, pagos 53, membresía 51, renovación 25, pasaporte 17, quedadas 16, rutas del área 11, ventajas 10, avisos 8, worker 5, título 5, fotos 2 y podio 1 |
 | 2026-12-23 | 022 | Capturas antes y después: 44 públicas y 96 del área y del panel | La web pública, idéntica en las 44 capturas; en las 96 del área y del panel, solo lo previsto (la tarjeta «Artículos exclusivos», «Campañas», «Pedidos», su bloque del Resumen, los dos correos nuevos y los enlaces a los pedidos), además del QR, los números y las horas de cada carga. |
 | 2026-12-23 | 022 | Suite completa (T039): pytest, ruff, vitest, typecheck y build | pytest **2943 passed**; vitest 1883; ruff (320 archivos); typecheck y build correctos |
+| 2026-12-23 | 023 | Navegador (T023): `verificar-area-asociacion.mjs`, repetido tras la revisión del código | 16 OK, 0 fallos en 42 s; axe 0 y sin desbordamiento en 116 vistas; SC-001 en 0,8 s y SC-002 en 2,5 s, sin contar lo que se tarda en escribir; datos y disco como estaban |
+| 2026-12-23 | 023 | SC-007: 500 publicaciones con texto largo, contra PostgreSQL | Sección 8 ms, detalle 4 y listado del panel 47, como máximo en 20 peticiones |
+| 2026-12-23 | 023 | Regresión (T024): `verificar-rutas`, `-accesibilidad`, `-panel --comparar`, `-panel-aa`, `-logo --comparar`, `-subida`, `-acceso`, `-titulo`, `-fotos`, `-podio` y los once `-area-*` anteriores | 0 fallos en todas: rutas 165 OK, accesibilidad 3, panel-aa 0 en 144 vistas, cuentas 57, membresía 51, quedadas 16, rutas del área 11, ventajas 10, Pasaporte 17, avisos 5, worker 5, pagos 53, renovación 25 y artículos 19 |
+| 2026-12-23 | 023 | Capturas antes y después: 44 públicas y 116 del área y del panel | La web pública, idéntica en las 44 capturas; en las 116 del área y del panel, solo lo previsto (la tarjeta «Asociación», que ya enlaza, y «Publicaciones» en el menú), además del QR, los números y las horas de cada carga |
+| 2026-12-23 | 023 | Suite completa (T028): pytest, ruff, vitest, typecheck y build | pytest **3153 passed**; vitest 2006; ruff (335 archivos); typecheck y build correctos |
 
 ## Bloqueos
 
