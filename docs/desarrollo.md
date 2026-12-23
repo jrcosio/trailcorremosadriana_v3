@@ -282,6 +282,10 @@ ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-rutas.mjs
 # vez que otra verificación (1 min). Con CAPTURAS=<carpeta> guarda cada pantalla a 360 y 1440 px. Con --stripe,
 # contra Stripe en modo de pruebas: compra, devolución y cierre con una página de pago abierta (30 s)
 ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-articulos.mjs
+# Asociación (023), con compose.dev.yaml: una entrada, un acta y un resumen ficticios, de borrador a borrados, con su
+# PDF y su foto, vistos con cuota y sin ella; deja los datos y el disco como estaban. Reinicia la API: no se lanza a
+# la vez que otra verificación (1 min). Con CAPTURAS=<carpeta> guarda cada pantalla a 360 y 1440 px
+ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-asociacion.mjs
 ```
 
 Copia y restauración (solo en un entorno de pruebas): `infra/scripts/verificar-copia.sh`.

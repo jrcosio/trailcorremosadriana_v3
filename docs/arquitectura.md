@@ -544,6 +544,31 @@ Décima feature del área, sobre los pagos (015 y 016). Decisiones detalladas en
   `Campanas.tsx`, `FichaCampana.tsx`, `Pedidos.tsx` y `FichaPedido.tsx`.
 - **Verificación**: `frontend/scripts/verificar-area-articulos.mjs`, también con `--stripe`.
 
+## Área Peñasagra: boletín, documentos y transparencia (feature 023)
+
+Undécima feature del área, sobre los archivos privados (020). Decisiones detalladas en `specs/023-asociacion/research.md`.
+
+- **Datos** (migración `0021_asociacion`, aditiva y con `downgrade`):
+  - `publicaciones`: boletín, documento o resumen económico, con su audiencia (`socios` o `cuentas`), su estado
+    (`borrador`, `publicada` o `retirada`), su PDF y su foto. Un índice único parcial impide dos resúmenes publicados del
+    mismo ejercicio;
+  - `partidas_ejercicio`: los conceptos de un resumen, en céntimos y en su orden. El total no se guarda: se suma.
+- **Servicios**:
+  - `publicaciones.py`: `visible_sql` es la única regla de quién ve qué. La usan la sección, los ejercicios que se ofrecen,
+    el detalle y la descarga, así que retirar una publicación o perder la cuota corta el acceso en la petición siguiente.
+    `lo_que_falta` decide si se puede publicar y si una publicada admite un cambio;
+  - `fotos.py`: rehace la foto a partir de sus píxeles (Pillow). No quita los datos que conoce: no copia ninguno.
+- **Archivos**: los de la 020, con el recurso `publicacion`. La subida admite `?para=publicacion` (PDF) y `?para=foto`, y
+  solo desde el panel.
+- **Orden de los bloqueos**: publicación → archivo.
+- **API**: `/api/area/asociacion`, `/publicaciones` y `/{id}`; en el panel, `/api/admin/area/publicaciones`. La vista previa
+  responde con la misma salida que recibe un corredor. Contratos en `specs/023-asociacion/contracts/`.
+- **Frontend**: `area/pantallas/Asociacion.tsx` y `FichaPublicacion.tsx`; en `components/admin/area/`, `Publicaciones.tsx`,
+  `FichaPublicacion.tsx`, `FormularioPublicacion.tsx` y `Partidas.tsx`. El área y la vista previa del panel comparten
+  `VistaPublicacion.tsx` y `Reparto.tsx`: una tabla con un anillo en SVG propio, sin librerías. `BotonArchivo.tsx` y
+  `CampoArchivo.tsx` son la descarga y la subida de cualquier archivo privado, también las del track.
+- **Verificación**: `frontend/scripts/verificar-area-asociacion.mjs`.
+
 ## Cierre para el lanzamiento (feature 011)
 
 - **404 y metadatos de detalle**:

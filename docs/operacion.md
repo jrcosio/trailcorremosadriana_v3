@@ -881,3 +881,47 @@ Todo se hace en Área Peñasagra → **Campañas** y **Pedidos**:
 - **Anular un pedido desde el panel no devuelve dinero**: la devolución se hace siempre en Stripe.
 - **La compra no toca la cuota**: ni la concede ni la alarga. En el Resumen y en Cuotas y pagos, las ventas van aparte.
 - **Límite**: cada persona puede hacer veinte pedidos o anulaciones por hora.
+
+## 25. Área Peñasagra: boletín, documentos y transparencia (feature 023)
+
+La sección «Asociación» del área enseña a los socios el destino de las aportaciones, el boletín interno y los documentos,
+por ejercicios. No hay variables ni tareas nuevas: solo la migración `0021_asociacion`, que `deploy.sh` aplica como las
+demás. **Arranca vacía**: donde falta un resumen, los socios leen «Pendiente de publicación».
+
+Antes de publicar nada, la asociación tiene que decidir:
+
+- quién revisa los datos personales de cada PDF y los importes de cada resumen;
+- qué documentos ven solo los socios y cuáles, todas las cuentas.
+
+Todo se hace en Área Peñasagra → **Publicaciones**:
+
+1. **Crear publicación** y elegir el tipo, que después no se puede cambiar:
+   - *Boletín interno*: un texto, con una foto y un PDF si se quiere;
+   - *Documento*: estatutos, acta, convocatoria, memoria u otro, en PDF, como texto o las dos cosas;
+   - *Resumen económico*: los conceptos de un ejercicio con su importe. El total se calcula.
+2. **Guardar borrador**: basta el título. Nadie más lo ve.
+3. **Vista previa**: lo guardado, igual que lo verá su audiencia.
+4. **Publicar**: se ve en ese momento. Si es para todas las cuentas, hay que confirmarlo aparte.
+5. **Retirar**, con un motivo que solo ve la administración: deja de verse y su PDF deja de descargarse, también con el
+   enlace guardado. Se puede corregir y volver a publicar.
+6. **Borrar**: solo un borrador o una retirada, con sus archivos. No se puede deshacer.
+
+| Quién | Qué ve |
+|---|---|
+| Socio con la cuota al día | Todo lo publicado |
+| Cuenta con el correo confirmado, sin cuota | Solo lo publicado para «Todas las cuentas», y que hay más contenido para socios |
+| Sin sesión, o en la web pública | Nada |
+
+- **El PDF se entrega tal como se sube**, con los nombres, firmas y datos que lleve: hay que revisarlo antes. Hasta 10 MB.
+- **La foto se guarda rehecha**: derecha, de 1.600 píxeles como máximo y sin la ubicación, la fecha ni los demás datos de la
+  original. Conviene no perder la original: en la web no queda.
+- **Corregir algo publicado** se ve en cuanto se guarda. Si dos personas editan a la vez, la segunda recibe un aviso y no
+  pisa a la primera.
+- **Un resumen por ejercicio**: para publicar otro del mismo año, antes hay que retirar el que está.
+- **Documentos sin ejercicio**, como los estatutos: salen con todos los años.
+- **La fecha** es la que se lee en la publicación. No programa nada.
+- **Los importes son los que se escriben**: no salen de los pagos del área ni de Stripe.
+- **Auditoría**: queda quién crea, edita, publica, retira y borra, y qué campos cambian, sin su contenido. De lo borrado se
+  guarda el título.
+- **Archivos sin usar** (se subió un PDF y no se guardó la publicación): los borra `limpiar-privados` (§22). Las copias de
+  seguridad (§7) incluyen los archivos y las fotos.
