@@ -16,7 +16,7 @@ from datetime import date, datetime, timedelta
 from itertools import groupby
 from typing import Any
 
-from sqlalchemy import ColumnElement, Select, case, exists, func, literal, or_, select
+from sqlalchemy import ColumnElement, Select, case, collate, exists, func, literal, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -157,7 +157,9 @@ def estado_sql(ahora: datetime) -> ColumnElement[str]:
 
 
 # FR-022. A igual orden, las empresas van por nombre y las ventajas, por antigüedad.
-ORDEN_EMPRESAS = (FichaColaborador.orden, func.lower(Entidad.nombre), FichaColaborador.id)
+# La base ordena por códigos («Ñandú» tras «Zeta»): las reglas del español las trae ICU (021, R9).
+POR_NOMBRE = collate(Entidad.nombre, "es-x-icu")
+ORDEN_EMPRESAS = (FichaColaborador.orden, POR_NOMBRE, FichaColaborador.id)
 ORDEN_VENTAJAS = (Ventaja.orden, Ventaja.creado_en, Ventaja.id)
 
 
@@ -278,10 +280,7 @@ def disponibles(db: Session) -> tuple[list[Entidad], int]:
     )
     total = db.scalar(select(func.count()).select_from(Entidad).where(*sin_ficha))
     filas = db.scalars(
-        select(Entidad)
-        .where(*sin_ficha)
-        .order_by(func.lower(Entidad.nombre), Entidad.id)
-        .limit(DISPONIBLES_MAX)
+        select(Entidad).where(*sin_ficha).order_by(POR_NOMBRE, Entidad.id).limit(DISPONIBLES_MAX)
     ).all()
     return list(filas), total or 0
 
