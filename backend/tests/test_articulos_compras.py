@@ -350,6 +350,19 @@ def test_comprar_no_cambia_la_cuota(puesto, sudadera):
     assert (despues["cuotas"], despues["socios"]) == (resumen["cuotas"], resumen["socios"])
 
 
+def test_la_cuota_caduca_entre_reservar_y_pagar(puesto, sudadera):
+    """Caso límite: ser socio se comprueba al reservar, así que el cobro confirma el pedido."""
+    n = puesto.pedido("ana", sudadera, variante="M")
+    consultar(
+        puesto.base,
+        "UPDATE anualidades SET inicio = inicio - interval '2 years', "
+        "fin = fin - interval '2 years'",
+    )
+    assert puesto.pagar(n).status_code == 200
+    assert puesto.estados() == [("confirmado", "reservado")]
+    assert puesto.incidencias() == []
+
+
 def test_una_cuota_y_una_compra_a_la_vez(puesto, sudadera):
     """Cada pago va a lo suyo, y anular uno no toca el otro."""
     plan_con_precio(puesto.base)

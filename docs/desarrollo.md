@@ -277,6 +277,11 @@ ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-quedadas.mjs
 # las eligen en una quedada y las retiran; deja los datos y el disco como estaban. Reinicia la API: no se lanza a
 # la vez que otra verificación (1 min). Con CAPTURAS=<carpeta> guarda cada pantalla a 360 y 1440 px
 ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-rutas.mjs
+# Artículos exclusivos (022), con compose.dev.yaml: cinco cuentas ficticias, una campaña de principio a fin, los
+# cobros con Stripe simulado y el panel; deja los datos y el disco como estaban. Reinicia la API: no se lanza a la
+# vez que otra verificación (1 min). Con CAPTURAS=<carpeta> guarda cada pantalla a 360 y 1440 px. Con --stripe,
+# contra Stripe en modo de pruebas: compra, devolución y cierre con una página de pago abierta (30 s)
+ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-articulos.mjs
 ```
 
 Copia y restauración (solo en un entorno de pruebas): `infra/scripts/verificar-copia.sh`.

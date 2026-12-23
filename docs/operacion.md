@@ -844,3 +844,40 @@ relación con las pruebas de «Carreras». No hay variables ni tareas nuevas: so
 - **Track**: es privado, con las mismas garantías, copias y limpieza que los de las quedadas (§22). Se entrega tal como
   se subió: conviene comprobar antes que no empieza ni termina en un domicilio. Cada persona puede subir veinte
   archivos por hora; copiar el de una ruta cuenta como una subida.
+
+## 24. Área Peñasagra: artículos exclusivos (feature 022)
+
+La asociación abre campañas con artículos para sus socios, gratuitos o de pago, y encarga lo que se ha pedido. No es una
+tienda: cada socio puede tener **una unidad de cada artículo** (decisión P42). No hay variables ni tareas nuevas: solo la
+migración `0020_articulos`, que `deploy.sh` aplica como las demás. No hay ninguna campaña hasta que se crea.
+
+Todo se hace en Área Peñasagra → **Campañas** y **Pedidos**:
+
+1. **Preparar**: título, descripción, plazo, lugar y fechas de recogida, y condiciones. Es un borrador que nadie más ve. En
+   «Estado» dice lo que falta para poder abrirla.
+2. **Añadir los artículos**: nombre, foto, precio (o gratis) y, si las hay, variantes, una por línea. Las fotos son
+   públicas para quien tenga su dirección desde que se suben, como las demás de la web.
+3. **Abrir**: los socios con la membresía activa la ven durante el plazo. Al terminar deja de admitir pedidos sola.
+4. **Cerrar**: fija el encargo y no se puede deshacer. Si alguien tiene la página de pago abierta, la web pregunta antes a
+   Stripe: lo cobrado entra y lo demás se anula. Si hay cobros en revisión, primero hay que resolverlos.
+5. **Descargar el encargo**: un CSV para el proveedor con las unidades de cada artículo y variante, sin datos de nadie.
+6. **Avanzar**: «En producción» y «Disponible para recogida» se marcan de una vez para toda la campaña o para un artículo. Al
+   pasar a disponible sale un correo a cada persona con el lugar y las fechas: conviene revisarlos antes.
+7. **Entregar**: de uno en uno, en Pedidos, cuando la persona lo recoge. Se puede deshacer con un motivo.
+
+| Situación | Qué ocurre |
+|---|---|
+| Un socio se arrepiente de un regalo | Lo anula en «Mis pedidos», mientras la campaña siga abierta y en plazo |
+| Se arrepiente de algo pagado | Escribe a la organización. Se devuelve en Stripe (§17) |
+| Devolución de todo el importe, sin entregar | El pedido se anula solo y queda una incidencia informativa |
+| Devolución de una parte, disputa, o ya entregado | El pedido no cambia. Queda una incidencia para decidir |
+| Llega un cobro con la campaña ya cerrada | El pedido sale «En revisión»: **Admitir el pedido**, y consta como cambio tras el corte, o devolver el dinero en Stripe |
+| Alguien deja de ser socio | Conserva sus pedidos y puede recogerlos. No puede hacer otros |
+| Alguien da de baja su cuenta | Sus regalos sin entregar de campañas sin cerrar se anulan. Los demás pedidos siguen, sin su nombre |
+
+- **Precio**: se escribe en el panel, de 0,50 € a 9.999,99 €. No hay que crear nada en Stripe, ni permisos ni avisos nuevos
+  en el webhook. Stripe recibe solo el nombre del artículo, su variante, el importe y números internos.
+- **Pagos desactivados**: los artículos gratuitos se piden igual. Los de pago explican que no se pueden comprar.
+- **Anular un pedido desde el panel no devuelve dinero**: la devolución se hace siempre en Stripe.
+- **La compra no toca la cuota**: ni la concede ni la alarga. En el Resumen y en Cuotas y pagos, las ventas van aparte.
+- **Límite**: cada persona puede hacer veinte pedidos o anulaciones por hora.

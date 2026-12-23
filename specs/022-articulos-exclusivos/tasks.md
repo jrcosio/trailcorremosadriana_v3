@@ -137,9 +137,9 @@ modo de pruebas.
 - [x] T033 Escribir `frontend/scripts/verificar-area-articulos.mjs` con los quince puntos de `quickstart.md` y ejecutarlo: 0 fallos, axe 0, sin desbordamiento, los estados de FR-047 y datos y disco como estaban; medir SC-001 y SC-002
 - [x] T034 Validar en Stripe en modo de pruebas con `--stripe`: compra, devolución y cierre con una página abierta
 - [ ] T035 Regresión: `verificar-rutas`, `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-panel`, `verificar-logo`, `verificar-subida` y los `verificar-area-*.mjs` anteriores; capturas de antes y después (SC-011)
-- [ ] T036 [P] Documentación: `docs/operacion.md`, `docs/desarrollo.md`, `docs/arquitectura.md` y el mapa de pantallas
-- [ ] T037 Revisión del código de la rama y corrección de los hallazgos, cada uno con su prueba
-- [ ] T038 `converge`: contrastar el código con `spec.md`, `plan.md` y `tasks.md`
+- [x] T036 [P] Documentación: `docs/operacion.md`, `docs/desarrollo.md`, `docs/arquitectura.md` y el mapa de pantallas
+- [x] T037 Revisión del código de la rama y corrección de los hallazgos, cada uno con su prueba
+- [x] T038 `converge`: contrastar el código con `spec.md`, `plan.md` y `tasks.md`
 - [ ] T039 Suite completa: pytest, ruff, typecheck, vitest y build, con sus resultados en el seguimiento
 - [ ] T040 Cierre: retirar `verificacion022` y sus sesiones, comprobar que la base y el disco locales quedan como estaban (con la migración `0020`), seguimiento final y merge `--no-ff` a `main`, sin push
 
@@ -162,3 +162,8 @@ T007 con T005 y T006. T036 no depende de T033 a T035.
 3. **Encargo**: US6.
 4. **Entrega y excepciones**: US7 a US10.
 5. **Cierre**: verificación, Stripe en pruebas, regresión, revisión, `converge` y merge.
+
+## Phase 11: Convergence
+
+- [x] T041 Probar en `backend/tests/test_articulos_compras.py` que un cobro confirma el pedido aunque la cuota haya caducado entre
+  medias per Edge Cases «La cuota caduca entre reservar y pagar» (partial)
