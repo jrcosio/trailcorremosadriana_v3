@@ -23,6 +23,10 @@
   - `implement` 🔄: la primera tarea sin marcar de `specs/023-asociacion/tasks.md`.
     - Servidor ✅ (T005–T015): migración `0021`, fotos privadas sin los datos de la original, publicaciones con una sola
       regla de quién las ve, y las dos API. Pruebas: pytest 3153 y ruff (335 archivos).
+    - Interfaz ✅ (T017–T021): la sección «Asociación» del área, con su ejercicio, el reparto en tabla y anillo, el boletín
+      y los documentos; y «Publicaciones» en el panel, con vista previa, publicar, retirar y borrar. Pruebas: vitest 2004.
+    - `verificar-area-asociacion.mjs` ✅ (T023): 16 comprobaciones sin fallos en 42 s, axe 0 en 116 vistas y datos y
+      disco como estaban. Al mirar las pantallas se corrigieron tres separaciones del resumen y del formulario.
 - **022-articulos-exclusivos ✅** (rama `022-articulos-exclusivos`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-23): campañas de artículos para socios, pedidos y entrega. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`acd3868`). Línea base, la de `main` del 2026-12-23: pytest 2696, vitest 1685

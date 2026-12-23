@@ -49,5 +49,5 @@ ficticios, señalados como tales, y lo deja todo como estaba, también el disco.
 
 ## A mano, en dos minutos
 
-En el panel: **Publicaciones** → **Nueva publicación** → **Documento**, elegir un PDF, **Guardar borrador**, **Vista previa** y
+En el panel: **Publicaciones** → **Crear publicación** → **Documento**, elegir un PDF, **Guardar borrador**, **Vista previa** y
 **Publicar**. Después, como socio, `/area-penasagra/asociacion`.
