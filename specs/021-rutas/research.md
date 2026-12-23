@@ -17,7 +17,7 @@ cuentas (013) y el patrón de listado, ficha y formulario compartido del área.
 
 ## R2 · Quién ve la biblioteca
 
-- **Decisión**: `rutas.puede_consultar(quien)` es `socio or organizador`, con el `Quien` que ya calcula la 020. Lo usan
+- **Decisión**: `Quien.ve_biblioteca` es `socio or organizador`, en el `Quien` que ya calcula la 020. Lo usan
   el listado, la ficha, la descarga y el enlace desde una quedada. Sin permiso, el listado y la ficha responden 403 con
   su explicación, igual exista o no la ruta; la descarga, 404.
 - **Una ruta retirada** solo la ve su autor con designación vigente. Para los demás, 404.

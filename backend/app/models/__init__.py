@@ -18,6 +18,7 @@ from app.models.noticias import Noticia
 from app.models.pagos import EventoStripe, IncidenciaPago, Pago
 from app.models.pasaporte import AclaracionVinculo, SolicitudVinculo, VinculoResultado
 from app.models.quedadas import DesignacionOrganizador, InscripcionQuedada, Quedada
+from app.models.rutas import Ruta
 from app.models.suscripciones import AceptacionRenovacion, Suscripcion
 from app.models.ventajas import FichaColaborador, Ventaja
 
@@ -57,6 +58,7 @@ __all__ = [
     "Proceso",
     "Quedada",
     "Resultado",
+    "Ruta",
     "Sesion",
     "SesionCuenta",
     "Socio",

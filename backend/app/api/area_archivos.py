@@ -5,7 +5,7 @@ recurso del que cuelga. Si algo falla se responde 404, exista o no (FR-042).
 """
 
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Path, Request, Response
 from sqlalchemy.orm import Session
@@ -24,7 +24,7 @@ from app.api.media import CSP, nombre_seguro
 from app.core.db import get_db
 from app.models import ArchivoPrivado
 from app.schemas.area_quedadas import ARCHIVO_ID_MAXIMO, track
-from app.services import archivos_privados, quedadas
+from app.services import archivos_privados, quedadas, rutas
 from app.services.archivos import ArchivoRechazado
 from app.services.auditoria import Actor
 from app.services.sesiones import SesionValida
@@ -34,13 +34,17 @@ router = APIRouter(prefix="/api", tags=["area-archivos"], dependencies=[Depends(
 
 SUBIDAS_MAX = 20
 
-# Quién puede leer un archivo según de qué cuelgue. La 021 y la 023 añaden aquí el suyo (R2).
+# Para qué se sube (021, R5). Un track de ruta no se puede adjuntar a una quedada, ni al revés.
+Para = Literal["quedada", "ruta"]
+
+# Quién puede leer un archivo según de qué cuelgue. La 023 añade aquí el suyo (R2).
 PERMISOS: dict[str, Callable[[Session, ArchivoPrivado, int], bool]] = {
-    "quedada": quedadas.puede_descargar
+    "quedada": quedadas.puede_descargar,
+    "ruta": rutas.puede_descargar,
 }
 
 
-async def _guardar(request: Request, db: Session, actor: Actor) -> dict[str, Any]:
+async def _guardar(request: Request, db: Session, actor: Actor, para: Para) -> dict[str, Any]:
     datos, nombre = await leer_subida(request)
     try:
         archivo = await run_in_threadpool(
@@ -49,12 +53,12 @@ async def _guardar(request: Request, db: Session, actor: Actor) -> dict[str, Any
             request.app.state.almacenamiento,
             datos,
             nombre,
-            "quedada",
+            para,
             actor,
         )
     except ArchivoRechazado as exc:
         raise HTTPException(status_code=exc.estado, detail=exc.mensaje) from exc
-    return track(archivo)
+    return {**track(archivo), "analisis": archivo.analisis} if para == "ruta" else track(archivo)
 
 
 def _entregar(request: Request, archivo: ArchivoPrivado) -> Response:
@@ -82,11 +86,12 @@ def _entregar(request: Request, archivo: ArchivoPrivado) -> Response:
 @router.post("/area/archivos", status_code=201)
 async def subir(
     request: Request,
+    para: Para = "quedada",
     sesion: SesionCuentaValida = Depends(requiere_organizador),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     await run_in_threadpool(contar_uso, db, "archivo", sesion.cuenta_id, SUBIDAS_MAX)
-    return await _guardar(request, db, Actor("cuenta", sesion.cuenta_id))
+    return await _guardar(request, db, Actor("cuenta", sesion.cuenta_id), para)
 
 
 # `HEAD` va aparte y fuera del esquema: con las dos en una ruta, OpenAPI repite su identificador.
@@ -108,10 +113,11 @@ def descargar(
 @router.post("/admin/area/archivos", status_code=201)
 async def subir_desde_el_panel(
     request: Request,
+    para: Para = "quedada",
     sesion: SesionValida = Depends(requiere_escritura),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    return await _guardar(request, db, Actor("administrador", sesion.administrador_id))
+    return await _guardar(request, db, Actor("administrador", sesion.administrador_id), para)
 
 
 @router.head("/admin/area/archivos/{archivo_id}", include_in_schema=False)

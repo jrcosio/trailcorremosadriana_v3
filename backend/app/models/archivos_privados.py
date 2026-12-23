@@ -5,6 +5,7 @@ aquí: lo decide en cada descarga el recurso del que cuelga el archivo (research
 """
 
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import (
     BigInteger,
@@ -18,6 +19,7 @@ from sqlalchemy import (
     func,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.archivos import TIPOS
@@ -55,6 +57,8 @@ class ArchivoPrivado(Base):
     tamano: Mapped[int] = mapped_column(Integer, nullable=False)
     sha256: Mapped[str] = mapped_column(String(64), nullable=False)
     nombre_original: Mapped[str | None] = mapped_column(String(255))
+    # Distancia, desnivel y perfil del track de una ruta (feature 021, R4). Se calcula al subirlo.
+    analisis: Mapped[dict[str, Any] | None] = mapped_column(JSONB(none_as_null=True))
     recurso_tipo: Mapped[str] = mapped_column(String(20), nullable=False)
     # Nulo hasta que se guarda el recurso, y otra vez al sustituirlo: nadie puede descargarlo.
     recurso_id: Mapped[int | None] = mapped_column(Integer)

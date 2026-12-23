@@ -50,10 +50,11 @@ def _editar(c, ficha: dict, **cambios):
     def hora(iso):
         return hora_peninsular(datetime.fromisoformat(iso)) if iso else None
 
-    datos = {k: ficha[k] for k in cuerpo() if k != "gpx_id"} | {
+    datos = {k: ficha[k] for k in cuerpo() if k not in ("gpx_id", "ruta_id")} | {
         "inicio": hora(ficha["inicio"]),
         "limite_inscripcion": hora(ficha["limite_inscripcion"]),
         "gpx_id": ficha["gpx"]["id"] if ficha["gpx"] else None,
+        "ruta_id": ficha["ruta"]["id"] if ficha["ruta"] else None,
         "version": ficha["version"],
     }
     return escribir_cuenta(c, "PATCH", f"{QUEDADAS}/{ficha['id']}", json={**datos, **cambios})
@@ -68,7 +69,7 @@ def test_crear_con_todo(olga, base):
     assert r.status_code == 201, r.text
     f = r.json()
     esperado = cuerpo(audiencia="cuentas")
-    for campo in set(esperado) - {"inicio", "limite_inscripcion", "gpx_id"}:
+    for campo in set(esperado) - {"inicio", "limite_inscripcion", "gpx_id", "ruta_id"}:
         assert f[campo] == esperado[campo], campo
     assert (f["organizo"], f["editable"], f["version"], f["gpx"]) == (True, True, 1, track)
     assert (f["inscritos"], f["situacion"], f["motivo_cancelacion"]) == (0, "abierta", None)
@@ -88,6 +89,7 @@ def test_crear_con_lo_minimo(olga):
         "aforo",
         "audiencia",
         "gpx_id",
+        "ruta_id",
     ):
         del datos[opcional]
     r = escribir_cuenta(olga, "POST", QUEDADAS, json=datos)
@@ -144,6 +146,9 @@ def test_crear_con_lo_minimo(olga):
         ("audiencia", "todos", "quién puede verla"),
         ("gpx_id", 0, "track GPX"),
         ("gpx_id", 999, "track GPX"),
+        ("ruta_id", 0, "ruta de la biblioteca"),
+        ("ruta_id", "1", "ruta de la biblioteca"),
+        ("ruta_id", 999, "ruta de la biblioteca"),
     ],
 )
 def test_cada_limite_con_su_etiqueta(olga, base, campo, valor, etiqueta):

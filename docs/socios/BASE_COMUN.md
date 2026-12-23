@@ -40,9 +40,9 @@ un rol guardado. Se comprueba en el servidor en cada operación protegida.
 | Cuenta invitada (014, P22) | Sin sesión posible: `condiciones_aceptadas_en` nulo | Solo activarse con el enlace de invitación (contraseña y condiciones). Puede recibir anualidades antes. |
 | Cuenta sin verificar | Sesión de corredor, `correo_verificado_en` nulo | Ver su inicio, reenviar el enlace, cambiar el correo (confirmando la dirección nueva), darse de baja, cerrar sesión. |
 | Corredor verificado | Sesión de corredor con correo verificado | Perfil, Pasaporte, contratar la cuota, ver sus operaciones. |
-| Socio vigente | Lo anterior + anualidad vigente + no suspendido | Carnet, ventajas, quedadas, artículos y publicaciones de su audiencia. |
+| Socio vigente | Lo anterior + anualidad vigente + no suspendido | Carnet, ventajas, quedadas, biblioteca de rutas, artículos y publicaciones de su audiencia. |
 | Antiguo socio | Fue socio y no tiene anualidad vigente | Conserva perfil, Pasaporte, recibos y pedidos propios; puede renovar y cancelar su plaza en una quedada. |
-| Organizador | Corredor con designación vigente (independiente de la cuota) | Crear quedadas y rutas y gestionar las suyas. |
+| Organizador | Corredor con designación vigente (independiente de la cuota) | Crear quedadas y rutas y gestionar las suyas; consultar la biblioteca de rutas, aunque no sea socio (P35). |
 | Administración | Sesión del panel (`penasagra_admin`) | Todo el panel. Hay un único nivel de administrador; lo sensible queda en la auditoría. |
 
 Dependencias de FastAPI que crea la 013 y reutilizan las demás (en `backend/app/api/deps_area.py`):
@@ -117,6 +117,7 @@ Estados (texto en minúsculas, con `CHECK` en la tabla):
 | Vínculo | `vigente`, `en_revision` |
 | Acceso al Pasaporte (019, ajuste) | `cerrado` (por defecto), `cuentas`, `socios` |
 | Quedada | `publicada`, `cancelada` (completa, plazo cerrado y realizada se derivan) |
+| Ruta de la biblioteca (021) | `publicada`, `retirada` (se puede volver a publicar) |
 | Campaña | `borrador`, `abierta`, `cerrada` |
 | Pedido, estado económico | `pendiente_pago`, `confirmado`, `expirado`, `cancelado` |
 | Pedido, estado logístico | `reservado`, `en_produccion`, `disponible`, `entregado` |
@@ -143,7 +144,7 @@ cambian (constitución I y IV).
 | `/area-penasagra/pagos`, `/pagos/resultado` | Mis pagos y retorno de Stripe | 015 |
 | `/area-penasagra/pasaporte`, `/pasaporte/vincular` | Historial y solicitud | 019 |
 | `/area-penasagra/entrenamientos`, `/entrenamientos/{id}`, `/entrenamientos/nueva`, `/entrenamientos/{id}/editar` | Quedadas | 020 |
-| `/area-penasagra/entrenamientos/rutas`, `/rutas/{id}` | Biblioteca de rutas | 021 |
+| `/area-penasagra/entrenamientos/rutas`, `/rutas/{id}`, `/rutas/nueva`, `/rutas/{id}/editar` | Biblioteca de rutas | 021 |
 | `/area-penasagra/articulos-exclusivos`, `/articulos-exclusivos/{id}`, `/pedidos` | Catálogo, ficha y Mis pedidos | 022 |
 | `/area-penasagra/asociacion`, `/asociacion/{id}` | Transparencia, boletín y documentos | 023 |
 | `/area-penasagra/comunicaciones/baja` | Baja de los envíos (con token) | 024 |
@@ -207,7 +208,8 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
   20 por hora, 016), `huella("area:vinculo:" + cuenta_id)` (solicitudes y respuestas del
   Pasaporte, 10 por hora, 019), `huella("area:diploma:" + cuenta_id)` (descargas, 30 por hora,
   019), `huella("area:plaza:" + cuenta_id)` (apuntarse y cancelar la plaza, 60 por hora, 020) y
-  `huella("area:archivo:" + cuenta_id)` (subidas de archivos privados, 20 por hora, 020). La clave
+  `huella("area:archivo:" + cuenta_id)` (subidas de archivos privados, 20 por hora, 020; copiar el
+  track de una ruta cuenta como una subida, 021). La clave
   del panel (`huella(ip)`) no se toca.
 - Las respuestas de registro, reenvío y recuperación son **uniformes**: no revelan si un correo
   existe.
@@ -238,8 +240,8 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
 - Migraciones Alembic a mano, `NNNN_nombre.py`, sobre la cabeza vigente
   (`0011_area_cuentas` tras la 013; `0012_membresia` tras la 014; `0013_pagos` tras la 015;
   `0014_suscripciones` tras la 016; `0015_avisos` tras la 017; `0016_ventajas` tras la 018;
-  `0017_pasaporte` tras la 019; `0018_quedadas` tras la 020), con `downgrade` completo y nombres con
-  `op.f(...)`. Solo aditivas:
+  `0017_pasaporte` tras la 019; `0018_quedadas` tras la 020; `0019_rutas` tras la 021), con `downgrade`
+  completo y nombres con `op.f(...)`. Solo aditivas:
   ninguna migración del área modifica ni borra datos de las tablas existentes. Se prueban sobre
   una base **poblada**.
 - No se borra historial: perfil, resultados vinculados, pagos, anualidades, pedidos y auditoría
@@ -251,8 +253,8 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
 - En los pagos de la cuota, el orden de bloqueo es siempre cuenta → suscripción → pago (016): dos
   órdenes distintos acaban en interbloqueos. En las ventajas: colaborador (`entidades`) → ficha →
   ventaja (018). En el Pasaporte: cuenta → clasificación → solicitud → vínculo (019). En las
-  quedadas: cuenta → quedada → inscripción o archivo (020); la cuenta, con `FOR KEY SHARE`, para que
-  dos personas que coinciden en la misma quedada no se esperen entre sí.
+  quedadas y las rutas: cuenta → quedada → ruta → inscripción o archivo (020 y 021); la cuenta, con
+  `FOR KEY SHARE`, para que dos personas que coinciden en la misma quedada no se esperen entre sí.
 - Los `id` de `resultados` **cambian en cada importación**. Nada los guarda como referencia
   estable: quien apunte a una fila pasa por `services/vinculos.py`, que la suelta en la misma
   transacción que la sustituye (019).
@@ -280,8 +282,9 @@ Cada uno lo crea una feature y los demás lo **reutilizan**; nadie crea un segun
 | Proceso periódico | 017 | Órdenes por lotes en `app.cli` (`procesar-avisos`, `conciliar-pagos`) lanzadas por `cron` en el host. Las instala `infra/scripts/tareas.sh`, que llama `deploy.sh`. `services/lotes.py` da el bloqueo entre ejecuciones (*advisory lock*), el registro en `procesos` y la salud del resumen; una orden nueva lo reutiliza y añade allí su línea. |
 | Ventajas | 018 | `services/ventajas.py`: `estado_sql(ahora)` es la única regla que decide si una ventaja se ve. La usan los listados, los recuentos, la vista previa y `directorio(db, cuenta_id, ahora)`, lo único que sale hacia un socio. `fichas_colaborador` se apoya en `entidades` sin copiar nada, así que un colaborador con ficha no se borra. Nada de esto sale por la API pública. |
 | Pasaporte | 019 | `services/vinculos.py`: solicitudes, decisiones y vinculaciones. Solo una decisión humana crea o confirma una, e `invalidar` las deja en revisión desde `services/clasificaciones.py` cuando se sustituye, se borra o se cambia de prueba una clasificación; quien añada otra forma de tocar sus filas la llama. `services/pasaporte.py`: `acceso(db, cuenta_id, ahora)` (el ajuste `pasaporte_acceso`), `historial` y `para_diploma`. `services/diploma.py` dibuja el PDF con ReportLab, sin guardarlo. |
-| Archivos privados | 020 | `services/archivos_privados.py` sobre la tabla `archivos_privados` y el prefijo `privado/` del almacenamiento: `subir`, `adjuntar` (en la transacción del recurso padre), `soltar`, `borrar_sustituido` (tras el commit) y `huerfanos` (orden `limpiar-privados`). `GET /api/area/archivos/{id}` **revalida el permiso del recurso padre** en cada descarga y responde `Cache-Control: private, no-store`; lo que no se puede ver es un 404. Nunca pasan por `/media` ni por `archivos`. Un recurso nuevo añade su entrada en `ADMITIDOS`, con los tipos que acepta, y su regla de permiso en `api/area_archivos.py`. Los reutilizan 021 y 023. |
+| Archivos privados | 020 | `services/archivos_privados.py` sobre la tabla `archivos_privados` y el prefijo `privado/` del almacenamiento: `subir`, `adjuntar` (en la transacción del recurso padre), `soltar`, `borrar_sustituido` (tras el commit) y `huerfanos` (orden `limpiar-privados`). `GET /api/area/archivos/{id}` **revalida el permiso del recurso padre** en cada descarga y responde `Cache-Control: private, no-store`; lo que no se puede ver es un 404. Nunca pasan por `/media` ni por `archivos`. Un recurso nuevo añade su entrada en `ADMITIDOS`, con los tipos que acepta, y su regla de permiso en `api/area_archivos.py`. Lo que se calcule al subirlo se declara en `ANALISIS`; `copiar` crea otro archivo, suelto y de quien lo pide (021). Los reutilizan 021 y 023. |
 | Quedadas | 020 | `services/quedadas.py`: `visible_sql(quien)` es la única regla de quién ve una quedada, `situacion_de` la única que decide su situación, y `apuntar`, la única que da una plaza, con la fila de la quedada bloqueada. El recuento nunca se guarda: se cuenta. |
+| Biblioteca de rutas | 021 | `services/rutas.py`: `Quien.ve_biblioteca` (socio vigente u organizador) decide quién la consulta y `_visible_sql`, qué rutas existen para cada persona. Una quedada solo guarda el enlace (`ruta_id`): los datos los copia el formulario y el track, `copiar_track`, en un archivo nuevo. `services/analisis_gpx.py` calcula distancia, desnivel y perfil al subir el track. |
 | Organizadores | 020 | `services/designaciones.py`: `vigente(db, cuenta_id)` y su versión SQL. Es una designación con fecha y motivo de revocación, independiente de la cuota; `requiere_organizador` (`api/deps_area.py`) la comprueba en cada petición. |
 
 ## 8. Frontend

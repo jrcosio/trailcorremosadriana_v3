@@ -11,7 +11,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, StrictInt
 
-from app.models import ArchivoPrivado, Quedada
+from app.models import ArchivoPrivado, Quedada, Ruta
 from app.schemas.area_ventajas import ID_MAXIMO, Linea, Parrafo
 from app.services.designaciones import FilaDesignacion
 from app.services.fechas import a_instante, a_iso
@@ -67,6 +67,7 @@ def _nulo(validador: Any) -> Any:
 MomentoONulo = Annotated[datetime | None, BeforeValidator(_nulo(_hora_peninsular))]
 Aforo = Annotated[StrictInt, Field(ge=1, le=500)]
 ArchivoId = Annotated[StrictInt, Field(ge=1, le=ARCHIVO_ID_MAXIMO)]
+RutaId = Annotated[StrictInt, Field(ge=1, le=ID_MAXIMO)]
 
 
 class _Entrada(BaseModel):
@@ -91,6 +92,7 @@ class QuedadaEntrada(_Entrada):
     aforo: Aforo | None = None
     audiencia: Literal["socios", "cuentas"] = "socios"
     gpx_id: ArchivoId | None = None
+    ruta_id: RutaId | None = None
 
     def datos(self) -> DatosQuedada:
         return DatosQuedada(**self.model_dump(exclude={"version"}))
@@ -105,6 +107,7 @@ class QuedadaEdicion(QuedadaEntrada):
     aforo: Aforo | None
     audiencia: Literal["socios", "cuentas"]
     gpx_id: ArchivoId | None
+    ruta_id: RutaId | None
     version: Version
 
 
@@ -156,6 +159,13 @@ def track(a: ArchivoPrivado) -> dict[str, Any]:
     return {"id": a.id, "nombre": a.nombre_original or "recorrido.gpx", "tamano": a.tamano}
 
 
+def _ruta(r: Ruta | None) -> dict[str, Any] | None:
+    """De qué ruta partió (021): `disponible` dice si sigue en la biblioteca."""
+    if r is None:
+        return None
+    return {"id": r.id, "titulo": r.titulo, "disponible": r.estado == "publicada"}
+
+
 def agenda_corredor(
     q: Quien, filas: list[FilaAgenda], total: int, limite: int, desplazamiento: int
 ) -> dict[str, Any]:
@@ -195,6 +205,7 @@ def ficha_corredor(f: Ficha) -> dict[str, Any]:
         **_resto(f.quedada),
         "ve_inscritos": f.ve_inscritos,
         "gpx": track(f.gpx) if f.gpx else None,
+        "ruta": _ruta(f.ruta),
         "organizo": f.organizo,
         "editable": f.editable,
         "version": f.quedada.version if f.organizo else None,
@@ -257,6 +268,7 @@ def quedada_panel(f: FichaPanel) -> dict[str, Any]:
         **_base(q, f.inscritos, f.situacion),
         **_resto(q),
         "gpx": track(f.gpx) if f.gpx else None,
+        "ruta": _ruta(f.ruta),
         "organizador": _organizador(f.organizador),
         "cancelada_en": a_iso(q.cancelada_en) if q.cancelada_en else None,
         "editable": f.editable,
