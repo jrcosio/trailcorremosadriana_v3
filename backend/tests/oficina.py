@@ -21,8 +21,8 @@ from tests.conftest import consultar, crear_cliente, entrar, escribir
 
 PANEL = "/api/admin/area/envios"
 BAJA = "/api/area/comunicaciones/baja"
-# Un mediodía dentro del horario de envío.
-MEDIODIA = madrid(2027, 6, 15, 12)
+# Un mediodía dentro del horario de envío, siempre después de lo que programe la API al probar.
+MEDIODIA = madrid(datetime.now().year + 1, 6, 15, 12)
 PERIODOS = {"activa": ("2020-01-01", "2099-01-01"), "caducada": ("2019-01-01", "2020-01-01")}
 
 

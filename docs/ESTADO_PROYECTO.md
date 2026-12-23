@@ -12,7 +12,7 @@
   `main`, `020-quedadas`, `016-avisos-simultaneos`, `012-fallos-anotados`, `021-rutas`,
   `022-articulos-exclusivos` y `023-asociacion`, el 2026-12-23.
 - **Feature activa**: `024-comunicaciones` 🔄 (rama `024-comunicaciones`): envíos masivos de correo desde el panel. Siguiente
-  acción: `implement`, por la fase bloqueante (T005–T007).
+  acción: `implement`, por el panel (T021–T025). El servidor está completo (T001–T020).
   - Preparación ✅: rama desde `main` limpio (`63c5200`). Línea base, la de `main` del 2026-12-23: pytest 3153, vitest 2006
     y ruff (335 archivos). Referencias previas en `frontend/capturas/`: `antes-024` (44), `antes-024-area` (128),
     `logo-antes-024.json` y `panel-antes-024.json`; axe del panel, 0 en 144 vistas.

@@ -7,6 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.correo.plantillas import Bloque, Enlace, Parrafo
 from app.models import AjustesArea
 from app.schemas.area_pagos import persona
 from app.services import horario
@@ -44,6 +45,7 @@ class AjustesEntrada(BaseModel):
     aviso_caducidad: bool | None = None
     horas_alerta: int | None = None
     pasaporte_acceso: str | None = Field(default=None, max_length=20)
+    informacion_a_socios: bool | None = None
     version: int = Field(ge=1)
 
     def cambios(self) -> dict[str, Any]:
@@ -94,12 +96,29 @@ def ajustes_panel(a: AjustesArea) -> dict[str, Any]:
         "horas_alerta": a.horas_alerta,
         # Feature 019 (FR-001): quién usa el Pasaporte.
         "pasaporte_acceso": a.pasaporte_acceso,
+        # Feature 024 (FR-010): nace desactivada.
+        "informacion_a_socios": a.informacion_a_socios,
         "horario": {
             "desde": f"{horario.DESDE.hour}:{horario.DESDE.minute:02d}",
             "hasta": f"{horario.HASTA.hour}:{horario.HASTA.minute:02d}",
         },
         "version": a.version,
         "actualizado_en": a_iso(a.actualizado_en),
+    }
+
+
+def _bloque(b: Bloque) -> dict[str, Any]:
+    if isinstance(b, Parrafo):
+        return {"partes": [_bloque(p) for p in b.partes]}
+    return {"texto": b.texto, "url": b.url} if isinstance(b, Enlace) else {"texto": b}
+
+
+def correo_compuesto(asunto: str, bloques: list[Bloque], pie: list[Bloque]) -> dict[str, Any]:
+    """Un correo tal como llegará, para pintarlo en el panel sin HTML."""
+    return {
+        "asunto": asunto,
+        "bloques": [_bloque(b) for b in bloques],
+        "pie": [_bloque(b) for b in pie],
     }
 
 

@@ -42,6 +42,8 @@ def test_los_ajustes_del_principio(admin):
         "horario": {"desde": "9:00", "hasta": "21:00"},
         # Feature 019 (FR-001): el Pasaporte nace cerrado.
         "pasaporte_acceso": "cerrado",
+        # Feature 024 (FR-010, P43): nadie escribe a todos los socios hasta que se autorice.
+        "informacion_a_socios": False,
         "version": 1,
     }
 
@@ -94,6 +96,16 @@ def test_caducidad_no_valida_y_horario_fijo(admin):
     assert admin.get(RUTA).json()["version"] == 1
 
 
+def test_la_informacion_a_los_socios_se_activa_y_se_audita(admin, avisador):
+    """Feature 024 (FR-010)."""
+    for valor in (None, "sí", 1):
+        r = _cambiar(admin, informacion_a_socios=valor)
+        assert r.status_code == 400 and "«información a los socios»" in r.json()["error"]
+    assert _cambiar(admin, informacion_a_socios=True).json()["informacion_a_socios"] is True
+    [fila] = avisador.filas("SELECT datos FROM auditoria WHERE accion = 'ajustes.modificados'")
+    assert fila["datos"] == {"cambios": {"informacion_a_socios": [False, True]}}
+
+
 def test_dos_personas_a_la_vez(admin):
     assert _cambiar(admin, dias_aviso=[10], version=1).status_code == 200
     r = _cambiar(admin, dias_aviso=[20], horas_alerta=9, version=1)
@@ -130,9 +142,11 @@ def test_hay_un_ejemplo_de_cada_correo():
 def test_cada_plantilla_se_ve_con_datos_inventados(admin, nombre):
     p = admin.get(f"/api/admin/area/plantillas/{nombre}").json()
     assert p["asunto"] and p["titulo"] and p["cuando"] and p["bloques"] and p["pie"]
-    texto = " ".join(b["texto"] for b in p["bloques"])
+    # Un párrafo de un envío (feature 024) trae sus partes, cada una texto o enlace.
+    bloques, pie = ([q for b in p[c] for q in b.get("partes", [b])] for c in ("bloques", "pie"))
+    texto = " ".join(b["texto"] for b in bloques)
     assert "None" not in texto
-    for enlace in (b["url"] for b in p["bloques"] + p["pie"] if "url" in b):
+    for enlace in (b["url"] for b in bloques + pie if "url" in b):
         assert enlace.startswith("https://ejemplo.test/")
     # Ningún importe que parezca una cuota real.
     assert set(re.findall(r"\d+,\d\d €", texto)) <= {"12,34 €", "23,45 €"}

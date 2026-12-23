@@ -15,7 +15,6 @@ from app.api.deps import ajustes, requiere_admin, requiere_escritura
 from app.api.deps_area import area_activa
 from app.core.db import get_db
 from app.correo import ejemplos
-from app.correo.plantillas import Bloque, Enlace
 from app.models import Socio
 from app.schemas.area_avisos import (
     AjustesEntrada,
@@ -25,6 +24,7 @@ from app.schemas.area_avisos import (
     ajustes_panel,
     aviso_panel,
     avisos_socio,
+    correo_compuesto,
 )
 from app.services import ajustes_area, avisos_panel, membresia
 from app.services.cuentas import obtener_cuenta
@@ -125,10 +125,6 @@ def cambiar_ajustes(
 # ── Plantillas, en solo lectura (FR-036) ─────────────────────────────────────────────────────
 
 
-def _bloque(b: Bloque) -> dict[str, str]:
-    return {"texto": b.texto, "url": b.url} if isinstance(b, Enlace) else {"texto": b}
-
-
 @router.get("/plantillas")
 def listar_plantillas(_: SesionValida = Depends(requiere_admin)) -> dict[str, Any]:
     return {
@@ -149,7 +145,5 @@ def ver_plantilla(nombre: str, _: SesionValida = Depends(requiere_admin)) -> dic
         "nombre": nombre,
         "titulo": ejemplo.titulo,
         "cuando": ejemplo.cuando,
-        "asunto": asunto,
-        "bloques": [_bloque(b) for b in bloques],
-        "pie": [_bloque(b) for b in pie],
+        **correo_compuesto(asunto, bloques, pie),
     }

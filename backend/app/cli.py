@@ -334,7 +334,7 @@ def _atender(
             setattr(total, campo, getattr(total, campo) + getattr(lote, campo))
         if continuo and lote.total:
             decir(f"Lote: {_recuento(lote)}.")
-        if lote.total == correo.LOTE:
+        if lote.quedan:
             continue  # quedan más correos disponibles: sin esperar
         if not continuo:
             break

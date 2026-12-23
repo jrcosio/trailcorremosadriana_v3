@@ -15,6 +15,7 @@ from app.api import (
     admin_area_avisos,
     admin_area_campanas,
     admin_area_cuentas,
+    admin_area_envios,
     admin_area_pagos,
     admin_area_pedidos,
     admin_area_planes,
@@ -180,6 +181,7 @@ ETIQUETAS_AREA = {
     "dias_aviso": "días de aviso",
     "aviso_caducidad": "aviso de caducidad",
     "horas_alerta": "horas para la alerta",
+    "informacion_a_socios": "información a los socios",
     # Feature 019: solicitudes del Pasaporte, su revisión y su ajuste.
     "clasificacion": "prueba",
     "dorsal": "dorsal",
@@ -296,6 +298,18 @@ ETIQUETAS_POR_RUTA = {
     # Feature 023: boletín, documentos y resúmenes de la asociación.
     "/api/area/asociacion": ETIQUETAS_PUBLICACION,
     "/api/admin/area/publicaciones": ETIQUETAS_PUBLICACION,
+    # Feature 024: envíos masivos de correo.
+    "/api/admin/area/envios": {
+        "asunto": "asunto",
+        "cuerpo": "texto",
+        "categoria": "tipo de envío",
+        "audiencia": "destinatarios",
+        "plan_id": "modalidad",
+        "publicacion_id": "publicación enlazada",
+        "cuando": "fecha y hora",
+        "destinatarios": "número de destinatarios",
+        "correo": "dirección de la prueba",
+    },
     # Feature 019: ese texto lo lee quien envió la solicitud.
     "/api/admin/area/vinculos": {"motivo": "texto para el solicitante"},
 }
@@ -441,6 +455,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Feature 023: boletín, documentos y transparencia.
     app.include_router(area_asociacion.router)
     app.include_router(admin_area_publicaciones.router)
+    app.include_router(admin_area_envios.router)
     # Feature 024: baja de los envíos masivos.
     app.include_router(area_baja.router)
     return app

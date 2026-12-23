@@ -1,6 +1,7 @@
 """Ajustes del área que cambia la asociación (feature 017, US7; research R14).
 
-Feature 019 (R10): quién puede usar el Pasaporte.
+Feature 019 (R10): quién puede usar el Pasaporte. Feature 024 (P43): si se puede escribir a todos
+los socios, también a quien no ha aceptado las novedades.
 """
 
 from typing import Any
@@ -24,6 +25,7 @@ ERRORES = {
     "horas_alerta": f"Revisa el campo «horas para la alerta»: un número entero de {HORAS_MIN} a "
     f"{HORAS_MAX}.",
     "pasaporte_acceso": "Revisa el campo «acceso al Pasaporte».",
+    "informacion_a_socios": "Revisa el campo «información a los socios».",
 }
 
 
@@ -37,7 +39,7 @@ def _entero(valor: Any, minimo: int, maximo: int) -> bool:
 
 
 def _validar(campo: str, valor: Any) -> Any:
-    if campo == "aviso_caducidad":
+    if campo in ("aviso_caducidad", "informacion_a_socios"):
         if isinstance(valor, bool):
             return valor
     elif campo == "horas_alerta":

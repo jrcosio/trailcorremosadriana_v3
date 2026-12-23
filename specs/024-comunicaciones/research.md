@@ -66,9 +66,9 @@ la 017, el borrador con `lo_que_falta` de la 022 y la 023, y el listado y la fic
 
 ## R8 · Comprobar y componer en el último momento
 
-- **Decisión**: los correos de un envío nacen con `datos` vacío. `salida_envios.preparar(db, correo_id, ahora)`, justo antes
-  de cada intento, devuelve el motivo para omitirlo o el mensaje compuesto con la dirección y el nombre actuales de la cuenta
-  (FR-025).
+- **Decisión**: los correos de un envío nacen y mueren sin dirección ni `datos`: solo saben de qué cuenta son.
+  `salida_envios.preparar`, justo antes de cada intento, devuelve el motivo para omitirlo o el mensaje compuesto con la
+  dirección y el nombre actuales de la cuenta (FR-025).
 - **Motivo**: FR-025 y US7. Además no se guardan miles de copias del texto ni de los enlaces de baja, y un cambio de correo
   no se pierde.
 - **La publicación**, si se retira con el envío en marcha, deja de salir en los que faltan: título y enlace juntos.
@@ -82,7 +82,8 @@ la 017, el borrador con `lo_que_falta` de la 022 y la 023, y el listado y la fic
 - **Terminar**: al final de cada vuelta, un `UPDATE` pasa a `enviado` los que ya no tienen correos por salir. No depende de
   quién cerró el último, así que tampoco falla si fue una baja de cuenta.
 - **Reintentar**: solo desde `enviado`. Los `fallido` vuelven a `pendiente` con los intentos a cero, y el envío, a `enviando`.
-  Se comprueban otra vez al salir: quien se haya dado de baja entre tanto queda omitido.
+  Se comprueban otra vez al salir: quien se haya dado de baja entre tanto queda omitido. Una información a los socios no se
+  reintenta con el ajuste desactivado (FR-010): es volver a escribir.
 
 ## R10 · Confirmar lo que se ha visto
 

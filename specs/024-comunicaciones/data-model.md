@@ -39,7 +39,7 @@ no está vacío (FR-002).
 
 Índices parciales: `(envio_id, estado) WHERE envio_id IS NOT NULL` y `(intentado_en) WHERE intentado_en IS NOT NULL`.
 
-En los de un envío: `plantilla = 'envio'`, `datos` siempre vacío (R8) y `clave_unica = 'envio:<envío>:<cuenta>'` (R1).
+En los de un envío: `plantilla = 'envio'`, `destinatario` y `datos` siempre vacíos (R8) y `clave_unica = 'envio:<envío>:<cuenta>'` (R1).
 
 ## `ajustes_area` (columna nueva)
 
@@ -96,6 +96,6 @@ persona.
 | `audiencia` | destinatarios | Los cuatro valores |
 | `plan_id` | modalidad | Un plan que exista, y solo con `modalidad` |
 | `publicacion_id` | publicación enlazada | Una publicada, al elegirla |
-| `cuando` | fecha y hora | Futura, a un año como máximo; sin zona se entiende peninsular |
+| `cuando` | fecha y hora | `AAAA-MM-DDTHH:MM`, en hora peninsular; futura, a un año como máximo |
 | `destinatarios` | número de destinatarios | Entero desde 0; tiene que ser el del momento |
 | `correo` | dirección de la prueba | Una dirección válida |

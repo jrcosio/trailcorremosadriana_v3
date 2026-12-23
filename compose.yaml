@@ -29,6 +29,8 @@ x-area-env: &area-env
   SMTP_PASSWORD: ${SMTP_PASSWORD:-}
   SMTP_SEGURIDAD: ${SMTP_SEGURIDAD:-starttls}
   CORREO_REMITENTE: ${CORREO_REMITENTE:-}
+  # Correos por minuto; solo hace esperar a los envíos masivos (feature 024).
+  CORREO_MAX_POR_MINUTO: ${CORREO_MAX_POR_MINUTO:-30}
   CONDICIONES_VERSION: ${CONDICIONES_VERSION:-}
   # Clave del código QR del carnet (feature 014, research R21). Vacía fuera de producción: se usa
   # la de desarrollo. En producción con el área encendida, obligatoria y de 32 caracteres o más.
