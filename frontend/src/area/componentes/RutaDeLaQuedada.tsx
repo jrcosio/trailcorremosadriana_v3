@@ -26,7 +26,7 @@ export type EstadoRutaElegida = {
   sustituye: (r: RutaElegible) => string[];
 };
 
-export function useRutaDeQuedada({ datos, rellenar, cambiar, ponerError, setOcupado, pedirAparte }: Envio, fuente: FuenteRutas, inicial: number | null): EstadoRutaElegida {
+export function useRutaDeQuedada({ datos, rellenar, cambiar, ponerError, setOcupado, pedirAparte }: Envio, fuente: FuenteRutas, inicial: RutaElegible | null): EstadoRutaElegida {
   const [vez, setVez] = useState(0);
   const [aviso, setAviso] = useState('');
   const [copiando, setCopiando] = useState(false);
@@ -56,13 +56,9 @@ export function useRutaDeQuedada({ datos, rellenar, cambiar, ponerError, setOcup
   // Desde la ficha de una ruta: como si se acabara de elegir, una sola vez.
   const pendiente = useRef(inicial);
   useEffect(() => {
-    const id = pendiente.current;
+    const r = pendiente.current;
     pendiente.current = null;
-    if (id === null) return;
-    void fuente.ver(id).then((r) => {
-      if (r.tipo === 'ok') return usar(r.datos);
-      ponerError('ruta', r.tipo === 'no_disponible' ? `${T.noExiste}.` : falloDeRespuesta(r).mensaje);
-    });
+    if (r) void usar(r);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

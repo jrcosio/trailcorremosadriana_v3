@@ -397,6 +397,27 @@ async function elegirRuta(pg, titulo) {
   await pg.locator(`button[aria-label="Elegir «${titulo}»"]`).click();
 }
 
+/** Con dos páginas simuladas: el foco va a la lista al cambiar de página y no se mueve al filtrar. */
+async function paginasDelSelector(c, pg) {
+  const deLaLista = (url) => url.pathname === API;
+  await pg.route(deLaLista, (r) => {
+    const desplazamiento = Number(new URL(r.request().url()).searchParams.get('desplazamiento'));
+    const elementos = Array.from({ length: desplazamiento ? 2 : 10 }, (_, i) => ({ id: i + 1, titulo: `Simulada ${desplazamiento + i + 1}`, punto_salida: 'Plaza inventada', distancia_km: 8, desnivel_m: 200, dificultad: 'media', estado: 'publicada', tiene_track: false }));
+    return r.fulfill({ json: { elementos, total: 12, limite: 10, desplazamiento, organizador: true } });
+  });
+  await pg.locator('#quedada-ruta').click();
+  await pg.locator('.area-dialogo button:has-text("Siguientes")').click();
+  await pg.waitForSelector('.area-dialogo >> text=Simulada 12');
+  c.que(await pg.evaluate(() => document.activeElement?.classList.contains('area-rutas-elegibles')), 'al cambiar de página el foco no va a la lista');
+  await pg.focus('#elegir-ruta-dificultad');
+  await pg.selectOption('#elegir-ruta-dificultad', 'media');
+  await pg.waitForSelector('.area-dialogo >> text=Simulada 10');
+  c.que(await pg.evaluate(() => document.activeElement?.id === 'elegir-ruta-dificultad'), 'al filtrar desde la segunda página se pierde el foco');
+  await pg.keyboard.press('Escape');
+  await pg.locator('.area-dialogo').waitFor({ state: 'detached' });
+  await pg.unroute(deLaLista);
+}
+
 /** 8, 9 y 10: una quedada a partir de una ruta. SC-002. */
 async function organiza(id, otra, olga, ana) {
   const c = comprobador('8, 9 y 10 una quedada con su ruta');
@@ -425,6 +446,7 @@ async function organiza(id, otra, olga, ana) {
   await revisar(pg, 'quedada nueva con el bloque de la ruta');
   await pg.fill('#quedada-titulo', `Otra salida ${sufijo}`);
   await pg.fill('#quedada-recorrido', 'Lo que ya tenía escrito.');
+  await paginasDelSelector(c, pg);
   await pg.locator('#quedada-ruta').click();
   await pg.waitForSelector('.area-rutas-elegibles');
   await revisar(pg, 'diálogo para elegir una ruta');
@@ -458,9 +480,14 @@ async function organiza(id, otra, olga, ana) {
   await pg.unroute(`**${API}/*/copiar-track`);
 
   // Desde la ficha de una ruta sin track, ya elegida.
+  // Aunque tarde, llega antes que el formulario: después pisaría lo escrito.
   await ir(pg, `${RUTAS}/${otra}`, `a[href="${AGENDA}/nueva?ruta=${otra}"]`);
+  await pg.route(`**${API}/${otra}`, async (r) => {
+    await new Promise((listo) => setTimeout(listo, 700));
+    await r.continue();
+  });
   await pg.click(`a[href="${AGENDA}/nueva?ruta=${otra}"]`);
-  await pg.waitForSelector('text=Cambiar de ruta');
+  await pg.waitForSelector('#quedada-titulo');
   c.que((await pg.inputValue('#quedada-distancia_km')) === '8', 'desde la ficha de la ruta no llega rellena');
   await pg.close();
 
@@ -595,6 +622,9 @@ async function panelGestiona(panel, id, olga) {
   // Edita y retira la de otra persona.
   await ir(pg, `${PANEL}/rutas/${id}`, '#ruta-punto_salida');
   await pg.fill('#ruta-punto_salida', 'Corregido por la administración');
+  await boton(pg, 'Retirar la ruta').click();
+  await pg.waitForSelector('text=Tienes cambios sin guardar');
+  c.que((await pg.locator('.area-dialogo').count()) === 0 && (await pg.inputValue('#ruta-punto_salida')) === 'Corregido por la administración', 'retirarla descarta los cambios sin guardar');
   await boton(pg, 'Guardar los cambios').click();
   await pg.waitForSelector('.success-message');
   await boton(pg, 'Retirar la ruta').click();

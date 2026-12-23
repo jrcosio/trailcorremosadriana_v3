@@ -15,6 +15,8 @@ import { API_RUTAS, cambiarEstadoRuta, claseEstadoRuta, crearRuta, editarRuta, E
 import { AvisoGuardar, avisoSinGuardar, Cargando, ErrorCarga, useDatosPanel, type AvisoGuardado } from './comun';
 import DescargaTrack from './DescargaTrack';
 
+const SIN_GUARDAR = 'Tienes cambios sin guardar en el formulario. Guárdalos antes, o recarga la página para descartarlos.';
+
 function Volver() {
   return (
     <a href={RUTA_RUTAS} className="back-link">
@@ -111,6 +113,8 @@ export default function FichaRuta({ id, onSinSesion }: { id: string; onSinSesion
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState<AvisoGuardado | null>(null);
   const [vez, setVez] = useState(0);
+  /** El formulario tiene algo sin guardar. */
+  const [tocado, setTocado] = useState(false);
 
   if (estado.tipo === 'carga') return <Cargando texto={T.cargandoFicha} />;
   if (estado.tipo === 'error')
@@ -125,6 +129,7 @@ export default function FichaRuta({ id, onSinSesion }: { id: string; onSinSesion
   const r = estado.datos;
   const recargar = () => {
     setAviso(null);
+    setTocado(false);
     setVez((v) => v + 1);
     void cargar();
   };
@@ -134,11 +139,15 @@ export default function FichaRuta({ id, onSinSesion }: { id: string; onSinSesion
     const respuesta = await editarRuta(r, cuerpo);
     if (respuesta.tipo === 'ok') {
       setEstado({ tipo: 'ok', datos: respuesta.datos });
+      setTocado(false);
       setAviso({ tipo: 'ok', texto: `${T.guardada}. ${T.guardadaTexto}` });
     }
     if (respuesta.tipo === 'sin_sesion') onSinSesion();
     return respuesta;
   }
+
+  /** Retirarla o publicarla vuelve a pintar el formulario: se perdería lo escrito y se publicaría lo anterior. */
+  const siGuardado = (seguir: () => void) => (tocado ? setAviso({ tipo: 'error', texto: SIN_GUARDAR }) : seguir());
 
   async function cambiar(accion: 'retirar' | 'publicar') {
     if (enviando) return;
@@ -160,7 +169,7 @@ export default function FichaRuta({ id, onSinSesion }: { id: string; onSinSesion
       <AvisoGuardar aviso={aviso} onRecargar={recargar} />
       <div className="admin-editor area-admin-ficha">
         <div className="area-admin-columna area-admin-quedada">
-          <FormularioRuta key={`${r.version}-${vez}`} inicial={datosDeRuta(r)} nueva={false} volver={RUTA_RUTAS} onGuardar={guardar} onSubir={(archivo) => subir(archivo, onSinSesion)} onRecargar={recargar} />
+          <FormularioRuta key={`${r.version}-${vez}`} inicial={datosDeRuta(r)} nueva={false} volver={RUTA_RUTAS} onGuardar={guardar} onSubir={(archivo) => subir(archivo, onSinSesion)} onRecargar={recargar} onCambio={() => setTocado(true)} />
           {r.perfil && (
             <section className="admin-card" aria-labelledby="ruta-perfil">
               <h3 id="ruta-perfil">{T.perfil}</h3>
@@ -169,7 +178,7 @@ export default function FichaRuta({ id, onSinSesion }: { id: string; onSinSesion
           )}
           <QuedadasDeLaRuta r={r} />
         </div>
-        <EstadoRutaPanel r={r} ocupado={enviando} onRetirar={() => setRetirar(true)} onPublicar={() => void cambiar('publicar')} onSinSesion={onSinSesion} />
+        <EstadoRutaPanel r={r} ocupado={enviando} onRetirar={() => siGuardado(() => setRetirar(true))} onPublicar={() => siGuardado(() => void cambiar('publicar'))} onSinSesion={onSinSesion} />
       </div>
       <Dialogo abierto={retirar} titulo={T.confirmarRetirar} onCerrar={() => !enviando && setRetirar(false)}>
         <p>{T.confirmarRetirarTexto}</p>

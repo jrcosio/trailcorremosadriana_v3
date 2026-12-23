@@ -7,22 +7,34 @@ import { CircleCheck } from 'lucide-react';
 import Estado from '../componentes/Estado';
 import FormularioQuedada from '../componentes/FormularioQuedada';
 import { CabeceraArea, CuerpoArea } from '../componentes/Pagina';
+import { falloDeRespuesta } from '../componentes/SolicitudesVinculo';
 import { pedir, type Resultado } from '../lib/api';
 import type { CuentaYo } from '../lib/cuenta';
 import { rutaAcceso } from '../lib/destino';
 import { crearQuedada, datosDe, editarQuedada, pedirQuedada, quedadaVacia, RUTA_NUEVA, RUTA_QUEDADAS, rutaEditar, rutaQuedada, subirTrack, TEXTOS_QUEDADAS as T, type CuerpoQuedada, type DatosQuedada, type Quedada } from '../lib/quedadas';
-import { BIBLIOTECA, rutaDeLaUrl } from '../lib/rutas';
+import { BIBLIOTECA, rutaDeLaUrl, TEXTOS_RUTAS, type RutaElegible } from '../lib/rutas';
 import { QuedadaNoExiste } from './FichaQuedada';
 import { EstadoFallo } from './Pasaporte';
 
 /** Lo que hace falta para el formulario; `quedada` nula al organizar una nueva. */
-export type DatosEditor = { inicial: DatosQuedada; quedada: Quedada | null; organizador: boolean };
+export type DatosEditor = {
+  inicial: DatosQuedada;
+  quedada: Quedada | null;
+  organizador: boolean;
+  /** La ruta de la que parte (021), o por qué no se ha podido usar. */
+  ruta?: RutaElegible;
+  falloRuta?: string;
+};
 
-export async function cargarEditor(id: string | null): Promise<Resultado<DatosEditor>> {
+/** `idRuta`: la de `?ruta=`, al llegar desde su ficha. Si falla, el formulario se puede rellenar igual. */
+export async function cargarEditor(id: string | null, idRuta: number | null = null): Promise<Resultado<DatosEditor>> {
   if (id === null) {
-    const r = await pedir<CuentaYo>('/api/area/yo');
+    const [r, ruta] = await Promise.all([pedir<CuentaYo>('/api/area/yo'), idRuta === null ? null : BIBLIOTECA.ver(idRuta)]);
     if (r.tipo !== 'ok') return r;
-    return { tipo: 'ok', datos: { inicial: quedadaVacia(`${r.datos.nombre} ${r.datos.apellidos}`.trim()), quedada: null, organizador: r.datos.organizador } };
+    const datos: DatosEditor = { inicial: quedadaVacia(`${r.datos.nombre} ${r.datos.apellidos}`.trim()), quedada: null, organizador: r.datos.organizador };
+    if (ruta?.tipo === 'ok') datos.ruta = ruta.datos;
+    else if (ruta) datos.falloRuta = ruta.tipo === 'no_disponible' ? `${TEXTOS_RUTAS.noExiste}.` : falloDeRespuesta(ruta).mensaje;
+    return { tipo: 'ok', datos };
   }
   const r = await pedirQuedada(id);
   return r.tipo === 'ok' ? { tipo: 'ok', datos: { inicial: datosDe(r.datos), quedada: r.datos, organizador: r.datos.organizo } } : r;
@@ -61,7 +73,7 @@ export function CuerpoEditor({ resultado, id, guardada = null, onGuardada, onRei
   if (resultado === null) return <Estado tipo="carga" titulo={T.cargandoFicha} />;
   if (resultado.tipo === 'no_disponible' && id !== null) return <QuedadaNoExiste />;
   if (resultado.tipo !== 'ok') return <EstadoFallo resultado={resultado} destino={id === null ? RUTA_NUEVA : rutaEditar(id)} onReintentar={onReintentar} />;
-  const { inicial, quedada, organizador } = resultado.datos;
+  const { inicial, quedada, organizador, ruta, falloRuta } = resultado.datos;
   if (!organizador)
     return (
       <Estado tipo="denegado" titulo={T.noOrganizas} mensaje={T.noOrganizasTexto}>
@@ -96,7 +108,8 @@ export function CuerpoEditor({ resultado, id, guardada = null, onGuardada, onRei
       onGuardar={guardar}
       onSubir={subirTrack}
       rutas={BIBLIOTECA}
-      rutaInicial={quedada || typeof window === 'undefined' ? null : rutaDeLaUrl(window.location.search)}
+      rutaInicial={ruta}
+      errores={{ ruta: falloRuta }}
       onRecargar={onReintentar}
     />
   );
@@ -108,7 +121,7 @@ export default function EditorQuedada({ id }: { id: string | null }) {
   const cargar = useCallback(() => {
     setResultado(null);
     let vigente = true;
-    void cargarEditor(id).then((r) => vigente && setResultado(r));
+    void cargarEditor(id, id === null ? rutaDeLaUrl(window.location.search) : null).then((r) => vigente && setResultado(r));
     return () => {
       vigente = false;
     };

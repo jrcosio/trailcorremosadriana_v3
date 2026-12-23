@@ -13,16 +13,13 @@ import FiltrosRutas from './FiltrosRutas';
 import { ErrorFormulario } from './Pagina';
 import { falloDeRespuesta } from './SolicitudesVinculo';
 
-type PropsLista = { pagina: PaginaRutas; filtrada: boolean; pidiendo?: number | null; onElegir?: (id: number) => void; onPagina?: (desplazamiento: number) => void };
+type PropsLista = { pagina: PaginaRutas; filtrada: boolean; /** Tras cambiar de página, y no al filtrar: el foco sigue en el filtro. */ enfocar?: boolean; pidiendo?: number | null; onElegir?: (id: number) => void; onPagina?: (desplazamiento: number) => void };
 
-export function ListaElegible({ pagina: { elementos, total, desplazamiento }, filtrada, pidiendo = null, onElegir, onPagina }: PropsLista) {
+export function ListaElegible({ pagina: { elementos, total, desplazamiento }, filtrada, enfocar = false, pidiendo = null, onElegir, onPagina }: PropsLista) {
   const lista = useRef<HTMLUListElement>(null);
-  const primera = useRef(desplazamiento);
-  // Al cambiar de página, el foco va al principio de la nueva.
   useEffect(() => {
-    if (primera.current !== desplazamiento) lista.current?.focus();
-    primera.current = desplazamiento;
-  }, [desplazamiento]);
+    if (enfocar) lista.current?.focus();
+  }, [enfocar, desplazamiento]);
   if (!elementos.length) return <p role="status">{filtrada ? T.sinCoincidencias : T.sinRutasQueElegir}</p>;
   const haySiguiente = desplazamiento + elementos.length < total;
   return (
@@ -93,6 +90,7 @@ type Props = {
 export default function SelectorRuta({ fuente, sustituye, onUsar, onCerrar }: Props) {
   const [filtros, setFiltros] = useState(SIN_FILTROS);
   const [desplazamiento, setDesplazamiento] = useState(0);
+  const [cambioDePagina, setCambioDePagina] = useState(false);
   const [vez, setVez] = useState(0);
   const [resultado, setResultado] = useState<Resultado<PaginaRutas> | null>(null);
   const [pidiendo, setPidiendo] = useState<number | null>(null);
@@ -147,11 +145,15 @@ export default function SelectorRuta({ fuente, sustituye, onUsar, onCerrar }: Pr
             onCambiar={(f) => {
               setFiltros(f);
               setDesplazamiento(0);
+              setCambioDePagina(false);
             }}
           />
           <ErrorFormulario mensaje={error} />
           {resultado === null && <p role="status">{T.cargando}</p>}
-          {resultado?.tipo === 'ok' && <ListaElegible pagina={resultado.datos} filtrada={hayFiltro(filtros)} pidiendo={pidiendo} onElegir={elegir} onPagina={setDesplazamiento} />}
+          {resultado?.tipo === 'ok' && <ListaElegible pagina={resultado.datos} filtrada={hayFiltro(filtros)} enfocar={cambioDePagina} pidiendo={pidiendo} onElegir={elegir} onPagina={(nuevo) => {
+            setDesplazamiento(nuevo);
+            setCambioDePagina(true);
+          }} />}
           {resultado && resultado.tipo !== 'ok' && (
             <>
               <ErrorFormulario mensaje={falloDeRespuesta(resultado).mensaje} />

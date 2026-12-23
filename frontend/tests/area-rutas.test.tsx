@@ -1,5 +1,5 @@
 /** Biblioteca de rutas del Área Peñasagra (feature 021): área y panel, sin red. */
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup as pintar } from 'react-dom/server';
 import { clavePantalla, conQuedada, conRuta } from '@/area/Area';
 import FiltrosRutas from '@/area/componentes/FiltrosRutas';
@@ -37,6 +37,7 @@ import {
   type Ruta,
   type RutaFila,
 } from '@/area/lib/rutas';
+import { cargarEditor } from '@/area/pantallas/EditorQuedada';
 import { CuerpoEditorRuta, RutaGuardada, type DatosEditorRuta } from '@/area/pantallas/EditorRuta';
 import { CuerpoFicha } from '@/area/pantallas/FichaQuedada';
 import { CuerpoRuta, TuRuta } from '@/area/pantallas/FichaRuta';
@@ -413,7 +414,12 @@ describe('US6 · perfil (FR-026, FR-027)', () => {
   it('la cima queda arriba y el valle abajo, dentro del dibujo', () => {
     const { linea, relleno } = trazos(PERFIL);
     expect(linea).toBe('M0.0 152.0L300.0 8.0L600.0 152.0');
-    expect(relleno.endsWith('L600 160L0 160Z')).toBe(true);
+    expect(relleno).toBe(`${linea}V160H0.0Z`);
+  });
+
+  it('si los primeros puntos no tienen altitud, el relleno empieza donde la línea', () => {
+    const { relleno } = trazos({ minima: 200, maxima: 850, puntos: [[1, 200], [5, 850], [10, 200]] });
+    expect(relleno).toBe('M60.0 152.0L300.0 8.0L600.0 152.0V160H60.0Z');
   });
 
   it('llano y con dos puntos', () => {
@@ -483,6 +489,31 @@ describe('US3 · una ruta en una quedada (FR-015 a FR-019)', () => {
   it('desde la ficha de una ruta solo vale un identificador', () => {
     expect(rutaDeLaUrl('?ruta=5')).toBe(5);
     for (const consulta of ['', '?ruta=', '?ruta=0', '?ruta=05', '?ruta=-1', '?ruta=5e3', '?ruta=12345678901', '?ruta=abc']) expect(rutaDeLaUrl(consulta)).toBeNull();
+  });
+});
+
+describe('US3 · organizar una quedada desde la ficha de una ruta', () => {
+  const YO = { nombre: 'Persona', apellidos: 'de Prueba', organizador: true };
+  const responder = (ruta: Response) => vi.stubGlobal('fetch', async (url: string) => (url.endsWith('/yo') ? Response.json(YO) : ruta));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('la ruta llega con el formulario: después pisaría lo escrito', async () => {
+    responder(Response.json(RUTA));
+    const r = await cargarEditor(null, 5);
+    expect(r.tipo === 'ok' && r.datos.ruta).toEqual(RUTA);
+    expect(r.tipo === 'ok' && r.datos.inicial.responsable).toBe('Persona de Prueba');
+  });
+
+  it('si ya no está, lo dice y el formulario se puede rellenar igual', async () => {
+    responder(Response.json({ error: 'La ruta no existe.' }, { status: 404 }));
+    const r = await cargarEditor(null, 5);
+    expect(r.tipo === 'ok' && r.datos).toMatchObject({ organizador: true, falloRuta: 'Esta ruta no existe.' });
+  });
+
+  it('sin ruta en la dirección no pide ninguna', async () => {
+    responder(Response.error());
+    const r = await cargarEditor(null);
+    expect(r.tipo === 'ok' && 'ruta' in r.datos).toBe(false);
   });
 });
 

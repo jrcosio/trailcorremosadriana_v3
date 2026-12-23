@@ -25,7 +25,7 @@ import {
   type Dificultad,
   type Track,
 } from '../lib/quedadas';
-import type { FuenteRutas } from '../lib/rutas';
+import type { FuenteRutas, RutaElegible } from '../lib/rutas';
 import Campo, { AreaTexto, Grupo, Selector } from './Campo';
 import CampoTrack from './CampoTrack';
 import { PieEnvio, useEnvio, type PropsEnvio } from './envio';
@@ -36,8 +36,8 @@ type Props = PropsEnvio<DatosQuedada, CuerpoQuedada> & {
   onSubir: (archivo: File) => Promise<Resultado<Track>>;
   /** De dónde se eligen las rutas (021). */
   rutas: FuenteRutas;
-  /** La ruta con la que empieza, si se llega desde su ficha. */
-  rutaInicial?: number | null;
+  /** La ruta con la que empieza, si se llega desde su ficha. Ya cargada: si llegara después, pisaría lo escrito. */
+  rutaInicial?: RutaElegible | null;
 };
 
 const idCampo = (campo: CampoQuedada) => (campo === 'audiencia' ? 'quedada-audiencia-socios' : `quedada-${campo}`);

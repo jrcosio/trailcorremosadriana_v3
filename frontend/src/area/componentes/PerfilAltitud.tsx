@@ -16,8 +16,10 @@ export function trazos(p: Perfil): { linea: string; relleno: string } {
   const largo = p.puntos[p.puntos.length - 1][0] || 1;
   const salto = p.maxima - p.minima;
   const y = (m: number) => (salto ? ALTO - MARGEN - ((m - p.minima) / salto) * (ALTO - 2 * MARGEN) : ALTO / 2);
-  const linea = p.puntos.map(([km, m], i) => `${i ? 'L' : 'M'}${((km / largo) * ANCHO).toFixed(1)} ${y(m).toFixed(1)}`).join('');
-  return { linea, relleno: `${linea}L${ANCHO} ${ALTO}L0 ${ALTO}Z` };
+  const x = (km: number) => ((km / largo) * ANCHO).toFixed(1);
+  const linea = p.puntos.map(([km, m], i) => `${i ? 'L' : 'M'}${x(km)} ${y(m).toFixed(1)}`).join('');
+  // El primer punto con altitud puede no estar en el kilómetro cero.
+  return { linea, relleno: `${linea}V${ALTO}H${x(p.puntos[0][0])}Z` };
 }
 
 export default function PerfilAltitud({ perfil: p }: { perfil: Perfil }) {
