@@ -1,6 +1,6 @@
 # Estado del proyecto
 
-Última actualización: 2026-12-22
+Última actualización: 2026-12-23
 
 ## Punto de continuidad
 
@@ -10,17 +10,26 @@
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
   `016-renovacion-automatica`, `017-avisos-vencimiento`, `018-ventajas-colaboradores` y `019-pasaporte`, el 2026-12-22.
 - **Feature activa**: ninguna. La siguiente es la **021-rutas**, cuando el propietario lo pida.
+- **Correcciones pendientes ✅** (2026-12-23, ramas `016-avisos-simultaneos` y `012-fallos-anotados`, fusionadas en `main`,
+  **sin subir**). El propietario pidió que ningún fallo conocido quede sin reparar:
+  - 016 (T071–T073): dos avisos de Stripe a la vez podían abrir una incidencia falsa que aconsejaba cancelar una
+    renovación legítima.
+  - 013 (T107, decisión P33): con la contraseña del correo rechazada, los correos se reintentan en vez de perderse.
+  - 012 (T066–T070): `HEAD` y `POST` sobre páginas, noticias retiradas en los verificadores, archivos que estos dejaban,
+    avisos de OpenAPI y la petición que `Site.tsx` dejaba abierta sin la API.
+  - 020: el propietario confirma las seis decisiones (P34) y encarga a Claude cerrar la lista de seguridad y privacidad
+    (26/26).
 - **020-quedadas ✅** (rama `020-quedadas`, fusionada en `main` con `--no-ff` el 2026-12-22, **sin subir** a
   `origin`): entrenamientos y quedadas, inscripción con aforo y archivos privados. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`58f8464`). Línea base, la del cierre de la 019. Referencias previas en
     `frontend/capturas/`: `antes-020` (44), `antes-020-area` (48), `logo-antes-020.json` y `panel-antes-020.json`;
     axe del panel, 0 en 114 vistas.
   - `specify` ✅ (US1–US10, FR-001–FR-053, SC-001–SC-011) y `clarify` ✅ sin preguntas. Las seis decisiones de la
-    ficha §13 se cierran con su recomendación, que el propietario puede cambiar: cancelar una quedada avisa por
-    correo; no hay foto; el organizador no ve teléfonos ni correos; la plaza se puede cancelar hasta la salida; no
-    hay borradores, y apuntarse exige ser socio vigente.
-  - `plan` ✅ (R1–R21, migración `0018_quedadas`), `checklist` ✅ (seguridad y privacidad, sin marcar: es de quien
-    revisa), `tasks` ✅ (56) y `analyze` ✅.
+    ficha §13 se cierran con su recomendación, confirmada por el propietario el 2026-12-23 (P34): cancelar una
+    quedada avisa por correo; no hay foto; el organizador no ve teléfonos ni correos; la plaza se puede cancelar
+    hasta la salida; no hay borradores, y apuntarse exige ser socio vigente.
+  - `plan` ✅ (R1–R21, migración `0018_quedadas`), `checklist` ✅ (seguridad y privacidad,
+    26/26 el 2026-12-23), `tasks` ✅ (56) y `analyze` ✅.
   - `implement` ✅:
     - US1 y US10: secciones «Organizadores» y «Quedadas» del panel, con las que se quedan sin organizador en el
       Resumen. Desde el panel también se libera la plaza de quien no puede hacerlo.
@@ -1486,6 +1495,8 @@
 
 | Fecha | Decisión | Origen |
 |---|---|---|
+| 2026-12-23 | Las seis decisiones de la 020 (quedadas) quedan confirmadas, y Claude cierra su lista de seguridad y privacidad | Propietario (P34), 020 |
+| 2026-12-23 | Con la contraseña del servidor de correo rechazada (SMTP 535), los correos se reintentan con las esperas de siempre | Propietario (P33), 013 research R14 |
 | 2026-12-20 | El Área Peñasagra entra en alcance (constitución 1.1.0) y se divide en las features 013–025, con una base común y una ficha por feature | Propietario (P14), `docs/socios/ROADMAP.md` |
 | 2026-12-20 | Alta manual o de cortesía por el administrador, con origen propio y auditoría, además de Stripe | Propietario (P15) |
 | 2026-12-20 | Sin importación de socios previos; numeración desde 0001 | Propietario (P16) |
@@ -1799,6 +1810,9 @@
 | 2026-12-22 | 020 | `/speckit-converge` (T055) | Converged: 53 FR, 11 SC, 10 historias y 7 principios, sin tareas nuevas |
 | 2026-12-22 | 020 | Suite final (T053): pytest completo en 8 grupos, ruff, vitest, typecheck y build | pytest **2459 passed**, vitest **1477**, ruff correcto (284 archivos), typecheck y build correctos (fragmento principal 309,51 kB) |
 | 2026-12-22 | 020 | Cierre (T056): retirar `verificacion020` y comprobar | `administradores` solo con `admin`; sus 46 sesiones borradas en cascada; 74 filas en `archivos` y 8 entidades, como antes; base sin quedadas, organizadores, archivos privados, cuentas del área, socios, correos ni auditoría; `git merge --no-ff` a `main`, sin push |
+| 2026-12-23 | 016 | Avisos simultáneos (T071–T073): prueba del cruce antes y después; `test_diez_avisos_a_la_vez_no_duplican_nada` repetida con cuatro contenedores a la vez; pytest completo | Antes, 18 fallos de 48; después, 0 de 112. pytest **2461 passed** |
+| 2026-12-23 | 012, 013 | Correcciones (T066–T070 y T107): pytest completo, ruff, vitest, typecheck y build | pytest **2462 passed**, sin avisos; vitest 1477; ruff (284 archivos). Las pruebas nuevas fallan con el código anterior |
+| 2026-12-23 | 012 | Navegador: `verificar-rutas`, `-accesibilidad`, `-panel --comparar`, `-subida`, `-noticias`, `-galeria`, `-entidades`, `-evento-carreras`, `-respaldo`, `-cierre`, `-area-worker`, `-area-renovacion`, `-area-pagos` y capturas | 0 fallos en todas: rutas 130 OK (con `HEAD` y `POST`), subida 3, noticias 9, galería 7, entidades 11, evento y carreras 17, cierre 8, worker 5, renovación 25 y pagos 53; axe a 0; 44 capturas públicas, ninguna distinta. Los guiones retiran lo que suben |
 
 ## Bloqueos
 
@@ -1823,38 +1837,21 @@ se inventa: mientras falten, la función correspondiente queda desactivada de fo
 - En esta máquina el puerto 8000 del host está ocupado por otro proceso. `compose.dev.yaml` permite
   cambiarlo con `API_PORT_LOCAL` (por ejemplo, `API_PORT_LOCAL=8001`).
 
-- `Site.tsx` (propuesta) no consume el cuerpo de una respuesta de error de `/api/content`, así que
-  Chromium deja esa petición abierta. No afecta al usuario. Las verificaciones con la API caída
-  esperan al aviso en lugar de a `networkidle`.
-
-- pytest ya no muestra avisos de dependencias: se usa `httpx2` desde la feature 011. Quedan los de «Duplicate Operation
-  ID» al generar el esquema OpenAPI en dos pruebas: son las rutas que atienden `GET` y `HEAD` (`/media` y, desde la
-  020, las descargas privadas). No afectan a las respuestas.
+- pytest no muestra avisos: ni de dependencias (se usa `httpx2` desde la feature 011) ni los «Duplicate Operation ID» de
+  OpenAPI, resueltos el 2026-12-23 (012, T069).
 
 - Resuelto el 2026-12-23 (016, T071–T073): dos avisos de Stripe casi a la vez podían abrir una incidencia falsa sobre
   una renovación legítima. Era lo que hacía fallar a veces `test_diez_avisos_a_la_vez_no_duplican_nada`: 18 fallos de
   48 antes y 0 de 112 después, con la misma carga. Al repetir pruebas en paralelo, no pasar de unos cuatro
   contenedores con esa prueba: con ocho se agotan las 100 conexiones de PostgreSQL.
 
-- `verificar-subida.mjs` deja en la base y en el disco la imagen que sube. La de la 020 se retiró a mano.
-
 - Resuelto en la 013: las respuestas 404 que genera Caddy (`handle_errors`) salían sin las
   cabeceras de seguridad (CSP, HSTS, `nosniff`, `X-Frame-Options`, `Referrer-Policy`). Ahora las
   lleva el fragmento `(cabeceras_seguridad)`, importado también en `handle_errors`.
 
-- Una petición `HEAD` a una ruta inexistente (`curl -I /no-existe`) responde 200, mientras que
-  `GET` da 404. Viene de la 011 y no afecta a los navegadores ni a los buscadores, que usan `GET`.
-  Se anota para la 025 o un ajuste de la 012.
-
-- Un error de autenticación del servidor de correo (SMTP 535) se trata como permanente: el
-  correo queda `fallido` sin reintentos y se ve en el resumen del panel. Si las credenciales se
-  corrigen después, esos correos no salen solos. Decisión pendiente del propietario: dejarlo así
-  o tratar el 535 como temporal (con reintentos hasta `MAX_INTENTOS`). Desde la 017, los avisos de la
-  cuota fallidos se pueden reintentar desde el panel; los de verificación y recuperación se vuelven a pedir.
-
 - Wikiloc responde 403 (desafío anti-bots de Cloudflare) a navegadores automatizados. En las
   pruebas el mapa insertado no carga, pero la CSP no lo bloquea; en un navegador real funciona.
 
-- En local hay archivos subidos por las verificaciones sin referencias (69 el 2026-12-21, más los
-  3 de `verificar-cierre.mjs` de ese día). Pasadas 24 horas, `limpiar-archivos --borrar` puede
-  eliminarlos si se desea.
+- En local quedan restos de verificaciones antiguas: unas 70 imágenes sin referencias, una fila de `archivos` sin fichero
+  (id 6) y una base de pruebas (`trail_test_7c6352b31097`). Desde el 2026-12-23 los guiones retiran lo que suben (012,
+  T068). Las imágenes se pueden borrar con `limpiar-archivos --borrar`, si el propietario lo pide.

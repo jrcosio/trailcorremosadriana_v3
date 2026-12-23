@@ -285,7 +285,7 @@ Como organizador, corrijo los datos de mi quedada sin romper las plazas confirma
 5. **Given** una quedada con inscritos, **When** la edita, **Then** se le recuerda que los cambios no se avisan
    y que, si cambian mucho el plan, cancelar sí avisa a todos.
 6. **Given** una quedada con track, **When** lo sustituye o lo quita, **Then** el anterior deja de poder
-   descargarse al guardar.
+   descargarse al guardar y se borra.
 
 ---
 
