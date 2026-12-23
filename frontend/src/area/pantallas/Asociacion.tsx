@@ -13,7 +13,7 @@ import Reparto from '../componentes/Reparto';
 import { falloDeRespuesta } from '../componentes/SolicitudesVinculo';
 import { DescargaDocumento } from '../componentes/VistaPublicacion';
 import type { Resultado } from '../lib/api';
-import { clase, conMas, ejercicioDeUrl, fechaDelDia, pedirMas, pedirSeccion, rutaPublicacion, TEXTOS_ASOCIACION as T, textoQuedan, urlDeSeccion, type FilaPublicacion, type PaginaPublicaciones, type Publicacion, type Seccion } from '../lib/asociacion';
+import { clase, conMas, ejercicioDeUrl, fechaDelDia, lecturaDe, pedirMas, pedirSeccion, quedanMas, rutaPublicacion, TEXTOS_ASOCIACION as T, textoQuedan, urlDeSeccion, type FilaPublicacion, type PaginaPublicaciones, type Publicacion, type Seccion } from '../lib/asociacion';
 import { RUTA_MEMBRESIA } from '../lib/renovacion';
 import { TEXTOS } from '../lib/textos';
 import { EstadoFallo } from './Pasaporte';
@@ -39,7 +39,7 @@ function Fila({ fila: p, onSinSesion }: { fila: FilaPublicacion; onSinSesion?: (
 type PropsListado = { tipo: 'boletin' | 'documento'; titulo: string; vacio: string; ejercicio: number; inicial: PaginaPublicaciones; onSinSesion?: () => void; error?: string };
 
 export function Listado({ tipo, titulo, vacio, ejercicio, inicial, onSinSesion, error: errorInicial = '' }: PropsListado) {
-  const [pagina, setPagina] = useState(inicial);
+  const [pagina, setPagina] = useState(() => lecturaDe(inicial));
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState(errorInicial);
   const nueva = useRef<number | null>(null);
@@ -54,14 +54,14 @@ export function Listado({ tipo, titulo, vacio, ejercicio, inicial, onSinSesion, 
     if (cargando) return;
     setCargando(true);
     setError('');
-    const r = await pedirMas(tipo, ejercicio, pagina.elementos.length);
+    const r = await pedirMas(tipo, ejercicio, pagina.leidas);
     setCargando(false);
     if (r.tipo === 'sin_sesion') return onSinSesion?.();
     if (r.tipo !== 'ok') return setError(falloDeRespuesta(r).mensaje);
     const juntas = conMas(pagina, r.datos);
-    nueva.current = juntas.elementos[pagina.elementos.length]?.id ?? null;
-    // Si entre tanto se ha retirado alguna, puede no quedar ninguna: el botón no se queda sin efecto.
-    setPagina(r.datos.elementos.length ? juntas : { ...juntas, total: juntas.elementos.length });
+    // Si no llega ninguna nueva, a la última: el botón que tenía el foco puede no seguir ahí.
+    nueva.current = (juntas.elementos[pagina.elementos.length] ?? juntas.elementos.at(-1))?.id ?? null;
+    setPagina(juntas);
   }
 
   const id = `asociacion-${tipo}`;
@@ -77,7 +77,7 @@ export function Listado({ tipo, titulo, vacio, ejercicio, inicial, onSinSesion, 
       ) : (
         <p>{vacio}</p>
       )}
-      {pagina.elementos.length < pagina.total && (
+      {quedanMas(pagina) && (
         <div className="area-publicaciones-mas">
           <button type="button" className="button secondary" aria-disabled={cargando || undefined} onClick={verMas}>
             {cargando ? T.cargandoMas : T.verMas}

@@ -157,10 +157,19 @@ export const urlDeSeccion = (ejercicio: number | null) => (ejercicio === null ? 
 
 export const textoQuedan = (mostrados: number, total: number) => `${mostrados} de ${total}`;
 
-/** Añade los siguientes sin repetir: entre una petición y otra puede haberse publicado algo. */
-export function conMas(pagina: PaginaPublicaciones, siguiente: PaginaPublicaciones): PaginaPublicaciones {
-  const vistos = new Set(pagina.elementos.map((p) => p.id));
-  return { elementos: [...pagina.elementos, ...siguiente.elementos.filter((p) => !vistos.has(p.id))], total: siguiente.total };
+/** Lo que hay en pantalla y cuántas ha dado ya el servidor: por ahí se sigue. */
+export type Lectura = PaginaPublicaciones & { leidas: number };
+export const lecturaDe = (pagina: PaginaPublicaciones): Lectura => ({ ...pagina, leidas: pagina.elementos.length });
+export const quedanMas = (l: Lectura) => l.leidas < l.total;
+
+/**
+ * Añade los siguientes sin repetir: entre una petición y otra puede haberse publicado o retirado
+ * algo. Se cuentan también los repetidos: si no, «Ver más» los pediría otra vez sin añadir nada.
+ */
+export function conMas(l: Lectura, siguiente: PaginaPublicaciones): Lectura {
+  const vistos = new Set(l.elementos.map((p) => p.id));
+  const leidas = siguiente.elementos.length ? l.leidas + siguiente.elementos.length : siguiente.total;
+  return { elementos: [...l.elementos, ...siguiente.elementos.filter((p) => !vistos.has(p.id))], total: siguiente.total, leidas };
 }
 
 export const sinResumen = (esSocio: boolean) => (esSocio ? T.pendiente : T.sinResumen);

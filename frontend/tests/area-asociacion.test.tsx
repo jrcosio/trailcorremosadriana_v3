@@ -10,9 +10,11 @@ import {
   ejercicioDeUrl,
   fechaDelDia,
   importe,
+  lecturaDe,
   pedirMas,
   pedirPublicacion,
   pedirSeccion,
+  quedanMas,
   repartir,
   TEXTOS_ASOCIACION as T,
   urlDeSeccion,
@@ -190,9 +192,21 @@ describe('sección (FR-021 a FR-025)', () => {
   });
 
   it('añade las siguientes sin repetir las que ya estaban', () => {
-    const juntas = conMas({ elementos: [ENTRADA, ACTA], total: 3 }, { elementos: [ACTA, ESTATUTOS], total: 4 });
+    const juntas = conMas(lecturaDe({ elementos: [ENTRADA, ACTA], total: 3 }), { elementos: [ACTA, ESTATUTOS], total: 4 });
     expect(juntas.elementos.map((p) => p.id)).toEqual([9, 7, 8]);
     expect(juntas.total).toBe(4);
+  });
+
+  it('«Ver más» no se queda sin efecto si entre tanto se publica o se retira algo', () => {
+    // Había dos de tres; se publica otra y todas bajan un puesto: la siguiente ya estaba vista.
+    const publicada = conMas(lecturaDe({ elementos: [ENTRADA, ACTA], total: 3 }), { elementos: [ACTA], total: 4 });
+    expect(publicada).toMatchObject({ total: 4, leidas: 3 });
+    expect(quedanMas(publicada)).toBe(true);
+    const ultima = conMas(publicada, { elementos: [ESTATUTOS], total: 4 });
+    expect(ultima.elementos.map((p) => p.id)).toEqual([9, 7, 8]);
+    expect(quedanMas(ultima)).toBe(false);
+    // Se retira la que faltaba: no llega ninguna.
+    expect(quedanMas(conMas(lecturaDe({ elementos: [ENTRADA, ACTA], total: 3 }), { elementos: [], total: 2 }))).toBe(false);
   });
 });
 
