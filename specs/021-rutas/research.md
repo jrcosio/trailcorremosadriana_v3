@@ -100,7 +100,7 @@ cuentas (013) y el patrón de listado, ficha y formulario compartido del área.
 
 - **Decisión**: `dificultad` (`baja`, `media`, `alta`) y `distancia` (`hasta-10`, `10-20`, `mas-20`), los mismos nombres
   en la API y en la dirección de la página. Los tramos no se solapan: 10 km está en el primero y 20, en el segundo.
-- **«Mis rutas»**: `?ver=mias` en la página y `mias=true` en la API. Sin designación, no devuelve ninguna.
+- **«Mis rutas»**: una casilla junto a los filtros; `?ver=mias` en la página y `mias=true` en la API. Sin designación, no devuelve ninguna.
 - **Volver tras entrar**: `destinoSeguro` admite la biblioteca con esos dos filtros y ningún otro valor.
 
 ## R11 · Operaciones
@@ -120,8 +120,10 @@ cuentas (013) y el patrón de listado, ficha y formulario compartido del área.
   formulario; la segunda, qué se va a perder, para preguntar antes (FR-017).
 - **Sitio**: el bloque «¿Repites un recorrido?» va al principio del formulario de la quedada, porque también rellena el
   título. En la edición, igual.
-- **Propuesta del track**: `propuesta(datos, analisis)` rellena solo lo vacío (FR-024). Si había algo distinto, el
-  formulario muestra «Según el track: 12,4 km y 640 m» y el botón para usarlo.
+- **Propuesta del track**: `conElTrack(datos, analisis)` rellena solo lo vacío (FR-024). Si había algo distinto, el
+  formulario muestra «Según el track: 12,4 km y 640 m» (`avisoDelTrack`) y el botón para usarlo.
+- **Lo común** a los formularios de una quedada y de una ruta (errores, envío, sesión caducada mientras se rellena) sale
+  a `componentes/envio.tsx`, sin cambiar lo que hace el de la 020.
 
 ## R13 · Direcciones
 

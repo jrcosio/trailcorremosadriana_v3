@@ -52,7 +52,7 @@ y `quickstart.md`.
 
 - [X] T009 [US1] Crear `backend/app/services/rutas.py` con `crear` (R8, R15; FR-008 a FR-011, FR-022) y `backend/app/schemas/area_rutas.py` con los límites de «Validación de la entrada» de `data-model.md` para `rutas.titulo`, `rutas.descripcion`, `rutas.punto_salida`, `rutas.distancia_km`, `rutas.desnivel_m`, `rutas.dificultad` y `rutas.wikiloc_url` (R6, FR-012); crear `backend/app/api/area_rutas.py` con `POST /rutas` y registrar router y etiquetas en `backend/app/main.py`
 - [X] T010 [US1] Pruebas en `backend/tests/test_rutas_edicion.py`: alta con todo y con lo mínimo, cada límite de cada campo con su etiqueta, direcciones que imitan a Wikiloc (otro dominio, usuario, puerto, barra invertida, `http`, 301 caracteres), track propio, ajeno, ya usado, de tipo `quedada` e inexistente, sin designación (403) y auditoría
-- [ ] T011 [US1] Extraer `frontend/src/area/componentes/CampoTrack.tsx` y `BotonTrack.tsx` de los archivos de la quedada sin cambiar lo que pintan (R12); crear `frontend/src/area/lib/rutas.ts`, `frontend/src/area/componentes/FormularioRuta.tsx` y `frontend/src/area/pantallas/EditorRuta.tsx`, con sus direcciones en `frontend/src/area/Area.tsx` y `infra/caddy/Caddyfile` (R13) y sus estilos en `frontend/src/styles/area.css`; pruebas en `frontend/tests/area-rutas.test.tsx`: valores iniciales, validación, cuerpo, errores por campo sin perder lo escrito, avisos de FR-011 y sin designación
+- [X] T011 [US1] Extraer `frontend/src/area/componentes/CampoTrack.tsx` y `BotonTrack.tsx` de los archivos de la quedada sin cambiar lo que pintan (R12); crear `frontend/src/area/lib/rutas.ts`, `frontend/src/area/componentes/FormularioRuta.tsx` y `frontend/src/area/pantallas/EditorRuta.tsx`, con sus direcciones en `frontend/src/area/Area.tsx` y `infra/caddy/Caddyfile` (R13) y sus estilos en `frontend/src/styles/area.css`; pruebas en `frontend/tests/area-rutas.test.tsx`: valores iniciales, validación, cuerpo, errores por campo sin perder lo escrito, avisos de FR-011 y sin designación
 
 ---
 
@@ -62,8 +62,8 @@ y `quickstart.md`.
 
 **Independent Test**: subir un track conocido y comparar la propuesta y el perfil.
 
-- [ ] T012 [US6] Añadir la propuesta a `frontend/src/area/lib/rutas.ts` y `FormularioRuta.tsx` (R12; FR-024, FR-025) y crear `frontend/src/area/componentes/PerfilAltitud.tsx` (R14; FR-026, FR-027); pruebas en `frontend/tests/area-rutas.test.tsx`: campos vacíos, ya escritos, iguales a la propuesta, solo distancia, sin análisis, y el perfil con su nombre accesible, llano, y con dos puntos
-- [ ] T013 [US6] Seguimiento y commit de US1 y US6
+- [X] T012 [US6] Añadir la propuesta a `frontend/src/area/lib/rutas.ts` y `FormularioRuta.tsx` (R12; FR-024, FR-025) y crear `frontend/src/area/componentes/PerfilAltitud.tsx` (R14; FR-026, FR-027); pruebas en `frontend/tests/area-rutas.test.tsx`: campos vacíos, ya escritos, iguales a la propuesta, solo distancia, sin análisis, y el perfil con su nombre accesible, llano, y con dos puntos
+- [X] T013 [US6] Seguimiento y commit de US1 y US6
 
 ---
 
@@ -75,8 +75,8 @@ y `quickstart.md`.
 
 - [X] T014 [US2] Añadir a `backend/app/services/rutas.py` `listar`, `ficha` y `puede_descargar`, con la regla `Quien.ve_biblioteca` de `quedadas.py` (R2, R9, R10; FR-001 a FR-007, FR-013, FR-026) y `GET /rutas` y `/rutas/{id}` a `backend/app/api/area_rutas.py`; registrar el permiso en `backend/app/api/area_archivos.py` (FR-014)
 - [X] T015 [US2] Pruebas en `backend/tests/test_rutas_biblioteca.py`: orden con tildes y mayúsculas, filtros y sus fronteras (10 y 20 km), páginas, «mis rutas», autor con y sin consentimiento, retirado y de baja; y en `backend/tests/test_rutas_privacidad.py`: la tabla completa de SC-004 para ficha y track, cuota caducada y designación revocada entre dos peticiones, `/media` (404), contenido idéntico y cabeceras, campos prohibidos en ninguna respuesta (SC-009), `/api/content` idéntico (FR-032, SC-008), y cada ruta sin sesión, sin verificar, con la sesión equivocada, sin CSRF u Origin y con el área apagada (FR-031)
-- [ ] T016 [US2] Crear `frontend/src/area/componentes/FiltrosRutas.tsx` y `frontend/src/area/pantallas/Rutas.tsx` y `FichaRuta.tsx`; añadir la pestaña a `frontend/src/area/pantallas/Quedadas.tsx` y la biblioteca filtrada a `frontend/src/area/lib/destino.ts` (R10); pruebas en `frontend/tests/area-rutas.test.tsx` (lista, filtros en la dirección, vacío con y sin filtro, sin permiso, cada dato, los cinco estados) y ampliar `frontend/tests/ortografia.test.tsx` y `frontend/scripts/verificar-rutas.mjs`
-- [ ] T017 [US2] Seguimiento y commit de US2
+- [X] T016 [US2] Crear `frontend/src/area/componentes/FiltrosRutas.tsx` y `frontend/src/area/pantallas/Rutas.tsx` y `FichaRuta.tsx`; añadir la pestaña a `frontend/src/area/pantallas/Quedadas.tsx` y la biblioteca filtrada a `frontend/src/area/lib/destino.ts` (R10); pruebas en `frontend/tests/area-rutas.test.tsx` (lista, filtros en la dirección, vacío con y sin filtro, sin permiso, cada dato, los cinco estados) y ampliar `frontend/tests/ortografia.test.tsx` y `frontend/scripts/verificar-rutas.mjs`
+- [X] T017 [US2] Seguimiento y commit de US2
 
 ---
 
@@ -88,8 +88,8 @@ y `quickstart.md`.
 
 - [X] T018 [US3] Añadir `copiar_track` a `backend/app/services/rutas.py` y `POST /rutas/{id}/copiar-track` a `backend/app/api/area_rutas.py` (R1, R8; FR-018, FR-020), y `ruta_id` a `backend/app/services/quedadas.py` y `backend/app/schemas/area_quedadas.py` (R7; FR-019), según `data-model.md` para `quedadas.ruta_id`; actualizar §5 y el orden de bloqueo de §6 de `docs/socios/BASE_COMUN.md`
 - [X] T019 [US3] Pruebas en `backend/tests/test_rutas_quedadas.py`: SC-003 completa (cambiar cada dato y el track, retirar y volver a publicar), quitar y cambiar el track de la quedada sin tocar el de la ruta, elegir una retirada, inexistente o nula, conservar la retirada al editar, cambiarla y quitarla, copia de una ruta sin track, retirada o ajena, límite por hora sumado a las subidas, almacenamiento caído, copia a la vez que se sustituye el track, y nada roto en las pruebas de la 020
-- [ ] T020 [US3] Crear `frontend/src/area/componentes/SelectorRuta.tsx` y el bloque del formulario en `FormularioQuedada.tsx`, con `aplicarRuta` y `sustituye` en `frontend/src/area/lib/rutas.ts` (R12; FR-015 a FR-017) y `ruta` en `frontend/src/area/lib/quedadas.ts` y `EditorQuedada.tsx`; pruebas en `frontend/tests/area-rutas.test.tsx` y `area-quedadas.test.tsx`: qué se rellena, qué se conserva, qué se pregunta, sin track, retirada, quitar el enlace y copia fallida
-- [ ] T021 [US3] Seguimiento y commit de US3
+- [X] T020 [US3] Crear `frontend/src/area/componentes/SelectorRuta.tsx` y el bloque del formulario en `FormularioQuedada.tsx`, con `aplicarRuta` y `sustituye` en `frontend/src/area/lib/rutas.ts` (R12; FR-015 a FR-017) y `ruta` en `frontend/src/area/lib/quedadas.ts` y `EditorQuedada.tsx`; pruebas en `frontend/tests/area-rutas.test.tsx` y `area-quedadas.test.tsx`: qué se rellena, qué se conserva, qué se pregunta, sin track, retirada, quitar el enlace y copia fallida
+- [X] T021 [US3] Seguimiento y commit de US3
 
 ---
 
@@ -100,8 +100,8 @@ y `quickstart.md`.
 **Independent Test**: seguirlos como socio y como cuenta sin cuota.
 
 - [X] T022 [US4] Añadir `ruta` a la ficha de la quedada en `backend/app/services/quedadas.py` y `schemas/area_quedadas.py` (R7, FR-028) y las próximas quedadas a `backend/app/services/rutas.py` (FR-029); pruebas en `backend/tests/test_rutas_quedadas.py`: publicada, retirada, quien organiza, cuenta sin cuota, antiguo socio con plaza, diez como máximo, total, canceladas, pasadas y las que no puede ver
-- [ ] T023 [US4] Enlazar la ruta en `frontend/src/area/pantallas/FichaQuedada.tsx` y las quedadas en `FichaRuta.tsx`; pruebas en `frontend/tests/area-rutas.test.tsx` y `area-quedadas.test.tsx`
-- [ ] T024 [US4] Seguimiento y commit de US4
+- [X] T023 [US4] Enlazar la ruta en `frontend/src/area/pantallas/FichaQuedada.tsx` y las quedadas en `FichaRuta.tsx`; pruebas en `frontend/tests/area-rutas.test.tsx` y `area-quedadas.test.tsx`
+- [X] T024 [US4] Seguimiento y commit de US4
 
 ---
 
@@ -113,9 +113,9 @@ y `quickstart.md`.
 
 - [X] T025 [US5] Añadir `editar`, `retirar`, `publicar`, `listar_panel` y `ficha_panel` a `backend/app/services/rutas.py` (R8, R11, R15, R17; FR-021, FR-022, FR-030), `PATCH`, `/retirar` y `/publicar` a `backend/app/api/area_rutas.py` y crear `backend/app/api/admin_area_rutas.py`; actualizar §2, §4.1 y §7 de `docs/socios/BASE_COMUN.md`
 - [X] T026 [US5] Pruebas en `backend/tests/test_rutas_edicion.py`: cada campo, sin cambios, track sustituido, quitado y con el almacenamiento caído, versión anticuada, dos a la vez, retirar y publicar repetidas, editar una retirada, ajena (404), revocado (404), suspendido y auditoría sin valores; y en `backend/tests/test_rutas_panel.py`: filtros que suman, búsqueda, autor y designación, las mismas reglas, cualquiera editable, y permisos cruzados
-- [ ] T027 [US5] Modo de edición en `EditorRuta.tsx`, retirar y volver a publicar en `FichaRuta.tsx` y «Mis rutas» en `Rutas.tsx`; pruebas en `frontend/tests/area-rutas.test.tsx`
-- [ ] T028 [US5] Crear `frontend/src/components/admin/area/Rutas.tsx`, `FichaRuta.tsx` y `lib/rutas.ts`, registrar la sección en `secciones.ts`, `AreaAdmin.tsx` y `Admin.tsx`, el selector en `FichaQuedada.tsx` del panel y las acciones en `lib/formato.ts`; pruebas en `frontend/tests/area-rutas.test.tsx`; actualizar las listas de secciones de `verificar-area-cuentas.mjs`, `verificar-panel.mjs` y las pruebas que las comprueban
-- [ ] T029 [US5] Seguimiento y commit de US5
+- [X] T027 [US5] Modo de edición en `EditorRuta.tsx`, retirar y volver a publicar en `FichaRuta.tsx` y «Mis rutas» en `Rutas.tsx`; pruebas en `frontend/tests/area-rutas.test.tsx`
+- [X] T028 [US5] Crear `frontend/src/components/admin/area/Rutas.tsx`, `FichaRuta.tsx` y `lib/rutas.ts`, registrar la sección en `secciones.ts`, `AreaAdmin.tsx` y `Admin.tsx`, el selector en `FichaQuedada.tsx` del panel y las acciones en `lib/formato.ts`; pruebas en `frontend/tests/area-rutas.test.tsx`; actualizar las listas de secciones de `verificar-area-cuentas.mjs`, `verificar-panel.mjs` y las pruebas que las comprueban
+- [X] T029 [US5] Seguimiento y commit de US5
 
 ---
 
@@ -123,13 +123,13 @@ y `quickstart.md`.
 
 - [X] T030 Corregir el orden del directorio de ventajas en `backend/app/services/ventajas.py` (R9), con su prueba en la suya de la 018 y commit `fix(018)`
 - [X] T031 Pruebas en `backend/tests/test_rutas_privacidad.py`: baja del autor (R16, FR-035), y nada privado en registros ni errores (FR-032); medir SC-007 con 500 rutas y 500 quedadas en una base temporal
-- [ ] T032 Escribir `frontend/scripts/verificar-area-rutas.mjs` con los dieciséis puntos de `quickstart.md` y ejecutarlo: 0 fallos, axe 0, sin desbordamiento, los estados de FR-036 y datos y disco como estaban; medir SC-001 y SC-002 en el recorrido
-- [ ] T033 Regresión: `verificar-rutas`, `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-panel`, `verificar-logo`, `verificar-subida` y los `verificar-area-*.mjs` anteriores; capturas de antes y después (FR-034, FR-036, SC-010)
-- [ ] T034 [P] Documentación: `docs/operacion.md`, `docs/desarrollo.md`, `docs/arquitectura.md` y el mapa de pantallas
-- [ ] T035 Revisión del código de la rama y corrección de los hallazgos, cada uno con su prueba
-- [ ] T036 `converge`: contrastar el código con `spec.md`, `plan.md` y `tasks.md`
-- [ ] T037 Suite completa: pytest, ruff, typecheck, vitest y build, con sus resultados en el seguimiento
-- [ ] T038 Cierre: retirar `verificacion021` y sus sesiones, comprobar que la base y el disco locales quedan como estaban (con la migración `0019`), seguimiento final y merge `--no-ff` a `main`, sin push
+- [X] T032 Escribir `frontend/scripts/verificar-area-rutas.mjs` con los dieciséis puntos de `quickstart.md` y ejecutarlo: 0 fallos, axe 0, sin desbordamiento, los estados de FR-036 y datos y disco como estaban; medir SC-001 y SC-002 en el recorrido
+- [X] T033 Regresión: `verificar-rutas`, `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-panel`, `verificar-logo`, `verificar-subida` y los `verificar-area-*.mjs` anteriores; capturas de antes y después (FR-034, FR-036, SC-010)
+- [X] T034 [P] Documentación: `docs/operacion.md`, `docs/desarrollo.md`, `docs/arquitectura.md` y el mapa de pantallas
+- [X] T035 Revisión del código de la rama y corrección de los hallazgos, cada uno con su prueba
+- [X] T036 `converge`: contrastar el código con `spec.md`, `plan.md` y `tasks.md`
+- [X] T037 Suite completa: pytest, ruff, typecheck, vitest y build, con sus resultados en el seguimiento
+- [X] T038 Cierre: retirar `verificacion021` y sus sesiones, comprobar que la base y el disco locales quedan como estaban (con la migración `0019`), seguimiento final y merge `--no-ff` a `main`, sin push
 
 ---
 

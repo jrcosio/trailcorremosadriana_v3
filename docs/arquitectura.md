@@ -493,6 +493,32 @@ Octava feature del área, sobre la membresía (014). Decisiones detalladas en `s
   quedada: Caddy las admite por su forma y la API dice si existe.
 - **Verificación**: `frontend/scripts/verificar-area-quedadas.mjs`.
 
+## Área Peñasagra: biblioteca de rutas (feature 021)
+
+Novena feature del área, sobre las quedadas (020). Decisiones detalladas en `specs/021-rutas/research.md`.
+
+- **Datos** (migración `0019_rutas`, aditiva y con `downgrade`):
+  - `rutas`: el recorrido, su autor (una cuenta o un administrador), su track y el estado (`publicada` o `retirada`);
+  - `quedadas.ruta_id`: el enlace a la ruta de la que partió, sin más dependencia;
+  - `archivos_privados.analisis`: distancia, desnivel y perfil del track, sin coordenadas. Se calcula una vez, al
+    subirlo.
+- **Servicios**:
+  - `rutas.py`: `_visible_sql` (qué rutas existen para cada persona), el catálogo, la edición con `version`, retirar y
+    publicar, y lo del panel. Quién consulta la biblioteca lo decide `Quien.ve_biblioteca`, en `quedadas.py`;
+  - `analisis_gpx.py`: lee el track con `defusedxml`, suma la distancia por tramos, suaviza la altitud para no contar
+    el ruido del GPS como subida y resume el perfil en 200 puntos como máximo.
+- **Independencia**: elegir una ruta copia sus datos en el formulario y su track en un archivo nuevo, a nombre de quien
+  organiza (`rutas.copiar_track`). Una quedada nunca lee de su ruta más que el título del enlace.
+- **Descarga**: la de la 020, con su propio permiso para el recurso `ruta`.
+- **Orden de los bloqueos**: cuenta (`FOR KEY SHARE`) → quedada → ruta → archivo.
+- **API**: `/api/area/rutas` y `/api/admin/area/rutas`; `POST …/{id}/copiar-track` da la copia, y la subida admite
+  `?para=ruta`. Contratos en `specs/021-rutas/contracts/`.
+- **Frontend**: `area/pantallas/Rutas.tsx`, `FichaRuta.tsx` y `EditorRuta.tsx`; en `components/admin/area/`,
+  `Rutas.tsx` y `FichaRuta.tsx`. El área y el panel comparten `FormularioRuta.tsx`, `SelectorRuta.tsx` (elegir una
+  ruta en una quedada) y `PerfilAltitud.tsx`, un SVG propio sin librerías. `componentes/envio.tsx` reúne lo que
+  comparten los formularios de una quedada y de una ruta: errores, envío y sesión caducada.
+- **Verificación**: `frontend/scripts/verificar-area-rutas.mjs`.
+
 ## Cierre para el lanzamiento (feature 011)
 
 - **404 y metadatos de detalle**:
@@ -691,7 +717,7 @@ servidor, con sus versiones. Cada feature siguiente añade su recurso a este mó
   caracteres. Las features 004–010 las validan con esta regla.
 - **Recursos estáticos**: `/reused/`, `/images/`, `/fonts/` y `/templates/` siguen sirviéndose
   desde `frontend/public` sin cambios.
-- **Archivos privados** (020): los tracks de las quedadas no pasan por aquí. Tienen su tabla, su prefijo
+- **Archivos privados** (020 y 021): los tracks de las quedadas y las rutas no pasan por aquí. Tienen su tabla, su prefijo
   (`privado/`) y su descarga con permiso; `/media` los responde con el 404 genérico.
 - **Sin borrado físico**: retirar contenido no borra archivos. La limpieza de archivos sin uso
   llega en la 011.

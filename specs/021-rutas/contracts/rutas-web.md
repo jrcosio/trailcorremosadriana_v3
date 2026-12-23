@@ -7,7 +7,7 @@
 | `/area-penasagra/entrenamientos/rutas/nueva` | Crear una ruta | Nueva; explica el motivo a quien no es organizador |
 | `/area-penasagra/entrenamientos/rutas/{id}/editar` | Editar una ruta | Nueva; solo su autor |
 | `/area-penasagra/entrenamientos` | Agenda | Pestaña «Rutas», si la persona puede consultarla |
-| `/area-penasagra/entrenamientos/nueva`, `/{id}/editar` | Formulario de la quedada | Bloque para elegir una ruta |
+| `/area-penasagra/entrenamientos/nueva`, `/{id}/editar` | Formulario de la quedada | Bloque para elegir una ruta; `nueva?ruta={id}`, desde la ficha de una ruta, empieza con ella |
 | `/area-penasagra/entrenamientos/{id}` | Ficha de la quedada | Enlace a su ruta |
 | `/admin/area-penasagra/rutas` | Listado. Filtros: `q`, `estado`, `dificultad`, `distancia`, `desplazamiento` | Nueva |
 | `/admin/area-penasagra/rutas/nueva`, `/rutas/{id}` | Alta y ficha | Nuevas |

@@ -4,19 +4,44 @@
 
 ## Punto de continuidad
 
-- **Estado**: features 001–011 y 013–020 terminadas y fusionadas en `main`. La 013 y la 014 se
-  fusionaron el 2026-12-21; de la 015 a la 020, el 2026-12-22. Repositorio publicado en `origin`
+- **Estado**: features 001–011 y 013–021 terminadas y fusionadas en `main`. La 013 y la 014 se
+  fusionaron el 2026-12-21; de la 015 a la 020, el 2026-12-22; la 021, el 2026-12-23. Repositorio publicado en `origin`
   (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
   `016-renovacion-automatica`, `017-avisos-vencimiento`, `018-ventajas-colaboradores` y `019-pasaporte`, el 2026-12-22;
   `main`, `020-quedadas`, `016-avisos-simultaneos` y `012-fallos-anotados`, el 2026-12-23.
-- **Feature activa**: **021-rutas** 🔄 (rama `021-rutas`, desde `main` `ecde774`), biblioteca de rutas. Ciclo SDD:
-  - Preparación ✅: línea base, la de `main` del 2026-12-23. Referencias previas en `frontend/capturas/`: `antes-021`,
-    `antes-021-area`, `logo-antes-021.json` y `panel-antes-021.json`.
-  - `specify` ✅ (US1–US6, FR-001–FR-036, SC-001–SC-010) y `clarify` ✅: cuatro decisiones del propietario (P35–P38).
-  - `plan` ✅ (R1–R18, migración `0019_rutas`), `checklist` ✅ (seguridad y privacidad, 24/24; ocho huecos corregidos en la
-    spec), `tasks` ✅ (38) y `analyze` ✅ (los 46 requisitos y criterios tienen tarea).
-  - `implement` 🔄: siguiente, la base (T005–T008).
+- **Feature activa**: ninguna. La siguiente es la **022-articulos-exclusivos**, cuando el propietario la pida.
+- **021-rutas ✅** (rama `021-rutas`, fusionada en `main` con `--no-ff` el 2026-12-23, en local y sin subir): biblioteca
+  de rutas para los socios y para crear quedadas. Ciclo SDD completo:
+  - Preparación ✅: rama desde `main` limpio (`ecde774`). Línea base, la de `main` del 2026-12-23: pytest 2462, vitest
+    1477 y ruff (284 archivos). Referencias previas en `frontend/capturas/`: `antes-021` (44), `antes-021-area` (80),
+    `logo-antes-021.json` y `panel-antes-021.json`; axe del panel, 0 en 123 vistas.
+  - `specify` ✅ (US1–US6, FR-001–FR-036, SC-001–SC-010) y `clarify` ✅ con cuatro decisiones del propietario: la
+    consultan los socios vigentes y los organizadores (P35); del track salen una propuesta de distancia y desnivel y un
+    perfil de altitud (P36); sin foto (P37); enlace opcional a Wikiloc (P38).
+  - `plan` ✅ (R1–R18, migración `0019_rutas`), `checklist` ✅ (seguridad y privacidad, 24/24; ocho huecos corregidos en
+    la spec), `tasks` ✅ (38) y `analyze` ✅.
+  - `implement` ✅:
+    - US1 y US6: se crea una ruta desde el móvil. Al subir el GPX se proponen distancia y desnivel, sin pisar lo ya
+      escrito, y la ficha dibuja el perfil.
+    - US2: biblioteca con filtros de dificultad y distancia, ficha y descarga privada del track.
+    - US3 y US4: una quedada se rellena con una ruta y se puede ajustar. Recibe su propia copia del track, así que
+      cambiar o retirar la ruta no la altera. Las dos fichas se enlazan.
+    - US5: editar, retirar y volver a publicar, desde el área y desde la sección «Rutas» del panel.
+    - `verificar-area-rutas.mjs` ✅: 11 comprobaciones sin fallos en 54 s, axe 0 en 136 vistas y datos y disco como
+      estaban. SC-001: 1 s; SC-002: 2 s. SC-007 (500 rutas y 500 quedadas, menos de 1 s) se comprueba en pytest.
+  - Regresión ✅ (T033): la web pública, idéntica en las 44 capturas; en el área y el panel, solo lo previsto. Dos fallos
+    ajenos a la 021, corregidos en esta rama: el directorio de ventajas ponía al final las empresas con tilde o «ñ»
+    (018), y `verificar-fotos` daba por marco cambiado una noticia retirada (012).
+  - Revisión del código ✅ (T035): 4 hallazgos, corregidos con su prueba. Los de más alcance: una ruta que tardaba en
+    cargar sustituía lo escrito en la quedada sin preguntar, y retirar una ruta en el panel descartaba los cambios sin
+    guardar.
+  - `converge` ✅ (T036): sin tareas nuevas.
+  - **Cierre ✅** (T038): `verificacion021` retirada con sus sesiones; la base local queda como antes, con la migración
+    `0019_rutas` aplicada y sin rutas.
+  - Pruebas finales: pytest 2696, vitest 1685, ruff (300 archivos), typecheck y build. Detalle en «Pruebas ejecutadas».
+  - La biblioteca arranca vacía: las rutas las crean los organizadores designados o la administración
+    (`docs/operacion.md` §23).
 - **Correcciones pendientes ✅** (2026-12-23, ramas `016-avisos-simultaneos` y `012-fallos-anotados`, fusionadas en `main`
   y subidas a `origin` el mismo día). El propietario pidió que ningún fallo conocido quede sin reparar:
   - 016 (T071–T073): dos avisos de Stripe a la vez podían abrir una incidencia falsa que aconsejaba cancelar una
@@ -1475,7 +1500,7 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Empezar la **021-rutas** cuando el propietario lo pida, con el ciclo del §3 de
+  1. Empezar la **022-articulos-exclusivos** cuando el propietario lo pida, con el ciclo del §3 de
      `docs/socios/ROADMAP.md`. Lo que necesita de la asociación figura en ese roadmap, §5.
      Antes de encender los pagos en producción, la asociación ha de aprobar:
      - la cuota real de cada modalidad;
@@ -1493,10 +1518,10 @@
 
 | Estado | Features |
 |---|---|
-| Terminadas | 0, 001–011 y 013–020 |
-| Siguiente | 021-rutas (Área Peñasagra: biblioteca de rutas, P17) |
+| Terminadas | 0, 001–011 y 013–021 |
+| Siguiente | 022-articulos-exclusivos (Área Peñasagra: campañas, pedidos y entrega) |
 | En pausa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
-| Pendientes | 022–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
+| Pendientes | 023–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
 
 ## Decisiones tomadas
 
@@ -1821,6 +1846,11 @@
 | 2026-12-23 | 016 | Avisos simultáneos (T071–T073): prueba del cruce antes y después; `test_diez_avisos_a_la_vez_no_duplican_nada` repetida con cuatro contenedores a la vez; pytest completo | Antes, 18 fallos de 48; después, 0 de 112. pytest **2461 passed** |
 | 2026-12-23 | 012, 013 | Correcciones (T066–T070 y T107): pytest completo, ruff, vitest, typecheck y build | pytest **2462 passed**, sin avisos; vitest 1477; ruff (284 archivos). Las pruebas nuevas fallan con el código anterior |
 | 2026-12-23 | 012 | Navegador: `verificar-rutas`, `-accesibilidad`, `-panel --comparar`, `-subida`, `-noticias`, `-galeria`, `-entidades`, `-evento-carreras`, `-respaldo`, `-cierre`, `-area-worker`, `-area-renovacion`, `-area-pagos` y capturas | 0 fallos en todas: rutas 130 OK (con `HEAD` y `POST`), subida 3, noticias 9, galería 7, entidades 11, evento y carreras 17, cierre 8, worker 5, renovación 25 y pagos 53; axe a 0; 44 capturas públicas, ninguna distinta. Los guiones retiran lo que suben |
+| 2026-12-23 | 021 | Navegador (T032): `verificar-area-rutas.mjs`, repetido tras la revisión del código; crear, filtrar, descargar, elegir en una quedada, editar, retirar y panel | 11 OK, 0 fallos en 54 s; axe 0 y sin desbordamiento en 136 vistas; SC-001 1 s y SC-002 2 s; datos y disco como estaban |
+| 2026-12-23 | 021 | Regresión (T033): `verificar-rutas`, `-accesibilidad`, `-panel --comparar`, `-panel-aa`, `-logo --comparar`, `-subida`, `-acceso` y los nueve `-area-*` anteriores | 0 fallos en todas: rutas 142 OK, panel-aa 0 en 129 vistas, cuentas 57, membresía 51, pagos 53, renovación 25, pasaporte 17, quedadas 16 (repetida tras la revisión), ventajas 10, avisos 8 y worker 5 |
+| 2026-12-23 | 021 | Capturas antes y después: 44 públicas y 80 del área y del panel | Públicas, idénticas. En el área y el panel, solo la pestaña y la entrada «Rutas», el bloque de ruta de la quedada y el texto de «Organizadores», además del QR y las horas de cada carga |
+| 2026-12-23 | 012 | `verificar-titulo`, `-podio` y `-fotos`, contra sus referencias de la 012 | Título y podio, sin fallos. Fotos daba 10 falsos fallos por una noticia despublicada tras la referencia; corregido el guion: 165 fotos completas y 155 marcos idénticos |
+| 2026-12-23 | 021 | Suite completa (T037): pytest, ruff, vitest, typecheck y build | pytest **2696 passed**; vitest 1685; ruff (300 archivos); typecheck y build correctos |
 
 ## Bloqueos
 
