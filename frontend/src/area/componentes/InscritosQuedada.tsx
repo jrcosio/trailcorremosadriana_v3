@@ -9,7 +9,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { MENSAJE_RED, type Resultado } from '../lib/api';
 import { rutaAcceso } from '../lib/destino';
 import { fechaHoraPeninsular } from '../lib/formato';
-import { pedirInscritos, pedirParticipantes, rutaQuedada, textoSinNombre, TEXTOS_QUEDADAS as T, type Inscritos, type ParticipanteQuedada, type Participantes } from '../lib/quedadas';
+import { conSiguientes, pedirInscritos, pedirParticipantes, rutaQuedada, textoSinNombre, TEXTOS_QUEDADAS as T, type Inscritos, type ParticipanteQuedada, type Participantes } from '../lib/quedadas';
 import { TEXTOS } from '../lib/textos';
 
 /** El fallo de una parte de la ficha: el resto se sigue leyendo. */
@@ -140,9 +140,12 @@ export function ListadoOperativo({ id, inscritos }: { id: number; inscritos: num
   async function mas() {
     if (cargando || resultado?.tipo !== 'ok') return;
     setCargando(true);
-    const r = await pedirParticipantes(id, resultado.datos.elementos.length);
+    const previos = resultado.datos;
+    const r = await pedirParticipantes(id, previos.elementos.length);
+    const juntos = r.tipo === 'ok' ? conSiguientes(previos, r.datos) : null;
+    const siguiente: Resultado<Participantes> = r.tipo !== 'ok' ? r : juntos ? { tipo: 'ok', datos: juntos } : await pedirParticipantes(id);
     setCargando(false);
-    setResultado(r.tipo === 'ok' ? { tipo: 'ok', datos: { ...r.datos, elementos: [...resultado.datos.elementos, ...r.datos.elementos] } } : r);
+    setResultado(siguiente);
   }
 
   if (resultado === null) return <p role="status">{T.cargandoListado}</p>;

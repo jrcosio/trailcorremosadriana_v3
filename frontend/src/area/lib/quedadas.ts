@@ -490,6 +490,16 @@ export function pedirParticipantes(id: number, desplazamiento = 0): Promise<Resu
   return pedir(`${API_QUEDADAS}/${id}/participantes?limite=100&desplazamiento=${desplazamiento}`);
 }
 
+/**
+ * El listado con su página siguiente, o nulo si entre tanto alguien se ha apuntado o ha anulado: las
+ * filas han cambiado de sitio y faltaría alguna, así que hay que pedirlo otra vez desde el principio.
+ */
+export function conSiguientes(previos: Participantes, siguiente: Participantes): Participantes | null {
+  const vistos = new Set(previos.elementos.map((p) => p.id));
+  const iguales = siguiente.total === previos.total && siguiente.confirmadas === previos.confirmadas && !siguiente.elementos.some((p) => vistos.has(p.id));
+  return iguales ? { ...siguiente, elementos: [...previos.elementos, ...siguiente.elementos] } : null;
+}
+
 export function crearQuedada(cuerpo: CuerpoQuedada): Promise<Resultado<Quedada>> {
   return enviar(API_QUEDADAS, 'POST', cuerpo);
 }
