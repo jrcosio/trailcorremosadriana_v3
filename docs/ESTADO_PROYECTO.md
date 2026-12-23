@@ -10,7 +10,18 @@
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
   `016-renovacion-automatica`, `017-avisos-vencimiento`, `018-ventajas-colaboradores` y `019-pasaporte`, el 2026-12-22;
   `main`, `020-quedadas`, `016-avisos-simultaneos`, `012-fallos-anotados` y `021-rutas`, el 2026-12-23.
-- **Feature activa**: ninguna. La siguiente es la **022-articulos-exclusivos**, cuando el propietario la pida.
+- **Feature activa**: **022-articulos-exclusivos** 🔄 (rama `022-articulos-exclusivos`): campañas de artículos para socios,
+  pedidos y entrega. Ciclo SDD:
+  - Preparación ✅: rama desde `main` limpio (`acd3868`). Línea base, la de `main` del 2026-12-23: pytest 2696, vitest 1685
+    y ruff (300 archivos). Referencias previas en `frontend/capturas/`: `antes-022` (44), `antes-022-area` (96),
+    `logo-antes-022.json` y `panel-antes-022.json`; axe del panel, 0 en 129 vistas.
+  - `specify` ✅ (US1–US10, FR-001–FR-047, SC-001–SC-011) y `clarify` ✅ con cuatro decisiones del propietario: el socio
+    anula solo los gratuitos, en plazo (P39); correo cuando se puede recoger (P40); una devolución total anula el pedido no
+    entregado (P41); una unidad de cada artículo por socio (P42).
+  - `plan` ✅ (R1–R23, migración `0020_articulos`), `checklist` ✅ (seguridad y privacidad, 22/22; pagos, 21/21; seis huecos
+    corregidos en la spec), `tasks` ✅ (40) y `analyze` ✅. Comprobado en Stripe en modo de pruebas que el precio puede ir en
+    línea con la clave restringida actual, desde 0,50 €.
+  - `implement` 🔄.
 - **021-rutas ✅** (rama `021-rutas`, fusionada en `main` con `--no-ff` y subida a `origin` el 2026-12-23): biblioteca
   de rutas para los socios y para crear quedadas. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`ecde774`). Línea base, la de `main` del 2026-12-23: pytest 2462, vitest
@@ -1500,8 +1511,8 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Empezar la **022-articulos-exclusivos** cuando el propietario lo pida, con el ciclo del §3 de
-     `docs/socios/ROADMAP.md`. Lo que necesita de la asociación figura en ese roadmap, §5.
+  1. Continuar la **022-articulos-exclusivos** por la primera tarea sin marcar de su `tasks.md`, con el ciclo del §3
+     de `docs/socios/ROADMAP.md`. Lo que necesita de la asociación figura en ese roadmap, §5.
      Antes de encender los pagos en producción, la asociación ha de aprobar:
      - la cuota real de cada modalidad;
      - en el modo real de Stripe: los precios (únicos y anuales), la clave restringida y el webhook,
@@ -1519,7 +1530,7 @@
 | Estado | Features |
 |---|---|
 | Terminadas | 0, 001–011 y 013–021 |
-| Siguiente | 022-articulos-exclusivos (Área Peñasagra: campañas, pedidos y entrega) |
+| En curso | 022-articulos-exclusivos (Área Peñasagra: campañas, pedidos y entrega) |
 | En pausa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
 | Pendientes | 023–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
 
@@ -1527,6 +1538,7 @@
 
 | Fecha | Decisión | Origen |
 |---|---|---|
+| 2026-12-23 | Artículos exclusivos: una unidad de cada artículo por socio; anula solo los gratuitos, en plazo; correo al poder recogerlo; una devolución total anula el pedido no entregado | Propietario (P39–P42), 022 |
 | 2026-12-23 | Biblioteca de rutas: la ven socios y organizadores; del track salen una propuesta de distancia y desnivel y un perfil; sin foto; enlace opcional a Wikiloc | Propietario (P35–P38), 021 |
 | 2026-12-23 | Las seis decisiones de la 020 (quedadas) quedan confirmadas, y Claude cierra su lista de seguridad y privacidad | Propietario (P34), 020 |
 | 2026-12-23 | Con la contraseña del servidor de correo rechazada (SMTP 535), los correos se reintentan con las esperas de siempre | Propietario (P33), 013 research R14 |

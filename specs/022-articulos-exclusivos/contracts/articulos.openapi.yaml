@@ -1,0 +1,451 @@
+openapi: 3.1.0
+info:
+  title: Área Peñasagra · Artículos exclusivos (feature 022)
+  version: 1.0.0
+  description: >
+    Errores `{"error": "…"}` en español. Validación, 400; sin sesión, 401; sin permiso, 403; inexistente o ajeno, 404; conflicto de
+    estado o de versión, 409; demasiadas peticiones, 429 con `Retry-After`; Stripe sin respuesta, 503. Con el área apagada, 404. Las
+    escrituras exigen Origin y CSRF. Los importes, en céntimos; los instantes, en ISO UTC.
+paths:
+  /api/area/campanas:
+    get:
+      summary: Catálogo. Campañas abiertas y en plazo con los artículos que se ofrecen
+      description: Socio vigente; si no, 403 sin decir qué hay (FR-007). Ordenadas por el fin del plazo; los artículos, por `orden`.
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [campanas]
+                properties:
+                  campanas: { type: array, items: { $ref: "#/components/schemas/CampanaCatalogo" } }
+  /api/area/articulos/{id}:
+    get:
+      summary: Ficha de un artículo que se ofrece ahora
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/ArticuloFicha" } } } }
+        "403": { description: No es socio vigente }
+        "404": { description: No existe o no se ofrece ahora }
+  /api/area/yo/pedidos:
+    get:
+      summary: Mis pedidos, del más reciente al más antiguo, también sin cuota vigente
+      parameters:
+        - { name: limite, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 20 } }
+        - { name: desplazamiento, in: query, schema: { type: integer, minimum: 0 } }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, pedidos]
+                properties:
+                  total: { type: integer }
+                  pedidos: { type: array, items: { $ref: "#/components/schemas/PedidoCorredor" } }
+    post:
+      summary: Solicitar o reservar una unidad
+      description: >
+        Cualquier otro campo da 400 con su nombre: el precio, la modalidad y la persona los pone el servidor. 201 si crea el pedido; 200
+        si ya existía vivo con la misma variante. 20 por hora y cuenta, con las anulaciones.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [articulo_id, version, condiciones_version, acepta_condiciones]
+              properties:
+                articulo_id: { type: integer }
+                variante: { type: [string, "null"] }
+                version: { type: integer, description: La del artículo que se ha leído }
+                condiciones_version: { type: integer }
+                acepta_condiciones: { const: true }
+      responses:
+        "201":
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [pedido, checkout_url]
+                properties:
+                  pedido: { $ref: "#/components/schemas/PedidoCorredor" }
+                  checkout_url: { type: [string, "null"], description: Nula si es gratis }
+        "200": { description: El pedido vivo que ya existía, con la misma forma }
+        "403": { description: Correo sin confirmar o sin cuota vigente }
+        "404": { description: No se ofrece ahora }
+        "409": { description: Otra variante ya pedida; precio o condiciones cambiados; pagos no disponibles }
+        "503": { description: Stripe no ha abierto el pago. El pedido queda pendiente y se puede reintentar }
+  /api/area/yo/pedidos/{id}/anular:
+    post:
+      summary: Anular un regalo propio (P39)
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/PedidoCorredor" } } } }
+        "404": { description: Ajeno o inexistente }
+        "409": { description: Pagado, entregado, ya anulado o fuera de plazo }
+
+  /api/admin/area/campanas:
+    get:
+      summary: Listado de campañas, de la más reciente a la más antigua
+      parameters:
+        - { name: estado, in: query, schema: { enum: [borrador, abierta, cerrada] } }
+        - { name: limite, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { name: desplazamiento, in: query, schema: { type: integer, minimum: 0 } }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, campanas]
+                properties:
+                  total: { type: integer }
+                  campanas: { type: array, items: { $ref: "#/components/schemas/CampanaFila" } }
+    post:
+      summary: Crear un borrador
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/CampanaEntrada" } } } }
+      responses:
+        "201": { content: { application/json: { schema: { $ref: "#/components/schemas/CampanaPanel" } } } }
+  /api/admin/area/campanas/{id}:
+    get:
+      summary: Ficha con artículos, unidades y lo que impide cerrarla
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/CampanaPanel" } } } }
+    patch:
+      summary: Editar. Solo cambia lo que llega. Cerrada, solo la recogida
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: "#/components/schemas/CampanaEntrada" }
+                - { type: object, required: [version], properties: { version: { type: integer } } }
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/CampanaPanel" } } } }
+        "409": { description: Versión anticuada o campaña cerrada }
+    delete:
+      summary: Borrar un borrador
+      parameters: [{ name: version, in: query, required: true, schema: { type: integer } }]
+      responses:
+        "204": { description: Borrada con sus artículos }
+        "409": { description: Ya se abrió }
+  /api/admin/area/campanas/{id}/abrir:
+    post:
+      summary: Abrir. 409 con todo lo que falta en un solo mensaje
+      requestBody: { $ref: "#/components/requestBodies/Version" }
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/CampanaPanel" } } } }
+  /api/admin/area/campanas/{id}/cerrar:
+    post:
+      summary: Resolver los pagos sin terminar, fijar el corte y cerrar (research R8)
+      requestBody: { $ref: "#/components/requestBodies/Version" }
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/CampanaPanel" } } } }
+        "409": { description: Versión, estado, cobro en revisión o pagos que Stripe aún procesa }
+        "503": { description: Stripe no responde; la campaña sigue abierta }
+  /api/admin/area/campanas/{id}/exportar:
+    get:
+      summary: CSV del encargo, sin datos personales; auditado. Solo cerrada
+      responses:
+        "200": { content: { text/csv: { schema: { type: string } } } }
+        "409": { description: Aún no se ha cerrado }
+  /api/admin/area/campanas/{id}/avanzar:
+    post:
+      summary: Pasar a la vez todos los pedidos para los que el paso sea válido
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [estado]
+              properties:
+                estado: { enum: [en_produccion, disponible] }
+                articulo_id: { type: [integer, "null"] }
+      responses:
+        "200": { content: { application/json: { schema: { type: object, required: [cambiados], properties: { cambiados: { type: integer } } } } } }
+  /api/admin/area/campanas/{id}/articulos:
+    post:
+      summary: Añadir un artículo. 50 por campaña como máximo
+      requestBody: { content: { application/json: { schema: { $ref: "#/components/schemas/ArticuloEntrada" } } } }
+      responses:
+        "201": { content: { application/json: { schema: { $ref: "#/components/schemas/ArticuloPanel" } } } }
+        "409": { description: Campaña cerrada }
+  /api/admin/area/articulos/{id}:
+    patch:
+      summary: Editar un artículo, entero y con `version`
+      requestBody:
+        content:
+          application/json:
+            schema:
+              allOf:
+                - { $ref: "#/components/schemas/ArticuloEntrada" }
+                - { type: object, required: [version], properties: { version: { type: integer } } }
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/ArticuloPanel" } } } }
+        "409": { description: Versión anticuada, campaña cerrada o último artículo ofrecido de una campaña abierta }
+    delete:
+      summary: Borrar un artículo sin pedidos
+      parameters: [{ name: version, in: query, required: true, schema: { type: integer } }]
+      responses:
+        "204": { description: Borrado }
+        "409": { description: Tiene pedidos, campaña cerrada o último ofrecido de una campaña abierta }
+  /api/admin/area/pedidos:
+    get:
+      summary: Pedidos, del más reciente al más antiguo
+      parameters:
+        - { name: q, in: query, schema: { type: string, maxLength: 100 }, description: "Nombre, correo, número de socio o de pedido" }
+        - { name: campana, in: query, schema: { type: integer } }
+        - { name: articulo, in: query, schema: { type: integer } }
+        - { name: cuenta, in: query, schema: { type: integer } }
+        - name: estado
+          in: query
+          schema: { enum: [pendiente_pago, en_revision, reservado, en_produccion, disponible, entregado, por_entregar, expirado, cancelado] }
+        - { name: limite, in: query, schema: { type: integer, minimum: 1, maximum: 100, default: 25 } }
+        - { name: desplazamiento, in: query, schema: { type: integer, minimum: 0 } }
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [total, pedidos]
+                properties:
+                  total: { type: integer }
+                  pedidos: { type: array, items: { $ref: "#/components/schemas/PedidoFila" } }
+  /api/admin/area/pedidos/{id}:
+    get:
+      summary: Ficha, con lo aceptado, su pago y su historial
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/PedidoPanel" } } } }
+    patch:
+      summary: Cambiar el paso de preparación
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [estado, version]
+              properties:
+                estado: { enum: [en_produccion, disponible, entregado] }
+                motivo: { type: [string, "null"], description: Obligatorio para deshacer una entrega }
+                version: { type: integer }
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/PedidoPanel" } } } }
+        "409": { description: Paso no válido o versión anticuada }
+  /api/admin/area/pedidos/{id}/anular:
+    post:
+      summary: Anular un regalo no entregado o un pedido con el cobro en revisión (FR-023)
+      requestBody: { $ref: "#/components/requestBodies/Motivo" }
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/PedidoPanel" } } } }
+  /api/admin/area/pedidos/{id}/admitir:
+    post:
+      summary: Confirmar un pedido con el cobro en revisión (FR-036)
+      requestBody: { $ref: "#/components/requestBodies/Motivo" }
+      responses:
+        "200": { content: { application/json: { schema: { $ref: "#/components/schemas/PedidoPanel" } } } }
+        "409": { description: Sin cobro, ya confirmado u otro pedido vivo del mismo artículo }
+
+components:
+  requestBodies:
+    Version:
+      content:
+        application/json:
+          schema: { type: object, additionalProperties: false, required: [version], properties: { version: { type: integer } } }
+    Motivo:
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [motivo, version]
+            properties: { motivo: { type: string, minLength: 3, maxLength: 500 }, version: { type: integer } }
+  schemas:
+    Modalidad: { enum: [gratis, de_pago] }
+    MiPedido:
+      type: [object, "null"]
+      description: Mi pedido vivo de este artículo, si lo hay
+      properties:
+        id: { type: integer }
+        estado_texto: { type: string }
+        variante: { type: [string, "null"] }
+    ArticuloCatalogo:
+      type: object
+      properties:
+        id: { type: integer }
+        nombre: { type: string }
+        foto: { type: string }
+        modalidad: { $ref: "#/components/schemas/Modalidad" }
+        precio_centimos: { type: integer }
+        pedido: { $ref: "#/components/schemas/MiPedido" }
+    CampanaCatalogo:
+      type: object
+      properties:
+        id: { type: integer }
+        titulo: { type: string }
+        descripcion: { type: string }
+        fin: { type: string, format: date-time }
+        articulos: { type: array, items: { $ref: "#/components/schemas/ArticuloCatalogo" } }
+    ArticuloFicha:
+      allOf:
+        - { $ref: "#/components/schemas/ArticuloCatalogo" }
+        - type: object
+          properties:
+            descripcion: { type: string }
+            variantes: { type: array, items: { type: string } }
+            version: { type: integer }
+            pagos_disponibles: { type: boolean }
+            campana:
+              type: object
+              properties:
+                titulo: { type: string }
+                fin: { type: string, format: date-time }
+                recogida: { type: string }
+                recogida_fechas: { type: string }
+                condiciones: { type: string }
+                condiciones_version: { type: integer }
+    PedidoCorredor:
+      type: object
+      properties:
+        id: { type: integer }
+        articulo: { type: string }
+        articulo_id: { type: [integer, "null"], description: Solo si se sigue ofreciendo }
+        foto: { type: string }
+        variante: { type: [string, "null"] }
+        modalidad: { $ref: "#/components/schemas/Modalidad" }
+        precio_centimos: { type: integer }
+        estado: { enum: [pendiente_pago, en_revision, reservado, en_produccion, disponible, entregado, expirado, cancelado] }
+        estado_texto: { type: string }
+        pasos:
+          type: array
+          description: Línea de progreso; vacía si no está confirmado
+          items:
+            type: object
+            properties:
+              texto: { type: string }
+              hecho: { type: boolean }
+              actual: { type: boolean }
+              en: { type: [string, "null"], format: date-time }
+        campana: { type: string }
+        recogida: { type: string }
+        recogida_fechas: { type: string }
+        condiciones: { type: string }
+        creado_en: { type: string, format: date-time }
+        anulable: { type: boolean }
+        pago:
+          type: [object, "null"]
+          properties:
+            id: { type: integer }
+            abierto: { type: boolean }
+            checkout_url: { type: [string, "null"] }
+            url_recibo: { type: [string, "null"] }
+    CampanaEntrada:
+      type: object
+      additionalProperties: false
+      description: Al crear, solo `titulo` es obligatorio
+      properties:
+        titulo: { type: string, minLength: 3, maxLength: 120 }
+        descripcion: { type: string, maxLength: 2000 }
+        inicio: { type: [string, "null"], description: "AAAA-MM-DDTHH:MM, hora peninsular" }
+        fin: { type: [string, "null"] }
+        recogida: { type: string, maxLength: 300 }
+        recogida_fechas: { type: string, maxLength: 300 }
+        condiciones: { type: string, maxLength: 5000 }
+        fabricacion: { type: boolean }
+    ArticuloEntrada:
+      type: object
+      additionalProperties: false
+      required: [nombre, foto, modalidad, precio_centimos]
+      properties:
+        nombre: { type: string, minLength: 3, maxLength: 120 }
+        foto: { type: string }
+        descripcion: { type: string, maxLength: 1000 }
+        modalidad: { $ref: "#/components/schemas/Modalidad" }
+        precio_centimos: { type: integer }
+        variantes: { type: array, maxItems: 30, items: { type: string, minLength: 1, maxLength: 40 } }
+        orden: { type: integer, minimum: 0, maximum: 9999 }
+        se_ofrece: { type: boolean }
+    ArticuloPanel:
+      allOf:
+        - { $ref: "#/components/schemas/ArticuloEntrada" }
+        - type: object
+          properties:
+            id: { type: integer }
+            pedidos: { type: integer, description: Pedidos de cualquier estado. Con alguno no se puede borrar }
+            version: { type: integer }
+    CampanaFila:
+      type: object
+      properties:
+        id: { type: integer }
+        titulo: { type: string }
+        situacion: { enum: [borrador, programada, abierta, terminada, cerrada] }
+        situacion_texto: { type: string }
+        inicio: { type: [string, "null"], format: date-time }
+        fin: { type: [string, "null"], format: date-time }
+        articulos: { type: integer }
+        unidades: { type: integer }
+    Unidades:
+      type: object
+      properties:
+        articulo_id: { type: integer }
+        articulo: { type: string }
+        variante: { type: [string, "null"] }
+        unidades: { type: integer, description: Confirmadas ahora }
+        corte: { type: [integer, "null"], description: Nulo antes de cerrar }
+        ajustes: { type: [integer, "null"] }
+        por_estado: { type: object, additionalProperties: { type: integer }, description: Por paso de preparación }
+    CampanaPanel:
+      allOf:
+        - { $ref: "#/components/schemas/CampanaFila" }
+        - type: object
+          properties:
+            descripcion: { type: string }
+            recogida: { type: string }
+            recogida_fechas: { type: string }
+            condiciones: { type: string }
+            fabricacion: { type: boolean }
+            version: { type: integer }
+            articulos: { type: array, items: { $ref: "#/components/schemas/ArticuloPanel" } }
+            tabla_unidades: { type: array, items: { $ref: "#/components/schemas/Unidades" } }
+            pendientes_pago: { type: integer }
+            cobros_en_revision: { type: integer }
+            falta: { type: array, items: { type: string }, description: Lo que falta para abrirla }
+            pagos_disponibles: { type: boolean }
+            cerrada_en: { type: [string, "null"], format: date-time }
+            cerrada_por: { type: [string, "null"] }
+    PedidoFila:
+      type: object
+      properties:
+        id: { type: integer }
+        persona: { type: object, description: "cuenta_id, nombre, numero_socio y estado_cuenta, como en los pagos" }
+        campana: { type: string }
+        articulo: { type: string }
+        variante: { type: [string, "null"] }
+        modalidad: { $ref: "#/components/schemas/Modalidad" }
+        precio_centimos: { type: integer }
+        estado: { type: string }
+        estado_texto: { type: string }
+        creado_en: { type: string, format: date-time }
+        entregado_en: { type: [string, "null"], format: date-time }
+        siguientes:
+          type: array
+          description: Pasos válidos ahora (research R14)
+          items: { type: object, properties: { estado: { type: string }, texto: { type: string }, exige_motivo: { type: boolean } } }
+        version: { type: integer }
+    PedidoPanel:
+      allOf:
+        - { $ref: "#/components/schemas/PedidoFila" }
+        - type: object
+          properties:
+            campana_id: { type: integer }
+            condiciones: { type: string }
+            ajuste: { type: [string, "null"], description: "«Admitido tras el corte» o «Anulado tras el corte»" }
+            confirmado_en: { type: [string, "null"], format: date-time }
+            disponible_en: { type: [string, "null"], format: date-time }
+            cancelado_en: { type: [string, "null"], format: date-time }
+            anulable: { type: boolean }
+            admisible: { type: boolean }
+            pago: { type: [object, "null"], description: "id, estado_texto, importe_centimos y reembolsado_centimos" }
+            historial: { type: array, description: Las filas de la auditoría del pedido, como en las demás fichas }
