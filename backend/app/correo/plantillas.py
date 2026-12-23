@@ -378,6 +378,36 @@ def _quedada_cancelada(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
     ]
 
 
+def _pedido(d: dict[str, Any]) -> str:
+    """«Sudadera (Talla M)», tal como se pidió."""
+    return f"{d['articulo']} ({d['variante']})" if d.get("variante") else d["articulo"]
+
+
+def _pedido_confirmado(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
+    """Feature 022 (FR-031): un regalo solicitado o una compra ya cobrada."""
+    precio = d.get("precio_centimos") or 0
+    return f"Tu pedido n.º {d['pedido']} está reservado", [
+        _saludo(d),
+        f"Hemos reservado tu pedido n.º {d['pedido']}: {_pedido(d)}.",
+        f"Importe pagado: {importe_en_euros(precio)}." if precio else "Es gratis.",
+        f"Recogida: {d['recogida']}",
+        f"Fechas de recogida: {d['recogida_fechas']}",
+        "Te escribiremos cuando esté disponible. Puedes seguirlo en Mis pedidos:",
+        Enlace("Ver mis pedidos", d["pedidos"]),
+    ]
+
+
+def _pedido_disponible(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
+    """Feature 022 (decisión P40): ya se puede ir a por él."""
+    return f"Ya puedes recoger tu pedido n.º {d['pedido']}", [
+        _saludo(d),
+        f"Tu pedido n.º {d['pedido']} ya está disponible para recogida: {_pedido(d)}.",
+        f"Recogida: {d['recogida']}",
+        f"Fechas de recogida: {d['recogida_fechas']}",
+        Enlace("Ver mis pedidos", d["pedidos"]),
+    ]
+
+
 def _prueba(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
     return "Correo de prueba del Trail Peñasagra", [
         "Hola:",
@@ -405,6 +435,8 @@ PLANTILLAS: dict[str, Plantilla] = {
     "proximo_cargo": _aviso_proximo_cargo,
     "caducada": _caducada,
     "quedada_cancelada": _quedada_cancelada,
+    "pedido_confirmado": _pedido_confirmado,
+    "pedido_disponible": _pedido_disponible,
     "prueba": _prueba,
 }
 

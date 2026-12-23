@@ -162,6 +162,7 @@ def resumen(
     try:
         socios = membresia.resumen(db, inicio, fin, ahora)
         cuotas = pagos.resumen_cuotas(db, inicio, fin, ajustes(request).estado_pagos, ahora)
+        articulos = pagos.resumen_articulos(db, inicio, fin)
     except membresia.DatoInvalido as error:
         raise HTTPException(status_code=400, detail=str(error)) from None
     return {
@@ -170,6 +171,8 @@ def resumen(
         ),
         "socios": socios,
         "cuotas": cuotas,
+        # Feature 022 (FR-040): las ventas, aparte de las cuotas.
+        "articulos": articulos,
         # Feature 018 · US7 (FR-029).
         "ventajas": resumen_ventajas(ventajas.resumen(db, ahora)),
         # Feature 019 (FR-047).

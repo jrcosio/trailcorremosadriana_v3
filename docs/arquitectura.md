@@ -519,6 +519,31 @@ Novena feature del área, sobre las quedadas (020). Decisiones detalladas en `sp
   comparten los formularios de una quedada y de una ruta: errores, envío y sesión caducada.
 - **Verificación**: `frontend/scripts/verificar-area-rutas.mjs`.
 
+## Área Peñasagra: artículos exclusivos (feature 022)
+
+Décima feature del área, sobre los pagos (015 y 016). Decisiones detalladas en `specs/022-articulos-exclusivos/research.md`.
+
+- **Datos** (migración `0020_articulos`, aditiva y con `downgrade`):
+  - `campanas`: el plazo, la recogida, las condiciones con su versión y el estado (`borrador`, `abierta` o `cerrada`);
+  - `articulos`: foto, modalidad, precio en céntimos y variantes, cada uno con su `version`;
+  - `pedidos`: copia de lo que se aceptó, estado económico y logístico, `en_corte` y su pago, si lo tiene. Un índice único
+    parcial sobre la cuenta y el artículo garantiza una unidad por socio (P42).
+- **Servicios**:
+  - `campanas.py`: el catálogo (una sola regla de qué se ofrece, `en_plazo`), lo que falta para abrir, el cierre y el fichero;
+  - `pedidos.py`: pedir, anular, avanzar, admitir y lo que hace un cobro, una caducidad o una devolución.
+- **Un pago más**: la compra es una fila de `pagos` con `finalidad = 'pedido_articulo'`. El aviso firmado, la consulta del
+  resultado, el recibo, la caducidad y `revisar-pagos` son los de la cuota. `pagos` llama a `pedidos.concluir_cobro`,
+  `soltar` y el resto en la misma transacción, así que un pedido y su pago no pueden discrepar. El precio va en línea a
+  Stripe (`PrecioEnLinea`), sin crear nada en su panel.
+- **Corte**: cerrar fija `en_corte` en todos los pedidos. Las unidades del encargo son esas; lo admitido o anulado después
+  es la diferencia y se muestra aparte.
+- **Orden de los bloqueos**: cuenta → suscripción → pago → campaña → pedido.
+- **API**: `/api/area/campanas`, `/articulos/{id}` y `/yo/pedidos`; en el panel, `/campanas`, `/articulos` y `/pedidos`.
+  Contratos en `specs/022-articulos-exclusivos/contracts/`.
+- **Frontend**: `area/pantallas/Articulos.tsx`, `FichaArticulo.tsx` y `MisPedidos.tsx`; en `components/admin/area/`,
+  `Campanas.tsx`, `FichaCampana.tsx`, `Pedidos.tsx` y `FichaPedido.tsx`.
+- **Verificación**: `frontend/scripts/verificar-area-articulos.mjs`, también con `--stripe`.
+
 ## Cierre para el lanzamiento (feature 011)
 
 - **404 y metadatos de detalle**:

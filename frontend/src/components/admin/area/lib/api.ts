@@ -120,6 +120,8 @@ export type ResumenArea = {
   pasaporte: ResumenPasaporte;
   /** Feature 020 (FR-039). */
   quedadas: ResumenQuedadas;
+  /** Feature 022 (FR-040): las ventas del mismo periodo, aparte de las cuotas. */
+  articulos: ResumenArticulos;
 };
 
 // ── Socios, anualidades, planes e invitaciones (feature 014; contracts/admin-socios.openapi.yaml) ──
@@ -363,6 +365,8 @@ export type PagoFicha = PagoFila & {
   /** Feature 016 · US7: estado de la disputa en palabras; nulo si no la hubo. */
   disputa: string | null;
   anualidad: { id: number; socio_id: number; numero_socio: number; inicio: string; fin: string; revocada_en: string | null } | null;
+  /** Feature 022: el pedido, si el pago es de un artículo. */
+  pedido: { id: number; estado_texto: string } | null;
   avisos: AvisoStripe[];
   incidencias: IncidenciaPago[];
   url_recibo: string | null;
@@ -389,6 +393,8 @@ export type ResumenCuotas = {
   incidencias_abiertas: IndicadorPagos;
   estado_pagos: EstadoPagos;
 };
+
+export type ResumenArticulos = { cobrados: IndicadorPagos; reembolsado_centimos: number; neto_centimos: number; pendientes: IndicadorPagos };
 
 export type ConfiguracionPagos = {
   estado_pagos: EstadoPagos;

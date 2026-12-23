@@ -112,6 +112,22 @@ const ACCIONES: Record<string, string> = {
   'ruta.editada': 'Ruta modificada',
   'ruta.retirada': 'Ruta retirada de la biblioteca',
   'ruta.publicada': 'Ruta publicada de nuevo',
+  // Feature 022 (FR-041).
+  'campana.creada': 'Campaña creada',
+  'campana.editada': 'Campaña modificada',
+  'campana.abierta': 'Campaña abierta',
+  'campana.cerrada': 'Campaña cerrada',
+  'campana.exportada': 'Encargo de la campaña descargado',
+  'campana.borrada': 'Borrador de campaña borrado',
+  'articulo.creado': 'Artículo creado',
+  'articulo.editado': 'Artículo modificado',
+  'articulo.borrado': 'Artículo borrado',
+  'pedido.solicitado': 'Artículo pedido',
+  'pedido.confirmado': 'Pedido confirmado',
+  'pedido.anulado': 'Pedido anulado',
+  'pedido.expirado': 'Pedido caducado sin pagar',
+  'pedido.estado': 'Cambio de estado del pedido',
+  'pedido.admitido': 'Pedido admitido',
 };
 
 /** Nombre legible de una acción auditada; si no se conoce, su código. */

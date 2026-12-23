@@ -24,7 +24,7 @@ from app.schemas.area_pagos import (
     pago_fila_panel,
     persona,
 )
-from app.services import membresia, pagos, planes
+from app.services import membresia, pagos, pedidos, planes
 from app.services.fechas import MADRID, a_iso
 from app.services.membresia import DatoInvalido
 from app.services.sesiones import SesionValida
@@ -77,7 +77,7 @@ def filtros_pagos(
     pagado_hasta: date | None = None,
     q: str | None = Query(None, max_length=pagos.BUSQUEDA_MAX),
     cuenta: int | None = Query(None, ge=1, le=ID_MAXIMO),
-    finalidad: Literal["cuota_alta", "cuota_renovacion", "cuota"] | None = None,
+    finalidad: Literal["cuota_alta", "cuota_renovacion", "cuota", "pedido_articulo"] | None = None,
     plan: Literal["base", "colaborador"] | None = None,
     estado: EstadoFiltro | None = None,
     con_incidencia: bool | None = None,
@@ -186,6 +186,7 @@ def ver_pago(
     """Ficha del pago: referencias de Stripe, anualidad, avisos e incidencias (FR-042)."""
     f = pagos.ficha_panel(db, pago_id)
     quien = persona(f.cuenta, f.numero_socio)
+    pedido = pedidos.de_pago(db, pago_id)
     return pago_ficha_panel(
         f.pago,
         f.vista,
@@ -197,6 +198,7 @@ def ver_pago(
             for i in f.incidencias
         ],
         f.suscripcion,
+        {"id": pedido.pedido.id, "estado_texto": pedido.estado_texto} if pedido else None,
     )
 
 

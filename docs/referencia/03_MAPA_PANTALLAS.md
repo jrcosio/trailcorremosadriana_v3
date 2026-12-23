@@ -92,11 +92,15 @@ las excluye.
 | Rutas: la biblioteca, con sus filtros, y «Mis rutas» y «Crear ruta» para quien organiza (o por qué no se puede ver) | `/area-penasagra/entrenamientos/rutas`, con `?dificultad=`, `?distancia=` y `?ver=mias` | 021 US2 y US5 (decisiones P35 y P37) |
 | Ficha de una ruta: el recorrido, «Descargar GPX», Wikiloc, el perfil de altitud y las próximas quedadas que la usan; para su autor, «Editar la ruta» y «Retirar la ruta» | `/area-penasagra/entrenamientos/rutas/:id` | 021 US2, US4, US5 y US6 (decisiones P36 y P38) |
 | Crear una ruta, o editarla (o por qué no se puede) | `/area-penasagra/entrenamientos/rutas/nueva` y `/area-penasagra/entrenamientos/rutas/:id/editar` | 021 US1, US5 y US6 |
+| Artículos exclusivos: el catálogo de las campañas abiertas, con «Catálogo» y «Mis pedidos» (o por qué no se puede ver) | `/area-penasagra/articulos-exclusivos` | 022 US2 y US9 · [lámina 07](../socios/imagen_mockup/07-articulos-exclusivos.png) |
+| Ficha de un artículo: foto, precio, plazo, recogida, condiciones y «Solicitar gratis» o «Reservar y pagar» | `/area-penasagra/articulos-exclusivos/:id` | 022 US3, US4 y US5 (decisión P42) |
+| Mis pedidos: el progreso, la recogida, el recibo, continuar o anular un pago y anular un regalo | `/area-penasagra/pedidos` | 022 US7 y US9 (decisión P39) |
+| Resultado del pago y Mis pagos · la compra de un artículo, con su nombre | `/area-penasagra/pagos/resultado` y `/area-penasagra/pagos` | 022 US4 |
 | Verificador del carnet, sin cabecera ni pie: «Socio activo», «Membresía no activa», «No se ha podido verificar» o el límite | `/verificar/:codigo` (43 caracteres) | 014 US3 · [lámina 04](../socios/imagen_mockup/04-verificar.png) |
 
 Las referencias sin número de feature son de la 013.
 
-En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (013 US8; la 014 añade Socios y Planes; la 015, Cuotas y pagos e Incidencias; la 017, Avisos y Ajustes del área; la 018, Empresas y ventajas; la 019, Vinculaciones; la 020, Quedadas y Organizadores, y la 021, Rutas):
+En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (013 US8; la 014 añade Socios y Planes; la 015, Cuotas y pagos e Incidencias; la 017, Avisos y Ajustes del área; la 018, Empresas y ventajas; la 019, Vinculaciones; la 020, Quedadas y Organizadores; la 021, Rutas, y la 022, Campañas y Pedidos):
 
 | Pantalla | URL | Referencia |
 |---|---|---|
@@ -122,6 +126,11 @@ En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (013 US8; la 014 añ
 | Rutas · listado (filtros en la dirección) | `/admin/area-penasagra/rutas` | 021 US5 |
 | Rutas · crear una desde el panel | `/admin/area-penasagra/rutas/nueva` | 021 US1 |
 | Rutas · ficha: el formulario, el perfil, «Retirar la ruta» o «Volver a publicar» y las quedadas que la usan | `/admin/area-penasagra/rutas/:id` | 021 US5 |
+| Campañas · listado | `/admin/area-penasagra/campanas` | 022 US1 |
+| Campañas · crear una | `/admin/area-penasagra/campanas/nueva` | 022 US1 |
+| Campañas · ficha: los artículos, las unidades pedidas, el avance de los pedidos, los datos, y abrir, cerrar o descargar el encargo | `/admin/area-penasagra/campanas/:id` | 022 US1, US6 y US8 · [lámina 12](../socios/imagen_mockup/12-editores.png) |
+| Pedidos · listado (filtros en la dirección) | `/admin/area-penasagra/pedidos` | 022 US8 |
+| Pedidos · ficha: lo pedido, su pago, el siguiente paso, anular o admitir con un motivo y el historial | `/admin/area-penasagra/pedidos/:id` | 022 US8 y US10 |
 | Organizadores · vigentes y revocadas, con «Designar» y «Revocar» | `/admin/area-penasagra/organizadores` y `?estado=revocadas` | 020 US1 |
 | Auditoría | `/admin/area-penasagra/auditoria` | 013 US8 |
 | Avisos (en cola, fallidos, enviados y omitidos; filtros en la dirección y «Reintentar») | `/admin/area-penasagra/avisos` | 017 US6 |

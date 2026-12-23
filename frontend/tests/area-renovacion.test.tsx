@@ -311,7 +311,7 @@ describe('US3 y US5: la renovación en el resto del área (FR-018, FR-021, FR-03
   });
 
   it('el resultado de un cobro fallido lleva a Mi membresía', () => {
-    const resultado: PagoResultado = { ...pago, estado: 'fallido', estado_texto: 'Cobro fallido', reembolsado_centimos: 0, membresia: null };
+    const resultado: PagoResultado = { ...pago, estado: 'fallido', estado_texto: 'Cobro fallido', reembolsado_centimos: 0, membresia: null, pedido: null };
     const html = renderToStaticMarkup(<CuerpoResultado vista={{ tipo: 'pago', pago: resultado, agotado: false }} id={9} cancelado={false} />);
     expect(texto(html)).toContain(T.cobroFallidoResultado);
   });
@@ -433,7 +433,7 @@ describe('US2, US5 y US7: pagos, reembolsos, disputas e incidencias en el panel'
   });
 
   it('la ficha del pago: renovación, factura, suscripción, reembolso y disputa', () => {
-    const p: PagoFicha = { id: 12, persona: { cuenta_id: 3, nombre: 'Ana Vega', numero_socio: 1, estado_cuenta: 'activa' }, plan: { codigo: 'base', nombre: 'Base' }, finalidad: 'cuota_renovacion', concepto: 'Cuota', renovacion: 'automatica', importe_centimos: 2000, cobrado_centimos: 2000, moneda: 'EUR', reembolsado_centimos: 500, estado: 'disputado', estado_texto: 'Disputa perdida', creado_en: '2026-12-21T10:00:00Z', pagado_en: '2026-12-21T10:00:00Z', incidencia_abierta: false, en_revision: false, modo_real: false, stripe: { checkout: null, payment_intent: 'pi_1', precio: null, checkout_expira_en: null, factura: 'in_1', suscripcion: 'sub_1' }, disputa: 'Perdida', anualidad: null, avisos: [], incidencias: [], url_recibo: null, motivo_fallo: null };
+    const p: PagoFicha = { id: 12, persona: { cuenta_id: 3, nombre: 'Ana Vega', numero_socio: 1, estado_cuenta: 'activa' }, plan: { codigo: 'base', nombre: 'Base' }, finalidad: 'cuota_renovacion', concepto: 'Cuota', renovacion: 'automatica', importe_centimos: 2000, cobrado_centimos: 2000, moneda: 'EUR', reembolsado_centimos: 500, estado: 'disputado', estado_texto: 'Disputa perdida', creado_en: '2026-12-21T10:00:00Z', pagado_en: '2026-12-21T10:00:00Z', incidencia_abierta: false, en_revision: false, modo_real: false, stripe: { checkout: null, payment_intent: 'pi_1', precio: null, checkout_expira_en: null, factura: 'in_1', suscripcion: 'sub_1' }, disputa: 'Perdida', anualidad: null, pedido: null, avisos: [], incidencias: [], url_recibo: null, motivo_fallo: null };
     const html = renderToStaticMarkup(<VistaFichaPago p={p} />);
     expect(html).toContain('<dt>Renovación</dt><dd>Automática</dd>');
     expect(html).toContain(`<dt>Reembolsado</dt><dd>${euros(500)}</dd>`);

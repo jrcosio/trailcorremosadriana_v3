@@ -23,8 +23,10 @@ from app.api.deps_area import (
 )
 from app.core.db import get_db
 from app.models import Cuenta, Pago
+from app.models.pagos import FINALIDAD_PEDIDO
 from app.pagos import obtener_pasarela
 from app.pagos.pasarela import Pasarela
+from app.schemas.area_articulos import pedido_corredor
 from app.schemas.area_membresia import membresia_corredor
 from app.schemas.area_pagos import (
     InicioPago,
@@ -36,7 +38,7 @@ from app.schemas.area_pagos import (
     plan_membresia,
 )
 from app.schemas.area_renovacion import CambioRenovacion, renovacion_corredor
-from app.services import limites, membresia, pagos, renovacion
+from app.services import limites, membresia, pagos, pedidos, renovacion
 from app.services.sesiones_cuenta import SesionCuentaValida
 
 router = APIRouter(prefix="/api/area", tags=["area-pagos"], dependencies=[Depends(area_activa)])
@@ -56,7 +58,10 @@ def fabrica_de(request: Request) -> sessionmaker[Session]:
 
 
 def resultado(db: Session, pago: Pago) -> dict:
-    """Esquema ResultadoPago: número y vigencia solo si el pago concedió una anualidad."""
+    """Esquema ResultadoPago: número y vigencia solo si el pago concedió una anualidad.
+
+    Si es de un artículo, su pedido, que es de lo que habla la pantalla (022, FR-039).
+    """
     vista = pagos.vistas(db, [pago])[pago.id]
     bloque = None
     if vista.con_anualidad:
@@ -64,7 +69,10 @@ def resultado(db: Session, pago: Pago) -> dict:
         if bloque is not None:
             # Convergencia T109 (FR-010): alta o renovación según lo ocurrido al confirmarse.
             bloque["alta"] = pagos.concedio_alta(db, pago)
-    return pago_resultado(pago, vista, bloque)
+    pedido = pedidos.de_pago(db, pago.id) if pago.finalidad == FINALIDAD_PEDIDO else None
+    return pago_resultado(
+        pago, vista, bloque, pedido_corredor(pedido, membresia.ahora_utc()) if pedido else None
+    )
 
 
 @router.get("/yo/membresia")

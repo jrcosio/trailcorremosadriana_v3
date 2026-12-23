@@ -244,7 +244,7 @@ export const TEXTOS = {
   cargandoPagos: 'Cargando tus pagos…',
   historialPagos: 'Tu historial',
   sinPagos: 'Aún no has hecho ningún pago',
-  sinPagosTexto: 'Cuando pagues tu cuota de socio, aquí verás el pago y su recibo.',
+  sinPagosTexto: 'Cuando pagues tu cuota de socio o un artículo, aquí verás el pago y su recibo.',
   fecha: 'Fecha',
   importe: 'Importe',
   estado: 'Estado',
@@ -273,7 +273,7 @@ export type Destino = { titulo: string; descripcion: string; href?: string };
 /** Los cinco destinos estables, en este orden (BASE_COMUN §4, FR-028). */
 export const DESTINOS: readonly Destino[] = [
   { titulo: 'Mi perfil y carnet', descripcion: 'Tus datos, tus tallas y tus preferencias.', href: '/area-penasagra/perfil' },
-  { titulo: 'Artículos exclusivos', descripcion: 'Artículos de la asociación para sus socios.' },
+  { titulo: 'Artículos exclusivos', descripcion: 'Artículos de la asociación para sus socios.', href: '/area-penasagra/articulos-exclusivos' },
   { titulo: 'Pasaporte', descripcion: 'Tu historial en el Trail Peñasagra y tus diplomas.' },
   { titulo: 'Quedadas', descripcion: 'Entrenamientos y actividades de la asociación.', href: '/area-penasagra/entrenamientos' },
   { titulo: 'Asociación', descripcion: 'Impacto, boletín y documentación de la asociación.' },

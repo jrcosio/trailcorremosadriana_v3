@@ -33,6 +33,7 @@ from app.pagos.pasarela import (
     PasarelaCaida,
     PasarelaNoDisponible,
     PortalPasarela,
+    PrecioEnLinea,
     PrecioInexistente,
     PrecioPasarela,
     SesionNoCaducable,
@@ -203,6 +204,19 @@ def cobro_de(
     )
 
 
+def _linea(precio: str | PrecioEnLinea) -> dict[str, Any]:
+    """Lo que se cobra: un precio ya creado en Stripe o su nombre e importe (022, R2)."""
+    if isinstance(precio, str):
+        return {"price": precio}
+    return {
+        "price_data": {
+            "currency": "eur",
+            "unit_amount": precio.importe_centimos,
+            "product_data": {"name": precio.nombre},
+        }
+    }
+
+
 def _no_admitido(configuracion: Any) -> tuple[str, ...]:
     """Opciones del portal que la aplicación no soporta (FR-025, research R14)."""
     if not isinstance(configuracion, dict):
@@ -297,7 +311,7 @@ class PasarelaStripe:
     def crear_sesion(
         self,
         *,
-        precio: str,
+        precio: str | PrecioEnLinea,
         cliente: str,
         referencia: str,
         metadatos: dict[str, str],
@@ -312,7 +326,7 @@ class PasarelaStripe:
             # pruebas, T102).
             "allowed_payment_method_types": ["card"],
             "locale": "es",
-            "line_items": [{"price": precio, "quantity": 1}],
+            "line_items": [{**_linea(precio), "quantity": 1}],
             "customer": cliente,
             "client_reference_id": referencia,
             "metadata": metadatos,

@@ -8,6 +8,11 @@
 | Origen | Funcional §3 «Artículos exclusivos», §4 (entrega 4 y decisiones por campaña); técnica §4.5 (`exclusive_item_order`), §4.11 (campaña, pedido, confirmación, cierre), §7 (despacho por finalidad), §9.7, §10.2 (campañas y pedidos), §12 |
 | Lectura obligatoria | [BASE_COMUN.md](../BASE_COMUN.md); ficha [015](015-pagos-stripe.md) §5 y §9 |
 
+> **Decidido el 2026-12-23** (P39–P42 en `docs/referencia/DISCREPANCIAS.md`) y ya aplicado en esta ficha: un socio, **una unidad**
+> de cada artículo, sin cantidades ni máximo configurable. Lo construido está en
+> [`specs/022-articulos-exclusivos/`](../../../specs/022-articulos-exclusivos/spec.md); las diferencias con esta propuesta, en su
+> `research.md` (R23).
+
 ## 1. Resumen y valor
 
 La asociación ofrece a sus socios artículos físicos por campañas: una pulsera de regalo, una
@@ -23,7 +28,7 @@ Incluye:
 - Catálogo, ficha de artículo y **Mis pedidos**.
 - Solicitud gratuita (sin Stripe) y compra (con la pasarela de la 015, finalidad
   `pedido_articulo`).
-- Variantes opcionales, máximo de unidades por socio y artículo, idempotencia por clave.
+- Variantes opcionales y una unidad de cada artículo por socio (P42).
 - Cierre de campaña, conciliación de cobros pendientes, exportación de unidades confirmadas y
   registro de entregas.
 - Panel: **Campañas** (editor de campaña y artículos), **Pedidos** (estado logístico) y
@@ -45,11 +50,11 @@ Socio vigente, antiguo socio (consulta sus pedidos) y administración.
 
 | US | Prioridad | Historia | Prueba independiente |
 |---|---|---|---|
-| US1 | P1 | Como administrador creo una campaña con plazo y recogida, y sus artículos con nombre, foto, descripción, modalidad, precio, variantes y máximo por socio. | Gratis exige precio cero y de pago exige importe positivo; se guarda en borrador y se abre. |
+| US1 | P1 | Como administrador creo una campaña con plazo y recogida, y sus artículos con nombre, foto, descripción, modalidad, precio y variantes. | Gratis exige precio cero y de pago exige importe positivo; se guarda en borrador y se abre. |
 | US2 | P1 | Como socio veo el catálogo con foto, nombre y «Gratis» o el precio final, y en la ficha el plazo, la recogida y las condiciones. | Solo los artículos de campañas abiertas y en plazo. |
-| US3 | P1 | Como socio solicito un artículo gratuito confirmando cantidad y condiciones. | Queda confirmado en Mis pedidos sin tarjeta ni Stripe, **también con los pagos desactivados**. |
-| US4 | P1 | Como socio compro un artículo de pago eligiendo la variante, revisando el total y pagando en Stripe. | El pedido queda pendiente hasta el cobro verificado y entonces aparece como reservado. |
-| US5 | P1 | Como sistema no duplico pedidos ni supero el máximo por socio. | Un reintento con la misma clave devuelve el mismo pedido; la misma clave con otros datos responde 409; dos peticiones simultáneas no superan el cupo. |
+| US3 | P1 | Como socio solicito un artículo gratuito aceptando las condiciones. | Queda confirmado en Mis pedidos sin tarjeta ni Stripe, **también con los pagos desactivados**. |
+| US4 | P1 | Como socio compro un artículo de pago eligiendo la variante, revisando el precio y pagando en Stripe. | El pedido queda pendiente hasta el cobro verificado y entonces aparece como reservado. |
+| US5 | P1 | Como sistema no doy a un socio más de una unidad del mismo artículo. | Un reintento devuelve el mismo pedido; pedir otra variante responde 409; dos peticiones simultáneas dejan un solo pedido. |
 | US6 | P1 | Como administrador cierro la campaña y exporto las unidades confirmadas por artículo y variante. | El CSV incluye regalos y compras una sola vez y no lleva datos personales. |
 | US7 | P2 | Como socio sigo mi pedido desde la confirmación hasta la entrega. | Los estados logísticos se muestran en palabras; «En producción» solo si la campaña fabrica. |
 | US8 | P2 | Como administrador actualizo el estado logístico de un pedido y registro la entrega. | Solo se admiten transiciones válidas; quedan actor y fecha. |
@@ -66,18 +71,20 @@ Campaña y artículo:
   venderse y una sudadera puede regalarse.
 - Variantes opcionales: solo se pide elegir si el artículo las tiene (una talla, un intervalo de
   números). Un artículo de modelo único se solicita directamente.
-- Máximo opcional de unidades por socio y artículo, comunicado antes de confirmar.
+- Un socio puede tener **una unidad** de cada artículo (P42).
 - Editar un artículo con pedidos no cambia los pedidos ya hechos (llevan su copia).
 
 Pedido:
 
 - Solo un **socio vigente**, dentro del plazo de una campaña abierta.
-- Un pedido es de un artículo, con cantidad positiva, variante solo si se ofrece, y **copia** de
-  modalidad, precio, condiciones y versión aceptadas.
-- Elegibilidad, plazo y límite acumulado se validan en una transacción **serializada para la
-  pareja socio–artículo**. Los pedidos confirmados y los pendientes de pago consumen cupo; los
-  pendientes lo liberan al confirmarse su expiración o cancelación.
-- Idempotencia por cuenta y clave de solicitud.
+- Un pedido es una unidad de un artículo, con variante solo si se ofrece, y **copia** de nombre,
+  modalidad, precio y condiciones aceptadas.
+- Elegibilidad, plazo y unicidad se validan en una transacción **serializada para la pareja
+  socio–artículo**. Un pedido confirmado o pendiente de pago ocupa la unidad; se libera si caduca,
+  se anula o se devuelve.
+- La propia pareja socio–artículo da la idempotencia: repetir la petición devuelve el mismo pedido.
+- El socio anula solo los gratuitos, con la campaña abierta y en plazo (P39).
+- Una devolución total en Stripe anula el pedido no entregado (P41).
 - **Gratis**: «Solicitar gratis» → se confirma el pedido y se encola su aviso en una sola
   transacción, sin fila de pago ni llamada a Stripe.
 - **De pago**: «Reservar y pagar» → el servidor fija el total, crea el pago y el Checkout; el
@@ -112,17 +119,15 @@ Cierre y entrega:
 
 `articulos` — `id`, `campana_id` (FK), `nombre`, `foto`, `descripcion`, `modalidad` (`gratis`,
 `de_pago`), `precio_centimos` (`CHECK`: 0 si es gratis, positivo si es de pago), `variantes`
-(lista ordenada; vacía si no hay), `maximo_por_socio` (anulable, positivo), `orden`, `version`,
-fechas.
+(lista ordenada; vacía si no hay), `orden`, `se_ofrece`, `version`, fechas.
 
-`pedidos` — `id` (BigInt), `cuenta_id` (FK), `articulo_id` (FK `RESTRICT`), `cantidad`
-(`> 0`), `variante` (anulable), `modalidad`, `precio_unitario_centimos`, `total_centimos`,
-`condiciones_version`, `clave_solicitud`, `huella_solicitud`, `estado_economico`,
-`estado_logistico` (anulable), `pago_id` (FK, anulable), `confirmado_en`, `entregado_en`,
-`entregado_por`, `version`, fechas. Única `(cuenta_id, clave_solicitud)`. Índices por artículo y
-por estado.
+`pedidos` — `id` (BigInt), `cuenta_id` (FK), `articulo_id` (FK `RESTRICT`), `articulo_nombre`,
+`variante` (anulable), `modalidad`, `precio_centimos`, `condiciones`, `estado_economico`,
+`estado_logistico` (anulable), `en_corte`, `pago_id` (FK, anulable), `confirmado_en`,
+`disponible_en`, `entregado_en`, `cancelado_en`, `version`, fechas. Única parcial
+`(cuenta_id, articulo_id)` mientras el pedido está vivo.
 
-Historial logístico: tabla `pedidos_movimientos` o la auditoría común (se decide en el plan).
+Historial logístico: la auditoría común.
 
 Migración: `0020_articulos` (el número depende del orden real).
 
@@ -131,8 +136,8 @@ Migración: `0020_articulos` (el número depende del orden real).
 | Método y ruta | Acceso | Entrada → salida |
 |---|---|---|
 | `GET /api/area/campanas` | `requiere_socio` | Campañas abiertas con sus artículos |
-| `GET /api/area/campanas/{id}`, `GET /api/area/articulos/{id}` | `requiere_socio` | Ficha con plazo, recogida, condiciones, variantes, máximo y unidades ya pedidas por mí |
-| `POST /api/area/yo/pedidos` | `requiere_socio`, escritura | `articulo`, `variante?`, `cantidad`, `clave_solicitud`, `acepta_condiciones` → gratis: `{pedido_id, modalidad, estado: confirmado}`; de pago: `{pedido_id, estado: pendiente_pago, pago_id, checkout_url}` |
+| `GET /api/area/campanas/{id}`, `GET /api/area/articulos/{id}` | `requiere_socio` | Ficha con plazo, recogida, condiciones, variantes y mi pedido, si lo hay |
+| `POST /api/area/yo/pedidos` | `requiere_socio`, escritura | `articulo`, `variante?`, versiones leídas, `acepta_condiciones` → gratis: `{pedido_id, modalidad, estado: confirmado}`; de pago: `{pedido_id, estado: pendiente_pago, pago_id, checkout_url}` |
 | `GET /api/area/yo/pedidos`, `GET /yo/pedidos/{id}` | `requiere_cuenta` | Mis pedidos, también tras caducar |
 | `GET`, `POST /api/admin/area/campanas`; `PATCH /campanas/{id}` | Panel | Campaña y artículos + `version` |
 | `POST /api/admin/area/campanas/{id}/cerrar` | Panel, escritura, auditado | Conciliar y cerrar |
@@ -160,7 +165,7 @@ Divergencias de las láminas ya resueltas:
   formato «#TP-1028» son de muestra. El catálogo queda abierto a cualquier artículo físico.
 - **11 «Artículos del club»**: el nombre es «Artículos exclusivos».
 - **12 «Editar campaña»**: en la lámina la campaña tiene un único artículo; en realidad agrupa
-  varios, cada uno con su modalidad. Faltan precio, máximo por socio, plazo y descripción.
+  varios, cada uno con su modalidad. Faltan precio, plazo y descripción.
 - **12 «Gestionar pedido»**: el rótulo «Inscripción / Merchandising» es erróneo; el desplegable
   de logística respeta las transiciones válidas.
 
@@ -193,27 +198,30 @@ Del recorrido de la entrega 4: solicitar una pulsera gratuita sin talla y compra
 con talla → comprobar ambas en Mis pedidos → cerrar la campaña → exportar las unidades
 confirmadas → registrar la recogida.
 
-Propios: límite exacto del plazo; un Checkout expirado libera el cupo; dos pestañas no superan el
-máximo; un antiguo socio no puede pedir pero ve sus pedidos.
+Propios: límite exacto del plazo; un Checkout expirado libera la unidad; dos pestañas dejan un solo
+pedido; un antiguo socio no puede pedir pero ve sus pedidos.
 
 ## 12. Configuración y operación
 
 Sin variables nuevas. La conciliación de la 016 y el proceso periódico de la 017, si existen,
 incluyen los pagos de pedidos.
 
-## 13. Decisiones para `clarify` y datos pendientes
+## 13. Decisiones y datos pendientes
 
-| Decisión | Recomendación |
+| Decisión | Respuesta |
 |---|---|
-| ¿Puede el socio cancelar un pedido gratuito? | Sí, mientras la campaña esté abierta. |
-| ¿Y uno de pago ya cobrado? | No desde la web: se remite a las condiciones de devolución y a la organización. |
+| ¿Puede el socio cancelar un pedido gratuito? | Sí, mientras la campaña esté abierta y en plazo (P39). |
+| ¿Y uno de pago ya cobrado? | No desde la web: se remite a la organización y se devuelve en Stripe (P39). |
+| ¿Se avisa cuando se puede recoger? | Sí, con un correo con el lugar y las fechas (P40). |
+| ¿Qué pasa con el pedido si se devuelve el dinero? | Se anula solo si no se ha entregado; si no, se avisa en el panel (P41). |
+| ¿Cuántas unidades por socio? | Una de cada artículo (P42). |
 | Identificador visible del pedido | El número interno, sin prefijo inventado. |
 | ¿Tope total de unidades por artículo? | No en esta feature (modelo de reserva). |
 | ¿Varias campañas abiertas a la vez? | Sí. |
 | Caducidad de un pedido pendiente de pago | La del Checkout de Stripe. |
 
-Pendiente de la asociación, **por cada campaña**: artículos, modalidad, variantes, límites de
-unidades, plazos y condiciones de entrega y cancelación; para las compras, las **condiciones de
+Pendiente de la asociación, **por cada campaña**: artículos, modalidad, variantes, plazos y
+condiciones de entrega y cancelación; para las compras, las **condiciones de
 devolución**. Son datos de operación: no bloquean el desarrollo.
 
 ## 14. Texto para `/speckit-specify`
@@ -224,17 +232,17 @@ Feature 022 «articulos-exclusivos»: campañas de artículos para socios, pedid
 La asociación ofrece a sus socios artículos físicos mediante campañas: una pulsera de regalo, una
 sudadera de pago, unos calcetines o cualquier otro. Al publicar una campaña decide qué ofrece,
 el plazo de solicitud, cómo y dónde se recoge y las condiciones, y para cada artículo, si es
-gratuito o de pago, sus variantes opcionales (una talla, un intervalo de números) y un máximo
-opcional de unidades por socio.
+gratuito o de pago y sus variantes opcionales (una talla, un intervalo de números). Un socio puede
+tener una unidad de cada artículo.
 
 El socio ve un catálogo con foto, nombre y «Gratis» o el precio final. En la ficha ve el plazo,
 la recogida y las condiciones, y solo elige variante si el artículo tiene opciones. Para un
-artículo gratuito pulsa «Solicitar gratis», confirma cantidad y condiciones, y la solicitud queda
+artículo gratuito pulsa «Solicitar gratis», acepta las condiciones y la solicitud queda
 confirmada en Mis pedidos sin tarjeta, recibo ni paso por la pasarela. Para uno de pago elige la
-variante si corresponde, revisa el total y pulsa «Reservar y pagar»: el pedido queda pendiente
+variante si corresponde, revisa el precio y pulsa «Reservar y pagar»: el pedido queda pendiente
 hasta que se confirma el cobro y entonces aparece como reservado. Cada pedido corresponde a un
-artículo y conserva cantidad, variante, modalidad, precio y condiciones aceptadas. Repetir la
-misma petición no crea otro pedido y no se puede superar el máximo por socio. Ningún pedido
+artículo y conserva variante, modalidad, precio y condiciones aceptadas. Repetir la misma petición
+no crea otro pedido. Ningún pedido
 amplía la vigencia de la membresía. El socio sigue regalos y compras desde la confirmación hasta
 la entrega, también cuando ya no es socio.
 

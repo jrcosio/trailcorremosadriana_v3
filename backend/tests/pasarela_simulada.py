@@ -36,6 +36,7 @@ from app.pagos.pasarela import (
     ObjetoInexistente,
     OperacionRechazada,
     PortalPasarela,
+    PrecioEnLinea,
     PrecioInexistente,
     PrecioPasarela,
     SesionNoCaducable,
@@ -302,7 +303,7 @@ class PasarelaSimulada:
     def crear_sesion(
         self,
         *,
-        precio: str,
+        precio: str | PrecioEnLinea,
         cliente: str,
         referencia: str,
         metadatos: dict[str, str],
@@ -323,12 +324,18 @@ class PasarelaSimulada:
         # La misma clave de idempotencia devuelve la misma sesión, como en Stripe.
         if clave_idempotencia in self._por_clave:
             return self.sesiones[self._por_clave[clave_idempotencia]]
-        if precio not in self.precios:
+        if isinstance(precio, PrecioEnLinea):
+            if precio.importe_centimos < 50:  # el mínimo de Stripe en euros (022, R2)
+                raise OperacionRechazada("InvalidRequestError: Amount too small")
+            importe, moneda = precio.importe_centimos, "eur"
+        elif precio in self.precios:
+            importe, moneda = self.precios[precio].importe_centimos, self.precios[precio].moneda
+        else:
             raise OperacionRechazada("InvalidRequestError: No such price")
         sesion = self.anadir_sesion(
             f"cs_test_{next(self._numeros)}",
-            importe_centimos=self.precios[precio].importe_centimos,
-            moneda=self.precios[precio].moneda,
+            importe_centimos=importe,
+            moneda=moneda,
             cliente=cliente,
             referencia=referencia,
             metadatos=dict(metadatos),

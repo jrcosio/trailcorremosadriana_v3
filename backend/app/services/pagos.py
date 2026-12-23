@@ -8,8 +8,11 @@ Reúne los textos y valores derivados comunes al área y al panel (data-model «
 y «Estado en palabras»), la apertura de incidencias, Mi membresía y el inicio del pago (US1).
 
 La 016 añade la renovación automática: aquí entra por el mismo inicio, los mismos avisos y las
-mismas consultas, y sus reglas están en `renovacion`. Todo lo que cambia un pago bloquea antes su
-cuenta (016 R8): dos órdenes distintos acabarían en interbloqueos entre avisos simultáneos.
+mismas consultas, y sus reglas están en `renovacion`. La 022, los pedidos de artículos: su pago es
+uno más, con otra finalidad, y lo que hace al cobrarse o cerrarse está en `pedidos`.
+
+Todo lo que cambia un pago bloquea antes su cuenta (016 R8): dos órdenes distintos acabarían en
+interbloqueos entre avisos simultáneos.
 """
 
 from __future__ import annotations
@@ -46,6 +49,7 @@ from app.models import (
     EventoStripe,
     IncidenciaPago,
     Pago,
+    Pedido,
     PlanSocio,
     Proceso,
     Socio,
@@ -56,6 +60,7 @@ from app.models.pagos import (
     ESTADOS_CERRADOS_SIN_COBRO,
     ESTADOS_COBRADOS,
     ESTADOS_PAGO,
+    FINALIDAD_PEDIDO,
     FINALIDADES_CUOTA,
 )
 from app.pagos.pasarela import (
@@ -139,12 +144,13 @@ TEXTOS_INCIDENCIA = {
 FINALIDAD_TEXTO = {"cuota_alta": "Alta", "cuota_renovacion": "Renovación"}
 
 
-def concepto(nombre_plan: str | None, finalidad: str) -> str:
-    """«Cuota anual de socio · Base · Alta» (data-model «Valores derivados»)."""
+def concepto(nombre_plan: str | None, finalidad: str, pedido: Pedido | None = None) -> str:
+    """«Cuota anual de socio · Base · Alta» o «Sudadera · Talla M» (022, FR-039)."""
     if finalidad in FINALIDADES_CUOTA:
         partes = ["Cuota anual de socio", nombre_plan, FINALIDAD_TEXTO[finalidad]]
-        return " · ".join(p for p in partes if p)
-    return "Pago"
+    else:
+        partes = [pedido.articulo_nombre, pedido.variante] if pedido else ["Pedido"]
+    return " · ".join(p for p in partes if p)
 
 
 def abierto(pago: Pago) -> bool:
@@ -153,30 +159,31 @@ def abierto(pago: Pago) -> bool:
 
 
 def en_revision(
-    pago: Pago, con_anualidad: bool, incidencias_abiertas: int, incidencias_total: int
+    pago: Pago, cumplido: bool, incidencias_abiertas: int, incidencias_total: int
 ) -> bool:
-    """«Pagado · en revisión» (data-model «En revisión»): pagado, sin anualidad y sin revisar.
+    """«Pagado · en revisión» (data-model «En revisión»): pagado, sin cumplir y sin revisar.
 
+    Cumplido: concedió su anualidad o, si es de un artículo, su pedido está confirmado (022, R6).
     Sin revisar es con alguna incidencia abierta o con ninguna todavía; revisado, cuando la
     asociación ha resuelto todas. Revisado o no, un cobro sin anualidad nunca se presenta como
     alta (FR-040): eso lo decide la anualidad, no este valor (US8).
     """
     return (
         pago.estado == "pagado"
-        and not con_anualidad
+        and not cumplido
         and (incidencias_abiertas > 0 or incidencias_total == 0)
     )
 
 
 def estado_en_palabras(
-    pago: Pago, con_anualidad: bool, incidencias_abiertas: int, incidencias_total: int
+    pago: Pago, cumplido: bool, incidencias_abiertas: int, incidencias_total: int
 ) -> str:
     if pago.estado == "pendiente":
         return PENDIENTE_DE_PAGO if pago.stripe_checkout_id else NO_INICIADO
     if pago.estado == "pagado":
-        if con_anualidad:
+        if cumplido:
             return PAGADO
-        if en_revision(pago, con_anualidad, incidencias_abiertas, incidencias_total):
+        if en_revision(pago, cumplido, incidencias_abiertas, incidencias_total):
             return PAGADO_EN_REVISION
         return PAGADO_REVISADO
     if pago.estado == "fallido" and pago.stripe_invoice_id is not None:
@@ -194,20 +201,28 @@ class VistaPago:
     con_anualidad: bool
     incidencias_abiertas: int
     incidencias_total: int
+    pedido: Pedido | None = None  # feature 022
+
+    @property
+    def cumplido(self) -> bool:
+        """Lo que se pagaba se ha dado: la anualidad o el pedido confirmado (022, R6)."""
+        confirmado = self.pedido is not None and self.pedido.estado_economico == "confirmado"
+        return self.con_anualidad or confirmado
+
+    def concepto(self, pago: Pago) -> str:
+        return concepto(self.plan.nombre if self.plan else None, pago.finalidad, self.pedido)
 
     def texto(self, pago: Pago) -> str:
         return estado_en_palabras(
-            pago, self.con_anualidad, self.incidencias_abiertas, self.incidencias_total
+            pago, self.cumplido, self.incidencias_abiertas, self.incidencias_total
         )
 
     def en_revision(self, pago: Pago) -> bool:
-        return en_revision(
-            pago, self.con_anualidad, self.incidencias_abiertas, self.incidencias_total
-        )
+        return en_revision(pago, self.cumplido, self.incidencias_abiertas, self.incidencias_total)
 
 
 def vistas(db: Session, pagos: Iterable[Pago]) -> dict[int, VistaPago]:
-    """Plan, anualidad e incidencias de varios pagos con tres consultas, sin una por pago."""
+    """Plan, anualidad, pedido e incidencias de varios pagos, sin una consulta por pago."""
     pagos = list(pagos)
     ids = [p.id for p in pagos]
     if not ids:
@@ -219,6 +234,12 @@ def vistas(db: Session, pagos: Iterable[Pago]) -> dict[int, VistaPago]:
         )
     }
     con_anualidad = set(db.scalars(select(Anualidad.pago_id).where(Anualidad.pago_id.in_(ids))))
+    de_articulo = [p.id for p in pagos if p.finalidad == FINALIDAD_PEDIDO]
+    pedidos = (
+        {p.pago_id: p for p in db.scalars(select(Pedido).where(Pedido.pago_id.in_(de_articulo)))}
+        if de_articulo
+        else {}
+    )
     recuento = {
         fila.pago_id: (fila.abiertas, fila.total)
         for fila in db.execute(
@@ -237,6 +258,7 @@ def vistas(db: Session, pagos: Iterable[Pago]) -> dict[int, VistaPago]:
             con_anualidad=p.id in con_anualidad,
             incidencias_abiertas=recuento.get(p.id, (0, 0))[0],
             incidencias_total=recuento.get(p.id, (0, 0))[1],
+            pedido=pedidos.get(p.id),
         )
         for p in pagos
     }
@@ -521,7 +543,7 @@ def datos_membresia(
     )
 
 
-def _cerrar_sin_sesion(db: Session, pago: Pago, cuenta_id: int, ahora: datetime) -> None:
+def cerrar_sin_sesion(db: Session, pago: Pago, cuenta_id: int, ahora: datetime) -> None:
     """Retira un pago que Stripe no llegó a abrir antes de empezar otro (research R5)."""
     if ahora - pago.creado_en >= REUTILIZABLE:
         pago.estado, pago.motivo_fallo = "fallido", SIN_SESION_A_TIEMPO
@@ -539,14 +561,23 @@ def _cerrar_sin_sesion(db: Session, pago: Pago, cuenta_id: int, ahora: datetime)
         auditoria.registrar(
             db, "cuenta", cuenta_id, "pago.anulado", "pago", pago.id, datos={"causa": "sustituido"}
         )
-    _descartar_su_renovacion(db, pago, "sustituida")
+    _soltar_lo_suyo(db, pago, "sustituida", ("cuenta", cuenta_id))
     db.flush()
 
 
-def _descartar_su_renovacion(db: Session, pago: Pago, causa: str) -> None:
-    """El primer pago no se hizo: su renovación automática tampoco existe (016, FR-007)."""
+def _soltar_lo_suyo(
+    db: Session, pago: Pago, causa: str, actor: tuple[str, int | None] = ("sistema", None)
+) -> None:
+    """Un pago cerrado sin cobro no deja nada a medias.
+
+    Si era el primero de una renovación automática, esta tampoco existe (016, FR-007). Si era de un
+    pedido, su artículo queda libre (022, FR-019).
+    """
+    from app.services import pedidos
     from app.services import renovacion as auto
 
+    if pago.finalidad == FINALIDAD_PEDIDO:
+        pedidos.soltar(db, pago, caducado=causa == "caducada", actor=actor)
     if pago.suscripcion_id is not None:
         s = db.scalar(
             membresia.con_bloqueo(select(Suscripcion).where(Suscripcion.id == pago.suscripcion_id))
@@ -636,7 +667,7 @@ def _preparar(
     elif previo is not None and _reutilizable(previo, plan, ahora):
         return previo, None
     if previo is not None:
-        _cerrar_sin_sesion(db, previo, cuenta_id, ahora)
+        cerrar_sin_sesion(db, previo, cuenta_id, ahora)
     auto.descartar_sin_terminar(db, sin_terminar, "sustituida")
     suscripcion = None
     if automatica:
@@ -701,7 +732,7 @@ def _marcar_fallido(db: Session, pago_id: int, motivo: str) -> bool:
     cambiado = pago is not None and pago.estado == "pendiente" and pago.stripe_checkout_id is None
     if pago is not None and cambiado:
         pago.estado, pago.motivo_fallo = "fallido", motivo
-        _descartar_su_renovacion(db, pago, "rechazada")
+        _soltar_lo_suyo(db, pago, "rechazada")
         auditoria.registrar(
             db, "sistema", None, "pago.fallido", "pago", pago_id, datos={"motivo": motivo}
         )
@@ -831,24 +862,44 @@ def iniciar(
     if suscripcion_id is not None:
         metadatos["suscripcion_id"] = str(suscripcion_id)
     resultado = f"{ajustes.origen_publico}{RUTA_RESULTADO}?pago={pago_id}"
-    operacion = f"el pago {pago_id}" if pago_id else f"la renovación {suscripcion_id}"
-    try:
-        cliente = _cliente(db, pasarela, cuenta_id)
+
+    def crear(cliente: str) -> SesionPago:
         if suscripcion is not None:
-            sesion = auto.abrir_sesion(
+            return auto.abrir_sesion(
                 pasarela, suscripcion, pago_id, cliente, metadatos, resultado, ajustes
             )
-        else:
-            assert pago is not None
-            sesion = pasarela.crear_sesion(
-                precio=pago.stripe_price_id or "",
-                cliente=cliente,
-                referencia=str(pago_id),
-                metadatos=metadatos,
-                url_exito=resultado,
-                url_cancelacion=f"{resultado}&cancelado=1",
-                clave_idempotencia=pago.clave_idempotencia,
-            )
+        assert pago is not None
+        return pasarela.crear_sesion(
+            precio=pago.stripe_price_id or "",
+            cliente=cliente,
+            referencia=str(pago_id),
+            metadatos=metadatos,
+            url_exito=resultado,
+            url_cancelacion=f"{resultado}&cancelado=1",
+            clave_idempotencia=pago.clave_idempotencia,
+        )
+
+    url = abrir_en_stripe(db, pasarela, cuenta_id, pago_id, suscripcion_id, crear)
+    return Inicio(pago_id, url)
+
+
+def abrir_en_stripe(
+    db: Session,
+    pasarela: Pasarela,
+    cuenta_id: int,
+    pago_id: int | None,
+    suscripcion_id: int | None,
+    crear: Callable[[str], SesionPago],
+) -> str:
+    """Tras confirmar la transacción A: `crear` abre la sesión con el cliente y se guarda (C).
+
+    Es la misma para una cuota, una renovación y un pedido de artículo (022, R3). Devuelve la
+    página de Stripe. `PagoNoIniciado` (503) si falla: caído, queda recuperable; rechazado,
+    fallido. `Conflicto` si la operación se sustituyó mientras Stripe respondía.
+    """
+    operacion = f"el pago {pago_id}" if pago_id else f"la renovación {suscripcion_id}"
+    try:
+        sesion = crear(_cliente(db, pasarela, cuenta_id))
     except OperacionRechazada as exc:
         db.rollback()
         registro.warning("Stripe rechazó %s: %s", operacion, resumir_error(exc))
@@ -862,7 +913,7 @@ def iniciar(
         raise PagoNoIniciado
     url = _guardar_sesion(db, cuenta_id, pago_id, suscripcion_id, sesion)
     if url is not None:
-        return Inicio(pago_id, url)
+        return url
     # El pago cambió mientras Stripe respondía (se sustituyó): su sesión no debe quedar abierta.
     try:
         pasarela.caducar_sesion(sesion.id)
@@ -925,20 +976,23 @@ def _cobrada(sesion: SesionPago) -> bool:
     return sesion.estado == SESION_COMPLETADA and sesion.estado_cobro == COBRO_PAGADO
 
 
-def _incidencia(
+def incidencia(
     db: Session,
     tipo: str,
     pago: Pago | None,
     evento_id: int | None,
     esperado: Any = None,
     recibido: Any = None,
+    *,
+    detalle: str | None = None,
     **referencias: Any,
 ) -> None:
+    """La incidencia de un cobro, con el texto de su tipo o, si se da, uno propio (022, R5)."""
     datos = {"esperado": esperado, "recibido": recibido, **referencias}
     abrir_incidencia(
         db,
         tipo=tipo,
-        detalle=DETALLES_INCIDENCIA[tipo],
+        detalle=detalle or DETALLES_INCIDENCIA[tipo],
         pago_id=pago.id if pago else None,
         cuenta_id=pago.cuenta_id if pago else None,
         evento_id=evento_id,
@@ -992,7 +1046,7 @@ def _conceder(
     plan = db.get(PlanSocio, pago.plan_id) if pago.plan_id else None
     if plan is None:
         motivo = "El pago no tiene modalidad."
-        _incidencia(db, "concesion_fallida", pago, evento_id, motivo=motivo, **operacion)
+        incidencia(db, "concesion_fallida", pago, evento_id, motivo=motivo, **operacion)
         return None
     try:
         with db.begin_nested():
@@ -1011,7 +1065,7 @@ def _conceder(
             )
     except (Conflicto, DatoInvalido) as exc:
         motivo = exc.mensaje if isinstance(exc, Conflicto) else str(exc)
-        _incidencia(db, "concesion_fallida", pago, evento_id, motivo=motivo, **operacion)
+        incidencia(db, "concesion_fallida", pago, evento_id, motivo=motivo, **operacion)
         return None
 
 
@@ -1026,17 +1080,18 @@ def aplicar_cobro(
 
     La llaman el aviso, la consulta del resultado, la anulación y la revisión de pendientes: el
     bloqueo del pago los ordena y el segundo ve el cobro ya aplicado. Registra siempre el dinero;
-    concede la anualidad solo si todo coincide y la cuenta está activa, y si no, abre incidencias.
-    No hace `commit`. Devuelve el id del pago, o `None` si la sesión no corresponde a ninguno.
+    concede la anualidad, o confirma el pedido (022), solo si todo coincide y la cuenta está activa,
+    y si no, abre incidencias. No hace `commit`. Devuelve el id del pago, o `None` si la sesión no
+    corresponde a ninguno.
     """
-    from app.services import avisos
+    from app.services import avisos, pedidos
     from app.services import renovacion as auto
 
     ahora = ahora or membresia.ahora_utc()
     pago = _pago_de_sesion(db, sesion)
     if pago is None:
         if _cobrada(sesion):
-            _incidencia(
+            incidencia(
                 db,
                 "pago_desconocido",
                 None,
@@ -1052,7 +1107,7 @@ def aplicar_cobro(
             and sesion.payment_intent != pago.stripe_payment_intent_id
         )
         if _cobrada(sesion) and otra_operacion:
-            _incidencia(
+            incidencia(
                 db,
                 "duplicado",
                 pago,
@@ -1085,8 +1140,14 @@ def aplicar_cobro(
     if sesion.url_recibo:
         pago.url_recibo = sesion.url_recibo
     db.flush()
+    operacion = {"sesion": sesion.id}
+    if pago.finalidad == FINALIDAD_PEDIDO:
+        pedidos.concluir_cobro(
+            db, pago, fallos, estado_previo, ajustes, ahora, evento_id, operacion
+        )
+        return pago.id
     anualidad = concluir_cobro(
-        db, pago, fallos, estado_previo, ajustes, ahora, evento_id, operacion={"sesion": sesion.id}
+        db, pago, fallos, estado_previo, ajustes, ahora, evento_id, operacion=operacion
     )
     if anualidad is not None:
         avisos.confirmar(db, anualidad, ajustes, ahora)
@@ -1113,15 +1174,15 @@ def concluir_cobro(
     la referencia de Stripe que llegó, para las incidencias.
     """
     for tipo, esperado, recibido in fallos:
-        _incidencia(db, tipo, pago, evento_id, esperado, recibido, **operacion)
+        incidencia(db, tipo, pago, evento_id, esperado, recibido, **operacion)
     if estado_previo in ESTADOS_CERRADOS_SIN_COBRO:
-        _incidencia(db, "pago_cerrado", pago, evento_id, esperado=estado_previo, **operacion)
+        incidencia(db, "pago_cerrado", pago, evento_id, esperado=estado_previo, **operacion)
 
     anualidad = None
     if not fallos:
         cuenta = db.get(Cuenta, pago.cuenta_id)
         if cuenta is None or cuenta.estado != "activa":
-            _incidencia(
+            incidencia(
                 db,
                 "cuenta_no_activa",
                 pago,
@@ -1166,7 +1227,7 @@ def marcar_caducado(db: Session, sesion: SesionPago, origen: str) -> int | None:
         auditoria.registrar(
             db, "sistema", None, "pago.caducado", "pago", pago.id, datos={"origen": origen}
         )
-        _descartar_su_renovacion(db, pago, "caducada")
+        _soltar_lo_suyo(db, pago, "caducada")
         db.flush()
     return pago.id
 
@@ -1238,7 +1299,7 @@ def _objetos_del_cobro(
     """El cobro de un reembolso o una disputa y, si aún no consta aquí, lo que lo originó (R16).
 
     Un reembolso puede llegar antes que la factura o la sesión que lo cobraron: se aplican en la
-    misma transacción. Si no corresponde a ninguna, es un cobro ajeno a la cuota (FR-045).
+    misma transacción. Si no corresponde a ninguna, es un cobro ajeno a la web (FR-045).
     """
     conocido = db.scalar(select(Pago.id).where(Pago.stripe_payment_intent_id == payment_intent))
     db.rollback()
@@ -1246,8 +1307,16 @@ def _objetos_del_cobro(
     if conocido is not None or cobro.cliente is None:
         return Objetos(cobro=cobro)
     cuenta_id = db.scalar(select(Cuenta.id).where(Cuenta.stripe_customer_id == cobro.cliente))
-    abierto_ = _cuota_abierta(db, cuenta_id) if cuenta_id is not None else None
-    sesion_id = abierto_.stripe_checkout_id if abierto_ is not None else None
+    # El de la cuota y los de los artículos que se estén comprando (022).
+    abiertas = db.scalars(
+        select(Pago.stripe_checkout_id)
+        .where(
+            Pago.cuenta_id == cuenta_id,
+            Pago.estado.in_(ESTADOS_ABIERTOS),
+            Pago.stripe_checkout_id.is_not(None),
+        )
+        .order_by(Pago.id.desc())
+    ).all()
     suscripciones = db.scalars(
         select(Suscripcion.stripe_subscription_id)
         .where(
@@ -1259,8 +1328,8 @@ def _objetos_del_cobro(
     ).all()
     db.rollback()
     ids = [i for i in suscripciones if i]
-    if sesion_id is not None:
-        sesion = pasarela.obtener_sesion(sesion_id)
+    for sesion_id in abiertas:
+        sesion = pasarela.obtener_sesion(sesion_id or "")
         if sesion.payment_intent == payment_intent:
             return Objetos(cobro=cobro, sesion=sesion)
         if sesion.suscripcion is not None and sesion.suscripcion not in ids:
@@ -1316,7 +1385,7 @@ def procesar_aviso(
     if aviso.modo_real != ajustes.stripe_modo_real:
         # Sin enlazar a ningún pago: el `pago_id` de los metadatos es de otra base (US8.3).
         estado = "ignorado"
-        _incidencia(
+        incidencia(
             db,
             "entorno",
             None,
@@ -1566,11 +1635,19 @@ class PagoNoAnulado(Exception):
 
 def _anulado(db: Session, pago: Pago, actor: tuple[str, int | None], causa: str) -> None:
     pago.estado = "cancelado"
-    _descartar_su_renovacion(db, pago, causa)
+    _soltar_lo_suyo(db, pago, causa, actor)
     auditoria.registrar(
         db, actor[0], actor[1], "pago.anulado", "pago", pago.id, datos={"causa": causa}
     )
     db.flush()
+
+
+def anular_sin_abrir(db: Session, pago_id: int, actor: tuple[str, int | None], causa: str) -> None:
+    """Anula un pago que Stripe no llegó a abrir, si sigue así. Hace `commit` (022, R8)."""
+    pago = bloquear_pago(db, Pago.id == pago_id)
+    if pago is not None and pago.estado == "pendiente" and pago.stripe_checkout_id is None:
+        _anulado(db, pago, actor, causa)
+    db.commit()
 
 
 def cerrar_en_stripe(
@@ -1652,34 +1729,35 @@ def anular_por_baja(
     ajustes: Settings,
     ahora: datetime | None = None,
 ) -> None:
-    """Tras el `commit` de la baja, intenta anular el pago de cuota pendiente (FR-037, R11).
+    """Tras el `commit` de la baja, intenta anular los pagos pendientes (FR-037, R11).
 
-    Nunca impide la baja: un fallo de Stripe se registra y el pago queda abierto. Si después
+    Como mucho hay uno de cuota y uno por cada artículo que se estuviera comprando (022, R18).
+    Nunca impide la baja: un fallo de Stripe se registra y ese pago queda abierto. Si después
     llega el cobro, `aplicar_cobro` abre `cuenta_no_activa` (FR-024).
     """
-    from app.services.cuentas import obtener_cuenta
-
     ahora = ahora or membresia.ahora_utc()
-    obtener_cuenta(db, cuenta_id, bloquear=True)
-    pago = _cuota_abierta(db, cuenta_id, bloquear=True)
-    if pago is None or pago.estado != "pendiente":
-        db.commit()
-        return
     actor = ("sistema", None)
-    if pago.stripe_checkout_id is None:
-        _anulado(db, pago, actor, "baja")
-        db.commit()
-        return
-    pago_id, sesion_id = pago.id, pago.stripe_checkout_id
+    pendientes = db.execute(
+        select(Pago.id, Pago.stripe_checkout_id)
+        .where(Pago.cuenta_id == cuenta_id, Pago.estado == "pendiente")
+        .order_by(Pago.id)
+    ).all()
     db.commit()
-    if pasarela is None:
-        registro.warning("Sin pagos configurados: el pago %s sigue abierto tras la baja", pago_id)
-        return
-    try:
-        cerrar_en_stripe(db, pago_id, sesion_id, pasarela, ajustes, ahora, actor, "baja")
-    except ErrorPasarela as exc:
-        db.rollback()
-        registro.warning("Stripe no cerró el pago %s tras la baja: %s", pago_id, resumir_error(exc))
+    for pago_id, sesion_id in pendientes:
+        if sesion_id is None:
+            anular_sin_abrir(db, pago_id, actor, "baja")
+        elif pasarela is None:
+            registro.warning(
+                "Sin pagos configurados: el pago %s sigue abierto tras la baja", pago_id
+            )
+        else:
+            try:
+                cerrar_en_stripe(db, pago_id, sesion_id, pasarela, ajustes, ahora, actor, "baja")
+            except ErrorPasarela as exc:
+                db.rollback()
+                registro.warning(
+                    "Stripe no cerró el pago %s tras la baja: %s", pago_id, resumir_error(exc)
+                )
 
 
 # ── US6 · Revisión de pendientes antiguos: `revisar-pagos` (research R12, FR-036) ──────────
@@ -1890,11 +1968,15 @@ def _dia_madrid(columna) -> ColumnElement[date]:
     return func.date(func.timezone("Europe/Madrid", columna))
 
 
-def _con_anualidad() -> ColumnElement[bool]:
-    return exists().where(Anualidad.pago_id == Pago.id)
+def _cumplido() -> ColumnElement[bool]:
+    """`VistaPago.cumplido`, en la base."""
+    return or_(
+        exists().where(Anualidad.pago_id == Pago.id),
+        exists().where(Pedido.pago_id == Pago.id, Pedido.estado_economico == "confirmado"),
+    )
 
 
-def _con_incidencias(solo_abiertas: bool) -> ColumnElement[bool]:
+def con_incidencias(solo_abiertas: bool) -> ColumnElement[bool]:
     condiciones = [IncidenciaPago.pago_id == Pago.id]
     if solo_abiertas:
         condiciones.append(IncidenciaPago.estado == "abierta")
@@ -1904,7 +1986,7 @@ def _con_incidencias(solo_abiertas: bool) -> ColumnElement[bool]:
 def condicion_estado(estado: str) -> ColumnElement[bool]:
     """Uno de los nueve estados o un derivado de data-model, como lo dice «Estado en palabras».
 
-    `en_revision` es lo que se lee «Pagado · en revisión»: pagado, sin anualidad y sin estar
+    `en_revision` es lo que se lee «Pagado · en revisión»: pagado, sin cumplir y sin estar
     revisado (alguna incidencia abierta, o ninguna todavía).
     """
     if estado == "abierto":
@@ -1914,8 +1996,8 @@ def condicion_estado(estado: str) -> ColumnElement[bool]:
     if estado == "en_revision":
         return and_(
             Pago.estado == "pagado",
-            ~_con_anualidad(),
-            or_(_con_incidencias(True), ~_con_incidencias(False)),
+            ~_cumplido(),
+            or_(con_incidencias(True), ~con_incidencias(False)),
         )
     return Pago.estado == estado
 
@@ -1957,7 +2039,7 @@ def _condiciones_pagos(f: FiltrosPagos) -> list[ColumnElement[bool]]:
     if f.estado:
         condiciones.append(condicion_estado(f.estado))
     if f.con_incidencia is not None:
-        abiertas = _con_incidencias(True)
+        abiertas = con_incidencias(True)
         condiciones.append(abiertas if f.con_incidencia else ~abiertas)
     return condiciones
 
@@ -2091,7 +2173,6 @@ def _euros_csv(centimos: int | None) -> str:
 
 
 def _fila_csv(pago: Pago, cuenta: Cuenta, numero: int | None, vista: VistaPago) -> list[str]:
-    nombre_plan = vista.plan.nombre if vista.plan else None
     return [
         membresia.celda_segura(v)
         for v in (
@@ -2099,8 +2180,8 @@ def _fila_csv(pago: Pago, cuenta: Cuenta, numero: int | None, vista: VistaPago) 
             _momento(pago.pagado_en),
             nombre_persona(cuenta),
             f"{numero:04d}" if numero is not None else "",
-            nombre_plan or "",
-            concepto(nombre_plan, pago.finalidad),
+            vista.plan.nombre if vista.plan else "",
+            vista.concepto(pago),
             membresia.RENOVACION_TEXTO.get(pago.renovacion or "", ""),
             _euros_csv(pago.importe_centimos),
             _euros_csv(pago.cobrado_centimos),
@@ -2293,4 +2374,43 @@ def resumen_cuotas(
             "listado": "incidencias",
         },
         "estado_pagos": estado_pagos,
+    }
+
+
+def resumen_articulos(db: Session, desde: date, hasta: date) -> dict[str, Any]:
+    """Bloque `articulos` del resumen (022, R21): lo vendido, aparte de las cuotas.
+
+    Con las mismas condiciones que el listado de pagos y el filtro que reproduce cada total.
+    """
+    if desde > hasta:
+        raise DatoInvalido(membresia.FECHAS_AL_REVES)
+    cobrados = FiltrosPagos(
+        finalidad=FINALIDAD_PEDIDO, estado="cobrado", pagado_desde=desde, pagado_hasta=hasta
+    )
+    bruto, reembolsado, total = db.execute(
+        _filtrada(
+            select(
+                func.coalesce(func.sum(Pago.cobrado_centimos), 0),
+                func.coalesce(func.sum(Pago.reembolsado_centimos), 0),
+                func.count(),
+            ).select_from(Pago),
+            cobrados,
+        )
+    ).one()
+    pendientes = FiltrosPagos(finalidad=FINALIDAD_PEDIDO, estado="abierto")
+    sin_terminar = db.scalar(_filtrada(select(func.count()).select_from(Pago), pendientes))
+    return {
+        "cobrados": {
+            "total": total,
+            "importe_centimos": int(bruto),
+            "filtro": cobrados.parametros(),
+            "listado": "pagos",
+        },
+        "reembolsado_centimos": int(reembolsado),
+        "neto_centimos": int(bruto) - int(reembolsado),
+        "pendientes": {
+            "total": sin_terminar or 0,
+            "filtro": pendientes.parametros(),
+            "listado": "pagos",
+        },
     }

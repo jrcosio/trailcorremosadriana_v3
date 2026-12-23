@@ -43,9 +43,10 @@ ESTADOS_PAGO = (
     "reembolsado",
     "disputado",
 )
-# `pedido_articulo` llega con la 022; `aportacion` queda reservada (BASE_COMUN §3).
-FINALIDADES = ("cuota_alta", "cuota_renovacion", "pedido_articulo")
+# `pedido_articulo`, de la 022; `aportacion` queda reservada (BASE_COMUN §3).
+FINALIDAD_PEDIDO = "pedido_articulo"
 FINALIDADES_CUOTA = ("cuota_alta", "cuota_renovacion")
+FINALIDADES = (*FINALIDADES_CUOTA, FINALIDAD_PEDIDO)
 RENOVACIONES_PAGO = ("manual", "automatica")
 # Un pago con el cobro aplicado: nunca vuelve a un estado sin cobro (FR-020).
 ESTADOS_COBRADOS = ("pagado", "reembolsado_parcial", "reembolsado", "disputado")

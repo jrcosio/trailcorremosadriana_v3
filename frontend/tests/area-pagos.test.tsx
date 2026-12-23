@@ -118,9 +118,9 @@ describe('textos de los pagos (data-model «Estado en palabras» y «Valores der
 });
 
 describe('panel: secciones del Área Peñasagra (feature 015, research R18)', () => {
-  it('orden Resumen, Socios, Cuentas, Cuotas y pagos, Incidencias, Planes y Auditoría (la 017 añade dos al final; la 018, Empresas y ventajas; la 019, Vinculaciones; la 020, Quedadas y Organizadores; la 021, Rutas)', () => {
-    expect(SECCIONES_AREA.map((s) => s.menu).filter((m) => !['Empresas y ventajas', 'Vinculaciones', 'Quedadas', 'Rutas', 'Organizadores'].includes(m)).slice(0, 7)).toEqual(['Resumen', 'Socios', 'Cuentas', 'Cuotas y pagos', 'Incidencias', 'Planes', 'Auditoría']);
-    expect(CON_FICHA).toEqual(['socios', 'cuentas', 'pagos', 'planes', 'ventajas', 'vinculaciones', 'quedadas', 'rutas', 'ajustes']);
+  it('orden Resumen, Socios, Cuentas, Cuotas y pagos, Incidencias, Planes y Auditoría (la 017 añade dos al final; la 018, Empresas y ventajas; la 019, Vinculaciones; la 020, Quedadas y Organizadores; la 021, Rutas; la 022, Campañas y Pedidos)', () => {
+    expect(SECCIONES_AREA.map((s) => s.menu).filter((m) => !['Empresas y ventajas', 'Campañas', 'Pedidos', 'Vinculaciones', 'Quedadas', 'Rutas', 'Organizadores'].includes(m)).slice(0, 7)).toEqual(['Resumen', 'Socios', 'Cuentas', 'Cuotas y pagos', 'Incidencias', 'Planes', 'Auditoría']);
+    expect(CON_FICHA).toEqual(['socios', 'cuentas', 'pagos', 'planes', 'ventajas', 'campanas', 'pedidos', 'vinculaciones', 'quedadas', 'rutas', 'ajustes']);
     expect(seccionArea('pagos')?.titulo).toBe('Cuotas y pagos');
     expect(seccionArea('incidencias')?.titulo).toBe('Incidencias');
   });
@@ -366,6 +366,7 @@ const PAGO: PagoResultado = {
   url_recibo: null,
   checkout_url: 'https://checkout.stripe.com/c/pay/cs_test_1',
   membresia: null,
+  pedido: null,
 };
 const PAGADO: PagoResultado = {
   ...PAGO,
@@ -730,7 +731,7 @@ describe('US7: filtros del listado de pagos en la dirección (R16)', () => {
 
   it('acepta los estados derivados y descarta lo desconocido o mal formado', () => {
     for (const estado of ['abierto', 'cobrado', 'en_revision', 'pendiente', 'reembolsado_parcial', 'disputado'] as const) expect(filtrosPagosDeUrl(`?estado=${estado}`).estado).toBe(estado);
-    const raro = filtrosPagosDeUrl('?estado=borrado&finalidad=pedido_articulo&plan=oro&renovacion=anual&con_incidencia=si&desde=2026-02-30&hasta=ayer&pagado_desde=15/01/2026&cuenta=0&desplazamiento=-5&importe=1');
+    const raro = filtrosPagosDeUrl('?estado=borrado&finalidad=donativo&plan=oro&renovacion=anual&con_incidencia=si&desde=2026-02-30&hasta=ayer&pagado_desde=15/01/2026&cuenta=0&desplazamiento=-5&importe=1');
     expect(raro).toEqual(SIN_FILTROS_PAGOS);
     expect(filtrosPagosDeUrl(`?cuenta=${'9'.repeat(19)}`).cuenta).toBe('');
     expect(filtrosPagosDeUrl('?cuenta=abc').cuenta).toBe('');
@@ -857,6 +858,7 @@ const FICHA: PagoFicha = {
   disputa: null,
   anualidad: { id: 3, socio_id: 9, numero_socio: 42, inicio: '2026-12-21T10:05:00Z', fin: '2027-12-21T10:05:00Z', revocada_en: null },
   avisos: [{ id: 1, stripe_event_id: 'evt_test_1', tipo: 'checkout.session.completed', estado: 'procesado', intentos: 1, recibido_en: '2026-12-21T10:05:00Z', procesado_en: '2026-12-21T10:05:01Z', ultimo_error: null }],
+  pedido: null,
   incidencias: [],
   url_recibo: 'https://pay.stripe.com/receipts/test',
   motivo_fallo: null,
@@ -1020,6 +1022,7 @@ describe('US7.8: bloque «Cuotas del periodo» del resumen (FR-046)', () => {
       ventajas: { empresas_habilitadas: cero, visibles: cero },
       pasaporte: { acceso: 'cerrado', pendientes: cero, en_revision: cero },
       quedadas: { proximas: cero, sin_organizador: cero },
+      articulos: { cobrados: cero, reembolsado_centimos: 0, neto_centimos: 0, pendientes: cero },
     };
     const html = renderToStaticMarkup(<VistaResumen r={r} />);
     expect(html.indexOf('Altas de socios del periodo')).toBeLessThan(html.indexOf('Cuotas del periodo'));

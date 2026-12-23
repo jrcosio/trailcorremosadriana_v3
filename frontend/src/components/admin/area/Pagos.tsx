@@ -15,7 +15,7 @@ import { consulta, POR_PAGINA, type CodigoPlan, type EstadoFiltroPago, type Pago
 import { clasePago, ESTADOS_FILTRO_PAGO } from './lib/formato';
 import { ErrorCarga, Paginacion, parametrosIniciales, useDatosPanel } from './comun';
 
-export type FinalidadFiltro = 'cuota' | 'cuota_alta' | 'cuota_renovacion';
+export type FinalidadFiltro = 'cuota' | 'cuota_alta' | 'cuota_renovacion' | 'pedido_articulo';
 
 export type FiltrosPagos = {
   q: string;
@@ -59,6 +59,8 @@ export const FINALIDADES: Record<FinalidadFiltro, string> = {
   cuota: 'Cuotas (alta y renovación)',
   cuota_alta: 'Alta',
   cuota_renovacion: 'Renovación',
+  // Feature 022 (FR-040).
+  pedido_articulo: 'Artículos exclusivos',
 };
 
 /** Cómo se renueva la cuota de un pago (feature 016, FR-046). */
@@ -193,7 +195,7 @@ export function FiltrosListaPagos({ filtros, error, onCambiar }: { filtros: Filt
   );
 }
 
-/** Concepto de la fila: «Alta» o «Renovación» (la modalidad va en su columna). */
+/** Concepto de la fila: «Alta», «Renovación» (la modalidad va en su columna) o el artículo. */
 function conceptoCorto(p: PagoFila): string {
   return p.finalidad === 'cuota_alta' || p.finalidad === 'cuota_renovacion' ? FINALIDADES[p.finalidad] : p.concepto;
 }
@@ -268,7 +270,7 @@ export function TablaPagos({ datos, desplazamiento, filtrando, onPagina }: { dat
         <div className="admin-empty">
           <CreditCard size={30} aria-hidden="true" />
           <h3>{filtrando ? 'No hay pagos que coincidan.' : 'Todavía no hay pagos.'}</h3>
-          <p>{filtrando ? 'Cambia la búsqueda o los filtros.' : 'Un pago aparece aquí cuando una persona empieza a pagar su cuota en línea.'}</p>
+          <p>{filtrando ? 'Cambia la búsqueda o los filtros.' : 'Un pago aparece aquí cuando una persona empieza a pagar en línea su cuota o un artículo.'}</p>
         </div>
       )}
       <Paginacion total={datos.total} limite={POR_PAGINA} desplazamiento={desplazamiento} mostrados={datos.pagos.length} onCambiar={onPagina} />

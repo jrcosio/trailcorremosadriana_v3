@@ -52,6 +52,7 @@ CLAVES = {
     "url_recibo",
     "checkout_url",
     "membresia",
+    "pedido",  # feature 022: nulo en una cuota
 }
 
 
@@ -530,7 +531,7 @@ def test_quien_ya_fue_socio_paga_una_renovacion_aunque_no_tenga_ninguna_vigente(
 # ── US5 · Mis pagos (T058, FR-038, FR-039) ───────────────────────────────────────────────────
 
 MIS_PAGOS = "/api/area/yo/pagos"
-CLAVES_LISTA = CLAVES - {"membresia"}
+CLAVES_LISTA = CLAVES - {"membresia", "pedido"}
 
 
 def sembrar_historial(base, cuenta, pasarela, corredor) -> dict[str, int]:

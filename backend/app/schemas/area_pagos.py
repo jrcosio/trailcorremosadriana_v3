@@ -61,7 +61,7 @@ def pago_corredor(pago: Pago, vista: servicio.VistaPago) -> dict[str, Any]:
     return {
         "id": pago.id,
         "finalidad": pago.finalidad,
-        "concepto": servicio.concepto(vista.plan.nombre if vista.plan else None, pago.finalidad),
+        "concepto": vista.concepto(pago),
         "plan": _plan(vista.plan),
         "renovacion": pago.renovacion,
         "importe_centimos": pago.importe_centimos,
@@ -79,10 +79,20 @@ def pago_corredor(pago: Pago, vista: servicio.VistaPago) -> dict[str, Any]:
 
 
 def pago_resultado(
-    pago: Pago, vista: servicio.VistaPago, membresia: Mapping[str, Any] | None
+    pago: Pago,
+    vista: servicio.VistaPago,
+    membresia: Mapping[str, Any] | None,
+    pedido: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Esquema ResultadoPago: el pago y, solo si concedió una anualidad, número y vigencia."""
-    return {**pago_corredor(pago, vista), "membresia": dict(membresia) if membresia else None}
+    """Esquema ResultadoPago: el pago y, solo si concedió una anualidad, número y vigencia.
+
+    De un artículo, su pedido (feature 022).
+    """
+    return {
+        **pago_corredor(pago, vista),
+        "membresia": dict(membresia) if membresia else None,
+        "pedido": dict(pedido) if pedido else None,
+    }
 
 
 def plan_membresia(opcion: servicio.OpcionPlan) -> dict[str, Any]:
@@ -172,7 +182,7 @@ def pago_fila_panel(
         "persona": dict(quien),
         "plan": _plan(vista.plan),
         "finalidad": pago.finalidad,
-        "concepto": servicio.concepto(vista.plan.nombre if vista.plan else None, pago.finalidad),
+        "concepto": vista.concepto(pago),
         "renovacion": pago.renovacion,
         "importe_centimos": pago.importe_centimos,
         "cobrado_centimos": pago.cobrado_centimos,
@@ -251,6 +261,7 @@ def pago_ficha_panel(
     avisos: Sequence[Mapping[str, Any]],
     incidencias: Sequence[Mapping[str, Any]],
     suscripcion: str | None,
+    pedido: Mapping[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Esquema PagoFicha: referencias de Stripe útiles para soporte, sin el cliente (FR-042)."""
     return {
@@ -267,6 +278,8 @@ def pago_ficha_panel(
         "disputa": servicio.DISPUTAS_TEXTO.get(pago.disputa_estado or "", None)
         or ("Abierta" if pago.disputa_estado else None),
         "anualidad": dict(anualidad) if anualidad else None,
+        # Feature 022: el pedido de un artículo, con el mismo texto que en su ficha.
+        "pedido": dict(pedido) if pedido else None,
         "avisos": [dict(a) for a in avisos],
         "incidencias": [dict(i) for i in incidencias],
         "url_recibo": pago.url_recibo,
