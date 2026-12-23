@@ -11,7 +11,16 @@
   `016-renovacion-automatica`, `017-avisos-vencimiento`, `018-ventajas-colaboradores` y `019-pasaporte`, el 2026-12-22;
   `main`, `020-quedadas`, `016-avisos-simultaneos`, `012-fallos-anotados`, `021-rutas` y
   `022-articulos-exclusivos`, el 2026-12-23.
-- **Feature activa**: ninguna. La siguiente es la **023-asociacion**, cuando el propietario la pida.
+- **Feature activa**: **023-asociacion** 🔄 (rama `023-asociacion`, desde `main` en `ec30410`): boletín interno, documentos y
+  resúmenes económicos para los socios.
+  - Preparación ✅: línea base, la de `main` del 2026-12-23: pytest 2943, vitest 1883 y ruff (320 archivos). Referencias
+    previas en `frontend/capturas/`: `antes-023` (44), `antes-023-area` (116), `logo-antes-023.json` y
+    `panel-antes-023.json`; axe del panel, 0 en 138 vistas.
+  - `specify` ✅ (US1–US8, FR-001–FR-037, SC-001–SC-010) y `clarify` ✅ sin preguntas: las cinco decisiones de la ficha §13
+    se cierran con su recomendación.
+  - `plan` ✅ (R1–R16, migración `0021_asociacion`), `checklist` ✅ (seguridad y privacidad, 27/27; un hueco corregido en la
+    spec), `tasks` ✅ (29) y `analyze` ✅.
+  - `implement` 🔄: la primera tarea sin marcar de `specs/023-asociacion/tasks.md`.
 - **022-articulos-exclusivos ✅** (rama `022-articulos-exclusivos`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-23): campañas de artículos para socios, pedidos y entrega. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`acd3868`). Línea base, la de `main` del 2026-12-23: pytest 2696, vitest 1685
@@ -1534,7 +1543,7 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Empezar la **023-asociacion** cuando el propietario la pida, con el ciclo del §3
+  1. Continuar la **023-asociacion** por la primera tarea sin marcar de su `tasks.md`, con el ciclo del §3
      de `docs/socios/ROADMAP.md`. Lo que necesita de la asociación figura en ese roadmap, §5.
      Antes de encender los pagos en producción, la asociación ha de aprobar:
      - la cuota real de cada modalidad;
@@ -1553,7 +1562,7 @@
 | Estado | Features |
 |---|---|
 | Terminadas | 0, 001–011 y 013–022 |
-| Siguiente | 023-asociacion (Área Peñasagra: boletín, documentos y transparencia) |
+| En curso | 023-asociacion (Área Peñasagra: boletín, documentos y transparencia) |
 | En pausa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
 | Pendientes | 024–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
 
