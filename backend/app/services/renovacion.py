@@ -23,7 +23,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 
-from sqlalchemy import exists, func, or_, select, update
+from sqlalchemy import and_, exists, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import Settings
@@ -533,24 +533,32 @@ def _resumir(exc: BaseException) -> str:
 
 
 def _localizar(db: Session, estado: SuscripcionPasarela) -> int | None:
-    """La renovación local: por su identificador o, si aún no está vinculada, por los metadatos."""
-    local = db.scalar(select(Suscripcion.id).where(Suscripcion.stripe_subscription_id == estado.id))
-    if local is not None:
-        return local
+    """La renovación local: por su identificador o, si aún no está vinculada, por los metadatos.
+
+    Las dos formas van en una sola sentencia, que ve una única foto de la base. Con dos, otro aviso
+    podía vincularla entre medias: ya no estaba sin vincular y la primera no la había visto, así que
+    una renovación contratada en la web abría una incidencia de suscripción ajena (R5, T071).
+    """
+    condicion = Suscripcion.stripe_subscription_id == estado.id
     suscripcion_id = pagos.entero(estado.metadatos.get("suscripcion_id"))
     cuenta_id = pagos.entero(estado.metadatos.get("cuenta_id"))
-    if suscripcion_id is None or cuenta_id is None or estado.cliente is None:
-        return None
+    if suscripcion_id is not None and cuenta_id is not None and estado.cliente is not None:
+        condicion = or_(
+            condicion,
+            and_(
+                Suscripcion.id == suscripcion_id,
+                Suscripcion.cuenta_id == cuenta_id,
+                Suscripcion.modo_real == estado.modo_real,
+                Suscripcion.stripe_subscription_id.is_(None),
+                Cuenta.stripe_customer_id == estado.cliente,
+            ),
+        )
     return db.scalar(
         select(Suscripcion.id)
         .join(Cuenta, Cuenta.id == Suscripcion.cuenta_id)
-        .where(
-            Suscripcion.id == suscripcion_id,
-            Suscripcion.cuenta_id == cuenta_id,
-            Suscripcion.modo_real == estado.modo_real,
-            Suscripcion.stripe_subscription_id.is_(None),
-            Cuenta.stripe_customer_id == estado.cliente,
-        )
+        .where(condicion)
+        .order_by(Suscripcion.stripe_subscription_id.is_(None))  # la vinculada, primero
+        .limit(1)
     )
 
 
@@ -751,6 +759,11 @@ def sincronizar_suscripcion(
         _desconocida(db, estado, evento_id)
         return None
     s, cuenta, plan = _bloquear(db, local_id)
+    if s.stripe_subscription_id not in (None, estado.id):
+        # Mientras se esperaba el bloqueo, otro aviso la vinculó a otra suscripción: esta no es la
+        # suya y su estado no se le aplica (R5, T072).
+        _desconocida(db, estado, evento_id)
+        return None
     if s.sincronizada_en is not None and estado.consultada_en < s.sincronizada_en:
         return s  # ya se aplicó un estado más reciente (R5)
     if estado.estado in SUSCRIPCION_INCOMPLETA:

@@ -65,6 +65,10 @@ asociación, con la API `2026-12-16.endive`, relojes de prueba y la página de C
   Un cambio pedido por la web lleva el instante en que Stripe responde: así una lectura hecha mientras
   se aplicaba no parece más reciente ni deshace lo que acaba de decidir la persona **(corregido en la
   revisión, T067)**.
+- Dos avisos a la vez pueden cruzarse antes de que la renovación esté vinculada. Por eso se busca por su
+  identificador **o** por los metadatos en una sola sentencia, que ve una única foto de la base, y al
+  obtener el bloqueo se comprueba que no se haya vinculado a otra suscripción. Con dos consultas, un
+  aviso podía no encontrarla y abrir una incidencia falsa **(corregido el 2026-12-23, T071 y T072)**.
 - Un aviso ya procesado no consulta nada. Si Stripe no responde o rechaza la consulta, 500 y el aviso
   queda en `error` para repetirse.
 - Avisos nuevos: `invoice.paid`, `invoice.payment_failed`, `customer.subscription.created`,

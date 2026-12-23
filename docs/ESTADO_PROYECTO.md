@@ -1831,9 +1831,10 @@ se inventa: mientras falten, la función correspondiente queda desactivada de fo
   ID» al generar el esquema OpenAPI en dos pruebas: son las rutas que atienden `GET` y `HEAD` (`/media` y, desde la
   020, las descargas privadas). No afectan a las respuestas.
 
-- `tests/test_renovacion_facturas.py::test_diez_avisos_a_la_vez_no_duplican_nada` falla a veces cuando el equipo va
-  cargado (4 de 20 en `main`, antes de la 020): es una carrera de la 016 entre avisos simultáneos de Stripe, en
-  `_localizar` de `services/renovacion.py`. Está por corregir en una tarea aparte.
+- Resuelto el 2026-12-23 (016, T071–T073): dos avisos de Stripe casi a la vez podían abrir una incidencia falsa sobre
+  una renovación legítima. Era lo que hacía fallar a veces `test_diez_avisos_a_la_vez_no_duplican_nada`: 18 fallos de
+  48 antes y 0 de 112 después, con la misma carga. Al repetir pruebas en paralelo, no pasar de unos cuatro
+  contenedores con esa prueba: con ocho se agotan las 100 conexiones de PostgreSQL.
 
 - `verificar-subida.mjs` deja en la base y en el disco la imagen que sube. La de la 020 se retiró a mano.
 

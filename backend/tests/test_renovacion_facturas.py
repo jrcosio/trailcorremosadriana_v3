@@ -6,10 +6,13 @@ from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from sqlalchemy import create_engine, event
+from sqlalchemy.orm import Session
 
-from app.pagos.pasarela import LineaFactura, PasarelaCaida
+from app.pagos.pasarela import LineaFactura, PasarelaCaida, SuscripcionPasarela
 from app.services import membresia
 from app.services.errores import Conflicto
+from app.services.renovacion import sincronizar_suscripcion
 from tests.automatica import Caso, ajustes
 from tests.conftest import (
     aviso_objeto,
@@ -133,8 +136,64 @@ def test_diez_avisos_a_la_vez_no_duplican_nada(caso: Caso):
         h.start()
     for h in hilos:
         h.join()
+    for c in clientes:
+        c.close()
     assert estados == [200] * 10
     assert caso.recuento() == UNO
+
+
+def _sincronizar_con_cruce(
+    caso: Caso, tarde: SuscripcionPasarela, primero: SuscripcionPasarela
+) -> str | None:
+    """Aplica `tarde` y, justo tras su primera lectura de la renovación, otro aviso: `primero`.
+
+    Es el cruce de dos avisos a la vez, pero siempre en el mismo punto. Devuelve la situación de la
+    renovación que ha encontrado `tarde`, o `None` si no ha encontrado ninguna.
+    """
+    engine = create_engine(caso.base)
+    cruces = []
+
+    @event.listens_for(engine, "after_cursor_execute")
+    def cruzar(conn, cursor, sentencia, *_):
+        if not cruces and "FROM suscripciones" in sentencia:
+            cruces.append(sentencia)
+            caso.en_base(lambda db: sincronizar_suscripcion(db, primero, ajustes()))
+
+    try:
+        with Session(engine, expire_on_commit=False) as db:
+            s = sincronizar_suscripcion(db, tarde, ajustes())
+            situacion = s.situacion if s is not None else None
+            db.commit()
+    finally:
+        engine.dispose()
+    assert len(cruces) == 1
+    return situacion
+
+
+def test_un_aviso_que_se_cruza_con_el_que_vincula_no_abre_una_incidencia(caso: Caso):
+    caso.contratar()
+    sus = caso.pasarela.completar_suscripcion(caso.ultima_sesion()).suscripcion
+    primero = caso.pasarela.obtener_suscripcion(sus)
+    tarde = caso.pasarela.obtener_suscripcion(sus)
+    assert _sincronizar_con_cruce(caso, tarde, primero) == "vigente"
+    assert caso.incidencias() == []
+    s = caso.suscripcion()
+    assert (s["situacion"], s["stripe_subscription_id"]) == ("vigente", sus)
+    assert len(caso.auditoria("renovacion.activada")) == 1
+
+
+def test_un_cruce_no_aplica_a_la_renovacion_el_estado_de_otra_suscripcion(caso: Caso):
+    caso.contratar()
+    sus = caso.pasarela.completar_suscripcion(caso.ultima_sesion()).suscripcion
+    primero = caso.pasarela.obtener_suscripcion(sus)
+    # Otra suscripción con los mismos metadatos, que además está cancelada al final del periodo.
+    otra = replace(caso.pasarela.obtener_suscripcion(sus), id="sub_otra", cancelar_al_final=True)
+    assert _sincronizar_con_cruce(caso, otra, primero) is None
+    s = caso.suscripcion()
+    assert (s["situacion"], s["stripe_subscription_id"]) == ("vigente", sus)
+    assert s["cancelar_al_final"] is False
+    [incidencia] = caso.incidencias()
+    assert (incidencia["tipo"], incidencia["datos"]["suscripcion"]) == ("suscripcion", "sub_otra")
 
 
 def test_la_segunda_anualidad_es_contigua_y_tiene_su_propio_pago(caso: Caso):
