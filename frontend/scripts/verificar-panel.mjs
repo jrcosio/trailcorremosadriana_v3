@@ -219,9 +219,9 @@ const NUEVAS_014 = ['Socios', 'Planes'];
 // conservan su orden; frente a una de la 013, valen las cuatro opciones nuevas.
 const NUEVAS_015 = ['Cuotas y pagos', 'Incidencias'];
 // Features 018, 019 y 020: «Empresas y ventajas», «Vinculaciones», «Quedadas» y «Organizadores» entran entre Planes y Auditoría, con
-// la misma regla frente a una referencia anterior a cada una.
-const NUEVAS_018 = ['Empresas y ventajas'], NUEVAS_019 = ['Vinculaciones'], NUEVAS_020 = ['Quedadas', 'Organizadores'];
-const NUEVAS = [...NUEVAS_014, ...NUEVAS_015, ...NUEVAS_018, ...NUEVAS_019, ...NUEVAS_020];
+// la misma regla frente a una referencia anterior a cada una. Feature 021: «Rutas», entre las dos últimas.
+const NUEVAS_018 = ['Empresas y ventajas'], NUEVAS_019 = ['Vinculaciones'], NUEVAS_020 = ['Quedadas', 'Organizadores'], NUEVAS_021 = ['Rutas'];
+const NUEVAS = [...NUEVAS_014, ...NUEVAS_015, ...NUEVAS_018, ...NUEVAS_019, ...NUEVAS_020, ...NUEVAS_021];
 let conDesplazamiento = 0, sinDesplazamiento = 0, conArea = 0, conSociosYPlanes = 0;
 const nuevasVistas = new Set();
 for (const [ancho, alto] of VISTAS) {
