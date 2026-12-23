@@ -9,10 +9,10 @@
   (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
   `016-renovacion-automatica`, `017-avisos-vencimiento`, `018-ventajas-colaboradores` y `019-pasaporte`, el 2026-12-22;
-  `main`, `020-quedadas`, `016-avisos-simultaneos`, `012-fallos-anotados`, `021-rutas` y
-  `022-articulos-exclusivos`, el 2026-12-23.
+  `main`, `020-quedadas`, `016-avisos-simultaneos`, `012-fallos-anotados`, `021-rutas`,
+  `022-articulos-exclusivos` y `023-asociacion`, el 2026-12-23.
 - **Feature activa**: ninguna. La siguiente del Área Peñasagra es la 024, cuando el propietario la pida.
-- **023-asociacion ✅** (rama `023-asociacion`, fusionada en `main` con `--no-ff` el 2026-12-23, en local y sin subir):
+- **023-asociacion ✅** (rama `023-asociacion`, fusionada en `main` con `--no-ff` y subida a `origin` el 2026-12-23):
   boletín interno, documentos y resúmenes económicos para los socios. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`ec30410`). Línea base, la de `main` del 2026-12-23: pytest 2943, vitest 1883
     y ruff (320 archivos). Referencias previas en `frontend/capturas/`: `antes-023` (44), `antes-023-area` (116),
