@@ -331,6 +331,26 @@ tanto la primera vez como en cada actualización.
 - [X] T065 [US12] Documentar la sección 0 de `docs/operacion.md` (con avisos en §8 y §12) y el
   `README.md`. Actualizar `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`.
 
+## Phase 3k: Correcciones pendientes (2026-12-23)
+
+Petición del propietario al revisar la 020: «todo fallo tiene que ser reparado». Son los defectos que constaban en «Avisos
+técnicos menores» de `docs/ESTADO_PROYECTO.md`. El de Stripe va en la 016 (T071–T073) y el del correo, en la 013 (T107).
+
+- [X] T066 En `infra/caddy/Caddyfile`, un `HEAD` responde lo mismo que su `GET` (daba 200 en páginas que no existen) y escribir
+  en una página da 405 (daba 200 con la web). Contrato: `specs/011-cierre/contracts/meta-y-rutas.md`.
+  Evidencia: `verificar-rutas.mjs` compara 100 rutas, todas iguales y sin cuerpo; `POST` a 4 páginas, 405.
+- [X] T067 `verificar-rutas.mjs` y `verificar-noticias.mjs` toman de `/api/content` las noticias publicadas, en vez de dar por
+  publicada una que el panel puede retirar.
+  Evidencia: `verificar-rutas` sin fallos por primera vez desde el 2026-11-21; el contenido no se ha tocado.
+- [X] T068 `limpiezaDeSubidas()` en `frontend/scripts/comun.mjs`: cada guion retira de la base y del almacenamiento lo que
+  ha subido, y falla si algo lo usa todavía. En `-subida`, `-noticias`, `-galeria`, `-evento-carreras`, `-entidades` y `-cierre`.
+  Evidencia: mismas filas en `archivos` y mismos ficheros antes y después de ejecutarlos.
+- [X] T069 `GET` y `HEAD` por separado en `backend/app/api/media.py` y `area_archivos.py`, con `HEAD` fuera del esquema OpenAPI.
+  Evidencia: pytest sin avisos «Duplicate Operation ID»; `test_admin_pagos.py` los trata ahora como error.
+- [X] T070 `Site.tsx` descarta el cuerpo de una respuesta de error de `/api/content`, y `verificar-respaldo.mjs` comprueba
+  que no queda ninguna petición abierta.
+  Evidencia: con la web anterior falla en las tres rutas; con la nueva, en ninguna. Las 44 capturas públicas, idénticas.
+
 ## Phase 4: Polish
 
 - [X] T007 Regresión: vitest, `typecheck`, `build`, `verificar-rutas`, `verificar-cierre` y `verificar-galeria`. Actualizar `docs/arquitectura.md`, `docs/ROADMAP.md` y `docs/ESTADO_PROYECTO.md`
@@ -351,6 +371,7 @@ tanto la primera vez como en cada actualización.
 - **US11**: T054 (revisión) → T055 [P], T056 [P] y T057 [P] (referencia y pruebas que fallan
   antes del cambio) → T058 → T059 → T060 → T061.
 - **US12**: T062 → T063 [P] → T064 → T065.
+- **Correcciones**: T066–T070, independientes entre sí.
 
 ## Implementation Strategy
 

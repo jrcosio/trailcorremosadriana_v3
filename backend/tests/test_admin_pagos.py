@@ -890,8 +890,7 @@ def test_la_ficha_del_socio_enlaza_el_pago_de_cada_anualidad(base, admin):
 # ── Sin escritura sobre pagos, aislamiento y área apagada (FR-045, FR-055, FR-057) ─────────
 
 
-# `media.py` declara GET y HEAD con la misma función: ese aviso no es de esta feature.
-@pytest.mark.filterwarnings("ignore:Duplicate Operation ID")
+@pytest.mark.filterwarnings("error:Duplicate Operation ID")
 def test_el_openapi_no_tiene_ninguna_ruta_que_escriba_un_pago(base, admin):
     rutas = admin.app.openapi()["paths"]
     escrituras = {

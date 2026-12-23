@@ -1,7 +1,7 @@
 // Feature 008 · Galería: históricos, filtro, álbum nuevo con fotos, visor accesible y limpieza.
 // Uso: ADMIN_USUARIO=… ADMIN_PASSWORD=… node scripts/verificar-galeria.mjs [url-base]
 import { fileURLToPath } from 'node:url';
-import { fallo, navegador, ok } from './comun.mjs';
+import { fallo, limpiezaDeSubidas, navegador, ok } from './comun.mjs';
 
 const base = process.argv[2] ?? 'http://localhost:8080';
 const { ADMIN_USUARIO: usuario, ADMIN_PASSWORD: password } = process.env;
@@ -9,6 +9,7 @@ if (!usuario || !password) { console.error('Define ADMIN_USUARIO y ADMIN_PASSWOR
 const f = (n) => fileURLToPath(new URL(`../public/reused/img/${n}`, import.meta.url));
 const browser = await navegador();
 const contexto = await browser.newContext();
+const retirarSubidas = limpiezaDeSubidas(contexto);
 const page = await contexto.newPage();
 const TITULO = 'Álbum de verificación 008';
 
@@ -88,4 +89,5 @@ await page.waitForSelector('.confirm-modal', { state: 'detached', timeout: 10000
 const finales = (await privado()).albums.map((a) => a.id).join(',');
 if (r === 'ok' && quedan === 1 && finales === 'edicion-2026,edicion-2025,edicion-2024') ok('quitar foto (queda 1) y borrar álbum; quedan los 3 históricos');
 else fallo(`quitar/borrar: ${r} ${quedan} ${finales}`);
+await retirarSubidas();
 await browser.close();

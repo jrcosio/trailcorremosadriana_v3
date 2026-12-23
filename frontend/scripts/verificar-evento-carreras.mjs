@@ -4,7 +4,7 @@ import { writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fallo, navegador, ok } from './comun.mjs';
+import { fallo, limpiezaDeSubidas, navegador, ok } from './comun.mjs';
 
 const base = process.argv[2] ?? 'http://localhost:8080';
 const { ADMIN_USUARIO: usuario, ADMIN_PASSWORD: password } = process.env;
@@ -13,8 +13,10 @@ const foto = fileURLToPath(new URL('../public/reused/img/familiar_trail_inscripc
 const TOAST = 'Cambios guardados';
 
 const browser = await navegador();
+const limpiezas = [];
 async function sesion() {
   const contexto = await browser.newContext();
+  limpiezas.push(limpiezaDeSubidas(contexto));
   const page = await contexto.newPage();
   await page.goto(base + '/admin', { waitUntil: 'networkidle' });
   await page.fill('input[name="username"]', usuario);
@@ -160,4 +162,5 @@ else ok('fecha pasada: «Nos vemos en la montaña» y contador 00:00:00:00');
 r = await fecha('');
 if (r !== 'ok') fallo('restaurar sin fecha'); else ok('restaurado sin fecha');
 
+for (const retirarSubidas of limpiezas) await retirarSubidas();
 await browser.close();

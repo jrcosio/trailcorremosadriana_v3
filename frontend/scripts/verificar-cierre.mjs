@@ -7,7 +7,7 @@
 import { execSync } from 'node:child_process';
 import { delimiter } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { fallo, navegador, ok } from './comun.mjs';
+import { fallo, limpiezaDeSubidas, navegador, ok } from './comun.mjs';
 
 const base = process.argv[2] ?? 'http://localhost:8080';
 const raiz = fileURLToPath(new URL('../..', import.meta.url));
@@ -99,6 +99,7 @@ try {
 
 // 6. CSP: ninguna violación en el recorrido público (con el mapa de Wikiloc) ni en el panel.
 const contexto = await browser.newContext();
+const retirarSubidas = limpiezaDeSubidas(contexto);
 await contexto.addInitScript(() => {
   window.__csp = [];
   document.addEventListener('securitypolicyviolation', (e) => window.__csp.push(`${e.violatedDirective} ${e.blockedURI}`));
@@ -185,4 +186,5 @@ const restaurado = (await estadoPantallas()).join() === inicial.join() && (await
 if (produccion.every((e) => e === 404) && retiradaEnSpa && local.every((e) => e === 200) && restaurado)
   ok('/pantallas: 404 y página «no encontrada» con PANTALLAS=no (producción); 200 con PANTALLAS=si (revisión local); configuración restaurada (también el área)');
 else fallo(`/pantallas: producción=${produccion} spa=${retiradaEnSpa} local=${local} restaurado=${restaurado}`);
+await retirarSubidas();
 await browser.close();

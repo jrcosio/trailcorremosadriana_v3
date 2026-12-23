@@ -240,7 +240,7 @@ node scripts/verificar-admin.mjs          # acceso erróneo genérico; vistas de
 ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-acceso.mjs --bloqueo   # acceso real de extremo a extremo
 node scripts/capturas.mjs http://localhost:8080 capturas/local   # 360/768/1024/1440 + desbordamiento
 ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-subida.mjs   # subida real desde el panel
-# Una verificación por feature (cada una restaura los datos al terminar):
+# Una verificación por feature (cada una restaura los datos al terminar, también los archivos que sube):
 #   verificar-evento-carreras, verificar-inscripciones, verificar-clasificaciones,
 #   verificar-noticias, verificar-galeria, verificar-entidades, verificar-reglamento-contacto
 ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-reglamento-contacto.mjs

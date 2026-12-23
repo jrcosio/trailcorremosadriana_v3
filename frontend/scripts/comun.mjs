@@ -41,6 +41,51 @@ const psqlLocal = (sql) =>
     .toString()
     .trim();
 
+// Borra, dentro de `api`, las claves que recibe si nada las usa; escribe las que conserva.
+const BORRAR_SUBIDAS = `
+import sys
+from sqlalchemy import delete
+from sqlalchemy.orm import Session
+from app.core.config import get_settings
+from app.core.db import get_engine
+from app.models import Archivo
+from app.services.archivos import claves_referenciadas
+from app.storage import crear_almacenamiento
+almacen = crear_almacenamiento(get_settings())
+with Session(get_engine()) as db:
+    usadas = claves_referenciadas(db)
+    libres = [c for c in sys.argv[1:] if c not in usadas]
+    db.execute(delete(Archivo).where(Archivo.clave.in_(libres)))
+    db.commit()
+for clave in libres:
+    almacen.borrar(clave)
+print(*[c for c in sys.argv[1:] if c in usadas])
+`;
+
+/**
+ * Feature 012 (T068): anota lo que se sube en ese contexto del navegador y devuelve una función que lo
+ * retira de la base y del almacenamiento. Solo toca las subidas de la propia pasada y conserva, con
+ * un fallo, las que algo use todavía: serían datos sin restaurar.
+ */
+export function limpiezaDeSubidas(contexto) {
+  const respuestas = [];
+  contexto.on('response', (r) => {
+    if (r.request().method() === 'POST' && new URL(r.url()).pathname === '/api/upload' && r.ok()) respuestas.push(r.json().catch(() => null));
+  });
+  return async () => {
+    const claves = (await Promise.all(respuestas.splice(0))).map((j) => String(j?.url ?? '').replace('/media/', '')).filter((c) => /^[0-9a-f]{32}\.\w+$/.test(c));
+    if (!claves.length) return;
+    let usadas;
+    try {
+      usadas = execFileSync('docker', ['compose', 'exec', '-T', 'api', 'python', '-c', BORRAR_SUBIDAS, ...claves], { cwd: RAIZ, stdio: ['ignore', 'pipe', 'pipe'] }).toString().trim();
+    } catch {
+      return fallo(`no se han podido retirar los archivos subidos: ${claves.join(', ')}`);
+    }
+    if (usadas) fallo(`archivos subidos que siguen en uso: ${usadas}`);
+    else ok(`archivos subidos retirados: ${claves.length}`);
+  };
+}
+
 /**
  * Feature 014 (T094): el verificador del carnet cuenta en `limites_login` cada «Membresía no
  * activa». Anota las claves que hay ahora y devuelve una función que borra las que haya abierto

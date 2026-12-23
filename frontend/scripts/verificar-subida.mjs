@@ -1,7 +1,7 @@
 // Feature 003 · Subida real desde el panel y vista previa servida desde /media (a través de Caddy).
 // Uso: ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-subida.mjs [url-base]
 import { fileURLToPath } from 'node:url';
-import { fallo, navegador, ok } from './comun.mjs';
+import { fallo, limpiezaDeSubidas, navegador, ok } from './comun.mjs';
 
 const base = process.argv[2] ?? 'http://localhost:8080';
 const { ADMIN_USUARIO: usuario, ADMIN_PASSWORD: password } = process.env;
@@ -12,7 +12,9 @@ if (!usuario || !password) {
 const imagen = fileURLToPath(new URL('../public/reused/img/dorsal_solidario.webp', import.meta.url));
 
 const browser = await navegador();
-const page = await browser.newPage();
+const contexto = await browser.newContext();
+const retirarSubidas = limpiezaDeSubidas(contexto);
+const page = await contexto.newPage();
 await page.goto(base + '/admin', { waitUntil: 'networkidle' });
 await page.fill('input[name="username"]', usuario);
 await page.fill('input[name="password"]', password);
@@ -43,4 +45,5 @@ await page.waitForSelector('.admin-card .error-message[role="alert"]', { timeout
 const aviso = (await page.textContent('.admin-card .error-message[role="alert"]'))?.trim();
 if (!aviso?.includes('Sube imágenes JPG, PNG o WebP')) fallo(`rechazo de SVG: «${aviso}»`);
 else ok('SVG rechazado con mensaje claro');
+await retirarSubidas();
 await browser.close();
