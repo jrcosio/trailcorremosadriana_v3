@@ -12,6 +12,7 @@ from app.models.configuracion import Configuracion
 from app.models.correo import Correo, Proceso
 from app.models.cuentas import Cuenta, SesionCuenta, TokenCuenta
 from app.models.entidades import Entidad
+from app.models.envios import Envio
 from app.models.evento import Carrera, CarreraEdicion, Edicion
 from app.models.galeria import Album, Fotografia
 from app.models.membresia import Anualidad, Carnet, Contador, PlanSocio, Socio
@@ -49,6 +50,7 @@ __all__ = [
     "DesignacionOrganizador",
     "Edicion",
     "Entidad",
+    "Envio",
     "EventoStripe",
     "FichaColaborador",
     "Fotografia",

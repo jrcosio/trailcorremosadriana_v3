@@ -26,6 +26,14 @@ from app.models.base import Base
 
 AHORA = func.now()
 ESTADOS_CORREO = ("pendiente", "enviando", "enviado", "fallido", "cancelado")
+# Feature 024: por qué no salió un correo de un envío masivo.
+MOTIVOS_ENVIO = (
+    "cuenta_no_activa",
+    "sin_verificar",
+    "fuera_de_audiencia",
+    "sin_consentimiento",
+    "detenido",
+)
 
 
 class Correo(Base):
@@ -36,6 +44,14 @@ class Correo(Base):
             name="estado_valido",
         ),
         CheckConstraint("intentos >= 0", name="intentos_no_negativos"),
+        CheckConstraint(
+            f"motivo_omision IN ({', '.join(repr(m) for m in MOTIVOS_ENVIO)})",
+            name="motivo_valido",
+        ),
+        CheckConstraint(
+            "(motivo_omision IS NOT NULL) = (envio_id IS NOT NULL AND estado = 'cancelado')",
+            name="omision_completa",
+        ),
         Index(
             "ix_correos_pendientes",
             "disponible_en",
@@ -45,6 +61,17 @@ class Correo(Base):
             "ix_correos_enviando",
             "reclamado_hasta",
             postgresql_where=text("estado = 'enviando'"),
+        ),
+        Index(
+            "ix_correos_envio_id_estado",
+            "envio_id",
+            "estado",
+            postgresql_where=text("envio_id IS NOT NULL"),
+        ),
+        Index(
+            "ix_correos_intentado_en",
+            "intentado_en",
+            postgresql_where=text("intentado_en IS NOT NULL"),
         ),
     )
 
@@ -69,6 +96,11 @@ class Correo(Base):
     creado_en: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=AHORA
     )
+    # Feature 024 (research R1 y R6): el envío masivo al que pertenece, por qué se omitió y cuándo
+    # se intentó entregar por última vez, que es lo que cuenta para el ritmo.
+    envio_id: Mapped[int | None] = mapped_column(ForeignKey("envios.id", ondelete="RESTRICT"))
+    motivo_omision: Mapped[str | None] = mapped_column(String(20))
+    intentado_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
 
 class Proceso(Base):

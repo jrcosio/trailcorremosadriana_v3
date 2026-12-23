@@ -140,6 +140,11 @@ class AjustesArea(Base):
     pasaporte_acceso: Mapped[str] = mapped_column(
         String(10), nullable=False, server_default="cerrado"
     )
+    # Feature 024 (P43): escribir a los socios sin su consentimiento. Nace apagado hasta que la
+    # asociación confirme su base legal.
+    informacion_a_socios: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false"
+    )
     version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")
     actualizado_en: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=AHORA, onupdate=AHORA

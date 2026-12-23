@@ -126,6 +126,10 @@ Estados (texto en minúsculas, con `CHECK` en la tabla):
 | Tipo de publicación (023) | `boletin`, `documento`, `resumen_economico` |
 | Categoría de un documento (023) | `estatutos`, `acta`, `convocatoria`, `memoria`, `otro` |
 | Audiencia | `socios` (por defecto), `cuentas` |
+| Envío masivo (024) | `borrador`, `programado`, `enviando`, `enviado`, `detenido` (a medias, no se reanuda), `cancelado` (no llegó a empezar) |
+| Tipo de envío (024) | `novedades` (solo con la casilla), `informacion` (a los socios, con o sin ella; P43) |
+| Destinatarios de un envío (024) | `socios`, `modalidad`, `antiguos`, `cuentas` |
+| Por qué se omite un correo de un envío (024) | `cuenta_no_activa`, `sin_verificar`, `fuera_de_audiencia`, `sin_consentimiento`, `detenido` |
 
 Textos visibles: el estado se muestra **en palabras** («Activa», «Caducada», «Pendiente de
 pago»), nunca con el código.
@@ -244,7 +248,7 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
   (`0011_area_cuentas` tras la 013; `0012_membresia` tras la 014; `0013_pagos` tras la 015;
   `0014_suscripciones` tras la 016; `0015_avisos` tras la 017; `0016_ventajas` tras la 018;
   `0017_pasaporte` tras la 019; `0018_quedadas` tras la 020; `0019_rutas` tras la 021;
-  `0020_articulos` tras la 022; `0021_asociacion` tras la 023), con `downgrade` completo y nombres con
+  `0020_articulos` tras la 022; `0021_asociacion` tras la 023; `0022_envios` tras la 024), con `downgrade` completo y nombres con
   `op.f(...)`. Solo aditivas:
   ninguna migración del área modifica ni borra datos de las tablas existentes. Se prueban sobre
   una base **poblada**.
@@ -261,7 +265,8 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
   `FOR KEY SHARE`, para que dos personas que coinciden en la misma quedada no se esperen entre sí. En
   los artículos: cuenta → suscripción → pago → campaña → pedido (022); la campaña, con `FOR SHARE` al
   pedir o cambiar un pedido y con `FOR UPDATE` al editarla o cerrarla. En lo que publica la asociación:
-  publicación → archivo (023).
+  publicación → archivo (023). En los envíos masivos: cuenta o publicación → envío → correos (024); quien reclama un correo no
+  bloquea su envío, solo lo lee.
 - Los `id` de `resultados` **cambian en cada importación**. Nada los guarda como referencia
   estable: quien apunte a una fila pasa por `services/vinculos.py`, que la suelta en la misma
   transacción que la sustituye (019).
