@@ -82,7 +82,7 @@ persona.
 | `categoria` | categoría | Una de las cinco, o nulo; solo en documentos |
 | `extracto` | extracto | Hasta 500 |
 | `cuerpo` | texto | Hasta 50.000 |
-| `audiencia` | audiencia | `socios`, `cuentas` |
+| `audiencia` | quién puede verla | `socios`, `cuentas` |
 | `adjunto_id` | archivo PDF | Suelto, PDF, subido para una publicación por quien guarda, o el que ya tiene, o nulo |
 | `foto_id` | foto | Igual, con una foto; solo en el boletín |
 | `foto_alt` | descripción de la foto | Hasta 200, una línea; obligatoria si hay foto |

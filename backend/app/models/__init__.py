@@ -18,6 +18,7 @@ from app.models.membresia import Anualidad, Carnet, Contador, PlanSocio, Socio
 from app.models.noticias import Noticia
 from app.models.pagos import EventoStripe, IncidenciaPago, Pago
 from app.models.pasaporte import AclaracionVinculo, SolicitudVinculo, VinculoResultado
+from app.models.publicaciones import PartidaEjercicio, Publicacion
 from app.models.quedadas import DesignacionOrganizador, InscripcionQuedada, Quedada
 from app.models.rutas import Ruta
 from app.models.suscripciones import AceptacionRenovacion, Suscripcion
@@ -39,8 +40,8 @@ __all__ = [
     "Campana",
     "Carnet",
     "Carrera",
-    "Clasificacion",
     "CarreraEdicion",
+    "Clasificacion",
     "Configuracion",
     "Contador",
     "Correo",
@@ -57,9 +58,11 @@ __all__ = [
     "LimiteLogin",
     "Noticia",
     "Pago",
+    "PartidaEjercicio",
     "Pedido",
     "PlanSocio",
     "Proceso",
+    "Publicacion",
     "Quedada",
     "Resultado",
     "Ruta",

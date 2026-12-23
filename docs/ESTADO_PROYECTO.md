@@ -21,6 +21,8 @@
   - `plan` ✅ (R1–R16, migración `0021_asociacion`), `checklist` ✅ (seguridad y privacidad, 27/27; un hueco corregido en la
     spec), `tasks` ✅ (29) y `analyze` ✅.
   - `implement` 🔄: la primera tarea sin marcar de `specs/023-asociacion/tasks.md`.
+    - Servidor ✅ (T005–T015): migración `0021`, fotos privadas sin los datos de la original, publicaciones con una sola
+      regla de quién las ve, y las dos API. Pruebas: pytest 3153 y ruff (335 archivos).
 - **022-articulos-exclusivos ✅** (rama `022-articulos-exclusivos`, fusionada en `main` con `--no-ff` y subida a
   `origin` el 2026-12-23): campañas de artículos para socios, pedidos y entrega. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`acd3868`). Línea base, la de `main` del 2026-12-23: pytest 2696, vitest 1685

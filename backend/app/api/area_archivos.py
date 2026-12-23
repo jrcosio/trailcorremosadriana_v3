@@ -23,8 +23,9 @@ from app.api.deps_area import (
 from app.api.media import CSP, nombre_seguro
 from app.core.db import get_db
 from app.models import ArchivoPrivado
+from app.schemas.area_asociacion import documento
 from app.schemas.area_quedadas import ARCHIVO_ID_MAXIMO, track
-from app.services import archivos_privados, quedadas, rutas
+from app.services import archivos_privados, publicaciones, quedadas, rutas
 from app.services.archivos import ArchivoRechazado
 from app.services.auditoria import Actor
 from app.services.sesiones import SesionValida
@@ -36,15 +37,29 @@ SUBIDAS_MAX = 20
 
 # Para qué se sube (021, R5). Un track de ruta no se puede adjuntar a una quedada, ni al revés.
 Para = Literal["quedada", "ruta"]
+# Un documento y una foto de la asociación, solo la administración (023, R2).
+ParaPanel = Literal["quedada", "ruta", "publicacion", "foto"]
 
-# Quién puede leer un archivo según de qué cuelgue. La 023 añade aquí el suyo (R2).
+# Quién puede leer un archivo según de qué cuelgue.
 PERMISOS: dict[str, Callable[[Session, ArchivoPrivado, int], bool]] = {
     "quedada": quedadas.puede_descargar,
     "ruta": rutas.puede_descargar,
+    "publicacion": publicaciones.puede_descargar,
 }
+# Cómo se llama el que se guardó sin nombre. Una foto, siempre (023, R3).
+SIN_NOMBRE = {archivos_privados.PDF: "documento", archivos_privados.JPEG: "foto"}
 
 
-async def _guardar(request: Request, db: Session, actor: Actor, para: Para) -> dict[str, Any]:
+def _subido(archivo: ArchivoPrivado, para: ParaPanel) -> dict[str, Any]:
+    """Lo que necesita el formulario para enseñarlo antes de guardar."""
+    if para == "foto":
+        return {"id": archivo.id, "tamano": archivo.tamano, **(archivo.analisis or {})}
+    if para == "publicacion":
+        return documento(archivo)
+    return {**track(archivo), "analisis": archivo.analisis} if para == "ruta" else track(archivo)
+
+
+async def _guardar(request: Request, db: Session, actor: Actor, para: ParaPanel) -> dict[str, Any]:
     datos, nombre = await leer_subida(request)
     try:
         archivo = await run_in_threadpool(
@@ -58,7 +73,7 @@ async def _guardar(request: Request, db: Session, actor: Actor, para: Para) -> d
         )
     except ArchivoRechazado as exc:
         raise HTTPException(status_code=exc.estado, detail=exc.mensaje) from exc
-    return {**track(archivo), "analisis": archivo.analisis} if para == "ruta" else track(archivo)
+    return _subido(archivo, para)
 
 
 def _entregar(request: Request, archivo: ArchivoPrivado) -> Response:
@@ -70,7 +85,7 @@ def _entregar(request: Request, archivo: ArchivoPrivado) -> Response:
     if datos is None:
         raise HTTPException(status_code=404, detail=NO_ENCONTRADO)
     extension = archivo.clave.rsplit(".", 1)[-1]
-    nombre = nombre_seguro(archivo.nombre_original) or "recorrido"
+    nombre = nombre_seguro(archivo.nombre_original) or SIN_NOMBRE.get(archivo.tipo, "recorrido")
     return Response(
         content=datos,
         media_type=archivo.tipo,
@@ -113,7 +128,7 @@ def descargar(
 @router.post("/admin/area/archivos", status_code=201)
 async def subir_desde_el_panel(
     request: Request,
-    para: Para = "quedada",
+    para: ParaPanel = "quedada",
     sesion: SesionValida = Depends(requiere_escritura),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:

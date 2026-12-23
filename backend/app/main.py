@@ -18,6 +18,7 @@ from app.api import (
     admin_area_pagos,
     admin_area_pedidos,
     admin_area_planes,
+    admin_area_publicaciones,
     admin_area_quedadas,
     admin_area_rutas,
     admin_area_socios,
@@ -34,6 +35,7 @@ from app.api import (
     archivos,
     area_archivos,
     area_articulos,
+    area_asociacion,
     area_cuenta,
     area_membresia,
     area_pagos,
@@ -222,6 +224,22 @@ ETIQUETAS_ARTICULO = {
     "se_ofrece": "se ofrece",
 }
 CAMPO_SENCILLO = re.compile(r"[a-z][a-z0-9_]{0,39}")
+ETIQUETAS_PUBLICACION = {
+    "tipo": "tipo de publicación",
+    "titulo": "título",
+    "fecha": "fecha",
+    "ejercicio": "ejercicio",
+    "categoria": "categoría",
+    "extracto": "extracto",
+    "cuerpo": "texto",
+    "adjunto_id": "archivo PDF",
+    "foto_id": "foto",
+    "foto_alt": "descripción de la foto",
+    "partidas": "conceptos",
+    "concepto": "concepto",
+    "importe_centimos": "importe",
+    "confirma_audiencia": "confirmación de la audiencia",
+}
 ETIQUETAS_POR_RUTA = {
     "/api/admin/entidades/": {"image": "logotipo", "url": "web de la entidad"},
     "/api/area/": ETIQUETAS_AREA,
@@ -274,6 +292,9 @@ ETIQUETAS_POR_RUTA = {
         "variante": "variante",
         "condiciones_version": "condiciones",
     },
+    # Feature 023: boletín, documentos y resúmenes de la asociación.
+    "/api/area/asociacion": ETIQUETAS_PUBLICACION,
+    "/api/admin/area/publicaciones": ETIQUETAS_PUBLICACION,
     # Feature 019: ese texto lo lee quien envió la solicitud.
     "/api/admin/area/vinculos": {"motivo": "texto para el solicitante"},
 }
@@ -416,6 +437,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Feature 021: biblioteca de rutas.
     app.include_router(area_rutas.router)
     app.include_router(admin_area_rutas.router)
+    # Feature 023: boletín, documentos y transparencia.
+    app.include_router(area_asociacion.router)
+    app.include_router(admin_area_publicaciones.router)
     return app
 
 

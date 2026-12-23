@@ -315,7 +315,10 @@ def test_un_track_de_ruta_no_sirve_para_una_quedada(base_con_admin, disco):
     with sesion(base_con_admin, ORG, media_dir=disco) as c:
         archivo = subir_track(c, para="ruta").json()["id"]
         r = escribir_cuenta(c, "POST", QUEDADAS, json=cuerpo(gpx_id=archivo))
-    assert (r.status_code, r.json()) == (400, {"error": archivos_privados.NO_ADJUNTABLE})
+    assert (r.status_code, r.json()) == (
+        400,
+        {"error": archivos_privados.NO_ADJUNTABLE[archivos_privados.GPX]},
+    )
 
 
 # ── Descarga (FR-040, FR-042, FR-044; SC-004) ────────────────────────────────────────────────
@@ -552,3 +555,63 @@ def test_la_subida_publica_sigue_igual(cliente_admin):
     r = subir(cliente_admin, GPX, "ruta.gpx")
     assert r.status_code == 200 and r.json()["url"].startswith("/media/")
     assert "privado" not in r.json()["url"]
+
+
+# ── Documentos y fotos de la asociación (023, R2 y R3) ───────────────────────────────────────
+
+
+def test_un_pdf_y_una_foto_solo_valen_para_lo_suyo(base_con_admin, disco):
+    from tests.test_fotos import codificar, imagen
+
+    foto = codificar(imagen())
+    casos = {
+        "publicacion": (PDF, "El archivo debe ser un PDF."),
+        "foto": (foto, "La foto debe ser una imagen JPG, PNG o WebP."),
+        "quedada": (GPX, "El track debe ser un archivo GPX válido."),
+        "ruta": (GPX, "El track debe ser un archivo GPX válido."),
+    }
+    with crear_cliente(base_con_admin, media_dir=disco) as c:
+        entrar(c)
+        for para, (bueno, mensaje) in casos.items():
+            for datos in (PDF, foto, GPX, b"nada", b""):
+                r = subir_track(c, datos, "un nombre.bin", panel=True, para=para)
+                if datos == bueno:
+                    assert r.status_code == 201, r.text
+                else:
+                    assert r.status_code == 400, (para, datos[:8])
+                    assert r.json()["error"] in (mensaje, "Selecciona un archivo.")
+        assert subir_track(c, PDF, panel=True, para="otra").status_code == 400
+    guardados = consultar(
+        base_con_admin,
+        "SELECT recurso_tipo, tipo, nombre_original, analisis IS NULL FROM archivos_privados "
+        "ORDER BY id",
+    )
+    assert guardados[:2] == [
+        ("publicacion", "application/pdf", "un nombre.bin", True),
+        ("publicacion", "image/jpeg", None, False),
+    ]
+
+
+def test_lo_que_responde_cada_subida(base_con_admin, disco):
+    """El formulario enseña el nombre del PDF y las medidas de la foto antes de guardar."""
+    from tests.test_fotos import codificar, imagen
+
+    with crear_cliente(base_con_admin, media_dir=disco) as c:
+        entrar(c)
+        pdf = subir_track(c, PDF, "acta.pdf", panel=True, para="publicacion").json()
+        foto = subir_track(c, codificar(imagen()), panel=True, para="foto").json()
+        assert pdf == {"id": pdf["id"], "nombre": "acta.pdf", "tamano": len(PDF)}
+        assert foto.keys() == {"id", "tamano", "ancho", "alto"}
+        assert (foto["ancho"], foto["alto"]) == (400, 200)
+        # Sueltos, ni la administración los descarga.
+        for archivo in (pdf, foto):
+            assert c.get(f"/api/admin/area/archivos/{archivo['id']}").status_code == 404
+
+
+def test_quien_organiza_no_sube_documentos_ni_fotos(base_con_admin, disco):
+    organizador(base_con_admin)
+    with sesion(base_con_admin, ORG, media_dir=disco) as c:
+        for para in ("publicacion", "foto"):
+            assert subir_track(c, PDF, "acta.pdf", para=para).status_code == 400
+    assert consultar(base_con_admin, "SELECT count(*) FROM archivos_privados") == [(0,)]
+    assert _privados(disco) == []
