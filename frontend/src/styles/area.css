@@ -837,5 +837,94 @@ p.area-enlaces{font-size:.875rem}
 .area-admin-falta{margin:8px 0 4px;padding-left:18px;font-size:.8125rem;line-height:1.7}
 .area-admin-pedidos .area-admin-copiar{display:flex;text-align:left}
 
+/*
+ * Feature 023 · Asociación: el destino de las aportaciones, el boletín y los documentos del ejercicio.
+ */
+.area-asociacion{display:grid;gap:24px}
+.area-asociacion>*{min-width:0;margin:0}
+.area-asociacion .area-formulario>p{margin:0 0 14px;line-height:1.7;overflow-wrap:anywhere}
+.area-asociacion .area-formulario>p:last-child{margin-bottom:0}
+.area-asociacion-ejercicio .area-campo{max-width:200px}
+.area-asociacion-ejercicio select{width:100%;margin-bottom:0}
+.area-asociacion .area-formulario>.area-publicacion-pendiente{margin-bottom:4px;font-size:1.125rem;font-weight:800;color:var(--forest)}
+.area-publicacion-enlace,.area-asociacion .area-formulario>.area-publicacion-enlace{margin-top:20px}
+.area-publicaciones{list-style:none;margin:0;padding:0}
+.area-publicacion-fila{padding:20px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.area-publicacion-fila:first-child{padding-top:0;border-top:0}
+.area-publicacion-fila:last-child{padding-bottom:0}
+.area-publicacion-fila h3{margin:0;font-size:1.5rem;line-height:1.25}
+.area-publicacion-fila h3 a{text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:4px}
+.area-publicacion-fila h3 a:hover{color:var(--orange-dark)}
+.area-publicacion-fila>.area-texto-libre{margin:8px 0 0;line-height:1.7}
+.area-publicacion-fila>.area-descarga{margin-top:12px}
+.area-publicacion-fila>.area-descarga>.button{margin:0}
+.area-publicaciones-mas{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:24px}
+.area-publicaciones-mas .button,.area-publicaciones-mas .form-help{margin:0}
+.area-publicacion-datos{display:flex;flex-wrap:wrap;gap:2px 14px;margin:0 0 6px;font-size:.9375rem;line-height:1.6;color:var(--muted)}
+.area-publicacion-datos strong{color:var(--orange-dark)}
+.area-publicacion{min-width:0;overflow-wrap:anywhere}
+.area-publicacion>*{margin:0 0 20px}
+.area-publicacion>:last-child{margin-bottom:0}
+.area-publicacion>.area-texto-libre{max-width:75ch;line-height:1.8}
+.area-publicacion>.area-publicacion-extracto{font-size:1.125rem;color:var(--forest)}
+.area-publicacion-foto{display:block;width:auto;max-width:100%;height:auto;max-height:640px;border-radius:4px}
+/* El reparto: la tabla lo dice todo y lleva el número y el color de cada tramo; el anillo la acompaña. */
+.area-reparto{display:flex;flex-wrap:wrap;align-items:center;gap:24px 40px}
+.area-reparto-anillo{flex:0 0 auto;width:min(100%,240px);height:auto;margin-inline:auto}
+.area-reparto-anillo path{stroke:var(--reparto-fondo,var(--paper));stroke-width:2}
+.area-reparto-anillo text{fill:#fff;font:800 13px var(--body)}
+.area-reparto-datos{flex:1 1 340px;min-width:0}
+.area-reparto table{width:100%;border-collapse:collapse;font-size:.9375rem}
+.area-reparto th,.area-reparto td{padding:12px 8px;border-bottom:1px solid var(--line);line-height:1.5;text-align:right;vertical-align:top}
+.area-reparto tr>:first-child{padding-left:0;text-align:left}
+.area-reparto tr>:last-child{padding-right:0}
+.area-reparto thead th{font-size:.8125rem;color:var(--muted);border-bottom:2px solid var(--forest)}
+.area-reparto tbody th{font-weight:600;color:var(--forest);overflow-wrap:anywhere}
+.area-reparto-concepto{display:flex;align-items:flex-start;gap:10px}
+.area-reparto tfoot th,.area-reparto tfoot td{border-bottom:0;font-weight:800;color:var(--forest)}
+.area-reparto td{font-variant-numeric:tabular-nums;white-space:nowrap}
+.area-reparto .form-help{margin:12px 0 0}
+.area-reparto-marca{flex:none;display:grid;place-items:center;width:23px;height:23px;border-radius:50%;font-size:.8125rem;font-weight:800;line-height:1;color:#fff}
+.area-reparto-1{fill:#b64b24;background:#b64b24}
+.area-reparto-2{fill:#2c6cb5;background:#2c6cb5}
+.area-reparto-3{fill:#957000;background:#957000}
+.area-reparto-4{fill:#8d3f94;background:#8d3f94}
+.area-reparto-5{fill:#0c7f59;background:#0c7f59}
+.area-reparto-6{fill:#66716b;background:#66716b}
+@media (max-width:560px){
+.area-reparto thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.area-reparto table,.area-reparto tbody,.area-reparto tfoot{display:block}
+.area-reparto tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;padding:12px 0;border-bottom:1px solid var(--line)}
+.area-reparto tfoot tr{border-bottom:0}
+.area-reparto tr>*{padding:0;border:0}
+.area-reparto tr>:first-child{grid-column:1/-1}
+.area-reparto tr>td:nth-child(2){grid-column:1;text-align:left}
+.area-reparto-anillo{width:200px}
+.area-reparto-datos{flex-basis:100%}
+}
+/* Panel: los conceptos de un resumen, la foto elegida y la vista previa. */
+.area-partidas{min-width:0;margin:24px 0;padding:0;border:0}
+.area-partidas>legend{padding:0;font-size:.875rem;font-weight:700}
+.area-partidas>.form-help{margin:4px 0 0}
+.area-partidas>ol{list-style:none;margin:14px 0 0;padding:0}
+.area-partidas li{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,160px) auto;gap:12px 16px;align-items:start;padding:14px 0;border-top:1px solid var(--line)}
+.area-partidas li>.area-campo{min-width:0;margin:0}
+.area-partidas input{width:100%}
+.area-partidas-orden{display:flex;padding-top:26px}
+.area-partidas-orden button{display:grid;place-items:center;width:44px;height:44px;padding:0;color:var(--forest);background:none;border:0;border-radius:4px;cursor:pointer}
+.area-partidas-orden button:hover:not(:disabled){color:var(--orange-dark);background:var(--paper)}
+.area-partidas-orden button:disabled{opacity:.35;cursor:not-allowed}
+.area-partidas-pie{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px 24px;margin-top:14px}
+.area-partidas-pie .button{margin:0}
+.area-partidas-pie p{margin:0;font-size:1rem;font-variant-numeric:tabular-nums}
+.area-foto-elegida{display:grid;gap:8px;justify-items:start;margin:10px 0 0}
+.area-foto-elegida img{display:block;width:auto;height:auto;max-width:min(100%,320px);max-height:220px;border-radius:4px;background:var(--paper)}
+.area-foto-elegida small{font-size:.8125rem;color:var(--muted)}
+.area-admin-formulario>h3+.info-bar{margin-top:16px}
+.area-admin-vista{--reparto-fondo:#fff}
+.area-admin-vista h3:focus{outline:none}
+.area-admin-vista-titulo{margin:0 0 10px;font-family:var(--heading);font-size:2rem;line-height:1.15;color:var(--forest);overflow-wrap:anywhere}
+@media (max-width:700px){.area-partidas li{grid-template-columns:minmax(0,1fr) auto}.area-partidas li>.area-campo:first-child{grid-column:1/-1}}
+
 /* Los enlaces dentro de un texto o de una tabla del panel del área se distinguen del texto corriente. */
 .area-admin-membresia p>a:not([class]),.area-admin-datos+p>a:not([class]),.area-admin-auditoria td>a:not([class]),.area-admin-incidencias td>a:not([class]){color:var(--orange-dark);font-weight:700;text-decoration:underline;text-underline-offset:3px}

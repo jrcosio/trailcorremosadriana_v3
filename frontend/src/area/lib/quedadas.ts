@@ -513,7 +513,7 @@ export function subirTrack(archivo: File): Promise<Resultado<Track>> {
 }
 
 /** Con `fetch` y no con un enlace: si ya no puede descargarlo, se lee aquí y no se guarda nada. */
-export async function descargarTrack(url: string, cookieCsrf?: string): Promise<Resultado<Blob>> {
+export async function descargarArchivo(url: string, cookieCsrf?: string): Promise<Resultado<Blob>> {
   try {
     const r = await apiFetch(url, {}, cookieCsrf);
     return r.ok ? { tipo: 'ok', datos: await r.blob() } : await interpretar(r);
@@ -523,5 +523,5 @@ export async function descargarTrack(url: string, cookieCsrf?: string): Promise<
 }
 
 export function pedirTrack(id: number): Promise<Resultado<Blob>> {
-  return descargarTrack(`${API_ARCHIVOS}/${id}`, COOKIE_CSRF_AREA);
+  return descargarArchivo(`${API_ARCHIVOS}/${id}`, COOKIE_CSRF_AREA);
 }

@@ -887,6 +887,7 @@ async function us8({ correo, password }) {
   // Feature 020 (US1 y US10): «Quedadas» y «Organizadores», después de Vinculaciones.
   // Feature 021 (US5): «Rutas», entre las dos.
   // Feature 022 (US1 y US8): «Campañas» y «Pedidos», después de Empresas y ventajas.
+  // Feature 023 (US1): «Publicaciones», después de Pedidos.
   const esperado = [
     ['/admin/area-penasagra', 'Resumen'],
     ['/admin/area-penasagra/socios', 'Socios'],
@@ -897,6 +898,7 @@ async function us8({ correo, password }) {
     ['/admin/area-penasagra/ventajas', 'Empresas y ventajas'],
     ['/admin/area-penasagra/campanas', 'Campañas'],
     ['/admin/area-penasagra/pedidos', 'Pedidos'],
+    ['/admin/area-penasagra/publicaciones', 'Publicaciones'],
     ['/admin/area-penasagra/vinculaciones', 'Vinculaciones'],
     ['/admin/area-penasagra/quedadas', 'Quedadas'],
     ['/admin/area-penasagra/rutas', 'Rutas'],
@@ -906,7 +908,7 @@ async function us8({ correo, password }) {
     ['/admin/area-penasagra/ajustes', 'Ajustes del área'],
   ];
   if (rotuloGrupo !== 'ÁREA PEÑASAGRA' || JSON.stringify(grupo) !== JSON.stringify(esperado)) fallo(`US8 barra lateral: «${rotuloGrupo}» ${JSON.stringify(grupo)}`);
-  else ok('US8 barra lateral: grupo «ÁREA PEÑASAGRA» con Resumen, Socios, Cuentas, Cuotas y pagos, Incidencias, Planes, Empresas y ventajas, Campañas, Pedidos, Vinculaciones, Quedadas, Rutas, Organizadores, Auditoría, Avisos y Ajustes del área');
+  else ok('US8 barra lateral: grupo «ÁREA PEÑASAGRA» con Resumen, Socios, Cuentas, Cuotas y pagos, Incidencias, Planes, Empresas y ventajas, Campañas, Pedidos, Publicaciones, Vinculaciones, Quedadas, Rutas, Organizadores, Auditoría, Avisos y Ajustes del área');
 
   // Búsqueda, filtros y paginación en la API (escenario 2).
   await p.click('.admin-sidebar a[href="/admin/area-penasagra/cuentas"]');

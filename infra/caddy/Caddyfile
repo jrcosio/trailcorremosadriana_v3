@@ -165,6 +165,13 @@ import /etc/caddy/sitios/*.caddy
 		}
 		header @area_articulo Referrer-Policy "no-referrer"
 		rewrite @area_articulo /area-penasagra/index.html
+		# Feature 023: la sección Asociación (su `ejercicio` no cambia la ruta) y cada publicación.
+		@area_asociacion {
+			path_regexp ^/area-penasagra/asociacion(/[1-9][0-9]{0,9})?/?$
+			expression `{env.AREA_ACTIVA} == "si"`
+		}
+		header @area_asociacion Referrer-Policy "no-referrer"
+		rewrite @area_asociacion /area-penasagra/index.html
 		@area_apagada {
 			path /area-penasagra /area-penasagra/*
 			not expression `{env.AREA_ACTIVA} == "si"`

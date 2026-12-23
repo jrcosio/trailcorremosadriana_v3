@@ -14,6 +14,9 @@ import { ESTADOS_RUTA, FILTRO_ESTADO as FILTRO_RUTAS } from '@/components/admin/
 import { rangoPedidos, TEXTOS_ARTICULOS, textoMiPedido, textoPlazo } from '@/area/lib/articulos';
 import { ARTICULO_VACIO, CAMPANA_VACIA, FILTRO_CAMPANAS, FILTRO_PEDIDOS, validarArticulo, validarCampana, type CampanaPanel } from '@/components/admin/area/lib/articulos';
 import { textosDe } from '@/components/admin/area/FichaCampana';
+import { CATEGORIAS, TEXTOS_ASOCIACION, TIPOS } from '@/area/lib/asociacion';
+import FormularioPublicacion from '@/components/admin/area/FormularioPublicacion';
+import { AUDIENCIAS as AUDIENCIAS_PUBLICACION, ESTADOS as ESTADOS_PUBLICACION, publicacionVacia, quienLaVera, validar as validarPublicacion } from '@/components/admin/area/lib/publicaciones';
 import { concepto, DESTINOS, ESTADOS_PAGO, TEXTOS } from '@/area/lib/textos';
 import { SECCIONES_AREA } from '@/components/admin/area/secciones';
 import { CAUSAS_EN_PAUSA, ESTADOS_SOLICITUD, siguientePaso, TEXTOS_PASAPORTE } from '@/area/lib/pasaporte';
@@ -150,6 +153,14 @@ describe('Área Peñasagra: textos visibles (FR-049)', () => {
       const t = textosDe({ inicio: null, pendientes_pago: 2 } as CampanaPanel, { tipo });
       return [t.titulo, ...t.textos, t.boton, t.enviando];
     }),
+    // Feature 023: Asociación y sus publicaciones.
+    ...[TEXTOS_ASOCIACION, TIPOS, CATEGORIAS, AUDIENCIAS_PUBLICACION, ESTADOS_PUBLICACION].flatMap((t) => Object.values(t)),
+    ...(['socios', 'cuentas'] as const).map(quienLaVera),
+    ...(['boletin', 'documento', 'resumen_economico'] as const).flatMap((tipo) => [
+      ...Object.values(validarPublicacion({ ...publicacionVacia(), tipo, fecha: '', partidas: [{ clave: 1, concepto: '', importe: 'x' }] }, { publicada: true, amplia: true })),
+      renderToStaticMarkup(<FormularioPublicacion inicial={{ ...publicacionVacia(), tipo }} nueva onGuardar={async () => ({ tipo: 'no_disponible' })} />).replace(/<[^>]+>/g, ' '),
+    ]),
+    ...['publicacion.creada', 'publicacion.editada', 'publicacion.publicada', 'publicacion.retirada', 'publicacion.borrada'].map(nombreAccion),
     ...Object.values(TRAMOS),
     ...Object.values(ESTADOS_RUTA),
     ...FILTRO_RUTAS.map(([, t]) => t),
