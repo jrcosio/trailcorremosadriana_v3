@@ -11,7 +11,15 @@
   `016-renovacion-automatica`, `017-avisos-vencimiento`, `018-ventajas-colaboradores` y `019-pasaporte`, el 2026-12-22;
   `main`, `020-quedadas`, `016-avisos-simultaneos`, `012-fallos-anotados`, `021-rutas`,
   `022-articulos-exclusivos` y `023-asociacion`, el 2026-12-23.
-- **Feature activa**: ninguna. La siguiente del Área Peñasagra es la 024, cuando el propietario la pida.
+- **Feature activa**: `024-comunicaciones` 🔄 (rama `024-comunicaciones`): envíos masivos de correo desde el panel. Siguiente
+  acción: `implement`, por la fase bloqueante (T005–T007).
+  - Preparación ✅: rama desde `main` limpio (`63c5200`). Línea base, la de `main` del 2026-12-23: pytest 3153, vitest 2006
+    y ruff (335 archivos). Referencias previas en `frontend/capturas/`: `antes-024` (44), `antes-024-area` (128),
+    `logo-antes-024.json` y `panel-antes-024.json`; axe del panel, 0 en 144 vistas.
+  - `specify` ✅ (US1–US10, FR-001–FR-040, SC-001–SC-010) y `clarify` ✅ con tres decisiones del propietario: información a los
+    socios con un ajuste que nace apagado (P43), horario de 9:00 a 21:00 (P44) y «Detener» (P45).
+  - `plan` ✅ (R1–R18, migración `0022_envios`), `checklist` ✅ (seguridad y privacidad, 29/29; tres huecos corregidos en la
+    spec), `tasks` ✅ (32) y `analyze` ✅ (40 requisitos y 10 criterios con tarea).
 - **023-asociacion ✅** (rama `023-asociacion`, fusionada en `main` con `--no-ff` y subida a `origin` el 2026-12-23):
   boletín interno, documentos y resúmenes económicos para los socios. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`ec30410`). Línea base, la de `main` del 2026-12-23: pytest 2943, vitest 1883
@@ -1581,14 +1589,15 @@
 | Estado | Features |
 |---|---|
 | Terminadas | 0, 001–011 y 013–023 |
-| En curso | Ninguna |
+| En curso | 024-comunicaciones |
 | En pausa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
-| Pendientes | 024–025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
+| Pendientes | 025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
 
 ## Decisiones tomadas
 
 | Fecha | Decisión | Origen |
 |---|---|---|
+| 2026-12-23 | Envíos masivos: además de las novedades, «Información a los socios», que nace apagada; salen de 9:00 a 21:00; se pueden detener | Propietario (P43–P45), 024 |
 | 2026-12-23 | Artículos exclusivos: una unidad de cada artículo por socio; anula solo los gratuitos, en plazo; correo al poder recogerlo; una devolución total anula el pedido no entregado | Propietario (P39–P42), 022 |
 | 2026-12-23 | Biblioteca de rutas: la ven socios y organizadores; del track salen una propuesta de distancia y desnivel y un perfil; sin foto; enlace opcional a Wikiloc | Propietario (P35–P38), 021 |
 | 2026-12-23 | Las seis decisiones de la 020 (quedadas) quedan confirmadas, y Claude cierra su lista de seguridad y privacidad | Propietario (P34), 020 |
