@@ -25,9 +25,9 @@ export function faseInicial(token: string | null): FaseBaja {
   return token === DE_PRUEBA ? { tipo: 'prueba' } : { tipo: 'comprobando' };
 }
 
-function AlPerfil() {
+function AlPerfil({ centrado = false }: { centrado?: boolean }) {
   return (
-    <p className="area-enlaces">
+    <p className={centrado ? 'area-enlaces area-centrado' : 'area-enlaces'}>
       <a className="text-link" href="/area-penasagra/perfil">
         {TEXTOS.irAMiPerfil}
       </a>
@@ -52,7 +52,7 @@ export function PantallaBaja({ fase, onConfirmar, onReintentar }: { fase: FaseBa
   else if (fase.tipo === 'no_sirve')
     contenido = (
       <Estado tipo="vacio" titulo={TEXTOS.enlaceNoSirve} mensaje={TEXTOS.bajaNoSirveTexto}>
-        <AlPerfil />
+        <AlPerfil centrado />
       </Estado>
     );
   else if (fase.tipo === 'prueba') contenido = <Estado tipo="vacio" titulo={TEXTOS.bajaDePrueba} mensaje={TEXTOS.bajaDePruebaTexto} />;

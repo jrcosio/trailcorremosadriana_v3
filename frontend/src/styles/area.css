@@ -940,6 +940,7 @@ p.area-enlaces{font-size:.875rem}
 .area-admin-recuento .area-admin-falta{margin-bottom:0}
 .area-admin-progreso progress{display:block;width:100%;height:12px;margin:16px 0 6px;accent-color:var(--orange-dark)}
 .area-admin-progreso .area-admin-falta{margin-bottom:0}
+.area-admin-fallidos>.admin-table-wrap{margin-top:16px}
 .area-admin-asunto{margin:14px 0;font-size:.9375rem;overflow-wrap:anywhere}
 .area-admin-correo-ejemplo a,.area-admin-asunto a{color:var(--orange-dark);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .area-admin-informacion .area-admin-alerta-bloque{margin:18px 0 0}

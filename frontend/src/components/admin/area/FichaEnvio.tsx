@@ -223,7 +223,7 @@ function Fallidos({ id, onSinSesion }: { id: number; onSinSesion: () => void }) 
   const [desplazamiento, setDesplazamiento] = useState(0);
   const { estado, cargar } = useDatosPanel<PaginaFallidos>(`${API_ENVIOS}/${id}/fallidos` + consulta({ limite: POR_PAGINA, desplazamiento: desplazamiento || '' }), onSinSesion);
   return (
-    <section className="admin-card" aria-labelledby="envio-fallidos">
+    <section className="admin-card area-admin-fallidos" aria-labelledby="envio-fallidos">
       <h3 id="envio-fallidos">No les ha llegado</h3>
       {estado.tipo === 'carga' && (
         <p className="area-admin-cargando" role="status">
