@@ -36,6 +36,7 @@ from app.api import (
     area_archivos,
     area_articulos,
     area_asociacion,
+    area_baja,
     area_cuenta,
     area_membresia,
     area_pagos,
@@ -440,6 +441,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # Feature 023: boletín, documentos y transparencia.
     app.include_router(area_asociacion.router)
     app.include_router(admin_area_publicaciones.router)
+    # Feature 024: baja de los envíos masivos.
+    app.include_router(area_baja.router)
     return app
 
 

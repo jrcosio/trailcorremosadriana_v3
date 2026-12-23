@@ -49,8 +49,8 @@ description: "Tareas de implementación de la feature 024-comunicaciones"
 
 **Independent Test**: dar de baja una cuenta con su código, sin sesión, y repetirlo.
 
-- [ ] T008 [US4] Crear `backend/app/services/baja.py` (R13, R16; FR-029 a FR-031) y `backend/app/api/area_baja.py` con las cuatro operaciones del contrato (R14; FR-028); ocultar el código en `backend/app/core/registros.py` (FR-037); registrar rutas y etiquetas en `backend/app/main.py`
-- [ ] T009 [US4] Pruebas en `backend/tests/test_baja.py`: código válido, alterado, de otra cuenta, del carnet, vacío y de una cuenta inexistente o de baja; `GET` no cambia nada; `POST` con y sin formulario, repetido y a la vez; casilla, fecha, `version` y auditoría; perfil anticuado rechazado; sin Origin; dirección enmascarada; área apagada; nada en los registros
+- [x] T008 [US4] Crear `backend/app/services/baja.py` (R13, R16; FR-029 a FR-031) y `backend/app/api/area_baja.py` con las cuatro operaciones del contrato (R14; FR-028); ocultar el código en `backend/app/core/registros.py` (FR-037); registrar rutas y etiquetas en `backend/app/main.py`
+- [x] T009 [US4] Pruebas en `backend/tests/test_baja.py`: código válido, alterado, de otra cuenta, del carnet, vacío y de una cuenta inexistente o de baja; `GET` no cambia nada; `POST` con y sin formulario, repetido y a la vez; casilla, fecha, `version` y auditoría; perfil anticuado rechazado; sin Origin; dirección enmascarada; área apagada; nada en los registros
 
 ---
 
