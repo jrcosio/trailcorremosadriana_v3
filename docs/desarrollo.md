@@ -286,6 +286,11 @@ ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-articulos.mjs
 # PDF y su foto, vistos con cuota y sin ella; deja los datos y el disco como estaban. Reinicia la API: no se lanza a
 # la vez que otra verificación (1 min). Con CAPTURAS=<carpeta> guarda cada pantalla a 360 y 1440 px
 ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-asociacion.mjs
+# Comunicaciones (024), con compose.dev.yaml: trece cuentas ficticias y siete envíos a Mailpit, con un corte a medias, la
+# baja sin sesión, los fallidos y el horario; deja los datos y el buzón como estaban. Funciona a cualquier hora: para el
+# `worker` mientras dura y procesa la cola con un reloj fijo. Reinicia la API: no se lanza a la vez que otra
+# verificación (1 min). Con CAPTURAS=<carpeta> guarda cada pantalla a 360 y 1440 px
+ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-comunicaciones.mjs
 ```
 
 Copia y restauración (solo en un entorno de pruebas): `infra/scripts/verificar-copia.sh`.

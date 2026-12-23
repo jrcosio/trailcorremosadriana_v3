@@ -212,6 +212,8 @@ dc run --rm api alembic upgrade head  # por si la copia es de una versión anter
 dc up -d
 ```
 
+- **Si se usan los envíos de «Comunicaciones»**, para antes el `worker` y sigue la sección 26: la copia no sabe qué correos
+  salieron después de hacerse y los volvería a enviar.
 - La restauración funciona igual sobre una base nueva (servidor nuevo) que sobre una existente.
 - Restaurar los archivos **añade y sobrescribe**; no borra los archivos que no estén en la copia.
 - **Verificación periódica** (en un entorno de pruebas, nunca en producción):
@@ -404,8 +406,8 @@ deja los correos en la cola si no hay transporte.
 | `CONDICIONES_VERSION` | Versión de las condiciones que apruebe la asociación |
 | `CARNET_SECRETO` | Clave del carnet, de 32 caracteres o más (feature 014, sección 16) |
 
-Los demás ajustes (`AREA_SESION_DIAS` y los límites `AREA_*`) tienen valores por defecto
-documentados en `.env.example`. Tras cambiar el `.env`: `dc up -d api worker web`.
+Los demás ajustes (`AREA_SESION_DIAS`, los límites `AREA_*` y `CORREO_MAX_POR_MINUTO`, sección 26) tienen
+valores por defecto documentados en `.env.example`. Tras cambiar el `.env`: `dc up -d api worker web`.
 
 **Comprobar el correo** después de encenderla:
 
@@ -456,7 +458,8 @@ openssl rand -hex 32     # pegar el resultado en el .env de la MV como CARNET_SE
   todos los QR: el verificador dirá «Membresía no activa» con cualquier carnet anterior, y cada
   socio recibe uno nuevo la próxima vez que abra su carnet en el área (queda en la auditoría
   como acción del sistema). Para un solo carnet, basta con «Regenerar carnet» en la ficha del
-  socio.
+  socio. También dejan de valer los enlaces para no recibir novedades de los correos ya enviados
+  (sección 26).
 - Como las demás credenciales, nunca se versiona y solo vive en el `.env` de la MV.
 - Tras cambiarla: `dc up -d api worker web`.
 
@@ -925,3 +928,84 @@ Todo se hace en Área Peñasagra → **Publicaciones**:
   guarda el título.
 - **Archivos sin usar** (se subió un PDF y no se guardó la publicación): los borra `limpiar-privados` (§22). Las copias de
   seguridad (§7) incluyen los archivos y las fotos.
+
+## 26. Área Peñasagra: envíos masivos de correo (feature 024)
+
+En Área Peñasagra → **Comunicaciones** se escribe a muchas personas a la vez. Los correos pasan por la misma cola y los envía
+el mismo `worker` (sección 15). `deploy.sh` aplica la migración `0022_envios` como las demás. **Arranca sin envíos** y con la
+información a los socios apagada.
+
+### Antes del primer envío
+
+La asociación tiene que aprobar, con quien lleve sus asuntos legales:
+
+- el texto con el que se pide permiso para enviar novedades (registro y perfil) y lo que dice la política de privacidad;
+- si puede escribir a todos sus socios sin pedirles permiso, y para qué. Hasta entonces, **Información a los socios** se deja
+  apagada en Ajustes del área (decisión P43);
+- los datos legales que deba llevar el pie. Hoy lleva el nombre, el lugar, por qué se recibe el correo y el enlace de baja.
+
+**Ritmo**: pregunta al proveedor de correo cuántos mensajes admite y ponlo en el `.env`, con margen:
+
+| Variable | Valor |
+|---|---|
+| `CORREO_MAX_POR_MINUTO` | De 1 a 600; 30 si no se indica. Si el límite es por hora, divídelo entre 60; si es por día, entre 720, que son los minutos del horario de envío |
+
+Cuentan todos los correos del área, pero solo esperan los de los envíos: una recuperación de contraseña sale siempre antes.
+Con 30 por minuto, 600 personas tardan unos 20 minutos. Tras cambiarlo: `dc up -d api worker`.
+
+**Dominio del remitente**: sin estos tres registros de DNS, muchos correos acabarán en spam o serán rechazados. Los valores los
+da el proveedor de correo:
+
+| Registro | Para qué | Comprobarlo |
+|---|---|---|
+| SPF | Qué servidores pueden enviar con el dominio. Solo puede haber uno | `dig +short TXT <dominio>` |
+| DKIM | Firma cada correo. Lo activa el proveedor, que dice el selector | `dig +short TXT <selector>._domainkey.<dominio>` |
+| DMARC | Qué hacer con lo que no cumple los anteriores | `dig +short TXT _dmarc.<dominio>` |
+
+`<dominio>` es el de `CORREO_REMITENTE`; si lleva «ñ», en su forma `xn--…`. Para comprobar los tres de una vez, usa **Enviar una
+prueba** con una dirección de Gmail y, en el correo recibido, «Mostrar original»: SPF, DKIM y DMARC tienen que decir `PASS`.
+
+### Hacer un envío
+
+1. **Crear envío**: asunto, texto, tipo y destinatarios. Dice a cuántas personas llegaría, cuántas quedan fuera y por qué.
+2. **Vista previa** y **Enviar una prueba**, que llega solo a la dirección que se escriba y a cualquier hora.
+3. **Enviar ahora** o **Programar**. Hay que confirmar el número de personas; si cambia entre tanto, se vuelve a preguntar.
+
+| Tipo | A quién puede llegar |
+|---|---|
+| Novedades | Solo a quien ha marcado en su perfil que quiere recibirlas |
+| Información a los socios | A todos los socios con la cuota al día. No sirve para contar novedades |
+
+- **Horario**: de 9:00 a 21:00, hora peninsular (decisión P44). Fuera de él, espera; lo que quede a medias sigue al día siguiente.
+- **Quién lo recibe** se vuelve a calcular al empezar y se comprueba antes de cada correo. Quien ya no cumple queda como
+  «Omitido», con su motivo.
+- **Un enviado no se puede recoger.** Un programado se puede editar (vuelve a ser un borrador) o cancelar.
+- **Dejar las novedades**: cada correo lleva un enlace que funciona sin contraseña. Gmail y otros programas muestran además su
+  propio botón para cancelar la suscripción, que hace lo mismo. Los enlaces no caducan mientras no cambie `CARNET_SECRETO`; si cambia, quien pulse uno antiguo leerá que no
+  sirve y podrá hacerlo en su perfil.
+- **Auditoría**: queda quién crea, confirma, detiene o borra cada envío, sin su texto ni ninguna dirección.
+
+### Si algo va mal
+
+| Qué pasa | Qué hacer |
+|---|---|
+| Se ha enviado por error | **Detener** en su ficha (decisión P45): no sale ninguno más. No se puede reanudar |
+| No sale nada | Mira la hora y `CORREO_MAX_POR_MINUTO`. Después, `dc ps worker` y `dc logs --tail 50 worker`. Con el área apagada no sale ninguno |
+| Hay fallidos | La ficha dice quién y el error del servidor. **Reintentar los fallidos** solo escribe a esas personas |
+| Muchos fallidos a la vez | Casi siempre es el límite del proveedor o el dominio. Corrígelo antes de reintentar |
+| Ha vuelto a borrador solo | La ficha dice por qué: se apagó la información a los socios o se retiró la publicación que enlazaba |
+
+**Restaurar una copia de seguridad** (sección 7). La copia no sabe qué salió después de hacerse. Si había un envío a medias o
+programado, se repetiría:
+
+```bash
+dc stop worker                        # antes de restaurar
+infra/scripts/restore.sh /ruta/trail-….dump [/ruta/media-….tgz]
+dc run --rm api alembic upgrade head
+dc up -d db api web                   # todavía sin el worker
+#   En el panel → Comunicaciones: «Detener» los que estén en «Enviando» y «Cancelar el envío»
+#   en los programados cuya fecha ya ha pasado.
+dc up -d worker
+```
+
+Los demás correos que estuvieran en la cola al hacer la copia, como una confirmación de cuota, también se repiten.

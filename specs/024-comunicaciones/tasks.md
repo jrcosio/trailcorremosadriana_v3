@@ -112,7 +112,7 @@ description: "Tareas de implementación de la feature 024-comunicaciones"
 
 - [x] T026 Escribir `frontend/scripts/verificar-area-comunicaciones.mjs` con los quince puntos de `quickstart.md` y ejecutarlo: 0 fallos, axe 0, sin desbordamiento, los estados de FR-040 y datos, disco y buzón como estaban; medir SC-001 y SC-002 en el recorrido
 - [ ] T027 Regresión: `verificar-rutas`, `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-panel`, `verificar-logo`, `verificar-subida` y los `verificar-area-*.mjs` anteriores; capturas de antes y después (FR-038, FR-040, SC-009, SC-010)
-- [ ] T028 [P] Documentación: `docs/operacion.md` (límites del proveedor, SPF, DKIM y DMARC, detener, restaurar una copia y cambio de la clave), `docs/desarrollo.md`, `docs/arquitectura.md` y `docs/referencia/03_MAPA_PANTALLAS.md`
+- [x] T028 [P] Documentación: `docs/operacion.md` (límites del proveedor, SPF, DKIM y DMARC, detener, restaurar una copia y cambio de la clave), `docs/desarrollo.md`, `docs/arquitectura.md` y `docs/referencia/03_MAPA_PANTALLAS.md`
 - [ ] T029 Revisión del código de la rama y corrección de los hallazgos, cada uno con su prueba
 - [ ] T030 `converge`: contrastar el código con `spec.md`, `plan.md` y `tasks.md`
 - [ ] T031 Suite completa: pytest, ruff, typecheck, vitest y build, con sus resultados en el seguimiento
