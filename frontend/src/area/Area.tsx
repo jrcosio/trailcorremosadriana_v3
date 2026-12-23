@@ -9,7 +9,9 @@ import Estado from './componentes/Estado';
 import { CuerpoArea } from './componentes/Pagina';
 import Acceso from './pantallas/Acceso';
 import EditorQuedada from './pantallas/EditorQuedada';
+import EditorRuta from './pantallas/EditorRuta';
 import FichaQuedada from './pantallas/FichaQuedada';
+import FichaRuta from './pantallas/FichaRuta';
 import Inicio from './pantallas/Inicio';
 import Invitacion from './pantallas/Invitacion';
 import Membresia from './pantallas/Membresia';
@@ -20,6 +22,7 @@ import Quedadas from './pantallas/Quedadas';
 import Recuperar from './pantallas/Recuperar';
 import Registro from './pantallas/Registro';
 import ResultadoPago from './pantallas/ResultadoPago';
+import Rutas from './pantallas/Rutas';
 import Verificacion from './pantallas/Verificacion';
 import VincularParticipacion from './pantallas/VincularParticipacion';
 import { destinoSeguro, INICIO_AREA, rutaAcceso } from './lib/destino';
@@ -120,6 +123,8 @@ const PANTALLAS: Record<string, Pantalla> = {
   // Feature 020: la agenda y el alta; la ficha y el editor van por identificador (`conQuedada`).
   entrenamientos: { privada: true, verificada: true, mostrar: () => <Quedadas /> },
   'entrenamientos/nueva': { privada: true, verificada: true, mostrar: () => <EditorQuedada id={null} /> },
+  // Feature 021: la biblioteca. Crear una ruta y cada ficha van en `conRuta`, por su tercer segmento.
+  'entrenamientos/rutas': { privada: true, verificada: true, mostrar: () => <Rutas /> },
 };
 
 /** `/entrenamientos/{id}` y `/entrenamientos/{id}/editar`: las mismas formas que admite Caddy (R17). */
@@ -130,13 +135,23 @@ export function conQuedada(path: string): { id: string; editar: boolean } | null
   return partes ? { id: partes[1], editar: Boolean(partes[2]) } : null;
 }
 
+/** `/entrenamientos/rutas/nueva`, `/rutas/{id}` y `/rutas/{id}/editar` (feature 021, R13). */
+const CON_RUTA = /^\/area-penasagra\/entrenamientos\/rutas\/(?:(nueva)|([1-9][0-9]{0,9})(\/editar)?)\/?$/;
+
+/** `id` nulo: crear una ruta. */
+export function conRuta(path: string): { id: string | null; editar: boolean } | null {
+  const partes = CON_RUTA.exec(path);
+  if (!partes) return null;
+  return partes[1] ? { id: null, editar: true } : { id: partes[2], editar: Boolean(partes[3]) };
+}
+
 /** Clave de `PANTALLAS`: el resto de la ruta tras `/area-penasagra`, de uno o dos segmentos. */
 export function clavePantalla(path: string): string | undefined {
   const segmentos = path.replace(/\/+$/, '').split('/');
   return segmentos.length <= 4 ? segmentos.slice(2).join('/') : undefined;
 }
 
-/** Destino de vuelta tras entrar: la ruta y, solo en el resultado de un pago, su consulta. */
+/** Destino de vuelta tras entrar: la ruta y, solo si `destinoSeguro` la admite, su consulta. */
 function rutaDeVuelta(path: string): string {
   const ruta = path.replace(/\/+$/, '') || INICIO_AREA;
   const consulta = typeof window === 'undefined' ? '' : window.location.search;
@@ -146,6 +161,8 @@ function rutaDeVuelta(path: string): string {
 function pantallaDe(path: string): Pantalla | undefined {
   const quedada = conQuedada(path);
   if (quedada) return { privada: true, verificada: true, mostrar: () => (quedada.editar ? <EditorQuedada id={quedada.id} /> : <FichaQuedada id={quedada.id} />) };
+  const ruta = conRuta(path);
+  if (ruta) return { privada: true, verificada: true, mostrar: () => (ruta.id === null || ruta.editar ? <EditorRuta id={ruta.id} /> : <FichaRuta id={ruta.id} />) };
   const clave = clavePantalla(path);
   // `Object.hasOwn`: «constructor» o «__proto__» no son pantallas.
   return clave !== undefined && Object.hasOwn(PANTALLAS, clave) ? PANTALLAS[clave] : undefined;

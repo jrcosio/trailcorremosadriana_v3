@@ -70,7 +70,7 @@ function Designar({ vez, onElegir, onSinSesion }: { vez: number; onElegir: (c: C
   return (
     <section className="admin-card" aria-labelledby="organizador-nuevo">
       <h3 id="organizador-nuevo">Designar a un organizador</h3>
-      <p className="area-admin-nota-lista">Podrá convocar quedadas desde su Área Peñasagra y ver quién se apunta a las suyas. No hace falta que sea socio y no se le envía ningún correo.</p>
+      <p className="area-admin-nota-lista">Podrá convocar quedadas y crear rutas desde su Área Peñasagra, y ver quién se apunta a las suyas. No hace falta que sea socio y no se le envía ningún correo.</p>
       <form className="admin-list-filters area-admin-filtros" role="search" aria-label="Buscar la cuenta que se va a designar" onSubmit={(e) => e.preventDefault()}>
         <div className="admin-search">
           <Search size={18} aria-hidden="true" />
@@ -149,7 +149,7 @@ export function SinOrganizadores({ revocadas }: { revocadas: boolean }) {
 
 function explicaRevocar(d: Designacion): string {
   const siguen = d.proximas ? `${d.proximas === 1 ? 'Su quedada próxima sigue publicada y se gestionará' : `Sus ${d.proximas} quedadas próximas siguen publicadas y se gestionarán`} desde el panel. ` : '';
-  return `Dejará de poder convocar quedadas y de ver el listado de las suyas. ${siguen}No se le envía ningún correo.`;
+  return `Dejará de poder convocar quedadas, crear rutas y ver el listado de las suyas. ${siguen}No se le envía ningún correo.`;
 }
 
 export default function Organizadores({ onSinSesion }: { onSinSesion: () => void }) {
@@ -236,7 +236,7 @@ export default function Organizadores({ onSinSesion }: { onSinSesion: () => void
         )}
       </section>
       <Dialogo abierto={elegida !== null} titulo="¿Designar como organizador?" onCerrar={cerrar}>
-        <p>{elegida && `${nombreCuenta(elegida)} podrá convocar quedadas, editarlas, cancelarlas y ver quién se apunta a las suyas.`}</p>
+        <p>{elegida && `${nombreCuenta(elegida)} podrá convocar quedadas, editarlas, cancelarlas y ver quién se apunta a las suyas. También podrá crear rutas en la biblioteca.`}</p>
         {fallo && (
           <p className="error-message" role="alert">
             {fallo}

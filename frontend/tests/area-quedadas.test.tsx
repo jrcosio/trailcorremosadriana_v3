@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup as pintar } from 'react-dom/server';
 import { clavePantalla, conQuedada } from '@/area/Area';
+import BotonTrack from '@/area/componentes/BotonTrack';
 import FormularioQuedada from '@/area/componentes/FormularioQuedada';
 import { FalloParcial, ListaNombres, TablaParticipantes, textoConfirmadas } from '@/area/componentes/InscritosQuedada';
 import { destinoSeguro } from '@/area/lib/destino';
@@ -36,7 +37,7 @@ import {
   type QuedadaAgenda,
 } from '@/area/lib/quedadas';
 import { CuerpoEditor, QuedadaGuardada, type DatosEditor } from '@/area/pantallas/EditorQuedada';
-import { BotonTrack, CancelarQuedada, CuerpoFicha, TuPlaza } from '@/area/pantallas/FichaQuedada';
+import { CancelarQuedada, CuerpoFicha, TuPlaza } from '@/area/pantallas/FichaQuedada';
 import { CuerpoAgenda } from '@/area/pantallas/Quedadas';
 import AreaAdmin from '@/components/admin/area/AreaAdmin';
 import { DatosQuedadaPanel, EstadoQuedada, TablaPlazas, trasLiberar } from '@/components/admin/area/FichaQuedada';
@@ -66,6 +67,7 @@ const FICHA: Quedada = {
   puede_cancelar: false,
   ve_inscritos: true,
   gpx: { id: 31, nombre: 'prueba.gpx', tamano: 120_400 },
+  ruta: null,
   editable: true,
   version: null,
 };
@@ -76,7 +78,7 @@ const verFicha = (cambios: Partial<Quedada> = {}) => pintar(<CuerpoFicha id="7" 
 const verPlaza = (cambios: Partial<Quedada> = {}) => pintar(<TuPlaza quedada={{ ...FICHA, ...cambios }} />);
 
 const ESCRITO: DatosQuedada = { ...datosDe(FICHA), gpx: null };
-const verFormulario = (props: Partial<Parameters<typeof FormularioQuedada>[0]> = {}) => pintar(<FormularioQuedada inicial={ESCRITO} nueva volver="/volver" onGuardar={nunca} onSubir={nunca} {...props} />);
+const verFormulario = (props: Partial<Parameters<typeof FormularioQuedada>[0]> = {}) => pintar(<FormularioQuedada inicial={ESCRITO} nueva volver="/volver" onGuardar={nunca} onSubir={nunca} rutas={{ listar: nunca, ver: nunca, copiarTrack: nunca }} {...props} />);
 const AHORA = new Date('2027-07-01T10:00:00Z');
 
 describe('rutas con identificador (R17)', () => {
@@ -412,6 +414,7 @@ describe('US2 · formulario: lectura y validación (FR-021 a FR-023)', () => {
       aforo: null,
       audiencia: 'socios',
       gpx_id: 31,
+      ruta_id: null,
     });
   });
 

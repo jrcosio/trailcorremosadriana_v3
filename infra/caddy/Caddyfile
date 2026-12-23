@@ -151,8 +151,9 @@ import /etc/caddy/sitios/*.caddy
 		rewrite @area /area-penasagra/index.html
 		# Feature 020 (research R17): la agenda y, por su identificador, cada quedada y su editor. Solo
 		# esas formas; que se sirva el HTML no dice que la quedada exista: eso lo pregunta la pantalla.
+		# Feature 021 (R13): la biblioteca de rutas, con las mismas formas detrás de «/rutas».
 		@area_quedadas {
-			path_regexp ^/area-penasagra/entrenamientos(/nueva|/[1-9][0-9]{0,9}(/editar)?)?/?$
+			path_regexp ^/area-penasagra/entrenamientos(/rutas)?(/nueva|/[1-9][0-9]{0,9}(/editar)?)?/?$
 			expression `{env.AREA_ACTIVA} == "si"`
 		}
 		header @area_quedadas Referrer-Policy "no-referrer"

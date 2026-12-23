@@ -8,7 +8,9 @@ import Site from '@/components/Site';
 import { mapClassification, parseCsv } from '@/lib/classifications';
 import { etiquetaSubida, informacionDe, invitacionVacia, nombreLista } from '@/lib/textosPanel';
 import { AUDIENCIAS, avisoConInscritos, explicaMotivo, quedadaVacia, SITUACIONES_QUEDADA, TEXTOS_QUEDADAS, validarQuedada } from '@/area/lib/quedadas';
+import { avisoDelTrack, RUTA_VACIA, TEXTOS_RUTAS, textoRutaAplicada, textoSustituye, TRAMOS, validarRuta } from '@/area/lib/rutas';
 import { FILTRO_SITUACION as FILTRO_QUEDADAS, textoOrganizador } from '@/components/admin/area/lib/quedadas';
+import { ESTADOS_RUTA, FILTRO_ESTADO as FILTRO_RUTAS } from '@/components/admin/area/lib/rutas';
 import { concepto, DESTINOS, ESTADOS_PAGO, TEXTOS } from '@/area/lib/textos';
 import { SECCIONES_AREA } from '@/components/admin/area/secciones';
 import { CAUSAS_EN_PAUSA, ESTADOS_SOLICITUD, siguientePaso, TEXTOS_PASAPORTE } from '@/area/lib/pasaporte';
@@ -129,6 +131,16 @@ describe('Área Peñasagra: textos visibles (FR-049)', () => {
     textoOrganizador(null),
     textoOrganizador({ cuenta_id: 1, nombre: 'Persona de Prueba', vigente: false }),
     ...['organizador.designado', 'organizador.revocado', 'quedada.creada', 'quedada.editada', 'quedada.cancelada', 'quedada.plaza_liberada'].map(nombreAccion),
+    // Feature 021: la biblioteca de rutas, del corredor y del panel.
+    ...Object.values(TEXTOS_RUTAS),
+    ...Object.values(TRAMOS),
+    ...Object.values(ESTADOS_RUTA),
+    ...FILTRO_RUTAS.map(([, t]) => t),
+    ...Object.values(validarRuta(RUTA_VACIA)),
+    ...[null, { distancia_km: 12.4, desnivel_m: null, perfil: null }, { distancia_km: 12.4, desnivel_m: 640, perfil: null }].flatMap((a) => [avisoDelTrack(RUTA_VACIA, a), avisoDelTrack({ ...RUTA_VACIA, distancia_km: '12,4' }, a)]),
+    textoSustituye('Ruta de prueba', ['el recorrido', 'la distancia']),
+    textoRutaAplicada('Ruta de prueba'),
+    ...['ruta.creada', 'ruta.editada', 'ruta.retirada', 'ruta.publicada'].map(nombreAccion),
     // Feature 014 · US3: el verificador no usa `TEXTOS` del área (research R19).
     ...Object.values(TEXTOS_VERIFICADOR),
     textoLimite(1),

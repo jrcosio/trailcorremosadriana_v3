@@ -11,6 +11,7 @@ import { pedir, type Resultado } from '../lib/api';
 import type { CuentaYo } from '../lib/cuenta';
 import { rutaAcceso } from '../lib/destino';
 import { crearQuedada, datosDe, editarQuedada, pedirQuedada, quedadaVacia, RUTA_NUEVA, RUTA_QUEDADAS, rutaEditar, rutaQuedada, subirTrack, TEXTOS_QUEDADAS as T, type CuerpoQuedada, type DatosQuedada, type Quedada } from '../lib/quedadas';
+import { BIBLIOTECA, rutaDeLaUrl } from '../lib/rutas';
 import { QuedadaNoExiste } from './FichaQuedada';
 import { EstadoFallo } from './Pasaporte';
 
@@ -94,6 +95,8 @@ export function CuerpoEditor({ resultado, id, guardada = null, onGuardada, onRei
       acceso={rutaAcceso(quedada ? rutaQuedada(quedada.id) : RUTA_QUEDADAS)}
       onGuardar={guardar}
       onSubir={subirTrack}
+      rutas={BIBLIOTECA}
+      rutaInicial={quedada || typeof window === 'undefined' ? null : rutaDeLaUrl(window.location.search)}
       onRecargar={onReintentar}
     />
   );

@@ -85,6 +85,16 @@ export function Selector({ id, etiqueta, error, ayuda, opcional, children, ...se
   );
 }
 
+/** Una parte de un formulario largo, con su título (quedadas y rutas). */
+export function Grupo({ titulo, children }: { titulo: string; children: ReactNode }) {
+  return (
+    <fieldset className="area-grupo area-quedada-grupo">
+      <legend>{titulo}</legend>
+      {children}
+    </fieldset>
+  );
+}
+
 type PropsAreaTexto = Omit<TextareaHTMLAttributes<HTMLTextAreaElement>, 'id'> & {
   id: string;
   etiqueta: string;
