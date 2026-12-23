@@ -241,6 +241,7 @@ def test_una_disputa_no_cambia_el_pedido(puesto, sudadera):
 def test_una_devolucion_que_falla_despues_queda_en_revision(puesto, sudadera):
     """El pedido anulado no revive solo."""
     n = puesto.comprado("ana", sudadera, variante="M")
+    assert puesto.paso(n, "disponible").status_code == 200
     puesto.devolver(n, 2500)
     puesto.devolver(n, -2500)
     assert puesto.estados() == [("cancelado", None)]
@@ -252,6 +253,8 @@ def test_una_devolucion_que_falla_despues_queda_en_revision(puesto, sudadera):
     assert puesto.mis_pedidos("ana")[0]["estado"] == "en_revision"
     assert puesto.gestionar(n, "admitir", motivo="No se devolvió").status_code == 200
     assert puesto.estados() == [("confirmado", "reservado")]
+    # Vuelve a empezar: sin la fecha en que estuvo disponible antes de devolverse.
+    assert puesto.fila(n)["disponible_en"] is None
 
 
 def test_devolver_uno_en_revision_lo_deja_anulado(puesto, sudadera):

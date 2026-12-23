@@ -276,7 +276,8 @@ def _confirmar(
     pedido.estado_economico = "confirmado"
     pedido.estado_logistico = "reservado"
     pedido.confirmado_en = ahora
-    pedido.cancelado_en = None
+    # Admitido tras una devolución que falló: la preparación empieza de nuevo.
+    pedido.disponible_en = pedido.cancelado_en = None
     pedido.version += 1
     db.flush()
     _avisar(db, s, "pedido_confirmado", pedido, campana, cuenta)
