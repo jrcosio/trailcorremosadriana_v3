@@ -10,10 +10,10 @@
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
   `016-renovacion-automatica`, `017-avisos-vencimiento`, `018-ventajas-colaboradores` y `019-pasaporte`, el 2026-12-22;
   `main`, `020-quedadas`, `016-avisos-simultaneos`, `012-fallos-anotados`, `021-rutas`,
-  `022-articulos-exclusivos` y `023-asociacion`, el 2026-12-23.
+  `022-articulos-exclusivos` y `023-asociacion`, el 2026-12-23; `main` y `024-comunicaciones`, el 2026-12-24.
 - **Feature activa**: ninguna. La siguiente del Área Peñasagra es la 025, el cierre, cuando el propietario la pida.
-- **024-comunicaciones ✅** (rama `024-comunicaciones`, fusionada en `main` con `--no-ff` el 2026-12-24, en local y sin
-  subir): envíos masivos de correo desde el panel. Ciclo SDD completo:
+- **024-comunicaciones ✅** (rama `024-comunicaciones`, fusionada en `main` con `--no-ff` y subida a `origin` el
+  2026-12-24): envíos masivos de correo desde el panel. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`63c5200`). Línea base, la de `main` del 2026-12-23: pytest 3153, vitest 2006
     y ruff (335 archivos). Referencias previas en `frontend/capturas/`: `antes-024` (44), `antes-024-area` (128),
     `logo-antes-024.json` y `panel-antes-024.json`; axe del panel, 0 en 144 vistas.
