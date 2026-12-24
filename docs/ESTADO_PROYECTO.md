@@ -1,19 +1,19 @@
 # Estado del proyecto
 
-Última actualización: 2026-12-23
+Última actualización: 2026-12-24
 
 ## Punto de continuidad
 
-- **Estado**: features 001–011 y 013–023 terminadas y fusionadas en `main`. La 013 y la 014 se
-  fusionaron el 2026-12-21; de la 015 a la 020, el 2026-12-22; de la 021 a la 023, el 2026-12-23. Repositorio publicado en `origin`
+- **Estado**: features 001–011 y 013–024 terminadas y fusionadas en `main`. La 013 y la 014 se
+  fusionaron el 2026-12-21; de la 015 a la 020, el 2026-12-22; de la 021 a la 023, el 2026-12-23; la 024, el 2026-12-24. Repositorio publicado en `origin`
   (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
   `016-renovacion-automatica`, `017-avisos-vencimiento`, `018-ventajas-colaboradores` y `019-pasaporte`, el 2026-12-22;
   `main`, `020-quedadas`, `016-avisos-simultaneos`, `012-fallos-anotados`, `021-rutas`,
   `022-articulos-exclusivos` y `023-asociacion`, el 2026-12-23.
-- **Feature activa**: `024-comunicaciones` 🔄 (rama `024-comunicaciones`): envíos masivos de correo desde el panel. Siguiente
-  acción: la regresión (T027). El servidor (T001–T020) y la interfaz (T021–T026) están completos: pytest 3432, vitest 2118 y
-  `verificar-area-comunicaciones.mjs` sin fallos, con axe 0 en 148 vistas (SC-001: 2 s; SC-002: 1 s).
+- **Feature activa**: ninguna. La siguiente del Área Peñasagra es la 025, el cierre, cuando el propietario la pida.
+- **024-comunicaciones ✅** (rama `024-comunicaciones`, fusionada en `main` con `--no-ff` el 2026-12-24, en local y sin
+  subir): envíos masivos de correo desde el panel. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`63c5200`). Línea base, la de `main` del 2026-12-23: pytest 3153, vitest 2006
     y ruff (335 archivos). Referencias previas en `frontend/capturas/`: `antes-024` (44), `antes-024-area` (128),
     `logo-antes-024.json` y `panel-antes-024.json`; axe del panel, 0 en 144 vistas.
@@ -21,6 +21,27 @@
     socios con un ajuste que nace apagado (P43), horario de 9:00 a 21:00 (P44) y «Detener» (P45).
   - `plan` ✅ (R1–R18, migración `0022_envios`), `checklist` ✅ (seguridad y privacidad, 29/29; tres huecos corregidos en la
     spec), `tasks` ✅ (32) y `analyze` ✅ (40 requisitos y 10 criterios con tarea).
+  - `implement` ✅:
+    - La administración redacta un envío, elige a quién va, ve cuántas personas lo recibirán y cuántas no, y por qué, lo
+      prueba y lo confirma, para ahora o para una fecha. Puede detenerlo, cancelarlo, duplicarlo y reintentar los fallidos.
+    - Cada persona recibe un único correo. Justo antes de cada uno se comprueba otra vez que sigue procediendo.
+    - Salen de 9:00 a 21:00, a un ritmo máximo (`CORREO_MAX_POR_MINUTO`) y siempre después de los demás correos del área.
+    - Desde cualquier novedad se dejan de recibir con dos toques, sin contraseña.
+    - `verificar-area-comunicaciones.mjs` ✅: 15 bloques OK, con axe 0 y sin desbordamiento en 156 vistas; crear, probar y
+      confirmar un envío con el teclado, 2,2 s sin contar lo que se tarda en escribir (SC-001), y dejar de recibir
+      novedades, 0,7 s y dos toques (SC-002).
+  - Regresión ✅ (T027): los verificadores, sin fallos. La web pública, idéntica; en el área y el panel, solo lo previsto
+    (detalle en «Pruebas ejecutadas»).
+  - Revisión del código ✅ (T029), hecha por un agente independiente: 6 defectos menores y una observación, corregidos con su
+    prueba. Uno venía de antes y afectaba también a las fichas de quedadas, rutas, campañas, publicaciones, planes y
+    ajustes: lo tecleado mientras se guardaba se perdía. Otro, al código del carnet, que Caddy podía anotar en un fallo.
+  - `converge` ✅ (T030): 20 operaciones del contrato y 40 requisitos, con código y prueba. Sin tareas nuevas.
+  - **Cierre ✅** (T032): `verificacion024` retirada con sus sesiones; la base local queda como antes, con la migración
+    `0022_envios` aplicada y sin envíos.
+  - Pruebas finales: pytest 3441, vitest 2120, ruff (355 archivos), typecheck y build. Detalle en «Pruebas ejecutadas».
+  - Antes del primer envío real, la asociación tiene que cerrar la validación legal (consentimiento, base para escribir a
+    todos los socios y texto del pie), el límite de su proveedor de correo y el dominio (SPF, DKIM y DMARC):
+    `docs/operacion.md` §26.
 - **023-asociacion ✅** (rama `023-asociacion`, fusionada en `main` con `--no-ff` y subida a `origin` el 2026-12-23):
   boletín interno, documentos y resúmenes económicos para los socios. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`ec30410`). Línea base, la de `main` del 2026-12-23: pytest 2943, vitest 1883
@@ -1571,7 +1592,7 @@
     sirve público por `/media`; el frontend no tiene librería de rutas ni de formularios.
   - Verificación: ver «Pruebas ejecutadas».
 - **Siguiente acción concreta**:
-  1. Empezar la **024** cuando el propietario la pida, con el ciclo del §3
+  1. Empezar la **025** cuando el propietario la pida, con el ciclo del §3
      de `docs/socios/ROADMAP.md`. Lo que necesita de la asociación figura en ese roadmap, §5.
      Antes de encender los pagos en producción, la asociación ha de aprobar:
      - la cuota real de cada modalidad;
@@ -1589,8 +1610,8 @@
 
 | Estado | Features |
 |---|---|
-| Terminadas | 0, 001–011 y 013–023 |
-| En curso | 024-comunicaciones |
+| Terminadas | 0, 001–011 y 013–024 |
+| En curso | Ninguna |
 | En pausa | 012-ajustes-revision (cajón de ajustes de la web y del panel) |
 | Pendientes | 025, Área Peñasagra (`docs/socios/ROADMAP.md`) |
 
@@ -1935,6 +1956,12 @@
 | 2026-12-23 | 023 | Regresión (T024): `verificar-rutas`, `-accesibilidad`, `-panel --comparar`, `-panel-aa`, `-logo --comparar`, `-subida`, `-acceso`, `-titulo`, `-fotos`, `-podio` y los once `-area-*` anteriores | 0 fallos en todas: rutas 165 OK, accesibilidad 3, panel-aa 0 en 144 vistas, cuentas 57, membresía 51, quedadas 16, rutas del área 11, ventajas 10, Pasaporte 17, avisos 5, worker 5, pagos 53, renovación 25 y artículos 19 |
 | 2026-12-23 | 023 | Capturas antes y después: 44 públicas y 116 del área y del panel | La web pública, idéntica en las 44 capturas; en las 116 del área y del panel, solo lo previsto (la tarjeta «Asociación», que ya enlaza, y «Publicaciones» en el menú), además del QR, los números y las horas de cada carga |
 | 2026-12-23 | 023 | Suite completa (T028): pytest, ruff, vitest, typecheck y build | pytest **3153 passed**; vitest 2006; ruff (335 archivos); typecheck y build correctos |
+| 2026-12-24 | 024 | Navegador (T026): `verificar-area-comunicaciones.mjs`, repetido tras la revisión del código | 15 bloques OK, con axe 0 y sin desbordamiento en 156 vistas; crear, probar y confirmar un envío con el teclado, 2,2 s sin contar lo que se tarda en escribir (SC-001), y dejar de recibir novedades, 0,7 s y dos toques (SC-002) |
+| 2026-12-24 | 024 | SC-009: los 21 correos de ejemplo que ya existían, en `main` y en la rama | Idénticos byte a byte |
+| 2026-12-24 | 024 | Regresión (T027): `verificar-rutas`, `-accesibilidad`, `-panel --comparar`, `-panel-aa`, `-logo --comparar`, `-subida`, `-acceso`, `-titulo`, `-fotos`, `-podio` y los doce `-area-*` anteriores | Sin fallos: rutas 171, cuentas 57, pagos 53, membresía 51, renovación 25, artículos 19, pasaporte 17, quedadas 16, asociación 16, rutas del área 11, ventajas 10, acceso 7, avisos 5 y worker 5; axe del panel, 0 en 150 vistas. Tras los arreglos de la revisión se repitieron todos menos las capturas, el logotipo, `-panel`, título, fotos y pódium, a los que no alcanzan |
+| 2026-12-24 | 024 | Capturas antes y después: 44 públicas y 128 del área y del panel | La web pública, idéntica; en el área y el panel, solo lo previsto («Comunicaciones» en el menú, el ajuste nuevo y la explicación de la casilla del perfil), además del QR, los números y las horas de cada carga |
+| 2026-12-24 | 024 | Registro de fallos de Caddy (T029), en contenedores aparte: la API ausente y cortada a mitad de una respuesta | Antes, el código de la baja, el del carnet y lo buscado en el panel quedaban en el segundo caso; ahora, en ninguno |
+| 2026-12-24 | 024 | Suite completa (T031): pytest, ruff, vitest, typecheck y build | pytest **3441 passed**; vitest 2120; ruff (355 archivos); typecheck y build correctos |
 
 ## Bloqueos
 
