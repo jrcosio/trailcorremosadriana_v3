@@ -108,7 +108,8 @@ await page.waitForSelector('.admin-sidebar nav a');
 async function abrir(ruta, ancho, alto) {
   await page.setViewportSize({ width: ancho, height: alto });
   await page.goto(base + ruta, { waitUntil: 'networkidle' });
-  await page.waitForSelector('.admin-sidebar nav a');
+  // En el móvil está cerrada y oculta hasta que se abre (A-013).
+  await page.waitForSelector('.admin-sidebar nav a', { state: 'attached' });
   await page.waitForFunction(() => [...document.querySelectorAll('.admin-sidebar img')].every((i) => i.complete));
   if (ancho <= 700) {
     await page.click('.mobile-admin-menu');

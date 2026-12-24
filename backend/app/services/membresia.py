@@ -962,20 +962,41 @@ def suspender(
 
     Desactiva también su renovación automática (feature 016, decisión P28).
     """
-    from app.services import renovacion
-
     socio, motivo_n = _socio_para_accion(db, socio_id, motivo, version)
     if socio.suspendido_en is not None:
         raise Conflicto(YA_SUSPENDIDA)
+    _aplicar_suspension(db, socio, ("administrador", admin_id), motivo_n, ahora)
+    return socio
+
+
+def repetir_suspension(
+    db: Session, socio: Socio, motivo: str, causa: str, ahora: datetime | None = None
+) -> int:
+    """La membresía que ya estaba suspendida, al restaurar una copia anterior (025, R14)."""
+    if socio.suspendido_en is not None:
+        return 0
+    _aplicar_suspension(db, socio, ("sistema", None), motivo, ahora, causa=causa)
+    return 1
+
+
+def _aplicar_suspension(
+    db: Session,
+    socio: Socio,
+    actor: tuple[str, int | None],
+    motivo: str,
+    ahora: datetime | None,
+    **datos: Any,
+) -> None:
+    from app.services import renovacion
+
     socio.suspendido_en = ahora or ahora_utc()
-    socio.motivo_suspension = motivo_n
+    socio.motivo_suspension = motivo
     socio.version += 1
     auditoria.registrar(
-        db, "administrador", admin_id, "socio.suspendido", "socio", socio.id, motivo=motivo_n
+        db, *actor, "socio.suspendido", "socio", socio.id, motivo=motivo, datos=datos
     )
     db.flush()
     renovacion.desactivar_por_sistema(db, socio.cuenta_id, "suspension", ahora=ahora)
-    return socio
 
 
 def reactivar(db: Session, socio_id: int, motivo: str, version: int, admin_id: int) -> Socio:

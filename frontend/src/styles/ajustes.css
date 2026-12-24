@@ -366,3 +366,20 @@
   font-weight: 700;
   text-decoration: underline;
 }
+
+/*
+ * A-013 (feature 025, US2, FR-004; decisión P4): barra lateral del panel en el móvil. Cerrada, solo se
+ * apartaba de la pantalla (`transform`, hoja aprobada): con el teclado se pasaba por sus treinta enlaces sin
+ * ver dónde estaba el foco, y un lector de pantalla los leía. Ahora, además, se oculta al terminar de
+ * cerrarse. A la vista no cambia nada (scripts/verificar-area-pantallas.mjs).
+ */
+@media (max-width: 700px) {
+  .admin-sidebar {
+    visibility: hidden;
+    transition: transform 0.2s, visibility 0s 0.2s;
+  }
+  .admin-sidebar.visible {
+    visibility: visible;
+    transition: transform 0.2s;
+  }
+}

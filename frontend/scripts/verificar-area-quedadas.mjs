@@ -14,7 +14,7 @@ import { mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ANCHOS, fallo, navegador, ok } from './comun.mjs';
+import { ANCHOS, abrirModulos, fallo, navegador, ok } from './comun.mjs';
 
 const base = process.argv[2] ?? 'http://localhost:8080';
 const MAILPIT = process.env.MAILPIT_URL ?? 'http://127.0.0.1:8025';
@@ -71,6 +71,7 @@ async function recrearApi(variables = {}) {
 
 // ── Estado previo y limpieza ─────────────────────────────────────────────────────────────────
 
+abrirModulos('entrenamientos'); // 025: al instalar nace cerrado
 const TABLAS = ['cuentas', 'socios', 'anualidades', 'carnets', 'designaciones_organizador', 'quedadas', 'inscripciones_quedada', 'archivos_privados', 'archivos', 'auditoria', 'correos', 'avisos', 'sesiones', 'sesiones_cuenta', 'tokens_cuenta'];
 const RECUENTO = `SELECT concat_ws(' ', ${TABLAS.map((t) => `(SELECT count(*) FROM ${t})`).join(', ')}, (SELECT valor FROM contadores WHERE nombre = 'socios'))`;
 const DISCO = "import pathlib; r = pathlib.Path('/data/media'); print(*sorted(str(p.relative_to(r)) for p in r.rglob('*') if p.is_file()), sep='\\n')";
@@ -350,6 +351,7 @@ async function crea(olga, ana) {
   for (const t of [TITULO, 'Plaza inventada', '12,5 km', '640 m', 'Dificultad media', '0 de 3 plazas ocupadas', 'Abierta']) c.que(fila.includes(t), `la agenda no dice «${t}»: ${fila}`);
   await suya.click(`a[href="${AGENDA}/${id}"]`);
   await suya.waitForSelector('#titulo-recorrido');
+  await suya.waitForSelector('text=Todavía no se ha apuntado nadie'); // la lista llega en otra petición
   const ficha = await textoDe(suya, 'main');
   for (const t of [`Olga ${APELLIDOS}`, 'junto a la fuente', 'hayedo inventado', 'Tranquilo, con paradas', 'frontal', 'Segunda línea', 'Límite para apuntarse', 'vuelta-ficticia.gpx', 'Todavía no se ha apuntado nadie']) c.que(ficha.includes(t), `la ficha no dice «${t}»`);
   await revisar(suya, 'ficha abierta');

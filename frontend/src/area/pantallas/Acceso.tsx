@@ -7,6 +7,7 @@ import { useState, type FormEvent } from 'react';
 import { CircleCheck } from 'lucide-react';
 import Campo from '../componentes/Campo';
 import CampoPassword from '../componentes/CampoPassword';
+import { useModulos } from '../componentes/Modulo';
 import { CabeceraArea, CuerpoArea, ErrorFormulario } from '../componentes/Pagina';
 import { enviar, MENSAJE_RED, textoEspera } from '../lib/api';
 import { INICIO_AREA } from '../lib/destino';
@@ -40,6 +41,7 @@ export default function Acceso({ destino, sesion }: { destino: string; sesion: P
   const [errores, setErrores] = useState<{ correo?: string; password?: string }>({});
   const [general, setGeneral] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const { registro } = useModulos();
 
   async function alEnviar(e: FormEvent) {
     e.preventDefault();
@@ -87,12 +89,14 @@ export default function Acceso({ destino, sesion }: { destino: string; sesion: P
                 {TEXTOS.olvidaste}
               </a>
             </p>
-            <p className="area-enlaces area-separado">
-              <span>{TEXTOS.aunNoTienesCuenta}</span>
-              <a className="text-link" href="/area-penasagra/registro">
-                {TEXTOS.crearCuenta}
-              </a>
-            </p>
+            {registro === 'abierto' && (
+              <p className="area-enlaces area-separado">
+                <span>{TEXTOS.aunNoTienesCuenta}</span>
+                <a className="text-link" href="/area-penasagra/registro">
+                  {TEXTOS.crearCuenta}
+                </a>
+              </p>
+            )}
           </form>
         )}
       </CuerpoArea>

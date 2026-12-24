@@ -4,14 +4,112 @@
 
 ## Punto de continuidad
 
-- **Estado**: features 001–011 y 013–024 terminadas y fusionadas en `main`. La 013 y la 014 se
-  fusionaron el 2026-12-21; de la 015 a la 020, el 2026-12-22; de la 021 a la 023, el 2026-12-23; la 024, el 2026-12-24. Repositorio publicado en `origin`
+- **Estado**: features 001–011 y 013–025 terminadas y fusionadas en `main`. La 013 y la 014 se
+  fusionaron el 2026-12-21; de la 015 a la 020, el 2026-12-22; de la 021 a la 023, el 2026-12-23; la 024 y la 025, el 2026-12-24. Repositorio publicado en `origin`
   (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
   `016-renovacion-automatica`, `017-avisos-vencimiento`, `018-ventajas-colaboradores` y `019-pasaporte`, el 2026-12-22;
   `main`, `020-quedadas`, `016-avisos-simultaneos`, `012-fallos-anotados`, `021-rutas`,
   `022-articulos-exclusivos` y `023-asociacion`, el 2026-12-23; `main` y `024-comunicaciones`, el 2026-12-24.
-- **Feature activa**: ninguna. La siguiente del Área Peñasagra es la 025, el cierre, cuando el propietario la pida.
+- **Feature activa**: ninguna. Las trece del Área Peñasagra (013–025) están terminadas; el área sigue apagada en producción.
+- **025-cierre-area ✅** (rama `025-cierre-area`, fusionada en `main` con `--no-ff` el 2026-12-24, sin subir a `origin`): el
+  cierre del Área Peñasagra. No despliega ni activa cobros.
+  - Preparación ✅: rama desde `main` limpio (`70f8479`). Línea base, la de `main` del 2026-12-24: pytest 3441, vitest 2120
+    y ruff (355 archivos). Referencias previas en `frontend/capturas/`: `antes-025` (44), `antes-025-area` (128),
+    `logo-antes-025.json` y `panel-antes-025.json`; axe del panel, 0 en 150 vistas.
+  - `specify` ✅ (US1–US10, FR-001–FR-047, SC-001–SC-011) y `clarify` ✅ con tres decisiones del propietario: al instalar solo
+    se abren cuenta, cuota, carnet y ventajas (P46); 30 días para sesiones y enlaces, y 13 meses para direcciones de correo y
+    avisos de Stripe (P47); las cuentas sin confirmar se borran a los 30 días (P48).
+  - `plan` ✅ (R1–R19, migración `0023_modulos`), `checklist` ✅ (seguridad y privacidad, 30/30; cinco huecos cerrados en el
+    diseño), `tasks` ✅ (43) y `analyze` ✅ (47 requisitos y 11 criterios con tarea).
+  - `implement` ✅:
+    - **US6, el estado de cada módulo** ✅ (T005–T014): «Ajustes del área» abre, pone en pausa o cierra cada sección, con
+      confirmación, auditoría y efecto en la siguiente petición. Cerrado se anuncia como «Disponible próximamente»; en pausa
+      se consulta y solo admite salidas. Con la cuota cerrada, los pagos ya empezados se confirman igual. Cada escritura
+      nueva tiene que declararse en `services/modulos.py` o las pruebas fallan. Al actualizar, lo que ya tiene contenido
+      sigue abierto.
+      Pruebas: pytest 3508, vitest 2260, `tsc` y ruff (360 archivos). `verificar-area-modulos.mjs`: 11 OK, axe 0 en 64
+      vistas. Cuentas (57), Pasaporte (17), quedadas (16), rutas (11), artículos (19), asociación (16), comunicaciones (15)
+      y avisos (5), sin fallos. Fallo encontrado y corregido: la nueva regla de `correos` rechazaba los de un envío masivo.
+    - **US10, qué se guarda y hasta cuándo** ✅ (T015–T019, decisiones P47 y P48): el inventario dice de cada tabla qué guarda,
+      por qué, cuánto tiempo y qué pasa con la baja, y una tabla nueva sin entrada hace fallar las pruebas. La asociación lo
+      lee en `docs/socios/DATOS_PERSONALES.md`. `limpiar-datos` borra cada día a las 05:20 lo que ha cumplido su plazo, en
+      siete partes independientes; con `--simular` solo lo cuenta. Si deja de funcionar, avisa el resumen del panel.
+      Pruebas: pytest 3580, vitest 2263, `tsc` y ruff; `probar-tareas.sh`, 19 de 19. Fallos encontrados y corregidos: entrar
+      justo cuando se borra la cuenta daba un error del servidor, y una fila ocupada podía parar la limpieza sin fin.
+    - **US7, mis datos y la baja completa** ✅ (T020–T023): cada persona descarga desde su perfil un archivo con todo lo que
+      el área guarda de ella, sin datos de nadie más; el operador saca el mismo con `exportar-datos`. Una prueba busca en
+      todas las tablas lo que queda de una persona tras su baja.
+      Pruebas: pytest 3603, vitest 2275, `tsc` y ruff (369 archivos). `verificar-area-modulos.mjs`: 12 OK, axe 0 en 72
+      vistas; cuentas, 57. Fallo encontrado y corregido: los motivos que escribe la administración se copiaban en la
+      auditoría y podían decir el nombre; ahora se vacían con la baja. El de la baja se conserva y el formulario lo avisa.
+    - **US5, recuperar una copia** ✅ (T024–T026): la copia se prepara y se comprueba aparte antes de sustituir nada; si algo
+      falla, todo queda como estaba, y `restore.sh --deshacer` arregla un corte a mitad. Después, `tras-restaurar` repite
+      las bajas y los permisos retirados desde la copia, concilia con Stripe y vacía la cola para no repetir correos. Una
+      base más nueva que el código ya no deja la web fuera de servicio.
+      Pruebas: pytest 3628, vitest 2275, `tsc`, ruff (372 archivos) y `shellcheck`. Ensayo en un proyecto de Compose aparte:
+      `verificar-copia.sh` con 50 tablas y 4 archivos idénticos; copia actual, de las revisiones 0010 y 0018, cortada,
+      falsa y más nueva; web que no responde, Ctrl+C y `kill -9`. Fallos encontrados y corregidos: tras restaurar se
+      repetían los números de cuenta y de carnet; volvían los datos de quien se había dado de baja; `backup.sh` no copiaba
+      los archivos con la API parada, y las copias antiguas se borraban aunque la del día fallara.
+    - **US4, instalar, volver atrás y atender una incidencia** ✅ (T027–T030): `deploy.sh --volver` deja la versión anterior
+      sin tocar los datos; antes había que restaurar una copia y se perdía lo ocurrido desde entonces. `estado-area` dice en
+      la terminal si algo necesita atención. La guía explica qué hacer si algo va mal (`docs/operacion.md` §28).
+      Pruebas: `infra/scripts/ensayo-area.sh`, 49 de 49 en una instalación aparte con HTTPS: instala la versión anterior al
+      área, actualiza, crea actividad, vuelve, actualiza, prueba una versión que no arranca, copia, restaura cuatro copias y
+      lo retira. `test_estado_area` 14, `probar-tareas.sh` 19 de 19 y `shellcheck`. Fallo encontrado y corregido: un cambio
+      solo en el Caddyfile no llegaba a la web hasta reiniciarla a mano.
+    - **US8, qué falta para cobrar de verdad** ✅ (T031–T032): `comprobar-stripe` dice si las claves, los avisos y el
+      precio de cada modalidad cuadran, sin cobrar ni cambiar nada. `docs/socios/COBROS_REALES.md` reúne lo que
+      hay que decidir y autorizar antes de activar los cobros. No se ha desplegado ni activado nada.
+      Pruebas: `test_comprobacion_stripe` 17, pytest 3659 y los recorridos contra Stripe en modo de pruebas:
+      renovación 16 de 16 y artículos 6 de 6. El de pagos se cortó una vez al volver de Stripe con «Atrás» y pasó
+      entero al repetirlo (21 de 21), igual que otras 20 vueltas seguidas; la causa del corte no se ha encontrado.
+    - **US3, permisos y revisión de seguridad** ✅ (T033–T035): cada operación del servidor está clasificada y probada con
+      cada tipo de sesión, y una nueva sin clasificar hace fallar las pruebas. Dos revisiones: del área completa y de los
+      cambios de la rama. Ningún hallazgo crítico; los once encontrados están corregidos (`specs/025-cierre-area/research.md`
+      R12). Los tres que más importaban: un enlace pendiente para cambiar el correo seguía valiendo después de recuperar la
+      contraseña; una petición enorme podía agotar la memoria, y repetir una restauración cortada podía perder los archivos.
+      Vite sube a 8.1.7 por un aviso de seguridad que solo afectaba al desarrollo.
+      Pruebas: pytest 4049, ruff (378 archivos), vitest 2280, `shellcheck`, `verificar-limites.mjs` y `ensayo-area.sh`,
+      62 de 62.
+    - **US9, la web pública, ligera** ✅ (T036): la portada ya no descarga el panel y pesa 92,5 kB comprimida, menos que
+      antes del área (101,9). La construcción falla si engorda un 2 % o si le entra algo del panel o del área.
+      Pruebas: `peso-portada.test.ts`, vitest 2280, `tsc` y build.
+    - **US1, los cinco recorridos completos** ✅ (T037): cinco `verificar-recorrido-*.mjs` cuentan la historia entera de
+      una persona, solo por la pantalla: del registro al carnet (con un pago en Stripe, en modo de pruebas), el Pasaporte,
+      una quedada de la comunidad, una pulsera y una sudadera, y un acta de la asociación. Cada pantalla pasa además por
+      vacío, carga, error con «Reintentar», sesión caducada y acceso denegado. Los cinco seguidos, sin fallos (unos dos
+      minutos y medio), y las 49 tablas y los archivos quedan con el mismo contenido. Van de uno en uno: comparan toda la base.
+    - **US2, todas las pantallas** ✅ (T038): `verificar-area-pantallas.mjs` saca la lista del propio código y falla si
+      aparece una pantalla, un diálogo o un formulario que no sabe abrir. 76 pantallas y 36 diálogos a los cuatro anchos,
+      sin incumplimientos de axe ni desbordamiento; todos los controles alcanzables con el teclado y con el foco a la
+      vista; y cada error, unido a su campo. Encontró y quedan corregidos dos fallos: en el móvil, el menú cerrado del
+      panel seguía recibiendo el foco (A-013), y en «Registrar anualidad» las opciones de origen salían cortadas.
+      Pruebas: el guion, completo en 51 s y con la base igual al terminar; vitest 2280 y `tsc`.
+    - **Trazabilidad y documentación** ✅ (T039–T040): `docs/socios/TRAZABILIDAD.md` dice qué prueba demuestra cada uno de
+      los casos de aceptación del área, y una prueba comprueba que no falta ninguno y que todas existen. Al día,
+      además, arquitectura, desarrollo, operación, mapa de pantallas, `BASE_COMUN.md`, `.env.example`, `README.md` y `CLAUDE.md`.
+    - **Revisión del código de toda la rama** ✅: siete hallazgos, todos corregidos (`research.md` R12 y R14). Los más
+      serios, al restaurar una copia: recuperaban el acceso las personas suspendidas después y salían envíos ya
+      cancelados. `ensayo-area.sh`, 73 de 73.
+    - **Regresión** ✅ (T041): las 44 capturas de la web pública, idénticas a las de antes, y todos los `verificar-*.mjs`,
+      sin fallos (20 de la web y el panel, 15 del área y los cinco recorridos). En el área y en su panel solo cambia lo que
+      pide esta feature: la copia de los datos propios, los módulos, la alerta de la limpieza y la página de una sección
+      cerrada; en dos vistas del panel, la barra lateral queda 1 px más arriba. Contra Stripe en modo de pruebas: pagos 21,
+      artículos 6 y renovación 16, sin repetirse el corte de «Atrás». Cuatro verificadores no recogían cambios de esta feature
+      o leían antes de tiempo, y se han ajustado: panel, cuentas, avisos y quedadas.
+  - `converge` ✅: nada pendiente. Suite final sobre el código definitivo: pytest 4060, vitest 2282, `tsc`, build, ruff
+    (379 archivos) y `shellcheck`, sin fallos.
+    - La suite del servidor se reparte en 8 grupos. Con 16 a la vez, PostgreSQL agota la memoria de bloqueos
+      (`max_locks_per_transaction`) y salen errores que no son del código.
+    - Una pasada anterior, en 12 grupos, dio un error al preparar `test_cancelar_es_definitivo`. No se ha repetido ni en
+      ocho pasadas simultáneas de ese archivo ni en la final. No fueron los bloqueos: el registro de PostgreSQL no tiene
+      ninguno en aquella pasada. Lo más probable es que el portátil se suspendiera a mitad; no está demostrado.
+  - Cierre ✅ (T043): retirados la cuenta temporal del panel, el proyecto de Compose del ensayo y las bases de prueba del día;
+    la base local queda idéntica a la foto inicial. Fusionada en `main` con `--no-ff`, sin `push`.
+  - Lo que queda en manos del propietario: abrir el Pasaporte, los entrenamientos, los artículos y la asociación cuando
+    quiera (P46), y lo que recoge `docs/socios/COBROS_REALES.md` antes de cobrar de verdad.
 - **024-comunicaciones ✅** (rama `024-comunicaciones`, fusionada en `main` con `--no-ff` y subida a `origin` el
   2026-12-24): envíos masivos de correo desde el panel. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`63c5200`). Línea base, la de `main` del 2026-12-23: pytest 3153, vitest 2006

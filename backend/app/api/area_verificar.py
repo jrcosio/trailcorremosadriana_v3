@@ -13,8 +13,8 @@ import re
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.orm import Session
 
-from app.api.deps import ajustes
-from app.api.deps_area import NO_ENCONTRADO, VENTANA_CORTA, area_activa, clave_limite, ip_cliente
+from app.api.deps import ajustes, ip_cliente
+from app.api.deps_area import NO_ENCONTRADO, VENTANA_CORTA, area_activa, clave_limite
 from app.core.db import get_db
 from app.schemas.area_membresia import verificacion
 from app.services import carnets, limites

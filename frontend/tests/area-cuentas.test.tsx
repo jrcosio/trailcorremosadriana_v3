@@ -8,10 +8,13 @@ import Site from '@/components/Site';
 import { destinoSeguro, INICIO_AREA, rutaAcceso } from '@/area/lib/destino';
 import { campoDelMensaje, esTalla, normalizarCorreo, primerCampoConError, validarConfirmacion, validarCorreo, validarPassword, validarRegistro, validarTelefono, validarTexto } from '@/area/lib/validacion';
 import { interpretar, textoEspera, MENSAJE_RED } from '@/area/lib/api';
+import { TODO_ABIERTO, TODO_CERRADO } from '@/area/lib/modulos';
 import { CLAVE_PISTA, consultarSesion, escucharPista, estadoDesde, guardarPista, leerPista } from '@/area/lib/sesion';
 import { AccesoArea, AccesoAreaMovil } from '@/components/AccesoArea';
+import BotonArchivo from '@/area/componentes/BotonArchivo';
 import Estado from '@/area/componentes/Estado';
 import Destinos from '@/area/componentes/Destinos';
+import { destinosCon } from '@/area/lib/textos';
 import Campo from '@/area/componentes/Campo';
 import CampoPassword from '@/area/componentes/CampoPassword';
 import { siguienteFoco } from '@/area/componentes/Dialogo';
@@ -21,7 +24,8 @@ import Acceso from '@/area/pantallas/Acceso';
 import { InicioConSesion, InicioSinSesion, type CuentaYo } from '@/area/pantallas/Inicio';
 import { ConfirmaAntes } from '@/area/Area';
 import { ContrasenaCambiada, ElegirContrasena, EnlaceNoSirve, PedirEnlace } from '@/area/pantallas/Recuperar';
-import { DarseDeBaja, FormularioContrasena, FormularioCorreo, FormularioDatos, PantallaPerfil } from '@/area/pantallas/Perfil';
+import { ARCHIVO_DATOS, DarseDeBaja, FormularioContrasena, FormularioCorreo, FormularioDatos, PantallaPerfil } from '@/area/pantallas/Perfil';
+import { pedirDatos } from '@/area/lib/quedadas';
 import { tokenDeUrl } from '@/area/lib/token';
 import AreaAdmin from '@/components/admin/area/AreaAdmin';
 import { consulta, rangoPagina } from '@/components/admin/area/lib/api';
@@ -138,16 +142,17 @@ describe('Sesión del área y pista de la cabecera (R19)', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('404 → área apagada; 200 → activa; otro error → sin saber', async () => {
-    expect(await estadoDesde(json(404, {}))).toEqual({ activa: false, autenticada: false, condicionesPendientes: false });
+    expect(await estadoDesde(json(404, {}))).toEqual({ activa: false, autenticada: false, condicionesPendientes: false, modulos: TODO_CERRADO });
     expect(await estadoDesde(json(200, { autenticada: true, cuenta: { nombre: 'Ana', verificada: false }, condiciones_pendientes: true }))).toEqual({
       activa: true,
       autenticada: true,
       cuenta: { nombre: 'Ana', verificada: false },
       condicionesPendientes: true,
-      pasaporte: false,
+      modulos: TODO_CERRADO,
     });
-    // Feature 019 (R18): los destinos y las clasificaciones enlazan al Pasaporte si está abierto.
-    expect((await estadoDesde(json(200, { autenticada: false, pasaporte: true })))?.pasaporte).toBe(true);
+    // Feature 025 (R5): el estado de cada módulo; uno que no se entiende cuenta como cerrado.
+    const modulos = { ...TODO_ABIERTO, articulos: 'pausa', asociacion: 'otro' };
+    expect((await estadoDesde(json(200, { autenticada: false, modulos })))?.modulos).toEqual({ ...modulos, asociacion: 'cerrado' });
     expect(await estadoDesde(json(500, {}))).toBeNull();
   });
 
@@ -206,9 +211,12 @@ describe('Los cinco destinos (FR-028)', () => {
     expect(titulos).toEqual(['Mi perfil y carnet', 'Artículos exclusivos', 'Pasaporte', 'Quedadas', 'Asociación']);
   });
 
-  it('enlazan «Mi perfil y carnet», «Artículos exclusivos» (feature 022) «Quedadas» (feature 020) y «Asociación» (feature 023); el Pasaporte dice «Disponible próximamente»', () => {
-    expect([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(['/area-penasagra/perfil', '/area-penasagra/articulos-exclusivos', '/area-penasagra/entrenamientos', '/area-penasagra/asociacion']);
-    expect(html.match(/Disponible próximamente/g)).toHaveLength(1);
+  it('enlazan a su sección; los de un módulo cerrado dicen «Disponible próximamente» (feature 025)', () => {
+    expect([...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(['/area-penasagra/perfil', '/area-penasagra/articulos-exclusivos', '/area-penasagra/pasaporte', '/area-penasagra/entrenamientos', '/area-penasagra/asociacion']);
+    expect(html).not.toContain('Disponible próximamente');
+    const cerrado = renderToStaticMarkup(<Destinos destinos={destinosCon({ ...TODO_ABIERTO, pasaporte: 'cerrado' })} />);
+    expect(cerrado.match(/href=/g)).toHaveLength(4);
+    expect(cerrado.match(/Disponible próximamente/g)).toHaveLength(1);
   });
 });
 
@@ -394,6 +402,7 @@ const yo = (verificada: boolean, perfil: Partial<CuentaYo['perfil']> = {}): Cuen
   renovacion: null,
   pasaporte: { abierto: false, por_responder: 0 },
   organizador: false,
+  tiene_pedidos: false,
   puede: { editar_perfil: verificada, cambiar_password: verificada },
 });
 
@@ -775,7 +784,7 @@ describe('US8 · Panel del área (FR-033–FR-039, R20)', () => {
   const CUOTAS_A_CERO: ResumenArea['cuotas'] = { cobradas: cero, reembolsado_centimos: 0, neto_centimos: 0, por_administracion: cero, pendientes: cero, fallidas: cero, incidencias_abiertas: cero, estado_pagos: 'desactivados' };
 
   it('el resumen cuenta cuentas y correos y dice cuándo fue el último envío', () => {
-    const r: ResumenArea = { cuentas: { total: 12, verificadas: 9, activas: 10, suspendidas: 1, bajas: 1 }, correos: { pendientes: 2, fallidos: 1 }, worker: { ultimo_intento_en: null, ultimo_exito_en: null, ultimo_envio_en: null, ultimo_error: null }, socios: SOCIOS_A_CERO, cuotas: CUOTAS_A_CERO, avisos: { en_cola: cero, fallidos: cero }, procesos: [], ventajas: { empresas_habilitadas: cero, visibles: cero }, pasaporte: { acceso: 'cerrado', pendientes: cero, en_revision: cero }, quedadas: { proximas: cero, sin_organizador: cero }, articulos: { cobrados: cero, reembolsado_centimos: 0, neto_centimos: 0, pendientes: cero } };
+    const r: ResumenArea = { cuentas: { total: 12, verificadas: 9, activas: 10, suspendidas: 1, bajas: 1 }, correos: { pendientes: 2, fallidos: 1 }, worker: { ultimo_intento_en: null, ultimo_exito_en: null, ultimo_envio_en: null, ultimo_error: null }, socios: SOCIOS_A_CERO, cuotas: CUOTAS_A_CERO, avisos: { en_cola: cero, fallidos: cero }, procesos: [], ventajas: { empresas_habilitadas: cero, visibles: cero }, pasaporte: { acceso: 'cerrado', en_pausa: false, pendientes: cero, en_revision: cero }, quedadas: { proximas: cero, sin_organizador: cero }, articulos: { cobrados: cero, reembolsado_centimos: 0, neto_centimos: 0, pendientes: cero } };
     const html = renderToStaticMarkup(<VistaResumen r={r} />);
     expect(html).toContain('<strong>12</strong><span>Cuentas registradas</span>');
     expect(html).toContain('<strong>9</strong><span>Con el correo verificado</span>');
@@ -877,12 +886,42 @@ describe('US8 · Panel del área (FR-033–FR-039, R20)', () => {
   });
 });
 
+describe('025 · US7 · Una copia de tus datos (FR-028)', () => {
+  it('está en el perfil antes de la baja, también sin verificar', () => {
+    for (const verificada of [true, false]) {
+      const html = renderToStaticMarkup(<PantallaPerfil yo={yo(verificada)} />);
+      expect(html).toContain('<section id="copia-datos" class="area-formulario" aria-labelledby="titulo-copia-datos"><h2 id="titulo-copia-datos">Una copia de tus datos</h2>');
+      expect(html).toMatch(/<button type="button" class="button secondary">.*? Descargar mis datos<\/button><small>mis-datos-penasagra\.json<\/small>/);
+      expect(html).toContain('guárdalo en un sitio seguro.');
+      expect(html.indexOf('id="copia-datos"')).toBeLessThan(html.indexOf('id="baja"'));
+    }
+  });
+
+  it('el botón dice lo que pasa si no se puede descargar', () => {
+    const html = renderToStaticMarkup(<BotonArchivo archivo={ARCHIVO_DATOS} textos={{ descargar: 'Descargar mis datos', preparando: '', descargado: '', noDisponible: '' }} pedir={pedirDatos} error="Demasiados intentos." />);
+    expect(html).toContain('<p class="area-error-campo" role="alert">Demasiados intentos.</p>');
+  });
+
+  it('pide lo suyo al servidor y entiende el límite por hora', async () => {
+    const llamadas: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      llamadas.push(url);
+      return llamadas.length === 1 ? new Response('{}', { status: 200 }) : Response.json({ error: 'Has hecho demasiados intentos.' }, { status: 429, headers: { 'Retry-After': '1800' } });
+    });
+    expect((await pedirDatos()).tipo).toBe('ok');
+    expect(await pedirDatos()).toMatchObject({ tipo: 'limite' });
+    expect(llamadas).toEqual(['/api/area/yo/datos', '/api/area/yo/datos']);
+  });
+});
+
 describe('US9 · Darse de baja (FR-025, decisión P21)', () => {
   it('el perfil ofrece la baja, también sin verificar, sin abrir el diálogo', () => {
     for (const verificada of [true, false]) {
       const html = renderToStaticMarkup(<PantallaPerfil yo={yo(verificada)} />);
       expect(html).toContain('<section id="baja" class="area-formulario" aria-labelledby="titulo-baja"><h2 id="titulo-baja">Darse de baja</h2>');
       expect(html).toContain('No se puede deshacer, pero podrás crear una cuenta nueva cuando quieras.');
+      // Feature 025 (FR-031): qué queda, y dónde está la copia de sus datos.
+      expect(html).toContain('La asociación conserva tus cuotas, tus pagos y tus pedidos, ya sin tu nombre. Si quieres una copia de tus datos, descárgala antes.');
       expect(html).not.toContain('role="dialog"');
     }
   });
@@ -902,7 +941,7 @@ describe('US9 · Darse de baja (FR-025, decisión P21)', () => {
     expect(html).toContain('Se cerrará la sesión en todos tus dispositivos.');
     expect(html).toMatch(/<label for="baja-password">Contraseña<\/label>.*<input[^>]*id="baja-password"[^>]*autoComplete="current-password"/);
     expect(html).toContain('<label for="baja-motivo">Motivo<span class="area-opcional"> (opcional)</span></label><textarea id="baja-motivo" rows="3" maxLength="500" aria-describedby="baja-motivo-ayuda">');
-    expect(html).toContain('Si quieres, cuéntanos por qué te vas.');
+    expect(html).toContain('Si quieres, cuéntanos por qué te vas. Se guarda sin tu nombre.');
     expect(html).toMatch(/<div class="area-dialogo-botones"><button type="button" class="button secondary">Cancelar<\/button><button type="submit" class="button">Darme de baja<\/button><\/div>/);
   });
 });

@@ -1,10 +1,12 @@
 # Operación y despliegue independiente
 
 Guía para instalar, mantener y recuperar la web **Trail Peñasagra — Corremos por Adriana** en un
-servidor propio. Probada en dos ensayos locales desde un clon limpio:
+servidor propio. Probada en ensayos locales desde un clon limpio:
 
 - el de la feature 011 (sección 11);
-- el ensayo en modo producción con HTTPS y un dominio con «ñ» de la feature 012 (sección 14).
+- el ensayo en modo producción con HTTPS y un dominio con «ñ» de la feature 012 (sección 14);
+- el de instalar, actualizar, volver atrás, copiar y restaurar de la feature 025, que se repite con una orden
+  (sección 28).
 
 Nada de esta guía se ha ejecutado contra el dominio ni la producción real.
 
@@ -37,6 +39,9 @@ cd /srv/trail-v3 && sudo ./deploy.sh
 **Cada actualización**: `cd /srv/trail-v3 && sudo ./deploy.sh`. El script descarga el código nuevo
 y, si `deploy.sh` ha cambiado, se relanza con la versión nueva.
 
+**Si la versión nueva va mal**: `sudo ./deploy.sh --volver` deja la anterior sin perder datos
+(sección 8).
+
 **Qué hace, en orden** (se puede repetir sin riesgo):
 
 1. Comprueba Docker y Compose 2.24 o posterior, el `.env` (lo deja con permisos 600) y la
@@ -61,7 +66,8 @@ y, si `deploy.sh` ha cambiado, se relanza con la versión nueva.
 8. Arranca la web y espera hasta 180 s (`DEPLOY_ESPERA`) a que
    `https://<dominio>/api/ready` responda «disponible», con su certificado. **Si no responde y
    había parado la web anterior, la vuelve a arrancar** y termina con error: la web nueva queda
-   parada con sus datos.
+   parada con sus datos. Cuando responde, anota la versión en `.despliegue/version`, junto a la
+   que había.
 9. Repite las comprobaciones de la sección 6 e informa de cada una:
    - HTTP a HTTPS y `www` al dominio principal;
    - las cabeceras de seguridad;
@@ -73,7 +79,8 @@ y, si `deploy.sh` ha cambiado, se relanza con la versión nueva.
 10. Programa la copia diaria a las 04:00 en el crontab de quien lo ejecuta y conserva 14 días; el
     registro queda en `COPIAS_DIR/copias.log`. No duplica la tarea ni toca las demás. Con
     `COPIAS_PROGRAMADAS=no`, no la programa. Con el área encendida, programa también los avisos de
-    la cuota y la conciliación con Stripe, y las ejecuta una vez (sección 19). Al final, borra las
+    la cuota, la limpieza de datos y la conciliación con Stripe, las ejecuta una vez (sección 19) y
+    dice qué módulos están abiertos y si algo necesita atención (sección 28). Al final, borra las
     imágenes de Docker huérfanas.
 
 Al terminar muestra la dirección de la web y del panel, el usuario y la orden exacta para volver a
@@ -86,7 +93,7 @@ la web anterior. Con el área encendida, también la orden del correo de prueba.
 | `ADMIN_USUARIO`, `ADMIN_PASSWORD` | Cuenta del panel que se crea si no hay ninguna. Después se puede borrar `ADMIN_PASSWORD` del `.env` |
 | `COPIAS_DIR` | Copias y registros (por defecto `/srv/copias-trail`) |
 | `COPIAS_PROGRAMADAS` | `si` (por defecto) o `no` |
-| `TAREAS_PROGRAMADAS` | `si` (por defecto) o `no`: avisos de la cuota y conciliación (sección 19) |
+| `TAREAS_PROGRAMADAS` | `si` (por defecto) o `no`: avisos de la cuota, conciliación y limpieza de datos (secciones 19 y 27) |
 | `WEB_ANTERIOR_DIR`, `CSV_2026_DIR` | Solo si no detecta sola la carpeta de la web anterior o los CSV |
 
 **Volver a la web anterior** (lo que imprime el script al final):
@@ -100,7 +107,10 @@ cd <carpeta de la v2> && docker compose -p <proyecto de la v2> up -d
 
 - Servidor Linux con Docker Engine 24 o posterior y Docker Compose v2.24 o posterior.
 - 2 GB de RAM y 10 GB de disco libres (más el espacio de las fotos si se usa almacenamiento local).
-- Dominio con registros DNS `A` (y `AAAA` si hay IPv6) apuntando al servidor.
+- Dominio con registro DNS `A` apuntando al servidor, y **sin registro `AAAA`** (`dig +short AAAA <dominio>` no
+  devuelve nada). Docker entrega todas las conexiones IPv6 con la misma dirección interna: esas personas
+  compartirían los límites de uso, y ocho accesos fallidos de una bloquearían a las demás. Solo se publica `AAAA`
+  después de activar IPv6 en la red de Docker y de ver en el registro de `api` direcciones distintas.
 - Puertos 80 y 443 abiertos (TCP; 443 también UDP para HTTP/3).
 - Un bucket de Cloudflare R2 (recomendado) o espacio en disco para las fotos.
 
@@ -199,26 +209,64 @@ dc up -d
 infra/scripts/backup.sh /ruta/copias      # trail-AAAAMMDD-HHMMSS.dump [+ media-….tgz]
 ```
 
-- Programa la copia diaria con cron, por ejemplo
-  `0 4 * * * cd /srv/trail && infra/scripts/backup.sh /srv/copias >> /var/log/trail-copias.log 2>&1`.
-- Conserva al menos 14 días y guarda una copia fuera del servidor.
+- `deploy.sh` programa la copia diaria a las 04:00. Las de más de 14 días se borran solo si la de hoy ha salido bien.
+- Una copia toma su nombre cuando se ha comprobado que se lee entera. Si algo falla, la orden termina con error y no
+  deja nada a medias.
+- Lleva datos personales: solo la puede leer quien la hace. Guarda además una fuera del servidor.
 
-**Restauración** (sustituye la base actual; pide escribir `RESTAURAR`):
+**Restauración**: sustituye la base actual y, si se indica, los archivos. Lo que haya cambiado desde esa copia **se
+pierde**: si la base actual se puede leer, haz antes una copia de ella.
 
 ```bash
-dc up -d db api                       # la API debe estar en marcha para restaurar archivos
-infra/scripts/restore.sh /ruta/trail-….dump [/ruta/media-….tgz]
-dc run --rm api alembic upgrade head  # por si la copia es de una versión anterior
-dc up -d
+infra/scripts/restore.sh /ruta/trail-….dump [/ruta/media-….tgz]   # pide escribir RESTAURAR
 ```
 
-- **Si se usan los envíos de «Comunicaciones»**, para antes el `worker` y sigue la sección 26: la copia no sabe qué correos
-  salieron después de hacerse y los volvería a enviar.
-- La restauración funciona igual sobre una base nueva (servidor nuevo) que sobre una existente.
-- Restaurar los archivos **añade y sobrescribe**; no borra los archivos que no estén en la copia.
-- **Verificación periódica** (en un entorno de pruebas, nunca en producción):
-  `infra/scripts/verificar-copia.sh`. Hace una copia, cambia datos, restaura y compara las
-  huellas de cada tabla y de cada archivo.
+Vale igual para una copia de una versión anterior, que se pone al día sola, y en un servidor nuevo con la base recién
+arrancada (`dc up -d db`). Qué hace:
+
+1. Comprueba la copia, la restaura **aparte** y la pone al día, con la web en marcha.
+2. Para la web unos segundos, prepara la copia y la cambia por la actual.
+3. Comprueba que la web responde y entonces borra lo sustituido. **Si algo falla antes, todo vuelve a como estaba.**
+
+La copia no sabe qué pasó después de hacerse. Por eso, al prepararla:
+
+- **Se cancela todo lo que hubiera en la cola de correo**: pudo salir ya, y es preferible que falte un correo a que
+  llegue dos veces. Un envío masivo a medias queda «Detenido». Uno programado vuelve a borrador si ya ha pasado su hora o
+  si después de la copia se canceló, se cambió o salió. La orden dice cuántos. Los avisos constan como «Se restauró una copia» y se reenvían desde la ficha del socio.
+- **Se recuperan de Stripe las renovaciones cobradas** después de la copia.
+- **Quien se dio de baja o retiró un permiso después** sigue de baja o sin ese permiso.
+- **Quien perdió el acceso después** sigue sin él: cuentas y membresías suspendidas, organizadores revocados, carnets
+  sustituidos y cuentas del panel desactivadas. Valen las contraseñas de ahora, no las de la copia.
+- Todo eso se lee en la base que se sustituye. En un servidor nuevo no está: repásalo a mano.
+- **Se cierran todas las sesiones**: hay que volver a entrar, también en el panel.
+- Los números internos de cuentas, carnets y pagos dan un salto de 10 000, para que el QR o el enlace de baja que
+  alguien recibió después de la copia no valga nunca para otra persona. El número de socio sigue por donde iba.
+
+**Qué revisar después**, porque es una decisión o ninguna orden puede saberlo:
+
+| Qué | Cómo |
+|---|---|
+| Quien se registró después de la copia ya no tiene cuenta | Tiene que registrarse otra vez |
+| Una cuota o un artículo pagados por primera vez después de la copia | Busca en Stripe los cobros desde esa fecha. Si falta en el panel, registra la anualidad a mano o devuelve el cobro |
+| Lo demás que hizo la administración: una anualidad revocada, una publicación retirada, una cuenta reactivada… | La orden lo enumera al terminar, con la acción y el número de cada cosa (`anualidad.revocada: 12`). Repítelo en el panel |
+| Un envío que en la copia era un borrador y salió después | Antes de confirmarlo, comprueba que no se envió |
+
+**Si se corta a medias**, por ejemplo por un apagón, vuelve a lo que había y repítela:
+
+```bash
+infra/scripts/restore.sh --deshacer   # pide escribir DESHACER
+```
+
+Si la web ya funcionaba con la copia y quieres seguir así, `infra/scripts/restore.sh --terminar` borra lo que había
+antes: la base y los archivos. No borres solo la base a mano. Mientras quede una a medias, no se puede restaurar otra.
+
+**Si dice que no se ha podido leer la base que se sustituye, o repetir una baja o un acceso cortado**, la copia no se usa y
+la web sigue como estaba: con ella volverían los datos o el acceso de quien ya no está. Si no queda más remedio que usarla,
+añade `--sin-repetir-bajas` antes de la copia y repasa a mano quién se dio de baja, retiró un permiso o fue suspendido
+después. Úsala también si restauras porque alguien entró y cambió contraseñas: sin ella se conservan las que puso.
+
+**Verificación periódica** (en un entorno de pruebas, nunca en producción): `infra/scripts/verificar-copia.sh` hace una
+copia, cambia datos, restaura y compara cada tabla y cada archivo.
 
 ## 8. Actualizar a una versión nueva
 
@@ -236,8 +284,23 @@ Con `sudo ./deploy.sh` (sección 0) estos pasos se hacen solos. A mano:
 
 4. Repite las comprobaciones de la sección 6.
 
-**Volver atrás**: código anterior (`git checkout <versión>`), `dc build` y restauración de la
-copia del paso 1.
+**Volver atrás**, si la versión nueva no arranca o tiene un fallo grave:
+
+```bash
+sudo ./deploy.sh --volver             # a la que había antes de actualizar
+sudo ./deploy.sh --volver <versión>   # a otra anterior (git log --oneline)
+```
+
+- **No se pierde nada**: hace una copia, cambia el código, lo construye y lo arranca sin tocar la base. Las
+  migraciones solo añaden, así que el código anterior funciona con los datos nuevos. No restaures una copia
+  para esto: borraría lo ocurrido desde que se hizo.
+- Deja las tareas programadas que tenía esa versión y comprueba la portada y el contenido.
+- Si esa versión no se puede construir, no arranca o la orden se corta antes de que arranque, se repone la que había,
+  con sus tareas. Corrige lo que diga y repite la orden. También se puede repetir si arranca y falla alguna comprobación.
+- **Lo que la versión anterior no conoce deja de aplicarse** mientras tanto. Una versión sin el Área Peñasagra
+  responde 404 en ella, y una anterior a la 025 no sabe qué módulos están cerrados y los muestra todos.
+
+Cuando la versión nueva esté arreglada: `git switch main && sudo ./deploy.sh`.
 
 ## 9. Recuperar el acceso al panel
 
@@ -592,6 +655,18 @@ dc logs api | grep -c -E 'sk_(test|live)_|rk_(test|live)_|whsec_'   # 0
 
 No se define `STRIPE_LOG`: haría que el SDK escribiera las peticiones fuera del registro.
 
+**Comprobar toda la configuración** (feature 025), antes de abrir los pagos y después de cambiar una clave, el
+webhook, una cuota o un precio:
+
+```bash
+dc exec -T api python -m app.cli comprobar-stripe
+```
+
+Solo lee. Dice si la clave es de pruebas o real y si encaja con el servidor, si el secreto de los avisos tiene su
+formato, cuándo llegó el último aviso firmado y si el precio de cada modalidad coincide con su cuota. Termina con 1
+si algo no cuadra. Lo que hay que decidir y autorizar antes de cobrar de verdad está en
+[`docs/socios/COBROS_REALES.md`](socios/COBROS_REALES.md).
+
 ## 18. Área Peñasagra: renovación automática (feature 016)
 
 Quien la elige paga la cuota cada año, hasta que la desactiva. La web nunca cobra por su cuenta:
@@ -661,12 +736,13 @@ conserva las demás tareas:
 | Tarea | Cuándo | Qué hace |
 |---|---|---|
 | `procesar-avisos` | Cada hora, en el minuto 5 | Crea los avisos que tocan; los envía el `worker` |
+| `limpiar-datos` | Cada día a las 05:20 | Borra los datos que han cumplido su plazo (sección 27) |
 | `conciliar-pagos` | Cada día a las 05:35 | La conciliación de la sección 18. Solo con Stripe configurado |
 
 ```bash
 infra/scripts/tareas.sh ver        # las que hay
 infra/scripts/tareas.sh instalar   # ponerlas o actualizarlas; repetirlo no duplica nada
-infra/scripts/tareas.sh retirar    # quitar solo estas dos
+infra/scripts/tareas.sh retirar    # quitar solo estas
 tail -n 40 /srv/copias-trail/tareas.log          # el registro (COPIAS_DIR), sin datos personales
 dc exec -T api python -m app.cli procesar-avisos  # lanzarla ahora
 ```
@@ -675,20 +751,21 @@ dc exec -T api python -m app.cli procesar-avisos  # lanzarla ahora
   bloqueado.
 - **Tras una parada** no hay que hacer nada: la siguiente vuelta manda a cada socio solo el aviso más
   cercano a su fecha y deja los anteriores como «Omitido».
-- **Sin crontab** en el servidor: `deploy.sh` lo avisa. Hay que lanzar las dos órdenes con el
+- **Sin crontab** en el servidor: `deploy.sh` lo avisa. Hay que lanzar las tres órdenes con el
   programador que haya, con la misma frecuencia.
-- **Apagar el área** o poner `TAREAS_PROGRAMADAS=no` y repetir `deploy.sh` retira las dos tareas.
+- **Apagar el área** o poner `TAREAS_PROGRAMADAS=no` y repetir `deploy.sh` retira las tres tareas.
 
 **La alerta del resumen** (`/admin/area-penasagra`): sale en rojo, arriba, si un proceso lleva más de
 la cuenta sin terminar bien. El plazo son las «Horas para la alerta de los procesos» de Ajustes del área
-(3 al empezar); la conciliación, que es diaria, tiene un día más, y sin Stripe configurado no se vigila.
-`deploy.sh` lanza las dos órdenes una vez al terminar, así que tras desplegar no debería verse.
+(3 al empezar); la conciliación y la limpieza, que son diarias, tienen un día más. Sin Stripe configurado,
+la conciliación no se vigila. `deploy.sh` lanza las tres órdenes una vez al terminar, así que tras desplegar no debería verse.
 
 | Proceso | Qué pasa mientras | Qué hacer |
 |---|---|---|
 | Avisos de la cuota | No se crean avisos nuevos; los que ya están en la cola salen | `tareas.sh ver`; si falta la tarea, `tareas.sh instalar`. Si está, `tail` de `tareas.log` y lanzarla a mano |
 | Envío de correo | Los correos se quedan en la cola y salen al volver | `dc ps worker` y `dc logs --tail 50 worker` (sección 15) |
 | Conciliación con Stripe | Los cobros cuyo aviso no llegó no se recuperan solos | Como los avisos, con `conciliar-pagos` (sección 18) |
+| Limpieza diaria de datos | Se guardan más tiempo del debido datos que ya no hacen falta | Como los avisos, con `limpiar-datos` (sección 27) |
 
 El «Último error» que acompaña a los avisos y a la conciliación dice cuántas operaciones quedaron sin
 completar, sin datos personales. Las demás sí se han hecho, y las que fallan se vuelven a intentar en la
@@ -997,17 +1074,103 @@ prueba** con una dirección de Gmail y, en el correo recibido, «Mostrar origina
 | Muchos fallidos a la vez | Casi siempre es el límite del proveedor o el dominio. Corrígelo antes de reintentar |
 | Ha vuelto a borrador solo | La ficha dice por qué: se apagó la información a los socios o se retiró la publicación que enlazaba |
 
-**Restaurar una copia de seguridad** (sección 7). La copia no sabe qué salió después de hacerse. Si había un envío a medias o
-programado, se repetiría:
+**Al restaurar una copia de seguridad** (sección 7), un envío a medias queda detenido. Uno programado vuelve a borrador si ha
+pasado su hora, o si después de la copia se canceló, se cambió o salió: nadie lo recibe dos veces.
+
+## 27. Área Peñasagra: datos personales y limpieza diaria (feature 025)
+
+Qué se guarda de cada persona, cuánto tiempo y qué pasa con la baja está en
+[`docs/socios/DATOS_PERSONALES.md`](socios/DATOS_PERSONALES.md), escrito para la asociación.
 
 ```bash
-dc stop worker                        # antes de restaurar
-infra/scripts/restore.sh /ruta/trail-….dump [/ruta/media-….tgz]
-dc run --rm api alembic upgrade head
-dc up -d db api web                   # todavía sin el worker
-#   En el panel → Comunicaciones: «Detener» los que estén en «Enviando» y «Cancelar el envío»
-#   en los programados cuya fecha ya ha pasado.
-dc up -d worker
+dc exec -T api python -m app.cli limpiar-datos --simular   # cuánto borraría, sin borrar nada
+dc exec -T api python -m app.cli limpiar-datos             # lanzarla ahora; repetirla no hace nada más
 ```
 
-Los demás correos que estuvieran en la cola al hacer la copia, como una confirmación de cuota, también se repiten.
+La lanza el servidor cada día a las 05:20, entre la copia y la conciliación, y dice cuánto ha borrado de
+cada cosa, sin datos de nadie:
+
+- **Sesiones y enlaces** que caducaron, se cerraron o se usaron hace más de 30 días, y contadores de
+  intentos que ya no frenan a nadie.
+- **Cuentas sin confirmar** de más de 30 días sin nada asociado. No borra una invitación, una cuenta
+  suspendida ni una que haya pedido otro enlace hace poco. Queda en la auditoría como «cuenta.eliminada».
+- **Dirección de los correos** cerrados hace más de 13 meses. El registro de cada correo y las cifras de
+  los envíos masivos siguen igual.
+- **Avisos de Stripe** de más de 13 meses, salvo los de una incidencia sin resolver.
+- **Archivos** que alguien subió y no llegó a usar, y clasificaciones sin guardar, al día siguiente.
+
+Nunca toca anualidades, pagos, renovaciones, pedidos ni auditoría. Si una parte falla, las demás se hacen
+igual, el resumen del panel dice cuál falta y se vuelve a intentar al día siguiente. Una cuenta que alguien
+esté usando en ese instante se deja para otro día.
+
+### Alguien pide sus datos
+
+Cada persona los descarga desde «Mi perfil» → «Una copia de tus datos», también sin haber confirmado el
+correo. Si no puede entrar, comprueba primero que es quien dice ser y dáselos con la misma orden:
+
+```bash
+dc exec -T api python -m app.cli exportar-datos --correo ana@ejemplo.es > datos.json
+dc exec -T api python -m app.cli exportar-datos --cuenta 12 > datos.json
+```
+
+El archivo sale solo; lo que la orden te diga va aparte, por la salida de errores. Entrégaselo en mano o
+por un medio seguro y bórralo del servidor. Queda en la auditoría como «cuenta.datos_descargados».
+
+La baja la hace la propia persona desde su perfil. Conserva cuotas, pagos, renovaciones y pedidos sin su
+nombre, y vacía todo texto escrito sobre ella, también en la auditoría.
+
+## 28. Área Peñasagra: comprobar cómo está y qué hacer si algo va mal (feature 025)
+
+**Cómo está**, sin entrar en el panel:
+
+```bash
+dc exec -T api python -m app.cli estado-area
+```
+
+Dice cuándo terminó bien cada proceso, cuántos correos hay en la cola, los fallidos, las incidencias de pago
+abiertas y qué módulos están abiertos. No muestra datos personales. Al final lista lo que necesita atención y,
+en ese caso, **termina con 1**: sirve para que un vigilante externo avise.
+
+**Si algo va mal**, en este orden:
+
+1. **Mira qué falla**: `estado-area`, `dc ps` y `dc logs --tail 100 api worker web`. Apunta la hora en que
+   empezó.
+2. **Frena solo lo que falla**, en el panel, «Ajustes del área» → «Módulos». Vale desde la petición siguiente.
+
+   | Qué falla | Qué hacer |
+   |---|---|
+   | Los pagos o la cuota | Cierra «Contratación de la cuota»: no se empieza ningún pago nuevo. Los ya empezados se confirman, y carnets, avisos y renovaciones siguen |
+   | Las altas | Cierra «Cuentas nuevas»: quien ya tiene cuenta entra igual |
+   | Quedadas, rutas, artículos o Pasaporte | Pon en pausa «Entrenamientos», «Artículos exclusivos» o «Pasaporte»: se consultan y solo se puede salir de lo que ya se tenía |
+   | Otra sección | Ciérrala: se anuncia como «Disponible próximamente» y no pierde nada |
+   | Un envío masivo | «Detener» en el propio envío (sección 26) |
+   | Lo que falla vino con la última actualización | `sudo ./deploy.sh --volver` (sección 8) |
+   | Hay que pararlo todo | `AREA_ACTIVA=no` en el `.env` y `sudo ./deploy.sh`. La web pública sigue |
+
+3. **No toques Stripe**: no desactives el webhook, no cambies las claves ni borres nada en su panel. Si la web
+   no contesta a un aviso, Stripe lo repite durante días, y lo que no llegue lo recupera la conciliación. Con
+   `AREA_ACTIVA=no` los avisos no se atienden: apágalo solo el tiempo imprescindible.
+4. **Arregla la causa**. Restaurar una copia es el último recurso, porque borra lo ocurrido desde entonces
+   (sección 7). Antes, haz una copia de cómo está.
+5. **Ponte al día con Stripe** y repasa los pagos:
+
+   ```bash
+   dc exec -T api python -m app.cli revisar-pagos --horas 0
+   dc exec -T api python -m app.cli conciliar-pagos
+   ```
+
+   Resuelve las incidencias que queden en el panel, «Incidencias» (sección 17). Ningún cobro se repite por
+   lanzar estas órdenes más de una vez.
+6. **Comprueba antes de reabrir**: `estado-area` no lista nada nuevo, y el recorrido que fallaba funciona.
+7. **Reabre** los módulos y apunta qué pasó, desde cuándo y a quién afectó. Si se han visto o perdido datos
+   personales, avisa enseguida a la asociación: puede tener que comunicarlo, y el plazo es corto.
+
+**Ensayar todo esto** sin tocar ninguna instalación:
+
+```bash
+infra/scripts/ensayo-area.sh
+```
+
+Instala en una carpeta aparte la versión anterior al área, actualiza, crea actividad, vuelve atrás, actualiza,
+prueba una versión que no arranca, copia, restaura y lo retira. Necesita libres los puertos 80 y 443. No es para el
+servidor de producción.

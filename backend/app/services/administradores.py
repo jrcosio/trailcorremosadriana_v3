@@ -5,7 +5,12 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.core.seguridad import hash_password, validar_password, validar_usuario
+from app.core.seguridad import (
+    hash_password,
+    validar_password,
+    validar_usuario,
+    verificar_password,
+)
 from app.models import Administrador
 from app.services import sesiones
 
@@ -41,6 +46,18 @@ def crear(db: Session, usuario: str, password: str) -> Administrador:
     return admin
 
 
+def confirmar_acceso(db: Session, admin: Administrador, comprobada: str, password: str) -> bool:
+    """Bloquea la cuenta y dice si la contraseña recién comprobada sigue siendo la suya (025, R12).
+
+    Mientras se comprobaba, otra orden ha podido cambiarla o desactivar la cuenta y cerrar todas sus
+    sesiones: la que se abriera ahora con la antigua se quedaría abierta.
+    """
+    db.refresh(admin, with_for_update=True)
+    return admin.activo and (
+        admin.hash_password == comprobada or verificar_password(admin.hash_password, password)
+    )
+
+
 def restablecer_password(db: Session, usuario: str, password: str) -> int:
     """Cambia la contraseña y revoca todas las sesiones de la cuenta (FR-005)."""
     admin = _obtener(db, usuario)
@@ -64,6 +81,19 @@ def activar(db: Session, usuario: str) -> None:
     admin = _obtener(db, usuario)
     admin.activo = True
     db.commit()
+
+
+def repetir_retirada(admin: Administrador, activo: bool, hash_actual: str) -> dict[str, int]:
+    """Al restaurar una copia: quien ya no podía entrar en el panel, y con qué contraseña (025).
+
+    Una cuenta que se activó después de la copia se queda desactivada: activarla es una decisión.
+    """
+    retirado, cambiada = admin.activo and not activo, admin.hash_password != hash_actual
+    if retirado:
+        admin.activo = False
+    if cambiada:
+        admin.hash_password, admin.password_cambiada_en = hash_actual, datetime.now(UTC)
+    return {"accesos": int(retirado), "claves": int(cambiada)}
 
 
 def revocar_sesiones(db: Session, usuario: str) -> int:

@@ -3,11 +3,14 @@ import { Mountain, MapPin, CalendarDays, Heart, ChevronRight, Menu, X, Camera as
 import { seed, type SiteData } from '@/lib/data';
 import { usuarioInstagram } from '@/lib/contacto';
 import { fondoFoto } from '@/lib/fotos';
-import Admin from './admin/Admin';
 import { LogoImg } from './Logo';
 import Results from './Results';
 import DorsalSolidario from './DorsalSolidario';
 import { AccesoArea, AccesoAreaMovil, usePistaArea } from './AccesoArea';
+// Feature 025 · US9 (research R17): el panel también va aparte; quien visita la web no lo descarga.
+const Panel=lazy(()=>import('./admin/Admin'));
+// Mientras llega se ve lo mismo que muestra el panel al comprobar la sesión.
+const Admin=(p:{path:string;previewOnly?:boolean})=><Suspense fallback={<div className="admin-loading"><Mountain className="spin"/><p>Preparando el panel…</p></div>}><Panel {...p}/></Suspense>;
 // Feature 013 (R18): el Área Peñasagra va en su propio fragmento; la web pública no crece.
 const Area=lazy(()=>import('@/area/Area'));
 // Feature 014 · US3 (research R18 y R19): el verificador del carnet se carga aparte, sin cabecera ni pie.

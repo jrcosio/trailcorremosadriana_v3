@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import Destinos from '@/area/componentes/Destinos';
+import { ConModulos } from '@/area/componentes/Modulo';
 import SolicitudesVinculo, { falloDeRespuesta, FormularioRespuesta } from '@/area/componentes/SolicitudesVinculo';
 import {
   ESTADOS_SOLICITUD,
@@ -25,13 +26,15 @@ import {
   type Pasaporte,
   type Solicitud,
 } from '@/area/lib/pasaporte';
+import { TODO_ABIERTO } from '@/area/lib/modulos';
 import { DESTINOS, destinosCon } from '@/area/lib/textos';
 import { AvisoPasaporte, InicioSinSesion } from '@/area/pantallas/Inicio';
 import { BotonDiploma, CuerpoPasaporte, Marcas, NoCuentan, PasaporteAbierto, Resumen as ResumenCorredor, TablaParticipaciones } from '@/area/pantallas/Pasaporte';
 import { CuerpoVincular, FormularioVincular, SolicitudEnviada } from '@/area/pantallas/VincularParticipacion';
 import { TextoPasaporte } from '@/components/EnlacePasaporte';
 import AreaAdmin from '@/components/admin/area/AreaAdmin';
-import { ACCESOS_PASAPORTE, formularioDeAjustes, VistaAjustes } from '@/components/admin/area/Ajustes';
+import { formularioDeAjustes, VistaAjustes } from '@/components/admin/area/Ajustes';
+import { ACCESOS_PASAPORTE } from '@/components/admin/area/BloqueModulos';
 import { AvisoGuardar } from '@/components/admin/area/comun';
 import { TablaAuditoria } from '@/components/admin/area/FichaCuenta';
 import { avisoDecision, Decidir, DialogoTexto, OtrasSolicitudes, ResultadoOficial, Solicitante, TablaContraste } from '@/components/admin/area/FichaVinculacion';
@@ -56,6 +59,7 @@ import {
 } from '@/components/admin/area/lib/vinculaciones';
 import { SinVinculaciones, TablaVinculaciones } from '@/components/admin/area/Vinculaciones';
 import { AvisoAlBorrar, AvisoAlSustituir, AvisoEnRevision } from '@/components/admin/VinculosClasificacion';
+import { TODO_ABIERTO_PANEL } from './ajustes';
 
 const nada = () => {};
 const pintar = renderToStaticMarkup;
@@ -260,11 +264,18 @@ describe('Diploma (US5)', () => {
 
 describe('Accesos al Pasaporte (US9)', () => {
   it('el destino es un enlace solo cuando está abierto', () => {
-    expect(destinosCon(false)).toBe(DESTINOS);
-    expect(pintar(<Destinos destinos={destinosCon(true)} />)).toContain('href="/area-penasagra/pasaporte"');
-    expect(pintar(<Destinos destinos={destinosCon(false)} />)).not.toContain('/pasaporte"');
-    expect(pintar(<InicioSinSesion pasaporte />)).toContain('href="/area-penasagra/pasaporte"');
-    expect(pintar(<InicioSinSesion />)).not.toContain('/pasaporte"');
+    const cerrado = { ...TODO_ABIERTO, pasaporte: 'cerrado' } as const;
+    expect(destinosCon(TODO_ABIERTO)).toEqual(DESTINOS);
+    expect(pintar(<Destinos destinos={destinosCon(TODO_ABIERTO)} />)).toContain('href="/area-penasagra/pasaporte"');
+    expect(pintar(<Destinos destinos={destinosCon(cerrado)} />)).not.toContain('/pasaporte"');
+    expect(pintar(<InicioSinSesion />)).toContain('href="/area-penasagra/pasaporte"');
+    expect(
+      pintar(
+        <ConModulos modulos={cerrado}>
+          <InicioSinSesion />
+        </ConModulos>,
+      ),
+    ).not.toContain('/pasaporte"');
   });
 
   it('las clasificaciones enlazan solo cuando está abierto', () => {
@@ -472,22 +483,26 @@ describe('panel: Clasificaciones, resumen, ajustes y auditoría', () => {
 
   it('cada número del resumen abre el listado que lo reproduce (FR-047, SC-010)', () => {
     const indicador = (total: number, situacion: string) => ({ total, filtro: { situacion }, listado: 'vinculaciones' as const });
-    const p = { acceso: 'cuentas' as const, pendientes: indicador(4, 'pendiente'), en_revision: indicador(1, 'en_revision') };
+    const p = { acceso: 'cuentas' as const, en_pausa: false, pendientes: indicador(4, 'pendiente'), en_revision: indicador(1, 'en_revision') };
     expect(enlaceCuotas(p.pendientes)).toBe('/admin/area-penasagra/vinculaciones?situacion=pendiente');
     const html = pintar(<BloquePasaporte p={p} />);
     expect(html).toContain('<strong>4</strong><span>Solicitudes pendientes</span>');
     expect(html).toContain('href="/admin/area-penasagra/vinculaciones?situacion=en_revision"');
     expect(html).toContain('href="/admin/area-penasagra/ajustes"');
+    // Feature 025: en pausa lo dice; cerrado, ya no llega nada.
+    expect(html).not.toContain('en pausa');
+    expect(pintar(<BloquePasaporte p={{ ...p, en_pausa: true }} />)).toContain('en pausa');
+    expect(pintar(<BloquePasaporte p={{ ...p, acceso: 'cerrado', en_pausa: true }} />)).not.toContain('en pausa');
   });
 
   it('los ajustes explican cada valor y marcan el actual (FR-001)', () => {
-    const a: AjustesPanel = { dias_aviso: [], aviso_caducidad: false, horas_alerta: 3, pasaporte_acceso: 'socios', informacion_a_socios: false, horario: { desde: '9:00', hasta: '21:00' }, version: 1, actualizado_en: '2026-12-22T10:00:00Z' };
+    const a: AjustesPanel = { ...TODO_ABIERTO_PANEL, dias_aviso: [], aviso_caducidad: false, horas_alerta: 3, pasaporte_acceso: 'socios', informacion_a_socios: false, horario: { desde: '9:00', hasta: '21:00' }, version: 1, actualizado_en: '2026-12-22T10:00:00Z' };
     const html = pintar(<VistaAjustes a={a} f={formularioDeAjustes(a)} />);
     for (const [, titulo, explicacion] of ACCESOS_PASAPORTE) {
       expect(html).toContain(titulo);
       expect(html).toContain(explicacion);
     }
-    expect(html.match(/type="radio"[^>]*checked=""[^>]*/g)).toEqual([expect.stringContaining('value="socios"')]);
+    expect(html.match(/type="radio" name="ajustes-pasaporte"[^>]*checked=""[^>]*/g)).toEqual([expect.stringContaining('value="socios"')]);
   });
 
   it('la auditoría nombra las acciones y enlaza la ficha', () => {

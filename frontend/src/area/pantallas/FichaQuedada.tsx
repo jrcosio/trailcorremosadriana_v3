@@ -13,6 +13,7 @@ import { Datos } from '../componentes/Datos';
 import Dialogo from '../componentes/Dialogo';
 import Estado from '../componentes/Estado';
 import { ListadoOperativo, NombresQuedada } from '../componentes/InscritosQuedada';
+import { useEnPausa } from '../componentes/Modulo';
 import { CabeceraArea, CuerpoArea, ErrorFormulario } from '../componentes/Pagina';
 import { falloDeRespuesta, type FalloRespuesta } from '../componentes/SolicitudesVinculo';
 import type { Resultado } from '../lib/api';
@@ -122,6 +123,7 @@ export function TuPlaza({ quedada: q, onPlaza, onActualizar, onSinSesion, confir
   const [hecho, setHecho] = useState('');
   const [fallo, setFallo] = useState(falloInicial);
   const aviso = useRef<HTMLParagraphElement>(null);
+  const enPausa = useEnPausa('entrenamientos');
 
   // El botón que se ha pulsado desaparece: el foco va a lo que ha pasado, que así se lee.
   useEffect(() => {
@@ -180,7 +182,7 @@ export function TuPlaza({ quedada: q, onPlaza, onActualizar, onSinSesion, confir
           {TEXTOS.irAMiMembresiaEnlace}
         </a>
       )}
-      {q.puede_apuntarse && (
+      {q.puede_apuntarse && !enPausa && (
         <button type="button" className="button" disabled={enviando} onClick={() => cambiar(apuntarme, T.plazaTuya)}>
           {enviando ? T.apuntando : T.meApunto}
         </button>
@@ -267,15 +269,18 @@ type PropsTuQuedada = { quedada: Quedada; onCancelada?: (q: Quedada) => void; on
 
 function TuQuedada({ quedada: q, onCancelada, onActualizar, onSinSesion }: PropsTuQuedada) {
   const [cancelar, setCancelar] = useState(false);
+  const enPausa = useEnPausa('entrenamientos');
   const cerrar = () => setCancelar(false);
   return (
     <section className="area-formulario area-quedada-ancha" aria-labelledby="titulo-tu-quedada">
       <h2 id="titulo-tu-quedada">{T.tuQuedada}</h2>
       {q.editable && (
         <div className="area-enlaces area-envio">
-          <a className="button secondary" href={rutaEditar(q.id)}>
-            <Pencil size={16} aria-hidden="true" /> {T.editar}
-          </a>
+          {!enPausa && (
+            <a className="button secondary" href={rutaEditar(q.id)}>
+              <Pencil size={16} aria-hidden="true" /> {T.editar}
+            </a>
+          )}
           <button type="button" className="button secondary" onClick={() => setCancelar(true)}>
             <Ban size={16} aria-hidden="true" /> {T.cancelarQuedada}
           </button>

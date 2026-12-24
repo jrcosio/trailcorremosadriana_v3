@@ -38,7 +38,8 @@ from app.schemas.area_pagos import (
     plan_membresia,
 )
 from app.schemas.area_renovacion import CambioRenovacion, renovacion_corredor
-from app.services import limites, membresia, pagos, pedidos, renovacion
+from app.services import limites, membresia, modulos, pagos, pedidos, renovacion
+from app.services.errores import Conflicto
 from app.services.sesiones_cuenta import SesionCuentaValida
 
 router = APIRouter(prefix="/api/area", tags=["area-pagos"], dependencies=[Depends(area_activa)])
@@ -92,7 +93,8 @@ def mi_membresia(
     cuenta = db.get(Cuenta, sesion.cuenta_id)
     if cuenta is None:
         raise HTTPException(status_code=401, detail=SIN_SESION)
-    d = pagos.datos_membresia(db, cuenta, ajustes(request))
+    # Con la contratación cerrada, lo mismo que con la pasarela apagada (025, FR-022).
+    d = pagos.datos_membresia(db, cuenta, modulos.ajustes_de_cuota(db, ajustes(request)))
     return membresia_pagos(
         membresia=membresia_corredor(d.estado, d.pago_abierto.id if d.pago_abierto else None),
         pagos_disponibles=d.pagos_disponibles,
@@ -118,6 +120,12 @@ def _exigir_aceptacion(modo: str, acepta: bool | None) -> None:
         raise HTTPException(status_code=400, detail=ACEPTACION)
 
 
+def _exigir_contratacion(db: Session) -> None:
+    """Cerrada, no empieza nada: ni siquiera cierra el pago que ya estaba abierto (025, R4)."""
+    if modulos.estado(db, "cuota") != modulos.ABIERTO:
+        raise Conflicto(pagos.PAGOS_NO_DISPONIBLES)
+
+
 @router.post("/yo/checkout", status_code=201)
 def iniciar_pago(
     datos: InicioPago,
@@ -131,6 +139,7 @@ def iniciar_pago(
     El navegador solo envía la modalidad y la renovación: el importe y el precio salen del plan
     (FR-003). El límite cuenta cada intento, también los rechazados, antes de la transacción.
     """
+    _exigir_contratacion(db)
     _exigir_aceptacion(datos.renovacion, datos.acepta_renovacion)
     clave = clave_limite("pago", sesion.cuenta_id)
     frenar_si_bloqueado(db, clave, INICIOS_POR_HORA, VENTANA_HORA)
@@ -176,6 +185,8 @@ def cambiar_renovacion(
     _exigir_aceptacion(datos.modo, datos.acepta_renovacion)
     if datos.modo == "automatica" and not sesion.verificada:
         raise HTTPException(status_code=403, detail=SIN_VERIFICAR)
+    if datos.modo == "automatica":  # desactivarla es una salida: vale siempre
+        _exigir_contratacion(db)
     _contar_cambio(db, sesion.cuenta_id)
     try:
         renovacion.cambiar_modo(

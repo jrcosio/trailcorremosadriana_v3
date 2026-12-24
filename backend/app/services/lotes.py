@@ -22,17 +22,21 @@ from app.services.fechas import MADRID
 AVISOS = "avisos"
 CORREOS = "correos"
 CONCILIACION = "conciliar-pagos"
+LIMPIEZA = "limpieza"  # feature 025
 
 TITULOS = {
     AVISOS: "Avisos de la cuota",
     CORREOS: "Envío de correo",
     CONCILIACION: "Conciliación con Stripe",
+    LIMPIEZA: "Limpieza diaria de datos",
 }
 QUE_HACER = {
     AVISOS: "No se crean avisos nuevos. Comprueba en el servidor la tarea programada.",
     CORREOS: "Los correos se quedan en la cola. Comprueba en el servidor el servicio «worker».",
     CONCILIACION: "Los cobros que no llegaron no se recuperan solos. Comprueba en el servidor la "
     "tarea programada.",
+    LIMPIEZA: "Los datos que ya no hacen falta no se borran. Comprueba en el servidor la tarea "
+    "programada.",
 }
 
 # Separa estos bloqueos de cualquier otro que use la aplicación en el futuro.
@@ -116,14 +120,17 @@ def _alerta(nombre: str, exito: datetime | None) -> str:
 
 
 def salud(db: Session, horas: int, ajustes: Settings, ahora: datetime) -> list[Salud]:
-    """Los tres procesos y si llevan más de la cuenta sin terminar bien.
+    """Los cuatro procesos y si llevan más de la cuenta sin terminar bien.
 
-    La conciliación es diaria: se le suma un día. Sin Stripe configurado nadie la programa.
+    La conciliación y la limpieza son diarias: se les suma un día. Sin Stripe configurado nadie
+    programa la conciliación.
     """
+    diario = timedelta(hours=24 + horas)
     plazos: dict[str, timedelta | None] = {
         AVISOS: timedelta(hours=horas),
         CORREOS: timedelta(hours=horas),
-        CONCILIACION: timedelta(hours=24 + horas) if ajustes.pagos_configurados else None,
+        CONCILIACION: diario if ajustes.pagos_configurados else None,
+        LIMPIEZA: diario,
     }
     estados = []
     for nombre, plazo in plazos.items():

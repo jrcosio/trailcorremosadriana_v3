@@ -125,6 +125,8 @@ function SobreQue({ a }: { a: RegistroAuditoria }) {
   if (entidad === 'campana') return <a href={rutaCampana(id)}>Campaña {id}</a>;
   if (entidad === 'articulo') return typeof a.datos.campana_id === 'number' ? <a href={rutaCampana(a.datos.campana_id)}>Artículo {id}</a> : `Artículo ${id}`;
   if (entidad === 'pedido') return <a href={rutaPedido(id)}>Pedido n.º {id}</a>;
+  // Feature 025: la restauración afecta a toda la base, no a una ficha.
+  if (entidad === 'copia') return 'Toda la base';
   return `${entidad} ${id}`;
 }
 

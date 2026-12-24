@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CalendarPlus, ChevronLeft, ChevronRight, Info } from 'lucide-react';
 import Estado from '../componentes/Estado';
+import { useEnPausa } from '../componentes/Modulo';
 import { CabeceraArea, CuerpoArea } from '../componentes/Pagina';
 import PestanasEntrenamientos from '../componentes/PestanasEntrenamientos';
 import type { Resultado } from '../lib/api';
@@ -44,6 +45,7 @@ type PropsCuerpo = { resultado: Resultado<Agenda> | null; pasadas: boolean; enfo
 
 export function CuerpoAgenda({ resultado, pasadas, enfocar = false, onCambiar, onReintentar }: PropsCuerpo) {
   const lista = useRef<HTMLUListElement>(null);
+  const enPausa = useEnPausa('entrenamientos');
   useEffect(() => {
     if (enfocar) lista.current?.focus();
   }, [enfocar, resultado]);
@@ -66,7 +68,7 @@ export function CuerpoAgenda({ resultado, pasadas, enfocar = false, onCambiar, o
       )}
       <div className="area-agenda-cabecera">
         <PestanasEntrenamientos actual={pasadas ? 'pasadas' : 'proximas'} rutas={socio || organizador} />
-        {organizador && (
+        {organizador && !enPausa && (
           <a className="button" href={RUTA_NUEVA}>
             <CalendarPlus size={18} aria-hidden="true" /> {T.organizar}
           </a>

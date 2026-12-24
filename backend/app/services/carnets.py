@@ -66,6 +66,27 @@ def revocar_de_socio(db: Session, socio_id: int, ahora: datetime | None = None) 
     return carnet.id
 
 
+def repetir_revocacion(db: Session, socio: Socio, vigente: int | None, causa: str) -> int:
+    """El carnet que ya se había sustituido no vuelve a valer con una copia (025, R14).
+
+    No se emite otro: el socio lo recibe al abrir su área.
+    """
+    carnet = vigente_de(db, socio.id, bloquear=True)
+    if carnet is None or carnet.id == vigente:
+        return 0
+    revocar_de_socio(db, socio.id)
+    auditoria.registrar(
+        db,
+        "sistema",
+        None,
+        "carnet.revocado",
+        "socio",
+        socio.id,
+        datos={"carnet": carnet.id, "causa": causa},
+    )
+    return 1
+
+
 def regenerar(
     db: Session,
     socio: Socio,

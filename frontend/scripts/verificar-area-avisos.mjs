@@ -467,7 +467,9 @@ async function salud(panel) {
   procesarAvisos();
   await pg.reload({ waitUntil: 'networkidle' });
   await pg.waitForSelector('#procesos-titulo');
-  c.que((await pg.locator(alerta).count()) === 0, `sigue la alerta: ${await textoDe(pg, alerta).catch(() => '')}`);
+  // Los demás procesos pueden no haberse lanzado nunca en local: solo cuenta el de los avisos.
+  const quedan = (await pg.locator(alerta).count()) ? await textoDe(pg, alerta) : '';
+  c.que(!quedan.includes('Avisos de la cuota.'), `sigue la alerta: ${quedan}`);
   // Cada número abre el listado con el mismo total (SC-008).
   for (const [titulo, estado] of [['Avisos en cola', 'pendiente'], ['Avisos fallidos', 'fallido']]) {
     const enlace = pg.locator('.area-admin-avisos-grid a', { hasText: titulo });

@@ -8,11 +8,13 @@
  * - «Correo» (US6, FR-021–FR-023): pide la dirección nueva y la contraseña; el correo no cambia
  *   hasta abrir el enlace. Está también sin verificar: es el destino de «Usar otro correo».
  * - «Contraseña» (US6, FR-024): pide la actual y cierra las demás sesiones; solo verificada.
+ * - «Una copia de tus datos» (025, FR-028): el archivo con todo lo que se guarda; también sin verificar.
  * - «Darse de baja» (US9, decisión P21, FR-025): diálogo con la contraseña y un motivo opcional;
  *   también sin verificar. Tras la baja la sesión ya no existe y se vuelve a la web. Con una
  *   renovación automática, explica antes la diferencia con desactivarla (016, FR-039).
  */
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import BotonArchivo from '../componentes/BotonArchivo';
 import Campo, { Ayuda, Casilla, descritoPor, Selector } from '../componentes/Campo';
 import CampoPassword from '../componentes/CampoPassword';
 import Dialogo from '../componentes/Dialogo';
@@ -21,6 +23,7 @@ import { CabeceraArea, CuerpoArea, ErrorFormulario } from '../componentes/Pagina
 import Reenvio from '../componentes/Reenvio';
 import { enviar, pedir, MENSAJE_RED, textoEspera, type Resultado } from '../lib/api';
 import type { CuentaYo } from '../lib/cuenta';
+import { pedirDatos } from '../lib/quedadas';
 import { RUTA_MEMBRESIA, TEXTOS_RENOVACION, type Renovacion } from '../lib/renovacion';
 import { almacenLocal, guardarPista } from '../lib/sesion';
 import { TEXTOS } from '../lib/textos';
@@ -326,6 +329,23 @@ export function FormularioContrasena({ yo, cambiada: cambiadaInicial = false }: 
   );
 }
 
+export const ARCHIVO_DATOS = { nombre: 'mis-datos-penasagra.json' };
+const TEXTOS_DATOS = { descargar: TEXTOS.descargarDatos, preparando: TEXTOS.preparandoDatos, descargado: TEXTOS.datosDescargados, noDisponible: TEXTOS.noDisponible };
+
+/** Sus datos en un archivo (025, FR-028). Se hace al pedirlo y no se guarda en ningún sitio. */
+export function CopiaDatos() {
+  const [caducada, setCaducada] = useState(false);
+  if (caducada) return <Estado tipo="sesion_caducada" destino={RUTA_PERFIL} />;
+  return (
+    <section id="copia-datos" className="area-formulario" aria-labelledby="titulo-copia-datos">
+      <h2 id="titulo-copia-datos">{TEXTOS.copiaDatos}</h2>
+      <p>{TEXTOS.copiaDatosTexto}</p>
+      <p className="form-help">{TEXTOS.copiaDatosAyuda}</p>
+      <BotonArchivo archivo={ARCHIVO_DATOS} textos={TEXTOS_DATOS} pedir={pedirDatos} onSinSesion={() => setCaducada(true)} />
+    </section>
+  );
+}
+
 /** Darse de baja (US9): el diálogo atrapa el foco, se cierra con Esc y pide la contraseña. */
 export function DarseDeBaja({ abierto: abiertoInicial = false, renovacion = null }: { abierto?: boolean; renovacion?: Renovacion | null }) {
   const [abierto, setAbierto] = useState(abiertoInicial);
@@ -376,6 +396,7 @@ export function DarseDeBaja({ abierto: abiertoInicial = false, renovacion = null
       <h2 id="titulo-baja">{TEXTOS.darseDeBaja}</h2>
       <p>{TEXTOS.bajaTexto}</p>
       <p>{TEXTOS.bajaQuedadas}</p>
+      <p>{TEXTOS.bajaConserva}</p>
       {renovacion && renovacion.estado !== 'desactivada' && (
         <p className="area-baja-renovacion">
           {TEXTOS_RENOVACION.bajaConRenovacion}{' '}
@@ -437,6 +458,7 @@ export function PantallaPerfil({ yo, recargas = 0, onGuardado, onRecargar }: { y
       <div className="area-columna">
         <FormularioCorreo yo={yo} />
         {yo.verificada && <FormularioContrasena yo={yo} />}
+        <CopiaDatos />
         <DarseDeBaja renovacion={yo.renovacion} />
       </div>
     </div>

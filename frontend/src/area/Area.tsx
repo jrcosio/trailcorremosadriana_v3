@@ -1,11 +1,13 @@
 /**
  * Área Peñasagra (feature 013, R18). Se carga bajo demanda desde `Site.tsx`, dentro de la cabecera
  * y el pie reales, y despacha por el segundo segmento de la ruta. Cada pantalla resuelve sus cinco
- * estados (FR-030). `GET /api/area/sesion` decide si el área está encendida (404 → apagada).
+ * estados (FR-030). `GET /api/area/sesion` decide si el área está encendida (404 → apagada) y qué
+ * módulos están abiertos, en pausa o cerrados (feature 025, R5).
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import '@/styles/area.css';
 import Estado from './componentes/Estado';
+import { ConModulos } from './componentes/Modulo';
 import { CuerpoArea } from './componentes/Pagina';
 import Acceso from './pantallas/Acceso';
 import Articulos from './pantallas/Articulos';
@@ -22,6 +24,7 @@ import Invitacion from './pantallas/Invitacion';
 import Membresia from './pantallas/Membresia';
 import MisPagos from './pantallas/MisPagos';
 import MisPedidos from './pantallas/MisPedidos';
+import { AltaEnPausa, ModuloCerrado } from './pantallas/ModuloSinAbrir';
 import Pasaporte from './pantallas/Pasaporte';
 import Perfil from './pantallas/Perfil';
 import Quedadas from './pantallas/Quedadas';
@@ -34,6 +37,7 @@ import VincularParticipacion from './pantallas/VincularParticipacion';
 import { destinoSeguro, INICIO_AREA, rutaAcceso } from './lib/destino';
 import { consultarSesion, pistaInicial, type EstadoSesion } from './lib/sesion';
 import { TEXTOS } from './lib/textos';
+import type { ModuloConAltas, ModuloConPantallas } from './lib/textosModulos';
 
 export type SesionArea = { estado: EstadoSesion | null | 'cargando'; teniaSesion: boolean; recargar: () => void };
 
@@ -100,15 +104,18 @@ function NoEncontrada() {
 /**
  * Pantallas del área. `privada`: exige sesión (si no, a la página de acceso con el destino);
  * `verificada`: exige además el correo confirmado (si no, acceso denegado con salida al inicio).
+ * `modulo`: de cuál es; cerrado, se explica en su lugar. `alta`: solo sirve para crear o cambiar
+ * algo de ese módulo, así que en pausa tampoco se abre (feature 025, FR-020 y FR-021).
  */
-type Pantalla = { privada?: boolean; verificada?: boolean; mostrar: (sesion: EstadoSesion) => ReactNode };
+type DeModulo = { modulo?: ModuloConPantallas; alta?: false } | { modulo: ModuloConAltas; alta: true };
+export type Pantalla = { privada?: boolean; verificada?: boolean; mostrar: (sesion: EstadoSesion) => ReactNode } & DeModulo;
 
 /** `?destino=` de la página de acceso, validado (solo páginas del área). */
 function destinoDeLaUrl(): string {
   return destinoSeguro(typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('destino'));
 }
 
-const PANTALLAS: Record<string, Pantalla> = {
+export const PANTALLAS: Record<string, Pantalla> = {
   '': { mostrar: (sesion) => <Inicio sesion={sesion} /> },
   acceso: { mostrar: (sesion) => <Acceso destino={destinoDeLaUrl()} sesion={sesion} /> },
   registro: { mostrar: (sesion) => <Registro condicionesPendientes={sesion.condicionesPendientes} /> },
@@ -125,19 +132,20 @@ const PANTALLAS: Record<string, Pantalla> = {
   membresia: { privada: true, mostrar: () => <Membresia /> },
   pagos: { privada: true, mostrar: () => <MisPagos /> },
   'pagos/resultado': { privada: true, mostrar: () => <ResultadoPago /> },
-  // Feature 019: existen también con el Pasaporte cerrado, y lo dicen.
-  pasaporte: { privada: true, verificada: true, mostrar: () => <Pasaporte /> },
-  'pasaporte/vincular': { privada: true, verificada: true, mostrar: () => <VincularParticipacion /> },
+  // Feature 019.
+  pasaporte: { privada: true, verificada: true, modulo: 'pasaporte', mostrar: () => <Pasaporte /> },
+  'pasaporte/vincular': { privada: true, verificada: true, modulo: 'pasaporte', alta: true, mostrar: () => <VincularParticipacion /> },
   // Feature 020: la agenda y el alta; la ficha y el editor van por identificador (`conQuedada`).
-  entrenamientos: { privada: true, verificada: true, mostrar: () => <Quedadas /> },
-  'entrenamientos/nueva': { privada: true, verificada: true, mostrar: () => <EditorQuedada id={null} /> },
+  entrenamientos: { privada: true, verificada: true, modulo: 'entrenamientos', mostrar: () => <Quedadas /> },
+  'entrenamientos/nueva': { privada: true, verificada: true, modulo: 'entrenamientos', alta: true, mostrar: () => <EditorQuedada id={null} /> },
   // Feature 021: la biblioteca. Crear una ruta y cada ficha van en `conRuta`, por su tercer segmento.
-  'entrenamientos/rutas': { privada: true, verificada: true, mostrar: () => <Rutas /> },
-  // Feature 022: el catálogo es para socios y lo dice; Mis pedidos se abre también sin cuota (US9).
-  'articulos-exclusivos': { privada: true, verificada: true, mostrar: () => <Articulos /> },
+  'entrenamientos/rutas': { privada: true, verificada: true, modulo: 'entrenamientos', mostrar: () => <Rutas /> },
+  // Feature 022: el catálogo es para socios y lo dice; Mis pedidos se abre también sin cuota (US9) y
+  // con cualquier estado del módulo (025, FR-024).
+  'articulos-exclusivos': { privada: true, verificada: true, modulo: 'articulos', mostrar: () => <Articulos /> },
   pedidos: { privada: true, verificada: true, mostrar: () => <MisPedidos /> },
   // Feature 023: cada persona ve lo que su cuenta permite; lo decide el servidor.
-  asociacion: { privada: true, verificada: true, mostrar: () => <Asociacion /> },
+  asociacion: { privada: true, verificada: true, modulo: 'asociacion', mostrar: () => <Asociacion /> },
 };
 
 /** `/entrenamientos/{id}` y `/entrenamientos/{id}/editar`: las mismas formas que admite Caddy (R17). */
@@ -185,18 +193,45 @@ function rutaDeVuelta(path: string): string {
   return consulta && destinoSeguro(ruta + consulta) === ruta + consulta ? ruta + consulta : ruta;
 }
 
-function pantallaDe(path: string): Pantalla | undefined {
+export function pantallaDe(path: string): Pantalla | undefined {
   const quedada = conQuedada(path);
-  if (quedada) return { privada: true, verificada: true, mostrar: () => (quedada.editar ? <EditorQuedada id={quedada.id} /> : <FichaQuedada id={quedada.id} />) };
+  if (quedada?.editar) return { privada: true, verificada: true, modulo: 'entrenamientos', alta: true, mostrar: () => <EditorQuedada id={quedada.id} /> };
+  if (quedada) return { privada: true, verificada: true, modulo: 'entrenamientos', mostrar: () => <FichaQuedada id={quedada.id} /> };
   const ruta = conRuta(path);
-  if (ruta) return { privada: true, verificada: true, mostrar: () => (ruta.id === null || ruta.editar ? <EditorRuta id={ruta.id} /> : <FichaRuta id={ruta.id} />) };
+  if (ruta?.id && !ruta.editar) return { privada: true, verificada: true, modulo: 'entrenamientos', mostrar: () => <FichaRuta id={ruta.id as string} /> };
+  if (ruta) return { privada: true, verificada: true, modulo: 'entrenamientos', alta: true, mostrar: () => <EditorRuta id={ruta.id} /> };
   const articulo = conArticulo(path);
-  if (articulo) return { privada: true, verificada: true, mostrar: () => <FichaArticulo id={articulo} /> };
+  if (articulo) return { privada: true, verificada: true, modulo: 'articulos', mostrar: () => <FichaArticulo id={articulo} /> };
   const publicacion = conPublicacion(path);
-  if (publicacion) return { privada: true, verificada: true, mostrar: () => <FichaPublicacion id={publicacion} /> };
+  if (publicacion) return { privada: true, verificada: true, modulo: 'asociacion', mostrar: () => <FichaPublicacion id={publicacion} /> };
   const clave = clavePantalla(path);
   // `Object.hasOwn`: «constructor» o «__proto__» no son pantallas.
   return clave !== undefined && Object.hasOwn(PANTALLAS, clave) ? PANTALLAS[clave] : undefined;
+}
+
+type PropsDespacho = { path: string; pantalla: Pantalla; estado: EstadoSesion; teniaSesion?: boolean };
+
+/** Con el área encendida, qué ve esta persona en esta dirección. */
+export function Despacho({ path, pantalla, estado, teniaSesion = false }: PropsDespacho) {
+  // Antes de pedir que entre: cerrado, no hay nada que ver tampoco con sesión.
+  const estadoModulo = pantalla.modulo ? estado.modulos[pantalla.modulo] : 'abierto';
+  if (pantalla.modulo && estadoModulo === 'cerrado') return <ModuloCerrado clave={pantalla.modulo} />;
+  if (pantalla.alta && estadoModulo === 'pausa') return <AltaEnPausa clave={pantalla.modulo} />;
+  const ruta = rutaDeVuelta(path);
+  if (pantalla.privada && !estado.autenticada)
+    return teniaSesion ? (
+      <CuerpoArea>
+        <Estado tipo="sesion_caducada" destino={ruta} />
+      </CuerpoArea>
+    ) : (
+      <IrAAcceso destino={ruta} />
+    );
+  if (pantalla.verificada && !estado.cuenta?.verificada) return <ConfirmaAntes />;
+  return (
+    <ConModulos modulos={estado.modulos} pantalla={pantalla.modulo}>
+      {pantalla.mostrar(estado)}
+    </ConModulos>
+  );
 }
 
 export default function Area({ path }: { path: string }) {
@@ -216,15 +251,5 @@ export default function Area({ path }: { path: string }) {
       </CuerpoArea>
     );
   if (!estado.activa) return <NoEncontrada />;
-  const ruta = rutaDeVuelta(path);
-  if (pantalla.privada && !estado.autenticada)
-    return teniaSesion ? (
-      <CuerpoArea>
-        <Estado tipo="sesion_caducada" destino={ruta} />
-      </CuerpoArea>
-    ) : (
-      <IrAAcceso destino={ruta} />
-    );
-  if (pantalla.verificada && !estado.cuenta?.verificada) return <ConfirmaAntes />;
-  return <>{pantalla.mostrar(estado)}</>;
+  return <Despacho path={path} pantalla={pantalla} estado={estado} teniaSesion={teniaSesion} />;
 }

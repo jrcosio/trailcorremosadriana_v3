@@ -129,6 +129,7 @@ Estados (texto en minúsculas, con `CHECK` en la tabla):
 | Envío masivo (024) | `borrador`, `programado`, `enviando`, `enviado`, `detenido` (a medias, no se reanuda), `cancelado` (no llegó a empezar) |
 | Tipo de envío (024) | `novedades` (solo con la casilla), `informacion` (a los socios, con o sin ella; P43) |
 | Destinatarios de un envío (024) | `socios`, `modalidad`, `antiguos`, `cuentas` |
+| Módulo del área (025, ajuste) | `abierto`, `pausa`, `cerrado`; sin pausa, los que no admiten nada de las personas: ver `services/modulos.py` |
 | Por qué se omite un correo de un envío (024) | `cuenta_no_activa`, `sin_verificar`, `fuera_de_audiencia`, `sin_consentimiento`, `detenido` |
 
 Textos visibles: el estado se muestra **en palabras** («Activa», «Caducada», «Pendiente de
@@ -218,12 +219,26 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
   `huella("area:archivo:" + cuenta_id)` (subidas de archivos privados, 20 por hora, 020; copiar el
   track de una ruta cuenta como una subida, 021) y `huella("area:pedido:" + cuenta_id)` (pedir un
   artículo o anularlo, 20 por hora, 022). `huella("area:prueba-envio:" + administrador_id)` limita las
-  pruebas de un envío masivo a 10 por hora (024). La clave del panel (`huella(ip)`) no se toca.
+  pruebas de un envío masivo a 10 por hora (024) y `huella("area:datos:" + cuenta_id)`, la descarga de
+  los datos propios a 5 (025). El registro cuenta también en el límite de envíos de esa dirección de correo
+  (025). La clave del panel (`huella(ip)`) no se toca.
+- La dirección de quien llama sale siempre de `ip_cliente` (`backend/app/api/deps.py`, 025): en IPv6 cuenta la red
+  /64, porque una sola conexión dispone de miles de millones de direcciones.
+- Tamaño máximo de lo que llega (025, en el `Caddyfile`): 11 MB en las tres subidas, 5 MB en `/api/admin/*` y 512 KB
+  en lo demás. Una ruta nueva que reciba archivos se añade a la lista de subidas en sus tres sitios.
+- Sesiones y enlaces se conservan 30 días desde que caducan, se cierran o se usan (P47), y después los
+  borra la limpieza diaria (025). Una cuenta que no confirma su correo se borra a los 30 días si no tiene
+  nada asociado (P48).
 - Las respuestas de registro, reenvío y recuperación son **uniformes**: no revelan si un correo
   existe.
 - Tokens de un solo uso (`tokens_cuenta`): por propósito (`verificar_correo`, `restablecer`,
   `cambiar_correo` e `invitacion`, de 7 días, que añade la 014), con huella, caducidad y consumo
   único. Restablecer la contraseña invalida todas las sesiones de la cuenta.
+- Cambiar o recuperar la contraseña, cambiar el correo y suspender una cuenta anulan sus enlaces pendientes de
+  recuperación y de cambio de correo (`cuentas.anular_enlaces`, 025). Las peticiones de un enlace buscan la cuenta
+  después de responder, para que el tiempo no diga si existe.
+- Un correo a una dirección sin confirmar no saluda por el nombre: lo escribe quien se registra, que puede no ser
+  su dueña (025). Los errores de la base no llevan al registro los datos de la fila (`app/core/db.py`, 025).
 - Una cuenta creada por el panel (014, P22) no puede entrar hasta aceptar la invitación: el
   acceso la trata como un correo inexistente y la recuperación o el registro con su correo le
   reenvían la invitación, con la respuesta uniforme de siempre.
@@ -253,12 +268,13 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
   (`0011_area_cuentas` tras la 013; `0012_membresia` tras la 014; `0013_pagos` tras la 015;
   `0014_suscripciones` tras la 016; `0015_avisos` tras la 017; `0016_ventajas` tras la 018;
   `0017_pasaporte` tras la 019; `0018_quedadas` tras la 020; `0019_rutas` tras la 021;
-  `0020_articulos` tras la 022; `0021_asociacion` tras la 023; `0022_envios` tras la 024), con
+  `0020_articulos` tras la 022; `0021_asociacion` tras la 023; `0022_envios` tras la 024; `0023_modulos` tras la 025), con
   `downgrade` completo y nombres con `op.f(...)`. Solo aditivas: ninguna migración del área modifica ni borra datos de las tablas existentes. Se prueban sobre
   una base **poblada**.
 - No se borra historial: perfil, resultados vinculados, pagos, anualidades, pedidos y auditoría
   se conservan al caducar o cancelar. La baja de cuenta anonimiza lo personal y conserva lo
-  económico (regla en la 013; revisión final en la 025).
+  económico (013). Un texto libre sobre una persona se vacía en `services/huella.py`, también el
+  motivo de sus filas de auditoría (025): un módulo nuevo que guarde uno lo añade allí.
 - Concurrencia: `SELECT … FOR UPDATE` sobre la fila que manda (el socio, la quedada, el artículo)
   **antes** de comprobar el estado, y un único `commit`. Las pruebas de concurrencia usan
   PostgreSQL real con dos conexiones.
@@ -296,7 +312,13 @@ Cada uno lo crea una feature y los demás lo **reutilizan**; nadie crea un segun
 | Avisos | 017 | `services/avisos.py`: todo correo a un socio sobre su cuota pasa por aquí y deja una fila en `avisos`, con una clave de negocio única en la base (`crear`). `situacion` decide con `membresia.estado` y `estado_renovacion`. El `worker` llama a `antes_de_enviar` en cada intento: seguir, omitir con motivo o aplazar. `services/horario.py` tiene la franja de 9:00 a 21:00 (P32). `services/avisos_panel.py` los lista, reintenta y reenvía desde el panel, y `correo/ejemplos.py` da los datos inventados de la vista de cada plantilla: una plantilla nueva añade allí el suyo. Las features nuevas con avisos a una persona añaden su tipo; los envíos masivos (024) no van aquí. |
 | Envíos masivos | 024 | `services/envios.py` (panel), `services/salida_envios.py` (lo que hace el `worker`) y `services/audiencias.py`, cuya `motivo_sql` es la única regla de quién recibe un envío: la usan el recuento, la generación y la comprobación de cada correo. Cada destinatario es una fila de `correos` con `envio_id`, sin dirección ni texto: se componen al entregarlo. La cola atiende primero todos los demás correos y después los de los envíos, de uno en uno, dentro del horario y del ritmo de `CORREO_MAX_POR_MINUTO`. Quien añada un correo a una persona usa `encolar`, como siempre: nunca espera por un envío. |
 | Ajustes del área | 017 | `services/ajustes_area.py` sobre `ajustes_area` (una fila, con `version`): `leer(db)` y `guardar(db, cambios, version, admin_id)`, con auditoría. Pantalla `Ajustes.tsx`. Una feature con ajustes propios añade su columna y su bloque allí. |
-| Proceso periódico | 017 | Órdenes por lotes en `app.cli` (`procesar-avisos`, `conciliar-pagos`) lanzadas por `cron` en el host. Las instala `infra/scripts/tareas.sh`, que llama `deploy.sh`. `services/lotes.py` da el bloqueo entre ejecuciones (*advisory lock*), el registro en `procesos` y la salud del resumen; una orden nueva lo reutiliza y añade allí su línea. |
+| Proceso periódico | 017 | Órdenes por lotes en `app.cli` (`procesar-avisos`, `conciliar-pagos`, `limpiar-datos`) lanzadas por `cron` en el host. Las instala `infra/scripts/tareas.sh`, que llama `deploy.sh`. `services/lotes.py` da el bloqueo entre ejecuciones (*advisory lock*), el registro en `procesos` y la salud del resumen; una orden nueva lo reutiliza y añade allí su línea. |
+| Inventario de datos | 025 | `services/inventario.py`: una entrada por tabla con qué guarda de una persona, para qué, cuánto, qué hace la baja y en qué sección del archivo de datos propios sale, o por qué no. Una tabla sin entrada hace fallar `test_inventario.py`; el texto se repite en `docs/socios/DATOS_PERSONALES.md`, y otra prueba comprueba que coinciden. Los plazos (`RASTRO`, 30 días; `REGISTRO_MESES`, 13) solo están ahí. |
+| Módulos | 025 | `services/modulos.py`: qué secciones están abiertas, en pausa o cerradas (P46), sobre `ajustes_area`. Las aplica la dependencia de `api/deps_area.py`, que se pone en el *router*: un módulo nuevo añade su entrada en `MODULOS`, su columna y su opción en `BloqueModulos.tsx`. Las pantallas lo reciben con la sesión y usan `area/componentes/Modulo.tsx`. |
+| Matriz de permisos | 025 | `backend/tests/test_permisos.py`: a qué personas responde cada operación del área, del panel y de Stripe. Una operación nueva se clasifica allí; hasta entonces fallan las pruebas. |
+| Limpieza diaria | 025 | `services/limpieza.py` (orden `limpiar-datos`, con `--simular`): una función por parte, cada una en su transacción. Una tabla nueva que apunte a `cuentas` ya cuenta como «algo asociado» y conserva una cuenta sin confirmar. Lo nuevo que tenga plazo añade allí su parte. |
+| Tras restaurar una copia | 025 | `services/restauracion.py` (orden `tras-restaurar`, que lanza `restore.sh`): aparta los números que salen fuera (`CON_NUMERO_FUERA`), cierra sesiones, repite lo que quitó acceso después de la copia (bajas, permisos, suspensiones, organizadores, carnets y contraseñas), concilia y vacía la cola con el motivo `copia_restaurada`. Lo lee `services/situacion.py`, con SQL, en la base que se sustituye. Si no puede leerla o repetir algo, termina con error y no se restaura. Una tabla cuyo número acabe en un QR, un enlace o Stripe se añade a `CON_NUMERO_FUERA`; una forma nueva de quitar un acceso, a `situacion.py` y `_repetir`; un correo que salga por otra vía, a la parte que vacía la cola. |
+| Si Stripe está listo | 025 | `services/comprobacion_stripe.py` (orden `comprobar-stripe`): solo lee, y usa `planes.problema_del_precio`, el mismo criterio que el editor de modalidades. Lo que se decide y se autoriza antes de cobrar está en `COBROS_REALES.md` |
 | Ventajas | 018 | `services/ventajas.py`: `estado_sql(ahora)` es la única regla que decide si una ventaja se ve. La usan los listados, los recuentos, la vista previa y `directorio(db, cuenta_id, ahora)`, lo único que sale hacia un socio. `fichas_colaborador` se apoya en `entidades` sin copiar nada, así que un colaborador con ficha no se borra. Nada de esto sale por la API pública. |
 | Pasaporte | 019 | `services/vinculos.py`: solicitudes, decisiones y vinculaciones. Solo una decisión humana crea o confirma una, e `invalidar` las deja en revisión desde `services/clasificaciones.py` cuando se sustituye, se borra o se cambia de prueba una clasificación; quien añada otra forma de tocar sus filas la llama. `services/pasaporte.py`: `acceso(db, cuenta_id, ahora)` (el ajuste `pasaporte_acceso`), `historial` y `para_diploma`. `services/diploma.py` dibuja el PDF con ReportLab, sin guardarlo. |
 | Archivos privados | 020 | `services/archivos_privados.py` sobre la tabla `archivos_privados` y el prefijo `privado/` del almacenamiento: `subir`, `adjuntar` (en la transacción del recurso padre), `soltar`, `borrar_sustituido` (tras el commit) y `huerfanos` (orden `limpiar-privados`). `GET /api/area/archivos/{id}` **revalida el permiso del recurso padre** en cada descarga y responde `Cache-Control: private, no-store`; lo que no se puede ver es un 404. Nunca pasan por `/media` ni por `archivos`. Un recurso nuevo añade su entrada en `ADMITIDOS`, con los tipos que acepta, y su regla de permiso en `api/area_archivos.py`. Lo que se calcule al subirlo se declara en `ANALISIS`; `copiar` crea otro archivo, suelto y de quien lo pide (021). `adjuntar` recibe el tipo de contenido que espera el hueco: un PDF no vale como foto (023). Los reutilizan 021 y 023. |
@@ -318,7 +340,7 @@ Hechos del código actual que condicionan todo:
 - `Site.tsx` y `components/admin/Admin.tsx` son el código compacto de la propuesta (un
   componente por línea). Se tocan lo mínimo: un `case` nuevo y el botón de la cabecera.
 - `globals.css` no se toca. Los arreglos de pantallas aprobadas van en `ajustes.css`, con su
-  referencia (el último es A-011, el grupo del área en la barra lateral del panel, de la 013).
+  referencia (el último es A-013, la barra lateral del panel en el móvil, de la 025).
 
 Estructura nueva:
 
@@ -426,11 +448,14 @@ Una feature del área está terminada cuando, además de lo que pide su ficha:
 3. `npm run typecheck`, `npm test` y `npm run build` pasan.
 4. Hay un `frontend/scripts/verificar-area-<nombre>.mjs` con Playwright que recorre el camino de
    la ficha por URL directa detrás de Caddy y **deja los datos como estaban**.
-5. axe con 0 incumplimientos AA y sin desbordamiento a 360, 768, 1024 y 1440 px (más 320 si toca
+5. `verificar-area-pantallas.mjs` (025) sabe abrir cada pantalla, diálogo y formulario nuevos y pasa: revisa el
+   teclado, el foco y los errores. axe con 0 incumplimientos AA y sin desbordamiento a 360, 768, 1024 y 1440 px (más 320 si toca
    la cabecera), con capturas de antes y después donde cambie una pantalla existente.
 6. La regresión de la web pública y del panel sigue en verde (`verificar-rutas`,
    `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-logo`).
-7. `/api/content` y las respuestas públicas no contienen nada privado (prueba explícita).
+7. `/api/content` y las respuestas públicas no contienen nada privado (prueba explícita). Cada
+   escritura nueva del corredor es de un módulo, en su *router*, o figura en `services/modulos.py` como
+   salida o como propia de la cuenta (025): si no, `tests/test_modulos.py` falla.
 8. `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y el punto de continuidad de
    `docs/ESTADO_PROYECTO.md` están al día, con las pruebas ejecutadas y sus resultados.
 9. Commits `feat(NNN): …` o `fix(NNN): …` en la rama de la feature y merge `--no-ff` a `main`.

@@ -14,15 +14,15 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any, TextIO
 
-from sqlalchemy import Engine
-from sqlalchemy.exc import OperationalError
+from sqlalchemy import Engine, func, select
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
 from app.core.db import crear_engine
 from app.core.seguridad import CredencialInvalida
 from app.correo.transporte import Transporte, crear_transporte
-from app.models import Correo
+from app.models import Auditoria, Correo, Cuenta
 from app.pagos import pasarela_de
 from app.pagos.pasarela import PasarelaNoDisponible
 from app.services import (
@@ -31,12 +31,18 @@ from app.services import (
     archivos_privados,
     avisos,
     clasificaciones,
+    comprobacion_stripe,
     conciliacion,
     correo,
     cuentas,
+    estado_area,
     importacion,
+    limpieza,
     lotes,
+    mis_datos,
     pagos,
+    restauracion,
+    situacion,
 )
 from app.services.administradores import AdminNoEncontrado, AdminYaExiste
 from app.services.csv_clasificaciones import (
@@ -50,6 +56,17 @@ from app.services.cuentas import DatoInvalido
 from app.storage import Almacenamiento, crear_almacenamiento
 
 OK, ERROR, INVALIDO = 0, 1, 2
+
+# Lo que `tras-restaurar` ya repite solo, y lo que no cambia nada: no hace falta repasarlo.
+REPETIDAS = {
+    "cuenta.suspendida",
+    "socio.suspendido",
+    "organizador.revocado",
+    "carnet.regenerado",
+    "socios.exportados",
+    "pagos.exportados",
+    "campana.exportada",
+}
 
 # Qué limpia cada orden y cómo lo llama. Los públicos y los privados no se mezclan (020, FR-046).
 LIMPIEZAS = {
@@ -188,6 +205,36 @@ def _parser() -> argparse.ArgumentParser:
     )
     # Feature 017 (research R12): la lanza cada hora la tarea del servidor.
     sub.add_parser("procesar-avisos", help="Pone en la cola los avisos de la cuota que tocan ahora")
+    lpd = sub.add_parser(
+        "limpiar-datos",
+        help="Borra los datos que han cumplido su plazo (la lanza cada día la tarea del servidor)",
+    )
+    lpd.add_argument("--simular", action="store_true", help="Dice cuánto borraría, sin borrar nada")
+    exp = sub.add_parser(
+        "exportar-datos",
+        help="Escribe en la salida lo que se guarda de una persona, para atender su petición",
+    )
+    de_quien = exp.add_mutually_exclusive_group(required=True)
+    de_quien.add_argument("--cuenta", type=int, metavar="N", help="El número interno de la cuenta")
+    de_quien.add_argument("--correo", metavar="X", help="El correo de la cuenta")
+    tr = sub.add_parser(
+        "tras-restaurar",
+        help="Prepara una copia recién restaurada antes de usarla (la lanza restore.sh)",
+    )
+    tr.add_argument(
+        "--sustituida",
+        metavar="BASE",
+        help="La base que la copia va a sustituir, en el mismo servidor: se repiten las bajas, los "
+        "permisos retirados y los accesos cortados después de la copia",
+    )
+    sub.add_parser(
+        "estado-area",
+        help="Dice cómo está el Área Peñasagra y qué necesita atención, sin datos personales",
+    )
+    sub.add_parser(
+        "comprobar-stripe",
+        help="Comprueba las claves, los avisos y los precios de Stripe; no cobra ni cambia nada",
+    )
     return p
 
 
@@ -277,6 +324,170 @@ def _procesar_avisos(
         f"{r.errores} con error."
     )
     return ERROR if r.errores else OK
+
+
+def _limpiar_datos(
+    engine: Engine,
+    simular: bool,
+    decir: Callable[[str], None],
+    almacenamiento: Almacenamiento | None = None,
+    ahora: datetime | None = None,
+) -> int:
+    """Feature 025 (FR-034 a FR-036): cuánto ha borrado de cada cosa, sin datos de nadie."""
+    ajustes = get_settings()
+    ahora = ahora or datetime.now(UTC)
+    fabrica = sessionmaker(bind=engine, expire_on_commit=False)
+    try:
+        with lotes.turno(engine, lotes.LIMPIEZA) as libre:
+            if not libre:
+                decir(lotes.OCUPADO)
+                return OK
+            r = limpieza.limpiar(
+                fabrica, ajustes, almacenamiento or crear_almacenamiento(ajustes), ahora, simular
+            )
+            sin_hacer = ", ".join(limpieza.TITULOS[n] for n in r.fallos)
+            if not simular:
+                error = f"Sin terminar: {sin_hacer}" if r.fallos else None
+                with fabrica() as db:
+                    lotes.registrar(db, lotes.LIMPIEZA, ahora, r.borrado, error)
+    except OperationalError:
+        decir("La base de datos no está disponible.")
+        return ERROR
+    decir(f"{'Se borrarían' if simular else 'Borrado'}: {limpieza.en_una_linea(r)}.")
+    if r.fallos:
+        decir(f"Sin terminar: {sin_hacer}. Se volverá a intentar en la próxima limpieza.")
+    return ERROR if r.fallos else OK
+
+
+def _exportar_datos(
+    engine: Engine, cuenta_id: int | None, direccion: str | None, salida: TextIO, errores: TextIO
+) -> int:
+    """Feature 025 (FR-030): lo mismo que la persona descarga desde su perfil, si no puede entrar.
+
+    El archivo sale por la salida estándar y lo demás por la de errores: con `>` queda limpio.
+    """
+    with Session(engine) as db:
+        if direccion is not None:
+            cuenta = cuentas.buscar_por_correo(db, cuentas.normalizar_correo(direccion))
+        else:
+            cuenta = db.get(Cuenta, cuenta_id)
+        if cuenta is None:
+            print(cuentas.CUENTA_NO_EXISTE, file=errores)
+            return ERROR
+        datos = mis_datos.reunir(db, cuenta.id, get_settings(), datetime.now(UTC))
+        mis_datos.anotar(db, cuenta.id, "operador")
+        db.commit()
+        numero = cuenta.id
+    salida.write(mis_datos.en_texto(datos))
+    print(
+        f"Datos de la cuenta {numero}. Entrégaselos solo a esa persona y borra el archivo después.",
+        file=errores,
+    )
+    return OK
+
+
+def _estado_area(
+    engine: Engine, decir: Callable[[str], None], ahora: datetime | None = None
+) -> int:
+    """Feature 025 (FR-041, R16): lo que miraría en el panel quien opera el servidor."""
+    ajustes = get_settings()
+    if not ajustes.area_encendida:
+        decir("El Área Peñasagra está apagada (AREA_ACTIVA=no): no hay nada que comprobar.")
+        return OK
+    with Session(engine) as db:
+        return _decir_estado(estado_area.mirar(db, ajustes, ahora or datetime.now(UTC)), decir)
+
+
+def _comprobar_stripe(engine: Engine, decir: Callable[[str], None]) -> int:
+    """Feature 025 (FR-045, R16): si Stripe está listo para cobrar. Solo lee."""
+    ajustes = get_settings()
+    if not ajustes.pagos_configurados:
+        decir("Los pagos no están configurados: faltan STRIPE_SECRET_KEY o STRIPE_WEBHOOK_SECRET.")
+        return OK
+    with Session(engine) as db:
+        return _decir_estado(comprobacion_stripe.mirar(db, ajustes, pasarela_de(ajustes)), decir)
+
+
+def _decir_estado(e: estado_area.Estado, decir: Callable[[str], None]) -> int:
+    for linea in e.lineas:
+        decir(linea)
+    if not e.atencion:
+        decir("Nada necesita atención.")
+        return OK
+    decir("Necesita atención:")
+    for linea in e.atencion:
+        decir(f"- {linea}")
+    return ERROR
+
+
+def _lo_que_se_sustituye(engine: Engine, base: str) -> situacion.Situacion:
+    with engine.connect() as copia:
+        ultima = copia.scalar(select(func.max(Auditoria.id))) or 0
+    otra = crear_engine(engine.url.set(database=base).render_as_string(hide_password=False))
+    try:
+        with otra.connect() as conexion:
+            return situacion.leer(conexion, ultima)
+    finally:
+        otra.dispose()
+
+
+def _tras_restaurar(
+    engine: Engine,
+    sustituida: str | None,
+    decir: Callable[[str], None],
+    ahora: datetime | None = None,
+) -> int:
+    """Feature 025 (FR-040, R14): deja la copia lista para usarla y dice cuánto ha cambiado."""
+    ajustes = get_settings()
+    antes = situacion.Situacion()
+    if sustituida:
+        try:
+            antes = _lo_que_se_sustituye(engine, sustituida)
+        except SQLAlchemyError as error:
+            decir(
+                f"No se ha podido leer la base que se sustituye ({type(error).__name__}): no se "
+                "sabría quién se dio de baja ni a quién se le cortó el acceso después de la copia."
+            )
+            decir("Si está dañada, repite la orden con --sin-repetir-bajas y repásalo a mano.")
+            return ERROR
+    try:
+        pasarela = pasarela_de(ajustes)
+    except PasarelaNoDisponible:
+        pasarela = None
+    fabrica = sessionmaker(bind=engine, expire_on_commit=False)
+    try:
+        r = restauracion.preparar(fabrica, ajustes, pasarela, antes, ahora or datetime.now(UTC))
+    except OperationalError:
+        decir("La base de datos no está disponible.")
+        return ERROR
+    decir(
+        f"Correos cancelados: {r.correos}. Envíos detenidos: {r.detenidos}. "
+        f"Envíos devueltos a borrador: {r.devueltos}."
+    )
+    decir(
+        f"Bajas repetidas: {r.bajas}. Permisos retirados otra vez: {r.permisos}. "
+        f"Accesos cortados otra vez: {r.accesos}. Contraseñas al día: {r.claves}. "
+        f"Sesiones cerradas: {r.sesiones}."
+    )
+    if r.errores_stripe:
+        decir(
+            f"ATENCIÓN: Stripe ha fallado en {r.errores_stripe} de las consultas. Ejecuta "
+            "conciliar-pagos cuando responda: puede repetirse algún correo de confirmación."
+        )
+    if r.errores_avisos:
+        decir(f"ATENCIÓN: {r.errores_avisos} avisos sin revisar: alguno podría repetirse.")
+    if r.sin_repetir:
+        cuales = ", ".join(f"{n} ({error})" for n, error in r.sin_repetir.items())
+        decir(f"No se ha podido repetir la baja o el acceso cortado de las cuentas {cuales}.")
+        decir("La copia no se puede usar así: volverían los datos o el acceso de quien ya no está.")
+        return ERROR
+    pendientes = [h for h in antes.hechas if h[0] not in REPETIDAS]
+    if pendientes:
+        decir("La administración hizo esto después de la copia y ya no consta. Repásalo:")
+        for accion in dict.fromkeys(a for a, _ in pendientes):
+            numeros = dict.fromkeys(n for a, n in pendientes if a == accion)
+            decir(f"  {accion}: {', '.join(numeros)}")
+    return OK
 
 
 def _procesar_correos(
@@ -426,10 +637,12 @@ def main(
     salida: TextIO | None = None,
     almacenamiento: Almacenamiento | None = None,
     transporte: Transporte | None = None,
+    errores: TextIO | None = None,
 ) -> int:
     args = _parser().parse_args(argv)
     entrada = entrada or sys.stdin
     salida = salida or sys.stdout
+    errores = errores or sys.stderr
 
     def decir(texto: str) -> None:
         print(texto, file=salida)
@@ -446,6 +659,16 @@ def main(
             return _conciliar_pagos(engine, args.horas, decir)
         if args.orden == "procesar-avisos":
             return _procesar_avisos(engine, decir)
+        if args.orden == "limpiar-datos":
+            return _limpiar_datos(engine, args.simular, decir, almacenamiento)
+        if args.orden == "exportar-datos":
+            return _exportar_datos(engine, args.cuenta, args.correo, salida, errores)
+        if args.orden == "tras-restaurar":
+            return _tras_restaurar(engine, args.sustituida, decir)
+        if args.orden == "estado-area":
+            return _estado_area(engine, decir)
+        if args.orden == "comprobar-stripe":
+            return _comprobar_stripe(engine, decir)
         with Session(engine) as db:
             if args.orden == "crear-admin":
                 password = _leer_password(args.password_stdin, entrada)

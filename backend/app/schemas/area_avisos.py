@@ -9,6 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.correo.plantillas import Bloque, Enlace, Parrafo
 from app.models import AjustesArea
+from app.models.avisos import ESTADOS_MODULO
 from app.schemas.area_pagos import persona
 from app.services import horario
 from app.services.avisos import ESTADOS_TEXTO, MOTIVOS_TEXTO, TIPOS_TEXTO
@@ -46,6 +47,14 @@ class AjustesEntrada(BaseModel):
     horas_alerta: int | None = None
     pasaporte_acceso: str | None = Field(default=None, max_length=20)
     informacion_a_socios: bool | None = None
+    # Feature 025 (FR-018): el estado de cada módulo.
+    registro_estado: str | None = Field(default=None, max_length=20)
+    cuota_estado: str | None = Field(default=None, max_length=20)
+    ventajas_estado: str | None = Field(default=None, max_length=20)
+    entrenamientos_estado: str | None = Field(default=None, max_length=20)
+    articulos_estado: str | None = Field(default=None, max_length=20)
+    asociacion_estado: str | None = Field(default=None, max_length=20)
+    pasaporte_en_pausa: bool | None = None
     version: int = Field(ge=1)
 
     def cambios(self) -> dict[str, Any]:
@@ -98,6 +107,9 @@ def ajustes_panel(a: AjustesArea) -> dict[str, Any]:
         "pasaporte_acceso": a.pasaporte_acceso,
         # Feature 024 (FR-010): nace desactivada.
         "informacion_a_socios": a.informacion_a_socios,
+        # Feature 025 (FR-018): el estado de cada módulo.
+        **{campo: getattr(a, campo) for campo in ESTADOS_MODULO},
+        "pasaporte_en_pausa": a.pasaporte_en_pausa,
         "horario": {
             "desde": f"{horario.DESDE.hour}:{horario.DESDE.minute:02d}",
             "hasta": f"{horario.HASTA.hour}:{horario.HASTA.minute:02d}",

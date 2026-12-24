@@ -42,20 +42,21 @@ AVISOS="STRIPE_WEBHOOK_SECRET=whsec_x"
 
 entorno AREA_ACTIVA=si "$STRIPE" "$AVISOS"
 tareas instalar >/dev/null
-comprobar "sin tabla previa: la crea con las dos" "1 1 2" "$(cuantas procesar-avisos) $(cuantas conciliar-pagos) $(wc -l <"$TABLA" | tr -d ' ')"
+comprobar "sin tabla previa: la crea con las tres" "1 1 1 3" "$(cuantas procesar-avisos) $(cuantas conciliar-pagos) $(cuantas limpiar-datos) $(wc -l <"$TABLA" | tr -d ' ')"
 
 printf '%s\n%s\n' "$AJENA" "$OTRA" >"$TABLA"
 tareas instalar >/dev/null
 primera="$(cat "$TABLA")"
 tareas instalar >/dev/null
 comprobar "repetir deja la tabla idéntica" "$primera" "$(cat "$TABLA")"
-comprobar "una de cada" "1 1" "$(cuantas procesar-avisos) $(cuantas conciliar-pagos)"
+comprobar "una de cada" "1 1 1" "$(cuantas procesar-avisos) $(cuantas conciliar-pagos) $(cuantas limpiar-datos)"
 comprobar "las ajenas siguen, iguales y en su orden" "$AJENA
 $OTRA" "$(head -2 "$TABLA")"
 comprobar "los avisos, cada hora" 1 "$(grep -c '^5 \* \* \* \* .*procesar-avisos.*# trail-penasagra-avisos$' "$TABLA")"
 comprobar "la conciliación, cada día" 1 "$(grep -c '^35 5 \* \* \* .*conciliar-pagos.*# trail-penasagra-conciliacion$' "$TABLA")"
+comprobar "la limpieza, cada día y antes de la conciliación" 1 "$(grep -c '^20 5 \* \* \* .*limpiar-datos.*# trail-penasagra-limpieza$' "$TABLA")"
 comprobar "ninguna credencial en la tabla" 0 "$(cuantas rk_test_x)"
-comprobar "«ver» muestra solo las suyas" 2 "$(tareas ver | wc -l | tr -d ' ')"
+comprobar "«ver» muestra solo las suyas" 3 "$(tareas ver | wc -l | tr -d ' ')"
 
 # La orden de la tabla la interpreta /bin/sh, y la carpeta tiene un espacio.
 # shellcheck disable=SC2016  # las variables las resuelve la orden, no este script
@@ -66,7 +67,15 @@ comprobar "la línea es una orden válida" 1 "$(grep -c 'exec -T api python -m a
 
 entorno AREA_ACTIVA=si "$STRIPE"
 tareas instalar >/dev/null
-comprobar "sin Stripe completo, solo los avisos" "1 0" "$(cuantas procesar-avisos) $(cuantas conciliar-pagos)"
+comprobar "sin Stripe completo, los avisos y la limpieza" "1 0 1" "$(cuantas procesar-avisos) $(cuantas conciliar-pagos) $(cuantas limpiar-datos)"
+
+# Una instalación anterior a la 025 tiene solo dos: al actualizar gana la limpieza sin repetir nada.
+entorno AREA_ACTIVA=si "$STRIPE" "$AVISOS"
+tareas instalar >/dev/null
+actual="$(cat "$TABLA")"
+grep -v limpiar-datos <<<"$actual" >"$TABLA"
+tareas instalar >/dev/null
+comprobar "al actualizar desde las dos de antes, quedan las tres" "$actual" "$(cat "$TABLA")"
 
 for apagado in "AREA_ACTIVA=no" "OTRA=1" "AREA_ACTIVA=si TAREAS_PROGRAMADAS=no"; do
   entorno AREA_ACTIVA=si "$STRIPE" "$AVISOS"; tareas instalar >/dev/null

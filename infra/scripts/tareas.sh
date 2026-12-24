@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tareas programadas del Área Peñasagra en el crontab del servidor (feature 017, research R12):
 #   - cada hora, los avisos de la cuota (procesar-avisos);
+#   - cada día a las 05:20, la limpieza de datos que han cumplido su plazo (limpiar-datos, 025);
 #   - cada día a las 05:35, la conciliación con Stripe (conciliar-pagos), si Stripe está configurado.
 # Lo llama deploy.sh y se puede repetir: sustituye sus líneas y conserva las demás. Con
 # AREA_ACTIVA=no o TAREAS_PROGRAMADAS=no en el .env, las retira.
@@ -10,6 +11,7 @@ RAIZ="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$RAIZ"
 MARCA_AVISOS="# trail-penasagra-avisos"
 MARCA_CONCILIACION="# trail-penasagra-conciliacion"
+MARCA_LIMPIEZA="# trail-penasagra-limpieza"
 
 leer_env() {
   local valor
@@ -31,7 +33,7 @@ tabla() {
     esac
   fi
 }
-ajenas() { { grep -vF -e "$MARCA_AVISOS" -e "$MARCA_CONCILIACION" <<<"$1" || true; } | sed '/./,$!d'; }
+ajenas() { { grep -vF -e "$MARCA_AVISOS" -e "$MARCA_CONCILIACION" -e "$MARCA_LIMPIEZA" <<<"$1" || true; } | sed '/./,$!d'; }
 
 linea() { # linea <cuándo> <orden> <marca>
   local ruta="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
@@ -63,12 +65,13 @@ case "${1:-}" in
       echo "Tareas programadas desactivadas (TAREAS_PROGRAMADAS=no)."
     else
       mkdir -p "$COPIAS_DIR"
-      propias="$(linea "5 * * * *" procesar-avisos "$MARCA_AVISOS")"
-      hechas="avisos cada hora"
+      propias="$(linea "5 * * * *" procesar-avisos "$MARCA_AVISOS")
+$(linea "20 5 * * *" limpiar-datos "$MARCA_LIMPIEZA")"
+      hechas="avisos cada hora, limpieza de datos a las 05:20"
       if [ -n "$(leer_env STRIPE_SECRET_KEY)" ] && [ -n "$(leer_env STRIPE_WEBHOOK_SECRET)" ]; then
         propias="$propias
 $(linea "35 5 * * *" conciliar-pagos "$MARCA_CONCILIACION")"
-        hechas="$hechas y conciliación con Stripe a las 05:35"
+        hechas="$hechas, conciliación con Stripe a las 05:35"
       fi
       escribir "$propias"
       echo "Programado: ${hechas}. Registro: ${COPIAS_DIR}/tareas.log"
@@ -80,7 +83,7 @@ $(linea "35 5 * * *" conciliar-pagos "$MARCA_CONCILIACION")"
     ;;
   ver)
     actual="$(tabla)"
-    grep -F -e "$MARCA_AVISOS" -e "$MARCA_CONCILIACION" <<<"$actual" || echo "Sin tareas programadas."
+    grep -F -e "$MARCA_AVISOS" -e "$MARCA_CONCILIACION" -e "$MARCA_LIMPIEZA" <<<"$actual" || echo "Sin tareas programadas."
     ;;
   *)
     echo "Uso: $0 instalar|retirar|ver" >&2

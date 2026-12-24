@@ -1,0 +1,101 @@
+openapi: 3.1.0
+info:
+  title: Área Peñasagra · cierre (feature 025)
+  version: 1.0.0
+  description: >
+    Solo lo que cambia. Con `AREA_ACTIVA` distinta de «si», todo responde 404. Errores: `{"error": "…"}` en español.
+    Un módulo cerrado o en pausa responde 403 con su texto; no 409, que en las pantallas significa «recarga». La excepción es la
+    contratación de la cuota cerrada, que responde como la pasarela apagada desde la 015: 409 con «El alta en línea está
+    temporalmente indisponible…».
+components:
+  schemas:
+    EstadoModulo: { type: string, enum: [abierto, pausa, cerrado] }
+    Modulos:
+      type: object
+      additionalProperties: false
+      required: [registro, cuota, ventajas, pasaporte, entrenamientos, articulos, asociacion]
+      properties:
+        registro: { $ref: '#/components/schemas/EstadoModulo' }
+        cuota: { $ref: '#/components/schemas/EstadoModulo' }
+        ventajas: { $ref: '#/components/schemas/EstadoModulo' }
+        pasaporte: { $ref: '#/components/schemas/EstadoModulo' }
+        entrenamientos: { $ref: '#/components/schemas/EstadoModulo' }
+        articulos: { $ref: '#/components/schemas/EstadoModulo' }
+        asociacion: { $ref: '#/components/schemas/EstadoModulo' }
+    Error:
+      type: object
+      properties: { error: { type: string } }
+paths:
+  /api/area/sesion:
+    get:
+      summary: Como hasta ahora, con `modulos` en lugar de `pasaporte`. Pública.
+      responses:
+        '200':
+          description: Estado de la sesión
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [autenticada, condiciones_pendientes, modulos]
+                properties:
+                  autenticada: { type: boolean }
+                  condiciones_pendientes: { type: boolean }
+                  cuenta: { type: object }
+                  modulos: { $ref: '#/components/schemas/Modulos' }
+  /api/area/yo:
+    get:
+      summary: Como hasta ahora, con `tiene_pedidos`, para ofrecer «Mis pedidos» con el catálogo cerrado (FR-024)
+      responses:
+        '200':
+          description: La cuenta
+          content:
+            application/json:
+              schema: { type: object, required: [tiene_pedidos], properties: { tiene_pedidos: { type: boolean } } }
+  /api/admin/area/resumen:
+    get:
+      summary: Como hasta ahora; el bloque `pasaporte` añade `en_pausa`
+      responses: { '200': { description: Resumen } }
+  /api/area/yo/datos:
+    get:
+      summary: Descarga todo lo que se guarda de quien la pide (FR-028)
+      description: Con sesión, también sin confirmar el correo. Máximo 5 por hora. Queda en la auditoría.
+      responses:
+        '200':
+          description: Archivo `mis-datos-penasagra.json`
+          headers:
+            Content-Disposition: { schema: { type: string } }
+            Cache-Control: { schema: { type: string, const: 'private, no-store' } }
+          content: { application/json: { schema: { type: object } } }
+        '401': { description: Sin sesión }
+        '429': { description: Demasiadas descargas, con Retry-After }
+  /api/admin/area/ajustes:
+    get:
+      summary: Como hasta ahora, con el estado de los módulos
+      responses: { '200': { description: Ajustes } }
+    patch:
+      summary: Admite además el estado de cada módulo
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version]
+              properties:
+                version: { type: integer, minimum: 1 }
+                registro_estado: { type: string, enum: [abierto, cerrado] }
+                cuota_estado: { type: string, enum: [abierto, cerrado] }
+                ventajas_estado: { type: string, enum: [abierto, cerrado] }
+                entrenamientos_estado: { $ref: '#/components/schemas/EstadoModulo' }
+                articulos_estado: { $ref: '#/components/schemas/EstadoModulo' }
+                asociacion_estado: { type: string, enum: [abierto, cerrado] }
+                pasaporte_en_pausa: { type: boolean }
+      responses:
+        '200': { description: Guardado }
+        '400': { description: Un valor que ese módulo no admite, con el nombre del campo }
+        '409': { description: Otra persona ha cambiado los ajustes }
+  /api/ready:
+    get:
+      summary: Una base con una revisión que este código no conoce es más nueva y responde «disponible» (R15)
+      responses:
+        '200': { description: 'disponible' }
+        '503': { description: 'migraciones_pendientes o base_de_datos_inaccesible' }

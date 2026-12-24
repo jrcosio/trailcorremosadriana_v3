@@ -14,7 +14,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ANCHOS, fallo, navegador, ok } from './comun.mjs';
+import { ANCHOS, abrirModulos, fallo, navegador, ok } from './comun.mjs';
 
 const base = process.argv[2] ?? 'http://localhost:8080';
 const origen = new URL(base).origin;
@@ -113,6 +113,7 @@ function cola(momento, opciones = {}) {
 
 // ── Estado previo y limpieza ─────────────────────────────────────────────────────────────────
 
+abrirModulos('asociacion'); // 025: al instalar nace cerrado
 const TABLAS = ['cuentas', 'socios', 'anualidades', 'carnets', 'envios', 'publicaciones', 'archivos_privados', 'auditoria', 'correos', 'avisos', 'sesiones', 'sesiones_cuenta', 'tokens_cuenta', 'limites_login'];
 const RECUENTO = `SELECT concat_ws(' ', ${TABLAS.map((t) => `(SELECT count(*) FROM ${t})`).join(', ')}, (SELECT valor FROM contadores WHERE nombre = 'socios'), (SELECT row_to_json(a) FROM ajustes_area a))`;
 const enMailpit = async () => (await (await fetch(`${MAILPIT}/api/v1/messages?limit=1`)).json()).total;

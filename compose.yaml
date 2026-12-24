@@ -106,6 +106,9 @@ services:
       context: ./backend
       target: runtime
     command: ["python", "-m", "app.cli", "procesar-correos", "--continuo"]
+    # Sin él, la orden de parar que llega mientras arranca se pierde (Python sería el proceso 1 y aún no
+    # la atiende), y Docker esperaría el minuto entero (025).
+    init: true
     # Al parar, un envío termina el correo que está entregando y suelta los demás. Un servidor
     # de correo puede tardar 20 s en contestar y Docker cortaría a los 10: ese correo se repetiría (024).
     stop_grace_period: 1m

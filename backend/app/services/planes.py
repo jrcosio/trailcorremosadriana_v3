@@ -190,6 +190,25 @@ def _problema(campo: str, precio: PrecioPasarela, importe: int, modo_real: bool)
     return None
 
 
+def problema_del_precio(
+    campo: str, precio_id: str, importe: int, ajustes: Settings, pasarela: Pasarela
+) -> str | None:
+    """Consulta el precio en Stripe y dice por qué no vale para el plan, o `None` si cuadra.
+
+    `StripeNoResponde` si no contesta. No cambia nada.
+    """
+    try:
+        precio = pasarela.obtener_precio(precio_id)
+    except PrecioInexistente:
+        nombre = "precio recurrente" if campo == "stripe_price_recurrente" else "precio"
+        return f"No existe ese {nombre} en Stripe."
+    except OperacionRechazada:
+        return PRECIO_RECHAZADO
+    except ErrorPasarela:
+        raise StripeNoResponde(PRECIO_SIN_RESPUESTA) from None
+    return _problema(campo, precio, importe, ajustes.stripe_modo_real)
+
+
 def comprobar_precio(
     db: Session,
     plan_id: int,
@@ -228,16 +247,7 @@ def comprobar_precio(
         raise Conflicto(PRECIO_SIN_CLAVE)
     db.commit()
     for campo, precio_id in por_comprobar.items():
-        try:
-            precio = pasarela.obtener_precio(precio_id)
-        except PrecioInexistente:
-            nombre = "precio recurrente" if campo == "stripe_price_recurrente" else "precio"
-            raise Conflicto(f"No existe ese {nombre} en Stripe.") from None
-        except OperacionRechazada:
-            raise Conflicto(PRECIO_RECHAZADO) from None
-        except ErrorPasarela:
-            raise StripeNoResponde(PRECIO_SIN_RESPUESTA) from None
-        problema = _problema(campo, precio, importe, ajustes.stripe_modo_real)
+        problema = problema_del_precio(campo, precio_id, importe, ajustes, pasarela)
         if problema:
             raise Conflicto(problema)
 

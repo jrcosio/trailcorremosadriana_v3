@@ -8,8 +8,9 @@ import re
 import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
-from sqlalchemy import delete, func, null, select
+from sqlalchemy import delete, func, null, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -27,6 +28,7 @@ from app.models import Cuenta, TokenCuenta
 from app.services import auditoria, correo, sesiones_cuenta
 from app.services.errores import Conflicto, NoEncontrado
 from app.services.fechas import a_iso
+from app.services.inventario import RASTRO
 
 PASSWORD_MIN = 10
 PASSWORD_MAX = 128
@@ -42,9 +44,13 @@ VIGENCIA_TOKEN = {
     # Feature 014 (P22, research R12): la persona invitada puede no mirar el correo a diario.
     "invitacion": timedelta(days=7),
 }
-CONSERVAR_TOKENS = timedelta(days=7)
 
-_PATRON_CORREO = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+# Sin los signos que en una cabecera son un comentario, un nombre o varias direcciones: con ellos,
+# «ana@example.test(1)» sería otra cuenta con el mismo buzón (025, revisión de seguridad).
+_ETIQUETA = r"[^\W_](?:[^\W_]|-)*"
+_PATRON_CORREO = re.compile(rf"[\w.!#$%&'*+/=?^`{{|}}~-]+@{_ETIQUETA}(?:\.{_ETIQUETA})+")
+# Los que no se ven, los que cambian el sentido del texto y los saltos de línea.
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]")
 _PATRON_TELEFONO = re.compile(r"^[0-9+()\-\s.]{6,25}$")
 TALLAS = ("XS", "S", "M", "L", "XL", "XXL")
 TELEFONO_MIN_CIFRAS = 6
@@ -136,14 +142,14 @@ def normalizar_correo(valor: str) -> str:
 
 def validar_correo(valor: str, etiqueta: str = "correo") -> str:
     correo_n = normalizar_correo(valor)
-    if not 3 <= len(correo_n) <= CORREO_MAX or not _PATRON_CORREO.match(correo_n):
+    if not 3 <= len(correo_n) <= CORREO_MAX or not _PATRON_CORREO.fullmatch(correo_n):
         raise DatoInvalido(revisa(etiqueta))
     return correo_n
 
 
 def validar_texto(valor: str, maximo: int, etiqueta: str) -> str:
     texto = valor.strip()
-    if not 1 <= len(texto) <= maximo:
+    if not 1 <= len(texto) <= maximo or _CONTROL.search(texto):
         raise DatoInvalido(revisa(etiqueta))
     return texto
 
@@ -179,7 +185,7 @@ def emitir_token(
             TokenCuenta.usado_en.is_(None),
         )
     )
-    db.execute(delete(TokenCuenta).where(TokenCuenta.expira_en < ahora - CONSERVAR_TOKENS))
+    limpiar_enlaces(db, ahora)
     token = nuevo_token()
     expira = ahora + VIGENCIA_TOKEN[proposito]
     db.add(
@@ -193,6 +199,17 @@ def emitir_token(
     )
     db.flush()
     return token, expira
+
+
+def limpiar_enlaces(db: Session, ahora: datetime) -> int:
+    """Borra los enlaces caducados o usados hace más de 30 días (P47). Devuelve cuántos."""
+    limite = ahora - RASTRO
+    borrados = db.execute(
+        delete(TokenCuenta).where(
+            or_(TokenCuenta.expira_en < limite, TokenCuenta.usado_en < limite)
+        )
+    )
+    return borrados.rowcount
 
 
 def usar_token(db: Session, token: str, propositos: tuple[str, ...]) -> tuple[TokenCuenta, Cuenta]:
@@ -221,6 +238,29 @@ def usar_token(db: Session, token: str, propositos: tuple[str, ...]) -> tuple[To
     return fila, cuenta
 
 
+def anular_enlaces(db: Session, cuenta_id: int) -> None:
+    """Todos los enlaces sin usar de la cuenta dejan de valer (025, revisión de seguridad).
+
+    Al recuperar o cambiar la contraseña, al cambiar el correo y al suspender. Cerrar las sesiones
+    no basta: el enlace que cambia el correo no pide sesión, y quien lo hubiera pedido antes con la
+    contraseña anterior podría quedarse después con la cuenta.
+    """
+    db.execute(
+        delete(TokenCuenta).where(
+            TokenCuenta.cuenta_id == cuenta_id, TokenCuenta.usado_en.is_(None)
+        )
+    )
+
+
+def _nombre_en_correo(cuenta: Cuenta) -> str:
+    """El nombre, solo si la dirección es de quien lo escribió.
+
+    Sin confirmar, cualquiera ha podido registrarla con otro texto en el nombre, y la asociación se
+    lo enviaría a esa persona. Sin nombre, el correo saluda con «Hola:».
+    """
+    return cuenta.nombre if cuenta.verificada else ""
+
+
 def encolar_verificacion(db: Session, s: Settings, cuenta: Cuenta) -> None:
     token, expira = emitir_token(db, cuenta, "verificar_correo")
     correo.encolar(
@@ -228,7 +268,7 @@ def encolar_verificacion(db: Session, s: Settings, cuenta: Cuenta) -> None:
         cuenta.correo,
         "verificar_correo",
         {
-            "nombre": cuenta.nombre,
+            "nombre": _nombre_en_correo(cuenta),
             "enlace": enlace(s, "verificacion", token),
             "caduca": a_iso(expira),
             "area": enlace(s, ""),
@@ -243,7 +283,7 @@ def _encolar_ya_tienes_cuenta(db: Session, s: Settings, cuenta: Cuenta) -> None:
         cuenta.correo,
         "ya_tienes_cuenta",
         {
-            "nombre": cuenta.nombre,
+            "nombre": _nombre_en_correo(cuenta),
             "acceso": enlace(s, "acceso"),
             "recuperar": enlace(s, "recuperar"),
             "area": enlace(s, ""),
@@ -376,7 +416,24 @@ def autenticar(db: Session, correo_recibido: str, password: str) -> Cuenta | Non
     if cuenta is None or cuenta.estado == "baja" or cuenta.invitacion_pendiente:
         verificar_password(HASH_FICTICIO, password)
         return None
-    if not verificar_password(cuenta.hash_password, password):
+    comprobada = cuenta.hash_password
+    if not verificar_password(comprobada, password):
+        return None
+    # Feature 025 (R11 y R12): mientras se comprobaba, la limpieza ha podido borrar la cuenta o la
+    # persona, darse de baja o cambiar la contraseña, que cierra todas las sesiones: la que se
+    # abriera ahora con la antigua se quedaría abierta. Bloqueada, ya no cambia hasta abrirla.
+    cuenta = db.scalar(
+        select(Cuenta)
+        .where(Cuenta.id == cuenta.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if cuenta is None or cuenta.estado == "baja":
+        return None
+    # Otro acceso a la vez ha podido recalcular la misma: solo entonces se comprueba otra vez.
+    if cuenta.hash_password != comprobada and not verificar_password(
+        cuenta.hash_password, password
+    ):
         return None
     if cuenta.estado == "suspendida":
         raise CuentaSuspendida(cuenta.id)
@@ -406,7 +463,7 @@ def solicitar_restablecimiento(db: Session, s: Settings, cuenta: Cuenta | None) 
         cuenta.correo,
         "restablecer",
         {
-            "nombre": cuenta.nombre,
+            "nombre": _nombre_en_correo(cuenta),
             "enlace": enlace(s, "recuperar", token),
             "caduca": a_iso(expira),
             "area": enlace(s, ""),
@@ -431,13 +488,7 @@ def restablecer_password(db: Session, s: Settings, token: str, password: str) ->
     if cuenta.correo_verificado_en is None:
         cuenta.correo_verificado_en = ahora
     sesiones_cuenta.revocar_todas(db, cuenta.id)
-    db.execute(
-        delete(TokenCuenta).where(
-            TokenCuenta.cuenta_id == cuenta.id,
-            TokenCuenta.proposito == "restablecer",
-            TokenCuenta.usado_en.is_(None),
-        )
-    )
+    anular_enlaces(db, cuenta.id)
     auditoria.registrar(
         db, "cuenta", cuenta.id, "cuenta.password_restablecida", "cuenta", cuenta.id
     )
@@ -670,6 +721,52 @@ def actualizar_perfil(db: Session, cuenta_id: int, datos: Perfil) -> Cuenta | No
     return cuenta
 
 
+def retirar_permisos(
+    db: Session, cuenta: Cuenta, *, comunicaciones: bool, listados: bool, causa: str
+) -> int:
+    """Quita los permisos que la persona ya había retirado (025, R14). Devuelve cuántos."""
+    quitar = []
+    if comunicaciones and cuenta.acepta_comunicaciones:
+        cuenta.acepta_comunicaciones, cuenta.acepta_comunicaciones_en = False, _ahora()
+        quitar.append("comunicaciones")
+    if listados and cuenta.visible_en_listados:
+        cuenta.visible_en_listados, cuenta.visible_en_listados_en = False, _ahora()
+        quitar.append("listados")
+    if quitar:
+        cuenta.version += 1
+    for consentimiento in quitar:
+        auditoria.registrar(
+            db,
+            "sistema",
+            None,
+            "cuenta.consentimiento",
+            "cuenta",
+            cuenta.id,
+            datos={"consentimiento": consentimiento, "valor": False, "origen": causa},
+        )
+    return len(quitar)
+
+
+def reponer_password(db: Session, cuenta: Cuenta, hash_actual: str, causa: str) -> int:
+    """La contraseña que valía hasta ahora (025, R14): la de la copia pudo cambiarse por robada.
+
+    Una invitación sin aceptar no tiene ninguna: la persona la elige al aceptarla otra vez.
+    """
+    if cuenta.hash_password == hash_actual or cuenta.invitacion_pendiente:
+        return 0
+    cuenta.hash_password, cuenta.password_cambiada_en = hash_actual, _ahora()
+    auditoria.registrar(
+        db,
+        "sistema",
+        None,
+        "cuenta.password_cambiada",
+        "cuenta",
+        cuenta.id,
+        datos={"causa": causa},
+    )
+    return 1
+
+
 # ── Cambio de correo y de contraseña (US6, R10 y R11) ────────────────────────────────────
 
 
@@ -717,7 +814,7 @@ def solicitar_cambio_correo(
         nuevo,
         "cambiar_correo",
         {
-            "nombre": cuenta.nombre,
+            "nombre": "",  # esta dirección todavía no es de nadie
             "enlace": enlace(s, "verificacion", token),
             "caduca": a_iso(expira),
             "area": enlace(s, ""),
@@ -739,13 +836,7 @@ def _confirmar_cambio_correo(db: Session, cuenta: Cuenta, nuevo: str) -> None:
             db.flush()
     except IntegrityError:
         raise CorreoOcupado() from None
-    db.execute(
-        delete(TokenCuenta).where(
-            TokenCuenta.cuenta_id == cuenta.id,
-            TokenCuenta.proposito == "verificar_correo",
-            TokenCuenta.usado_en.is_(None),
-        )
-    )
+    anular_enlaces(db, cuenta.id)
     # Sin direcciones en la auditoría: la ficha de la cuenta ya muestra el correo actual.
     auditoria.registrar(db, "cuenta", cuenta.id, "cuenta.correo_cambiado", "cuenta", cuenta.id)
 
@@ -760,6 +851,7 @@ def cambiar_password(
     cuenta.hash_password = hash_password(nueva)
     cuenta.password_cambiada_en = ahora
     sesiones_cuenta.revocar_todas(db, cuenta.id, excepto=sesion_id)
+    anular_enlaces(db, cuenta.id)
     auditoria.registrar(db, "cuenta", cuenta.id, "cuenta.password_cambiada", "cuenta", cuenta.id)
     correo.encolar(
         db,
@@ -818,8 +910,30 @@ def dar_de_baja(db: Session, cuenta: Cuenta, password: str, motivo: str | None =
     próximas y deja de constar como responsable de las que organizó.
 
     Feature 022 (FR-046): se anulan sus regalos sin entregar de campañas sin cerrar.
+
+    Feature 025 (FR-031): tampoco quedan los motivos que la administración escribió sobre ella ni
+    los nombres de sus archivos. De lo que escribe solo se conserva el motivo de la baja, que es
+    opcional: el formulario avisa de que se guarda sin su nombre.
     """
     motivo_n = comprobar_baja(cuenta, password, motivo)
+    _aplicar_baja(db, cuenta, ("cuenta", cuenta.id), motivo_n or None)
+
+
+def repetir_baja(db: Session, cuenta: Cuenta, causa: str) -> None:
+    """Quien ya se dio de baja vuelve a estarlo al restaurar una copia anterior (025, R14)."""
+    _aplicar_baja(db, cuenta, ("sistema", None), None, causa=causa)
+
+
+def _aplicar_baja(
+    db: Session,
+    cuenta: Cuenta,
+    actor: tuple[str, int | None],
+    motivo: str | None,
+    **datos: Any,
+) -> None:
+    # Importación local, como en `_revocar_carnet_por_baja`: `vinculos` usa `membresia`.
+    from app.services import huella, pedidos, quedadas, vinculos
+
     ahora = _ahora()
     anonimo = correo_de_baja(cuenta.id)
     cuenta.estado = "baja"
@@ -831,6 +945,7 @@ def dar_de_baja(db: Session, cuenta: Cuenta, password: str, motivo: str | None =
     cuenta.telefono = None
     cuenta.talla_camiseta = None
     cuenta.talla_sudadera = None
+    cuenta.motivo_suspension = None
     # Consentimientos retirados, con la fecha en que dejan de valer.
     cuenta.acepta_comunicaciones = False
     cuenta.acepta_comunicaciones_en = ahora
@@ -840,13 +955,9 @@ def dar_de_baja(db: Session, cuenta: Cuenta, password: str, motivo: str | None =
     sesiones_cuenta.revocar_todas(db, cuenta.id)
     db.execute(delete(TokenCuenta).where(TokenCuenta.cuenta_id == cuenta.id))
     correo.cancelar_de_cuenta(db, cuenta.id, anonimo)
-    auditoria.registrar(
-        db, "cuenta", cuenta.id, "cuenta.baja", "cuenta", cuenta.id, motivo=motivo_n or None
-    )
+    huella.vaciar(db, cuenta.id)
+    auditoria.registrar(db, *actor, "cuenta.baja", "cuenta", cuenta.id, motivo=motivo, datos=datos)
     _revocar_carnet_por_baja(db, cuenta.id, ahora)
-    # Importación local, como en `_revocar_carnet_por_baja`: `vinculos` usa `membresia`.
-    from app.services import pedidos, quedadas, vinculos
-
     vinculos.borrar_de_cuenta(db, cuenta.id)
     quedadas.por_baja(db, cuenta.id, ahora)
     pedidos.por_baja(db, cuenta.id, ahora)
@@ -961,22 +1072,37 @@ def suspender(db: Session, cuenta_id: int, admin_id: int, motivo: str, version: 
 
     Desactiva también su renovación automática (feature 016, FR-034).
     """
-    from app.services import renovacion  # importa este módulo
-
     cuenta, motivo = _accion_panel(db, cuenta_id, motivo, version)
     if cuenta.estado == "suspendida":
         raise Conflicto(YA_SUSPENDIDA)
+    _aplicar_suspension(db, cuenta, ("administrador", admin_id), motivo)
+    return cuenta
+
+
+def repetir_suspension(db: Session, cuenta: Cuenta, motivo: str | None, causa: str) -> int:
+    """Quien ya estaba suspendido vuelve a estarlo al restaurar una copia anterior (025, R14)."""
+    if cuenta.estado == "suspendida":
+        return 0
+    _aplicar_suspension(db, cuenta, ("sistema", None), motivo, causa=causa)
+    return 1
+
+
+def _aplicar_suspension(
+    db: Session, cuenta: Cuenta, actor: tuple[str, int | None], motivo: str | None, **datos: Any
+) -> None:
+    from app.services import renovacion  # importa este módulo
+
     cuenta.estado = "suspendida"
     cuenta.suspendida_en = _ahora()
     cuenta.motivo_suspension = motivo
     cuenta.version += 1
     sesiones_cuenta.revocar_todas(db, cuenta.id)
+    anular_enlaces(db, cuenta.id)
     auditoria.registrar(
-        db, "administrador", admin_id, "cuenta.suspendida", "cuenta", cuenta.id, motivo=motivo
+        db, *actor, "cuenta.suspendida", "cuenta", cuenta.id, motivo=motivo, datos=datos
     )
     db.flush()
     renovacion.desactivar_por_sistema(db, cuenta.id, "cuenta_suspendida")
-    return cuenta
 
 
 def reactivar(db: Session, cuenta_id: int, admin_id: int, motivo: str, version: int) -> Cuenta:

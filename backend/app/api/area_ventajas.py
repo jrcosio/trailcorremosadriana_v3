@@ -5,13 +5,17 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from app.api.deps_area import SIN_MEMBRESIA, area_activa, requiere_socio
+from app.api.deps_area import SIN_MEMBRESIA, area_activa, modulo, requiere_socio
 from app.core.db import get_db
 from app.schemas.area_ventajas import directorio
 from app.services import membresia, ventajas
 from app.services.sesiones_cuenta import SesionCuentaValida
 
-router = APIRouter(prefix="/api/area", tags=["area-ventajas"], dependencies=[Depends(area_activa)])
+router = APIRouter(
+    prefix="/api/area",
+    tags=["area-ventajas"],
+    dependencies=[Depends(area_activa), Depends(modulo("ventajas"))],
+)
 
 
 @router.get("/yo/ventajas")

@@ -146,6 +146,10 @@ const ACCIONES: Record<string, string> = {
   'envio.reintentado': 'Envío reintentado',
   'envio.duplicado': 'Envío duplicado',
   'envio.probado': 'Prueba de un envío',
+  // Feature 025 (FR-029, FR-035).
+  'cuenta.datos_descargados': 'Datos personales descargados',
+  'cuenta.eliminada': 'Cuenta sin confirmar borrada',
+  'copia.restaurada': 'Copia de seguridad restaurada',
 };
 
 /** Nombre legible de una acción auditada; si no se conoce, su código. */

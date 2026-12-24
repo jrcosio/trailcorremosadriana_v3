@@ -9,6 +9,7 @@ import BotonTrack from '../componentes/BotonTrack';
 import { Datos } from '../componentes/Datos';
 import Dialogo from '../componentes/Dialogo';
 import Estado from '../componentes/Estado';
+import { useEnPausa } from '../componentes/Modulo';
 import { CabeceraArea, CuerpoArea, ErrorFormulario } from '../componentes/Pagina';
 import PerfilAltitud from '../componentes/PerfilAltitud';
 import { falloDeRespuesta, type FalloRespuesta } from '../componentes/SolicitudesVinculo';
@@ -17,6 +18,7 @@ import { textoDesnivel, textoKm } from '../lib/pasaporte';
 import { DIFICULTADES, fechaLarga, rutaQuedada, TEXTOS_QUEDADAS as TQ } from '../lib/quedadas';
 import { cambiarEstadoRuta, pedirRuta, RUTA_BIBLIOTECA, rutaEditarRuta, rutaFicha, rutaOrganizarCon, TEXTOS_RUTAS as T, textoMasQuedadas, type Ruta } from '../lib/rutas';
 import { TEXTOS } from '../lib/textos';
+import { esDeModulo } from '../lib/textosModulos';
 import { EstadoFallo } from './Pasaporte';
 import { SoloSocios } from './Rutas';
 
@@ -72,6 +74,7 @@ function ElTrack({ ruta: r, onSinSesion }: { ruta: Ruta; onSinSesion?: () => voi
 
 function ProximasQuedadas({ ruta: r }: { ruta: Ruta }) {
   const mas = textoMasQuedadas(r);
+  const enPausa = useEnPausa('entrenamientos');
   return (
     <section className="area-formulario area-quedada-ancha" aria-labelledby="titulo-quedadas">
       <h2 id="titulo-quedadas">{T.proximas}</h2>
@@ -92,7 +95,7 @@ function ProximasQuedadas({ ruta: r }: { ruta: Ruta }) {
         <p>{T.sinQuedadas}</p>
       )}
       {mas && <p>{mas}</p>}
-      {r.organizador && r.estado === 'publicada' && (
+      {r.organizador && r.estado === 'publicada' && !enPausa && (
         <a className="button secondary" href={rutaOrganizarCon(r.id)}>
           <CalendarPlus size={16} aria-hidden="true" /> {T.organizarCon}
         </a>
@@ -108,6 +111,7 @@ export function TuRuta({ ruta: r, onCambio, onActualizar, onSinSesion, confirman
   const [enviando, setEnviando] = useState(false);
   const [fallo, setFallo] = useState(falloInicial);
   const publicada = r.estado === 'publicada';
+  const enPausa = useEnPausa('entrenamientos');
 
   async function cambiar(accion: 'retirar' | 'publicar') {
     if (enviando) return;
@@ -119,10 +123,12 @@ export function TuRuta({ ruta: r, onCambio, onActualizar, onSinSesion, confirman
     if (respuesta.tipo === 'ok') return onCambio?.(respuesta.datos, accion === 'retirar' ? T.yaRetirada : T.yaPublicada);
     if (respuesta.tipo === 'sin_sesion') return onSinSesion?.();
     // Ya no es suya: con la designación revocada, o borrada la cuenta en otra pestaña.
-    if (respuesta.tipo === 'no_disponible' || respuesta.tipo === 'denegado') return onActualizar?.();
+    if (respuesta.tipo === 'no_disponible' || (respuesta.tipo === 'denegado' && !esDeModulo(respuesta.mensaje))) return onActualizar?.();
     setFallo(falloDeRespuesta(respuesta));
   }
 
+  // En pausa solo se puede retirar (025, FR-021).
+  if (enPausa && !publicada) return null;
   return (
     <section className="area-formulario area-quedada-ancha" aria-labelledby="titulo-tu-ruta" aria-busy={enviando || undefined}>
       <h2 id="titulo-tu-ruta">{T.tuRuta}</h2>
@@ -133,9 +139,11 @@ export function TuRuta({ ruta: r, onCambio, onActualizar, onSinSesion, confirman
             {TEXTOS.recargar}
           </button>
         )}
-        <a className="button secondary" href={rutaEditarRuta(r.id)}>
-          <Pencil size={16} aria-hidden="true" /> {T.editar}
-        </a>
+        {!enPausa && (
+          <a className="button secondary" href={rutaEditarRuta(r.id)}>
+            <Pencil size={16} aria-hidden="true" /> {T.editar}
+          </a>
+        )}
         {publicada ? (
           <button type="button" className="button secondary" onClick={() => setConfirmar(true)}>
             <Archive size={16} aria-hidden="true" /> {T.retirar}
@@ -171,7 +179,7 @@ export function CuerpoRuta({ resultado, id, aviso = '', onCambio, onReintentar, 
   }, [aviso]);
   if (resultado === null) return <Estado tipo="carga" titulo={T.cargandoFicha} />;
   if (resultado.tipo === 'no_disponible') return <RutaNoExiste />;
-  if (resultado.tipo === 'denegado') return <SoloSocios />;
+  if (resultado.tipo === 'denegado') return <SoloSocios motivo={resultado.mensaje} />;
   if (resultado.tipo !== 'ok') return <EstadoFallo resultado={resultado} destino={rutaFicha(id)} onReintentar={onReintentar} />;
   const r = resultado.datos;
   return (

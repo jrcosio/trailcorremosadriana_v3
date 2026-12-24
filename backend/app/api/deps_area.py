@@ -5,7 +5,7 @@ ninguna ruta del corredor y la del corredor no abre ninguna del panel (FR-013). 
 el orden es el mismo: Origin (403) → sesión (401) → CSRF (403).
 """
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import timedelta
 
@@ -16,7 +16,7 @@ from app.api.deps import SIN_SESION, ajustes, comprobar_csrf, comprobar_origen
 from app.core.config import Settings
 from app.core.db import get_db
 from app.core.seguridad import huella
-from app.services import designaciones, limites, membresia, sesiones_cuenta
+from app.services import designaciones, limites, membresia, modulos, sesiones_cuenta
 from app.services.sesiones_cuenta import SesionCuentaValida
 
 COOKIE_CUENTA = "penasagra_socio"
@@ -30,11 +30,6 @@ DEMASIADOS_INTENTOS = "Demasiados intentos. Espera unos minutos antes de volver 
 # Ventanas de los límites del área (research R23).
 VENTANA_CORTA = timedelta(minutes=15)
 VENTANA_HORA = timedelta(minutes=60)
-
-
-def ip_cliente(request: Request) -> str:
-    # Uvicorn (--proxy-headers) ya resuelve la IP real a partir de X-Forwarded-For de Caddy.
-    return request.client.host if request.client else "desconocido"
 
 
 def clave_limite(ambito: str, valor: str | int) -> str:
@@ -85,6 +80,36 @@ def requiere_cuenta(
     if sesion is None:
         raise HTTPException(status_code=401, detail=SIN_SESION)
     return sesion
+
+
+def exigir_modulo(db: Session, clave: str, *, escribir: bool = False) -> None:
+    """403 con el motivo si el módulo está cerrado o, para escribir, en pausa (feature 025, R2)."""
+    motivo = modulos.impedimento(db, clave, escribir=escribir)
+    if motivo is not None:
+        raise HTTPException(status_code=403, detail=motivo)
+
+
+def modulo(clave: str) -> Callable[..., None]:
+    """Dependencia de un *router* cuyas rutas son de un módulo (feature 025, FR-020 y FR-021).
+
+    Cerrado no se lee ni se escribe, y en pausa no se escribe, salvo lo que `modulos` declara que
+    vale siempre. Sin sesión no decide nada: responde la ruta, con su 401 de siempre.
+    """
+
+    def comprobar(
+        request: Request,
+        sesion: SesionCuentaValida | None = Depends(cuenta_actual),
+        db: Session = Depends(get_db),
+    ) -> None:
+        if sesion is None:
+            return
+        ruta = f"{request.method} {request.scope['route'].path}"
+        if ruta in modulos.SALIDAS or ruta in modulos.LECTURAS:
+            return
+        exigir_modulo(db, clave, escribir=request.method not in ("GET", "HEAD"))
+
+    comprobar.modulo = clave  # para reconocerla al recorrer las rutas (`tests/test_modulos.py`)
+    return comprobar
 
 
 def requiere_verificada(

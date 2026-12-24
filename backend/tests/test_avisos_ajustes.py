@@ -44,6 +44,14 @@ def test_los_ajustes_del_principio(admin):
         "pasaporte_acceso": "cerrado",
         # Feature 024 (FR-010, P43): nadie escribe a todos los socios hasta que se autorice.
         "informacion_a_socios": False,
+        # Feature 025: `base_migrada` abre los módulos; cómo nacen, en `test_modulos_migracion.py`.
+        "registro_estado": "abierto",
+        "cuota_estado": "abierto",
+        "ventajas_estado": "abierto",
+        "entrenamientos_estado": "abierto",
+        "articulos_estado": "abierto",
+        "asociacion_estado": "abierto",
+        "pasaporte_en_pausa": False,
         "version": 1,
     }
 

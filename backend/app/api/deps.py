@@ -3,6 +3,8 @@
 Orden en escrituras (FR-013): origen (403) → sesión (401) → CSRF (403).
 """
 
+import ipaddress
+
 from fastapi import Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
@@ -23,6 +25,26 @@ CSRF_INVALIDO = "Comprobación de seguridad no válida. Recarga la página."
 
 def ajustes(request: Request) -> Settings:
     return request.app.state.settings
+
+
+def ip_cliente(request: Request) -> str:
+    """De dónde viene, para los límites de intentos.
+
+    Uvicorn (`--proxy-headers`) ya resuelve la IP real a partir de X-Forwarded-For de Caddy. En IPv6
+    cada casa recibe una red entera: se cuenta la red (/64), porque con la dirección completa
+    bastaría con cambiar de una a otra (feature 025, revisión de seguridad).
+    """
+    if request.client is None:
+        return "desconocido"
+    try:
+        ip = ipaddress.ip_address(request.client.host)
+    except ValueError:
+        return request.client.host
+    if isinstance(ip, ipaddress.IPv4Address):
+        return str(ip)
+    if ip.ipv4_mapped is not None:
+        return str(ip.ipv4_mapped)
+    return str(ipaddress.ip_network((ip.packed[:8] + bytes(8), 64)))
 
 
 def comprobar_origen(request: Request) -> None:

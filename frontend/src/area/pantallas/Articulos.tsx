@@ -11,10 +11,20 @@ import type { Resultado } from '../lib/api';
 import { pedirCatalogo, RUTA_ARTICULOS, RUTA_PEDIDOS, rutaArticulo, TEXTOS_ARTICULOS as T, textoMiPedido, textoPlazo, textoPrecio, type ArticuloFila, type CampanaCatalogo, type Catalogo } from '../lib/articulos';
 import { RUTA_MEMBRESIA } from '../lib/renovacion';
 import { TEXTOS } from '../lib/textos';
+import { esDeModulo } from '../lib/textosModulos';
 import { EstadoFallo } from './Pasaporte';
 
 /** Sin cuota: por qué no se ven y dónde está lo que ya pidió (US2.5, US9). */
-export function ArticulosSoloSocios() {
+export function ArticulosSoloSocios({ motivo }: { motivo?: string }) {
+  // Se ha cerrado con la página abierta: no es por la cuota (025).
+  if (esDeModulo(motivo))
+    return (
+      <Estado tipo="vacio" titulo={TEXTOS.disponibleProximamente} mensaje={motivo}>
+        <a className="button" href={RUTA_PEDIDOS}>
+          {T.verMisPedidos}
+        </a>
+      </Estado>
+    );
   return (
     <Estado tipo="denegado" titulo={T.soloSocios} mensaje={T.soloSociosTexto}>
       <div className="area-enlaces area-centrado">
@@ -65,7 +75,7 @@ function Campana({ campana: c }: { campana: CampanaCatalogo }) {
 
 export function CuerpoCatalogo({ resultado, onReintentar }: { resultado: Resultado<Catalogo> | null; onReintentar?: () => void }) {
   if (resultado === null) return <Estado tipo="carga" titulo={T.cargando} />;
-  if (resultado.tipo === 'denegado') return <ArticulosSoloSocios />;
+  if (resultado.tipo === 'denegado') return <ArticulosSoloSocios motivo={resultado.mensaje} />;
   if (resultado.tipo !== 'ok') return <EstadoFallo resultado={resultado} destino={RUTA_ARTICULOS} onReintentar={onReintentar} />;
   const { campanas } = resultado.datos;
   return (

@@ -12,14 +12,14 @@ import Recuento, { usePrevision } from './Recuento';
 
 const ESPERA_FECHA = 300;
 
-type PropsBotones = { enviando: boolean; boton: string; haciendo: string; bloqueado?: boolean; onCerrar?: () => void; onConfirmar?: () => void };
+type PropsBotones = { enviando: boolean; boton: string; haciendo: string; volver?: string; bloqueado?: boolean; onCerrar?: () => void; onConfirmar?: () => void };
 
 /** Sin `onConfirmar`, envía el formulario que los contiene. */
-function Botones({ enviando, boton, haciendo, bloqueado = false, onCerrar, onConfirmar }: PropsBotones) {
+function Botones({ enviando, boton, haciendo, volver = 'Volver', bloqueado = false, onCerrar, onConfirmar }: PropsBotones) {
   return (
     <div className="area-dialogo-botones">
       <button type="button" className="button secondary" onClick={onCerrar} disabled={enviando}>
-        Volver
+        {volver}
       </button>
       <button type={onConfirmar ? 'button' : 'submit'} className="button" onClick={onConfirmar} disabled={enviando || bloqueado}>
         {enviando ? haciendo : boton}

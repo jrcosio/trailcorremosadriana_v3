@@ -4,13 +4,17 @@ Con el área apagada, todas las rutas responden 404 (dependencia `area_activa`, 
 """
 
 import logging
+import time
+from collections.abc import Callable
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.exc import TimeoutError as SinConexionLibre
+from sqlalchemy.orm import Session, sessionmaker
 
-from app.api.deps import SIN_SESION, ajustes, comprobar_csrf, requiere_origen
+from app.api.deps import SIN_SESION, ajustes, comprobar_csrf, ip_cliente, requiere_origen
 from app.api.deps_area import (
     COOKIE_CSRF_CUENTA,
     VENTANA_CORTA,
@@ -18,15 +22,17 @@ from app.api.deps_area import (
     area_activa,
     borrar_cookies,
     clave_limite,
+    contar_uso,
     cuenta_actual,
+    exigir_modulo,
     frenar_si_bloqueado,
-    ip_cliente,
     poner_cookie_csrf,
     poner_cookies,
     requiere_cuenta,
     requiere_escritura_cuenta,
     requiere_escritura_verificada,
 )
+from app.core.config import Settings
 from app.core.db import get_db
 from app.core.seguridad import huella, huellas_iguales
 from app.models import Cuenta
@@ -55,8 +61,11 @@ from app.services import (
     designaciones,
     limites,
     membresia,
+    mis_datos,
+    modulos,
     pagos,
     pasaporte,
+    pedidos,
     renovacion,
     sesiones_cuenta,
     vinculos,
@@ -70,6 +79,9 @@ router = APIRouter(prefix="/api/area", tags=["area"], dependencies=[Depends(area
 # Límites sin variable propia (R23).
 VERIFICAR_MAX = 30
 ENVIOS_IP_MAX = 20
+DESCARGAS_DATOS_MAX = 5  # por hora y cuenta (025, FR-029)
+# Segundos entre intentos de encolar un enlace ya prometido, si la base no responde.
+ESPERAS_ENLACE = (1, 5, 15)
 
 
 def _invalido(db: Session, error: cuentas.DatoInvalido) -> HTTPException:
@@ -79,17 +91,32 @@ def _invalido(db: Session, error: cuentas.DatoInvalido) -> HTTPException:
 
 @router.post("/cuentas", status_code=201, dependencies=[Depends(requiere_origen)])
 def crear_cuenta(datos: RegistroEntrada, request: Request, db: Session = Depends(get_db)) -> dict:
-    """US1 (R4): la misma respuesta exista o no el correo; el límite cuenta todos los intentos."""
+    """US1 (R4): la misma respuesta exista o no el correo; el límite cuenta todos los intentos.
+
+    También cuenta como un envío a esa dirección: sin ello, desde muchas conexiones se podría llenar
+    el buzón de otra persona (025, revisión de seguridad).
+    """
+    exigir_modulo(db, "registro")  # 025, FR-023
     s = ajustes(request)
     clave = clave_limite("registro", ip_cliente(request))
     frenar_si_bloqueado(db, clave, s.area_registro_max, VENTANA_HORA)
     limites.registrar_fallo(db, clave)
     db.commit()
     try:
-        cuentas.registrar(db, s, cuentas.Registro(**datos.model_dump()))
+        validados = cuentas.validar_registro(cuentas.Registro(**datos.model_dump()))
     except cuentas.DatoInvalido as error:
         raise _invalido(db, error) from None
+    _frenar_envios(db, request, validados.correo, por_ip=False)
     db.commit()
+    try:
+        cuentas.registrar(db, s, validados)
+        db.commit()
+    except IntegrityError:
+        # La limpieza ha borrado, entre leerla y escribirle, la cuenta sin confirmar que tenía este
+        # correo (025, R11): ahora está libre y es un alta como cualquier otra.
+        db.rollback()
+        cuentas.registrar(db, s, validados)
+        db.commit()
     return {"ok": True, "mensaje": cuentas.MENSAJE_REGISTRO}
 
 
@@ -102,10 +129,10 @@ def estado_sesion(
 ) -> dict:
     """Estado de la sesión de corredor; reemite la cookie CSRF si falta o no corresponde (R1)."""
     s = ajustes(request)
-    # Feature 019 (R18): el enlace de las clasificaciones y el destino «Pasaporte» lo necesitan.
+    # Feature 025 (R5): los destinos, cada pantalla y el enlace de las clasificaciones.
     comun = {
         "condiciones_pendientes": not s.condiciones_version,
-        "pasaporte": pasaporte.abierto(db),
+        "modulos": modulos.estados(db),
     }
     if sesion is None:
         return {"autenticada": False, **comun}
@@ -145,6 +172,7 @@ def verificar_correo(datos: TokenEntrada, request: Request, db: Session = Depend
 def reenviar_verificacion(
     datos: ReenvioEntrada,
     request: Request,
+    tareas: BackgroundTasks,
     sesion: SesionCuentaValida | None = Depends(cuenta_actual),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -155,29 +183,60 @@ def reenviar_verificacion(
     s = ajustes(request)
     if sesion is not None:
         comprobar_csrf(request, sesion)
-        cuenta = db.get(Cuenta, sesion.cuenta_id)
-        correo_n = cuenta.correo if cuenta else ""
+        propia = db.get(Cuenta, sesion.cuenta_id)
+        correo_n = propia.correo if propia else ""
     else:
         try:
             correo_n = cuentas.validar_correo(datos.correo or "")
         except cuentas.DatoInvalido as error:
             raise _invalido(db, error) from None
-        cuenta = None
     _frenar_envios(db, request, correo_n)
-    if cuenta is None:
-        cuenta = cuentas.buscar_por_correo(db, correo_n)
-    cuentas.reenviar_verificacion(db, s, cuenta)
     db.commit()
+    tareas.add_task(_enviar_enlace, _fabrica(request), s, correo_n, cuentas.reenviar_verificacion)
     return {"ok": True, "mensaje": cuentas.MENSAJE_REENVIO}
 
 
-def _frenar_envios(db: Session, request: Request, correo_n: str) -> None:
-    """Límites de envío (R23): por dirección y por IP; cada petición cuenta en los dos."""
+def _fabrica(request: Request) -> sessionmaker[Session]:
+    return sessionmaker(bind=request.app.state.engine, expire_on_commit=False)
+
+
+def _enviar_enlace(
+    fabrica: sessionmaker[Session],
+    s: Settings,
+    correo_n: str,
+    encolar: Callable[[Session, Settings, Cuenta | None], object],
+) -> None:
+    """Busca la cuenta y encola su enlace después de responder (025, revisión de seguridad).
+
+    Hacerlo antes tardaba más si la cuenta existe, y eso también lo dice. Si la limpieza acaba de
+    borrarla no se envía nada (025, research R11). Como ya se ha dicho que el correo va de camino,
+    un corte de la base se espera; si no vuelve, queda en el registro sin decir de quién era.
+    """
+    for espera in (*ESPERAS_ENLACE, None):
+        try:
+            with fabrica() as db:
+                encolar(db, s, cuentas.buscar_por_correo(db, correo_n))
+                db.commit()
+            return
+        except IntegrityError:
+            return
+        except (OperationalError, SinConexionLibre) as error:
+            if espera is None:
+                registro.error(
+                    "Un enlace pedido no se ha podido encolar (%s)", type(error).__name__
+                )
+                return
+        time.sleep(espera)
+
+
+def _frenar_envios(db: Session, request: Request, correo_n: str, *, por_ip: bool = True) -> None:
+    """Límites de envío (R23): por dirección y por IP; cada petición cuenta en los dos.
+
+    El registro ya tiene su propio límite por IP: solo cuenta en el de la dirección."""
     s = ajustes(request)
-    claves = (
-        (clave_limite("envios", correo_n), s.area_envios_max),
-        (clave_limite("envios-ip", ip_cliente(request)), ENVIOS_IP_MAX),
-    )
+    claves = [(clave_limite("envios", correo_n), s.area_envios_max)]
+    if por_ip:
+        claves.append((clave_limite("envios-ip", ip_cliente(request)), ENVIOS_IP_MAX))
     for clave, maximo in claves:
         frenar_si_bloqueado(db, clave, maximo, VENTANA_HORA)
     for clave, _ in claves:
@@ -186,7 +245,10 @@ def _frenar_envios(db: Session, request: Request, correo_n: str) -> None:
 
 @router.post("/password/solicitar", dependencies=[Depends(requiere_origen)])
 def solicitar_restablecimiento(
-    datos: CorreoEntrada, request: Request, db: Session = Depends(get_db)
+    datos: CorreoEntrada,
+    request: Request,
+    tareas: BackgroundTasks,
+    db: Session = Depends(get_db),
 ) -> dict:
     """US4 (R8): la misma respuesta exista o no la cuenta; solo una activa recibe el enlace."""
     try:
@@ -194,9 +256,14 @@ def solicitar_restablecimiento(
     except cuentas.DatoInvalido as error:
         raise _invalido(db, error) from None
     _frenar_envios(db, request, correo_n)
-    cuenta = cuentas.buscar_por_correo(db, correo_n)
-    cuentas.solicitar_restablecimiento(db, ajustes(request), cuenta)
     db.commit()
+    tareas.add_task(
+        _enviar_enlace,
+        _fabrica(request),
+        ajustes(request),
+        correo_n,
+        cuentas.solicitar_restablecimiento,
+    )
     return {"ok": True, "mensaje": cuentas.MENSAJE_RECUPERAR}
 
 
@@ -320,10 +387,32 @@ def yo(
     return _yo(db, cuenta)
 
 
+@router.get("/yo/datos", response_class=Response)
+def mis_datos_propios(
+    request: Request,
+    sesion: SesionCuentaValida = Depends(requiere_cuenta),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Feature 025 · US7 (FR-028, FR-029): lo que se guarda de quien lo pide, en un archivo."""
+    contar_uso(db, "datos", sesion.cuenta_id, DESCARGAS_DATOS_MAX)
+    datos = mis_datos.reunir(db, sesion.cuenta_id, ajustes(request), membresia.ahora_utc())
+    mis_datos.anotar(db, sesion.cuenta_id, "perfil")
+    db.commit()
+    return Response(
+        content=mis_datos.en_texto(datos),
+        media_type="application/json",
+        headers={
+            "Cache-Control": "private, no-store",
+            "Content-Disposition": f'attachment; filename="{mis_datos.NOMBRE_ARCHIVO}"',
+        },
+    )
+
+
 def _yo(db: Session, cuenta: Cuenta) -> dict:
     """`cuenta_yo` con la membresía calculada ahora (feature 014, US2), el pago abierto (015) y la
     renovación, si hay algo que mostrar (016). Feature 019 (R17): las solicitudes del Pasaporte que
-    esperan una respuesta que puede dar. Feature 020 (FR-003): si puede organizar quedadas."""
+    esperan una respuesta que puede dar. Feature 020 (FR-003): si puede organizar quedadas. Feature
+    025 (FR-024): si tiene algún pedido."""
     e = membresia.estado(db, cuenta.id)
     r = renovacion.estado_renovacion(db, cuenta, e)
     acceso = pasaporte.acceso(db, cuenta.id, membresia.ahora_utc(), e)
@@ -337,6 +426,7 @@ def _yo(db: Session, cuenta: Cuenta) -> dict:
             "por_responder": vinculos.por_responder(db, cuenta.id) if puede else 0,
         },
         designaciones.vigente(db, cuenta.id),
+        pedidos.tiene(db, cuenta.id),
     )
 
 

@@ -23,7 +23,7 @@ import { readFile } from 'node:fs/promises';
 import { delimiter, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { ANCHOS, fallo, limpiezaDeSubidas, navegador, ok } from './comun.mjs';
+import { ANCHOS, abrirModulos, fallo, limpiezaDeSubidas, navegador, ok } from './comun.mjs';
 
 const argumentos = process.argv.slice(2);
 const STRIPE = argumentos.includes('--stripe');
@@ -86,6 +86,7 @@ async function recrearApi(variables = {}) {
 
 // ── Estado previo y limpieza ─────────────────────────────────────────────────────────────────
 
+abrirModulos('articulos'); // 025: al instalar nace cerrado
 const TABLAS = ['cuentas', 'socios', 'anualidades', 'carnets', 'campanas', 'articulos', 'pedidos', 'pagos', 'incidencias_pago', 'eventos_stripe', 'archivos', 'auditoria', 'correos', 'avisos', 'sesiones', 'sesiones_cuenta', 'tokens_cuenta'];
 const RECUENTO = `SELECT concat_ws(' ', ${TABLAS.map((t) => `(SELECT count(*) FROM ${t})`).join(', ')}, (SELECT valor FROM contadores WHERE nombre = 'socios'))`;
 const DISCO = "import pathlib; r = pathlib.Path('/data/media'); print(*sorted(str(p.relative_to(r)) for p in r.rglob('*') if p.is_file()), sep='\\n')";

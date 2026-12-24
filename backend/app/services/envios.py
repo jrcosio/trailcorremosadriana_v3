@@ -470,14 +470,18 @@ def cancelar(
 # ── Mientras sale y después (US8 y US9) ──────────────────────────────────────────────────────
 
 
+def parar(e: Envio, ahora: datetime) -> None:
+    e.estado = "detenido"
+    e.terminado_en = ahora
+    e.version += 1
+
+
 def detener(
     db: Session, envio_id: int, version: int, admin_id: int, ahora: datetime | None = None
 ) -> None:
     """Desde aquí no empieza a salir ninguno más. El que se esté entregando, acaba (FR-027)."""
     e = _para_cambiar(db, envio_id, version, "enviando")
-    e.estado = "detenido"
-    e.terminado_en = ahora or ahora_utc()
-    e.version += 1
+    parar(e, ahora or ahora_utc())
     db.flush()
     omitidos = db.execute(
         update(Correo)

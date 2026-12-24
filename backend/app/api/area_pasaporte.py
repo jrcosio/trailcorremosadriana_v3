@@ -13,6 +13,7 @@ from app.api.deps import SIN_SESION
 from app.api.deps_area import (
     area_activa,
     contar_uso,
+    exigir_modulo,
     requiere_escritura_verificada,
     requiere_verificada,
 )
@@ -25,13 +26,13 @@ from app.schemas.area_pasaporte import (
     pasaporte_corredor,
 )
 from app.schemas.area_ventajas import ID_MAXIMO
-from app.services import diploma, membresia, pasaporte, vinculos
+from app.services import diploma, membresia, modulos, pasaporte, vinculos
 from app.services.membresia import DatoInvalido
 from app.services.sesiones_cuenta import SesionCuentaValida
 
 router = APIRouter(prefix="/api/area", tags=["area-pasaporte"], dependencies=[Depends(area_activa)])
 
-CERRADO = "El Pasaporte estará disponible próximamente."
+CERRADO = modulos.MODULOS["pasaporte"].cerrado
 SOLO_SOCIOS = "El Pasaporte es para los socios de la asociación."
 SOLICITAR_SOCIOS = "Para solicitar una vinculación necesitas una membresía activa."
 ENVIOS_MAX = 10
@@ -52,6 +53,7 @@ def puede_consultar(
 
 
 def _exigir_solicitar(db: Session, sesion: SesionCuentaValida) -> None:
+    exigir_modulo(db, "pasaporte", escribir=True)  # en pausa no se solicita ni se responde (025)
     acceso = _acceso(db, sesion)
     if not acceso.solicitar:
         raise HTTPException(status_code=403, detail=SOLICITAR_SOCIOS if acceso.abierto else CERRADO)

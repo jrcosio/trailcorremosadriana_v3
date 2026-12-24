@@ -2,14 +2,19 @@
  * Crear una cuenta gratuita (feature 013, US1, FR-001–FR-006). Valida con las mismas reglas que
  * el servidor, muestra cada error junto a su campo y lleva el foco al primero. La respuesta es
  * siempre «Revisa tu correo», exista o no la cuenta: la pantalla no revela nada (FR-004).
+ *
+ * Feature 025 (FR-023): con las cuentas nuevas cerradas lo dice, sin pedir ningún dato.
  */
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { MailCheck } from 'lucide-react';
 import Campo, { Casilla } from '../componentes/Campo';
 import CampoPassword from '../componentes/CampoPassword';
+import Estado from '../componentes/Estado';
+import { useModulos } from '../componentes/Modulo';
 import { CabeceraArea, CuerpoArea, ErrorFormulario } from '../componentes/Pagina';
 import { enviar, MENSAJE_RED, textoEspera } from '../lib/api';
 import { TEXTOS } from '../lib/textos';
+import { TEXTOS_MODULOS } from '../lib/textosModulos';
 import { CAMPOS_REGISTRO, campoDelMensaje, primerCampoConError, validarRegistro, type CampoRegistro, type DatosRegistro } from '../lib/validacion';
 
 const ID = 'registro';
@@ -48,12 +53,24 @@ export function RegistroEnviado() {
   );
 }
 
+/** Con las cuentas nuevas cerradas; entrar sigue funcionando. */
+function RegistroCerrado() {
+  return (
+    <Estado tipo="vacio" titulo={TEXTOS_MODULOS.registroCerrado} mensaje={TEXTOS_MODULOS.registroCerradoTexto}>
+      <a className="button" href="/area-penasagra/acceso">
+        {TEXTOS.acceder}
+      </a>
+    </Estado>
+  );
+}
+
 export default function Registro({ condicionesPendientes }: { condicionesPendientes: boolean }) {
   const [datos, setDatos] = useState<DatosRegistro>({ nombre: '', apellidos: '', correo: '', password: '', acepta: false });
   const [errores, setErrores] = useState<Partial<Record<CampoRegistro, string>>>({});
   const [general, setGeneral] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [enviado, setEnviado] = useState(false);
+  const cerrado = useModulos().registro === 'cerrado';
 
   const texto = (campo: Exclude<CampoRegistro, 'acepta'>) => ({
     id: `${ID}-${campo}`,
@@ -94,10 +111,12 @@ export default function Registro({ condicionesPendientes }: { condicionesPendien
 
   return (
     <>
-      <CabeceraArea titulo={TEXTOS.crearCuenta} descripcion={TEXTOS.presentacionCuenta} miga={TEXTOS.crearCuenta} />
+      <CabeceraArea titulo={TEXTOS.crearCuenta} descripcion={cerrado ? undefined : TEXTOS.presentacionCuenta} miga={TEXTOS.crearCuenta} />
       <CuerpoArea estrecho>
         {enviado ? (
           <RegistroEnviado />
+        ) : cerrado ? (
+          <RegistroCerrado />
         ) : (
           <form className="area-formulario" onSubmit={alEnviar} noValidate aria-busy={enviando || undefined}>
             <h2>{TEXTOS.tusDatos}</h2>

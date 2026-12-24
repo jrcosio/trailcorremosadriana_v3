@@ -32,7 +32,7 @@ export const SECCIONES_AREA: readonly SeccionArea[] = [
   { titulo: 'Auditoría', menu: 'Auditoría', ruta: 'auditoria', descripcion: 'Registro de las acciones sensibles del área.' },
   { titulo: 'Comunicaciones', menu: 'Comunicaciones', ruta: 'comunicaciones', descripcion: 'Correos a los socios y a las cuentas del área: escríbelos, elige a quién, envíalos o prográmalos, y sigue cómo salen.' },
   { titulo: 'Avisos', menu: 'Avisos', ruta: 'avisos', descripcion: 'Correos sobre la cuota: en cola, fallidos, enviados y omitidos, con reintento.' },
-  { titulo: 'Ajustes del área', menu: 'Ajustes del área', ruta: 'ajustes', descripcion: 'Días de aviso, aviso de caducidad, alerta de los procesos, acceso al Pasaporte, información a los socios y plantillas de los correos.' },
+  { titulo: 'Ajustes del área', menu: 'Ajustes del área', ruta: 'ajustes', descripcion: 'Qué partes del área están abiertas, días de aviso, aviso de caducidad, alerta de los procesos, información a los socios y plantillas de los correos.' },
 ];
 
 /** Secciones que admiten un identificador (`<sección>/<id>`): la ficha, el editor o una plantilla. */

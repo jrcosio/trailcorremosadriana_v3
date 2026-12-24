@@ -142,7 +142,8 @@ p.area-enlaces{font-size:.875rem}
  */
 .area-alta-origen{border:0;padding:0;margin:0 0 20px;min-width:0;display:grid;gap:10px}
 .area-alta-origen legend{font-size:.75rem;font-weight:700;padding:0;margin-bottom:8px}
-.area-alta-origen input[type=radio]{margin:2px 0 0;flex:0 0 auto}
+/* La hoja aprobada da a todo `input` el ancho entero: sin el suyo, el texto se salía del diálogo (025, US2). */
+.area-alta-origen input[type=radio]{flex:none;width:20px;height:20px;margin:0;accent-color:var(--orange-dark)}
 .area-alta-inicio{border-top:1px solid var(--line);padding-top:16px}
 .area-admin-membresia>p{font-size:.8125rem;margin:0 0 12px;overflow-wrap:anywhere}
 .area-admin-membresia>.button{margin-top:6px}
@@ -944,3 +945,15 @@ p.area-enlaces{font-size:.875rem}
 .area-admin-asunto{margin:14px 0;font-size:.9375rem;overflow-wrap:anywhere}
 .area-admin-correo-ejemplo a,.area-admin-asunto a{color:var(--orange-dark);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .area-admin-informacion .area-admin-alerta-bloque{margin:18px 0 0}
+
+/*
+ * Feature 025 · Cierre (US6): los módulos en los ajustes, su confirmación y el aviso de cada sección.
+ */
+.area-admin-modulo{grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));margin-top:28px}
+.area-admin-modulo input[type=checkbox]{flex:none;width:20px;height:20px;margin:0;accent-color:var(--orange-dark)}
+.area-admin-modulo .area-admin-pausa{grid-column:1/-1}
+.area-admin-modulo label:has(input:disabled){background:var(--paper);cursor:not-allowed}
+.area-admin-retiradas{margin:16px 0 24px;padding-left:20px;font-size:.9375rem;line-height:1.7}
+.area-admin-retiradas li+li{margin-top:10px}
+.area-admin-aviso-modulo{margin-bottom:22px}
+.area-admin-aviso-modulo a{color:var(--orange-dark);font-weight:700;text-decoration:underline;text-underline-offset:3px}
