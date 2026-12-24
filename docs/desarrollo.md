@@ -131,6 +131,10 @@ dc up -d api worker web                    # volver a encenderla
   en Mailpit.
 - **Tareas del servidor**: `bash infra/scripts/probar-tareas.sh` prueba `tareas.sh` y la parte de
   `deploy.sh` que lo llama con un `crontab` y un `docker` simulados; no toca el crontab real.
+- **Ensayo del servidor** (feature 025): `infra/scripts/ensayo-area.sh` instala, actualiza, vuelve atrás, copia y
+  restaura en una carpeta y un proyecto de Compose aparte, con lo que haya en tu carpeta aunque no esté
+  confirmado. Dura unos tres minutos, necesita libres los puertos 80 y 443 y lo retira todo al terminar.
+  Ejecútalo si cambias `deploy.sh`, los guiones de `infra/scripts/`, Compose o el Caddyfile.
 
 ### Pagos con Stripe en local (feature 015)
 

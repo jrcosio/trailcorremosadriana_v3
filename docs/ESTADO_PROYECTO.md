@@ -50,7 +50,14 @@
       falsa y más nueva; web que no responde, Ctrl+C y `kill -9`. Fallos encontrados y corregidos: tras restaurar se
       repetían los números de cuenta y de carnet; volvían los datos de quien se había dado de baja; `backup.sh` no copiaba
       los archivos con la API parada, y las copias antiguas se borraban aunque la del día fallara.
-    - Siguiente: US4, instalar, volver atrás y atender una incidencia (T027–T030).
+    - **US4, instalar, volver atrás y atender una incidencia** ✅ (T027–T030): `deploy.sh --volver` deja la versión anterior
+      sin tocar los datos; antes había que restaurar una copia y se perdía lo ocurrido desde entonces. `estado-area` dice en
+      la terminal si algo necesita atención. La guía explica qué hacer si algo va mal (`docs/operacion.md` §28).
+      Pruebas: `infra/scripts/ensayo-area.sh`, 49 de 49 en una instalación aparte con HTTPS: instala la versión anterior al
+      área, actualiza, crea actividad, vuelve, actualiza, prueba una versión que no arranca, copia, restaura cuatro copias y
+      lo retira. `test_estado_area` 14, `probar-tareas.sh` 19 de 19 y `shellcheck`. Fallo encontrado y corregido: un cambio
+      solo en el Caddyfile no llegaba a la web hasta reiniciarla a mano.
+    - Siguiente: US8, qué falta para cobrar de verdad (T031–T032).
 - **024-comunicaciones ✅** (rama `024-comunicaciones`, fusionada en `main` con `--no-ff` y subida a `origin` el
   2026-12-24): envíos masivos de correo desde el panel. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`63c5200`). Línea base, la de `main` del 2026-12-23: pytest 3153, vitest 2006

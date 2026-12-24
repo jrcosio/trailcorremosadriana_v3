@@ -11,10 +11,12 @@
 #   7. para la web anterior que ocupe los puertos 80/443 (sin borrar sus datos);
 #   8. arranca y espera a que la web responda por HTTPS (si falla, vuelve a la web anterior);
 #   9. comprueba redirecciones, cabeceras, certificado, el servicio de correo (worker) y el área;
-#  10. programa la copia diaria y, con el área encendida, los avisos y la conciliación.
+#  10. programa la copia diaria y, con el área encendida, los avisos, la limpieza y la conciliación.
 #
 # Uso, en la carpeta del repositorio y con el .env de producción copiado en ella:
 #   sudo ./deploy.sh
+#   sudo ./deploy.sh --volver [versión]   # vuelve a la versión anterior, o a la que se diga, sin
+#                                         # tocar los datos (feature 025, research R15)
 # Opciones: --sin-descargar (no hace git pull).
 # Variables opcionales: DEPLOY_ESPERA (segundos de espera al arrancar; 180 por defecto).
 set -euo pipefail
@@ -24,11 +26,18 @@ cd "$RAIZ"
 ESTADO_DIR="$RAIZ/.despliegue"
 ESPERA="${DEPLOY_ESPERA:-180}"
 DESCARGAR=si
+VOLVER=no
+DESTINO=""
 for arg in ${@+"$@"}; do
   case "$arg" in
     --sin-descargar) DESCARGAR=no ;;
-    -h | --help) sed -n '4,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
-    *) echo "Opción desconocida: $arg" >&2; exit 2 ;;
+    --volver) VOLVER=si ;;
+    -h | --help) sed -n '4,23p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *)
+      # Con --volver, lo que no es una opción es la versión.
+      if [ "$VOLVER" = si ] && [ -z "$DESTINO" ] && [ "${arg#-}" = "$arg" ]; then DESTINO="$arg"
+      else echo "Opción desconocida: $arg" >&2; exit 2; fi
+      ;;
   esac
 done
 
@@ -53,6 +62,24 @@ dc() { docker compose -f compose.yaml -f compose.produccion.yaml "$@"; }
 # shellcheck disable=SC2016  # las variables se expanden dentro del contenedor
 sql() { dc exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -tAc "$0"' "$1"; }
 corriendo() { [ -n "$(dc ps -q --status running "$1" 2>/dev/null)" ]; }
+# La versión que funciona y la anterior, para --volver (feature 025, R15).
+anotada() { sed -n "s/^$1=//p" "$ESTADO_DIR/version" 2>/dev/null | tail -n 1; }
+anotar_version() { # anotar_version <actual> <anterior>
+  { echo "actual=$1"; echo "anterior=$2"; echo "fecha=$(date '+%Y-%m-%d %H:%M:%S')"; } >"$ESTADO_DIR/version"
+}
+https_() { # https_ <host> <ruta> [opciones de curl…]
+  local host="$1" ruta="$2"; shift 2
+  curl -s $CURL_TLS --max-time 10 --resolve "$host:443:127.0.0.1" "$@" "https://$host$ruta"
+}
+# `web` se recrea siempre: el Caddyfile va montado como archivo y, si solo cambia él, Compose no
+# tocaría el contenedor y Caddy seguiría con el antiguo.
+arrancar() {
+  local otros
+  otros="$(dc config --services | grep -vx web | tr '\n' ' ')"
+  # shellcheck disable=SC2086
+  dc up -d --remove-orphans $otros
+  dc up -d --no-deps --force-recreate web
+}
 puerto_ocupado() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 
 # --- 1. Comprobaciones previas ----------------------------------------------------------------
@@ -74,6 +101,8 @@ DOMINIO="$(leer_env SITE_ADDRESS)"
 ORIGEN="$(leer_env PUBLIC_ORIGIN)"
 PROYECTO="$(leer_env COMPOSE_PROJECT_NAME)"; PROYECTO="${PROYECTO:-trail-penasagra}"
 COPIAS_DIR="$(leer_env COPIAS_DIR)"; COPIAS_DIR="${COPIAS_DIR:-/srv/copias-trail}"
+CURL_TLS=""
+case "$DOMINIO" in *.localhost) CURL_TLS="-k" ;; esac # solo ensayos: certificado de la CA interna
 case "$DOMINIO" in "" | :* | *://*) error "SITE_ADDRESS debe ser el dominio, sin https:// (ahora: «${DOMINIO}»)." ;; esac
 [ "$ORIGEN" = "https://$DOMINIO" ] || aviso "PUBLIC_ORIGIN ($ORIGEN) no es https://$DOMINIO."
 # Área Peñasagra (feature 013, US10): la API y el worker no arrancan con el área encendida sin
@@ -126,9 +155,81 @@ info "Registro: $DEPLOY_LOG"
 dc config >/dev/null || error "La configuración de Compose no es válida (revisa el .env)."
 ok "configuración válida"
 
+git_() { git -c safe.directory="$RAIZ" -c advice.detachedHead=false "$@"; }
+corta() { git_ log -1 --format='%h (%cd) %s' --date=format:%d/%m/%Y "$1" | cut -c1-90; }
+
+# --- Volver a la versión anterior (feature 025, research R15) ---------------------------------
+# Las migraciones solo añaden: el código anterior funciona con la base nueva y no se pierde nada.
+# Está entera en una función porque cambia los archivos del repositorio, este incluido.
+volver() {
+  local instalada destino rama intento r ruta bien
+  paso "Vuelta a la versión anterior"
+  [ -z "$(git_ status --porcelain --untracked-files=no)" ] ||
+    error "Hay cambios locales en archivos del repositorio (git status). Deshazlos antes de volver."
+  instalada="$(git_ rev-parse HEAD)"
+  rama="$(git_ symbolic-ref --short -q HEAD || true)"
+  destino="$DESTINO"
+  if [ -z "$destino" ]; then
+    # Si la última actualización no llegó a funcionar, la que lo hacía es la «actual» anotada.
+    destino="$(anotada actual)"
+    [ "$destino" != "$instalada" ] || destino="$(anotada anterior)"
+    [ -n "$destino" ] || destino="$(git_ rev-parse -q --verify ORIG_HEAD || true)"
+    [ -n "$destino" ] || error "No consta ninguna versión anterior. Dila tú: git log --oneline y sudo ./deploy.sh --volver <versión>."
+  fi
+  destino="$(git_ rev-parse -q --verify "$destino^{commit}" || true)"
+  [ -n "$destino" ] || error "Esa versión no está en el repositorio."
+  [ "$destino" != "$instalada" ] || error "Esa es la versión instalada."
+  git_ merge-base --is-ancestor "$destino" "$instalada" || error "Esa versión no es anterior a la instalada."
+  info "De  $(corta "$instalada")"
+  info "a   $(corta "$destino")"
+  info "Los datos no se tocan: se conserva todo lo que ha ocurrido hasta ahora."
+  paso "Copia de seguridad"
+  infra/scripts/backup.sh "$COPIAS_DIR"
+  ok "copia en $COPIAS_DIR"
+  if command -v crontab >/dev/null && [ -f infra/scripts/tareas.sh ]; then
+    # Las retira la versión que las conoce todas; la de destino pone las suyas.
+    infra/scripts/tareas.sh retirar >/dev/null || aviso "no se han podido retirar las tareas programadas."
+  fi
+  paso "Construcción y arranque"
+  git_ checkout -q --detach "$destino"
+  if ! dc build; then
+    # La web sigue en marcha con la versión instalada: se deja todo como estaba.
+    git_ checkout -q "${rama:-$instalada}"
+    [ ! -f infra/scripts/tareas.sh ] || COPIAS_DIR="$COPIAS_DIR" infra/scripts/tareas.sh instalar || true
+    error "No se ha podido construir esa versión. No ha cambiado nada: sigue la instalada."
+  fi
+  arrancar
+  for ruta in / /api/health /api/content; do
+    bien=no; intento=$SECONDS
+    while [ $((SECONDS - intento)) -lt "$ESPERA" ]; do
+      r="$(https_ "$DOMINIO" "$ruta" -o /dev/null -w '%{http_code}' || true)"
+      [ "$r" = 200 ] && { bien=si; break; }
+      sleep 2
+    done
+    [ "$bien" = si ] && ok "https://$DOMINIO$ruta → 200" || falla "https://$DOMINIO$ruta → ${r}"
+  done
+  if command -v crontab >/dev/null && [ -f infra/scripts/tareas.sh ]; then
+    r="$(COPIAS_DIR="$COPIAS_DIR" infra/scripts/tareas.sh instalar 2>&1)" && ok "$r" || falla "tareas del área: ${r}"
+  fi
+  [ "$FALLOS" -gt 0 ] || anotar_version "$destino" ""
+  echo
+  if [ "$FALLOS" -eq 0 ]; then echo " La web funciona con la versión $(corta "$destino")."
+  else echo " La versión anterior ha arrancado con $FALLOS comprobación(es) fallida(s): revisa arriba."; fi
+  echo " Para actualizar otra vez cuando esté arreglada: git switch ${rama:-main} && sudo ./deploy.sh"
+  [ "$FALLOS" -eq 0 ]
+}
+if [ "$VOLVER" = si ]; then
+  volver
+  exit
+fi
+
 # --- 2. Código --------------------------------------------------------------------------------
 paso "2/10 Código"
-git_() { git -c safe.directory="$RAIZ" "$@"; }
+HABIA_WEB=no
+corriendo web && HABIA_WEB=si
+if [ "$DESCARGAR" = si ] && ! git_ symbolic-ref -q HEAD >/dev/null; then
+  error "El código está en una versión fija, tras un --volver. Para actualizar: git switch main && sudo ./deploy.sh"
+fi
 if [ "$DESCARGAR" = si ] && [ "${DEPLOY_RELANZADO:-}" != 1 ]; then
   [ -z "$(git_ status --porcelain --untracked-files=no)" ] ||
     error "Hay cambios locales en archivos del repositorio (git status). Deshazlos antes de desplegar."
@@ -136,8 +237,15 @@ if [ "$DESCARGAR" = si ] && [ "${DEPLOY_RELANZADO:-}" != 1 ]; then
   git_ pull --ff-only || error "No se ha podido descargar el código (git pull)."
   if ! git_ diff --quiet "$antes" HEAD -- deploy.sh; then
     info "deploy.sh ha cambiado: se relanza la versión nueva."
-    DEPLOY_RELANZADO=1 exec "$RAIZ/deploy.sh" ${@+"$@"}
+    DEPLOY_ANTES="$antes" DEPLOY_RELANZADO=1 exec "$RAIZ/deploy.sh" ${@+"$@"}
   fi
+fi
+if [ "$HABIA_WEB" = si ] && [ -z "$(anotada actual)" ]; then
+  # Primera vez con esta versión del guion: la que está en marcha es la de antes de descargar. Si lo
+  # ha relanzado un deploy.sh antiguo, que no la dice, la guarda `git pull`.
+  antes="${DEPLOY_ANTES:-${antes:-}}"
+  [ -n "$antes" ] || [ "${DEPLOY_RELANZADO:-}" != 1 ] || antes="$(git_ rev-parse -q --verify ORIG_HEAD || true)"
+  [ -z "$antes" ] || anotar_version "$antes" ""
 fi
 ok "versión $(git_ log -1 --format='%h %s' | cut -c1-90)"
 
@@ -267,13 +375,7 @@ fi
 
 # --- 8. Arranque ------------------------------------------------------------------------------
 paso "8/10 Arranque"
-dc up -d --remove-orphans
-CURL_TLS=""
-case "$DOMINIO" in *.localhost) CURL_TLS="-k" ;; esac # solo ensayos: certificado de la CA interna
-https_() { # https_ <host> <ruta> [opciones de curl…]
-  local host="$1" ruta="$2"; shift 2
-  curl -s $CURL_TLS --max-time 10 --resolve "$host:443:127.0.0.1" "$@" "https://$host$ruta"
-}
+arrancar
 info "Esperando a https://$DOMINIO/api/ready (hasta $ESPERA s; la primera vez Caddy pide el certificado)…"
 inicio=$SECONDS; listo=no
 while [ $((SECONDS - inicio)) -lt "$ESPERA" ]; do
@@ -290,9 +392,15 @@ if [ "$listo" != si ]; then
     volver_a_la_anterior
     error "La web nueva no respondió en $ESPERA s. La web anterior vuelve a estar en marcha; los datos de la nueva se conservan."
   fi
-  error "La web no respondió en $ESPERA s. Revisa los registros: docker compose -f compose.yaml -f compose.produccion.yaml logs web api"
+  consejo=""
+  [ -z "$(anotada actual)" ] || consejo=" Para volver a la versión que funcionaba, sin perder datos: sudo ./deploy.sh --volver"
+  error "La web no respondió en $ESPERA s. Revisa los registros: docker compose -f compose.yaml -f compose.produccion.yaml logs web api.$consejo"
 fi
 ok "https://$DOMINIO/api/ready → disponible ($((SECONDS - inicio)) s)"
+instalada="$(git_ rev-parse HEAD)"
+if [ "$(anotada actual)" != "$instalada" ]; then
+  anotar_version "$instalada" "$(anotada actual)"
+fi
 
 # --- 9. Comprobaciones ------------------------------------------------------------------------
 paso "9/10 Comprobaciones (docs/operacion.md §6)"
@@ -347,7 +455,9 @@ if [ "$(leer_env COPIAS_PROGRAMADAS)" = no ]; then
   info "Copias programadas desactivadas (COPIAS_PROGRAMADAS=no)."
 elif command -v crontab >/dev/null; then
   marca="# trail-penasagra-copias"
-  linea="0 4 * * * cd $RAIZ && PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin infra/scripts/backup.sh $COPIAS_DIR >>$COPIAS_DIR/copias.log 2>&1; find $COPIAS_DIR -maxdepth 1 -type f \\( -name 'trail-*.dump' -o -name 'media-*.tgz' \\) -mtime +14 -delete $marca"
+  linea="0 4 * * * cd $RAIZ && PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin infra/scripts/backup.sh $COPIAS_DIR >>$COPIAS_DIR/copias.log 2>&1 && find $COPIAS_DIR -maxdepth 1 -type f \\( -name 'trail-*.dump' -o -name 'media-*.tgz' \\) -mtime +14 -delete $marca"
+  # Las antiguas se borran solo si la de hoy ha salido bien: si no, tras 14 días de fallos no
+  # quedaría ninguna (025, R13).
   # Se lee la tabla entera antes de escribirla: conserva las demás tareas y sustituye la nuestra.
   actual="$(crontab -l 2>/dev/null || true)"
   { [ -z "$actual" ] || grep -vF "$marca" <<<"$actual" || true; echo "$linea"; } | crontab -
@@ -374,6 +484,11 @@ if [ "$AREA" = si ] && [ "$(leer_env TAREAS_PROGRAMADAS)" != no ]; then
     else aviso "la conciliación con Stripe no ha terminado bien: revisa el Resumen del área."; fi
   fi
 fi
+if [ "$AREA" = si ]; then
+  # Qué está abierto y si algo necesita atención (feature 025, R16). No es un fallo del despliegue.
+  estado="$(dc exec -T api python -m app.cli estado-area 2>&1)" || aviso "el área tiene algo pendiente:"
+  while IFS= read -r l; do info "$l"; done <<<"$estado"
+fi
 docker image prune -f >/dev/null && ok "imágenes sin uso eliminadas"
 
 echo
@@ -388,6 +503,10 @@ echo " Copias: $COPIAS_DIR   ·   Registro: $DEPLOY_LOG"
 if [ "$AREA" = si ]; then
   echo " Correo: prueba de envío con"
   echo "   docker compose -f compose.yaml -f compose.produccion.yaml run --rm api python -m app.cli correo-prueba <dirección> --ya"
+fi
+if [ -n "$(anotada anterior)" ]; then
+  echo
+  echo " Volver a la versión anterior sin perder datos: sudo ./deploy.sh --volver"
 fi
 if [ -f "$ESTADO_DIR/web-anterior" ]; then
   echo

@@ -110,10 +110,10 @@ comprueba el conjunto (US3, US1, US2, US9), para comprobarlo ya con todo dentro.
 
 **Independent Test**: `ensayo-area.sh` de principio a fin.
 
-- [ ] T027 [US4] Ampliar `deploy.sh`: versión anterior, `--volver`, `web` recreada, limpieza, módulos y retención de copias (R13, R15; FR-037, FR-038)
-- [ ] T028 [US4] Crear `backend/app/services/estado_area.py` y la orden `estado-area`, con sus pruebas (R16; FR-041)
-- [ ] T029 [US4] Crear `infra/scripts/ensayo-area.sh` y ejecutarlo: instalar la versión anterior al área, actualizar, crear actividad, volver, actualizar, copiar, restaurar una copia actual, una antigua, una dañada y una más nueva, y retirar (FR-043; SC-004, SC-005); `shellcheck` en todos los guiones
-- [ ] T030 [US4] Procedimiento de incidencia y secciones nuevas en `docs/operacion.md` (FR-042); seguimiento y commits
+- [x] T027 [US4] Ampliar `deploy.sh`: versión anterior, `--volver`, `web` recreada, limpieza, módulos y retención de copias (R13, R15; FR-037, FR-038)
+- [x] T028 [US4] Crear `backend/app/services/estado_area.py` y la orden `estado-area`, con sus pruebas (R16; FR-041)
+- [x] T029 [US4] Crear `infra/scripts/ensayo-area.sh` y ejecutarlo: instalar la versión anterior al área, actualizar, crear actividad, volver, actualizar, copiar, restaurar una copia actual, una antigua, una dañada y una más nueva, y retirar (FR-043; SC-004, SC-005); `shellcheck` en todos los guiones
+- [x] T030 [US4] Procedimiento de incidencia y secciones nuevas en `docs/operacion.md` (FR-042); seguimiento y commits
 
 ---
 

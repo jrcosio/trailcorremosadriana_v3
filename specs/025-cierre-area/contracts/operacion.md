@@ -15,8 +15,9 @@ se usan mal.
 
 `limpiar-datos` usa el mismo turno que las demás tareas: si otra está en marcha, lo dice y termina con 0.
 
-`estado-area` termina con 1 si un proceso va retrasado, hay avisos o correos fallidos que reintentar o hay incidencias de pago
-abiertas.
+`estado-area` termina con 1 si un proceso va retrasado o terminó con error, un correo lleva en la cola más horas que las de la
+alerta, hay avisos fallidos por reintentar, algún otro correo ha fallado en las últimas 24 horas o hay incidencias de pago abiertas.
+Los correos de un envío masivo esperan su turno y no cuentan. Con el área apagada lo dice y termina con 0.
 
 `comprobar-stripe` termina con 1 si el modo no encaja con el entorno o un plan visible con importe no tiene un precio válido. Con
 los pagos sin configurar lo dice y termina con 0.
@@ -25,8 +26,8 @@ los pagos sin configurar lo dice y termina con 0.
 
 | Guion | Cambio |
 |---|---|
-| `deploy.sh` | Guarda la versión que funciona; recrea `web`; programa la limpieza y la ejecuta una vez; dice qué módulos están abiertos |
-| `deploy.sh --volver [versión]` | Vuelve a la anterior, o a la indicada, sin tocar la base (R15) |
+| `deploy.sh` | Guarda la versión que funciona; recrea `web`; programa la limpieza y la ejecuta una vez; muestra `estado-area` |
+| `deploy.sh --volver [versión]` | Vuelve a la anterior, o a la indicada, sin tocar la base (R15). Si no se puede construir, sigue la instalada |
 | `infra/scripts/backup.sh [carpeta]` | Nombre definitivo solo si el volcado se lee; permisos 600 |
 | `infra/scripts/restore.sh [--conservar-cola] <dump> [media]` | Restaura aparte, migra, prepara y cambia (R13); con la opción, deja la copia tal cual |
 | `infra/scripts/restore.sh --deshacer` | Vuelve a lo que había si una restauración se cortó |

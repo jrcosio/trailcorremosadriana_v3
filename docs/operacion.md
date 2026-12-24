@@ -1,10 +1,12 @@
 # Operación y despliegue independiente
 
 Guía para instalar, mantener y recuperar la web **Trail Peñasagra — Corremos por Adriana** en un
-servidor propio. Probada en dos ensayos locales desde un clon limpio:
+servidor propio. Probada en ensayos locales desde un clon limpio:
 
 - el de la feature 011 (sección 11);
-- el ensayo en modo producción con HTTPS y un dominio con «ñ» de la feature 012 (sección 14).
+- el ensayo en modo producción con HTTPS y un dominio con «ñ» de la feature 012 (sección 14);
+- el de instalar, actualizar, volver atrás, copiar y restaurar de la feature 025, que se repite con una orden
+  (sección 28).
 
 Nada de esta guía se ha ejecutado contra el dominio ni la producción real.
 
@@ -37,6 +39,9 @@ cd /srv/trail-v3 && sudo ./deploy.sh
 **Cada actualización**: `cd /srv/trail-v3 && sudo ./deploy.sh`. El script descarga el código nuevo
 y, si `deploy.sh` ha cambiado, se relanza con la versión nueva.
 
+**Si la versión nueva va mal**: `sudo ./deploy.sh --volver` deja la anterior sin perder datos
+(sección 8).
+
 **Qué hace, en orden** (se puede repetir sin riesgo):
 
 1. Comprueba Docker y Compose 2.24 o posterior, el `.env` (lo deja con permisos 600) y la
@@ -61,7 +66,8 @@ y, si `deploy.sh` ha cambiado, se relanza con la versión nueva.
 8. Arranca la web y espera hasta 180 s (`DEPLOY_ESPERA`) a que
    `https://<dominio>/api/ready` responda «disponible», con su certificado. **Si no responde y
    había parado la web anterior, la vuelve a arrancar** y termina con error: la web nueva queda
-   parada con sus datos.
+   parada con sus datos. Cuando responde, anota la versión en `.despliegue/version`, junto a la
+   que había.
 9. Repite las comprobaciones de la sección 6 e informa de cada una:
    - HTTP a HTTPS y `www` al dominio principal;
    - las cabeceras de seguridad;
@@ -73,7 +79,8 @@ y, si `deploy.sh` ha cambiado, se relanza con la versión nueva.
 10. Programa la copia diaria a las 04:00 en el crontab de quien lo ejecuta y conserva 14 días; el
     registro queda en `COPIAS_DIR/copias.log`. No duplica la tarea ni toca las demás. Con
     `COPIAS_PROGRAMADAS=no`, no la programa. Con el área encendida, programa también los avisos de
-    la cuota y la conciliación con Stripe, y las ejecuta una vez (sección 19). Al final, borra las
+    la cuota, la limpieza de datos y la conciliación con Stripe, las ejecuta una vez (sección 19) y
+    dice qué módulos están abiertos y si algo necesita atención (sección 28). Al final, borra las
     imágenes de Docker huérfanas.
 
 Al terminar muestra la dirección de la web y del panel, el usuario y la orden exacta para volver a
@@ -267,8 +274,22 @@ Con `sudo ./deploy.sh` (sección 0) estos pasos se hacen solos. A mano:
 
 4. Repite las comprobaciones de la sección 6.
 
-**Volver atrás**: código anterior (`git checkout <versión>`), `dc build` y restauración de la
-copia del paso 1.
+**Volver atrás**, si la versión nueva no arranca o tiene un fallo grave:
+
+```bash
+sudo ./deploy.sh --volver             # a la que había antes de actualizar
+sudo ./deploy.sh --volver <versión>   # a otra anterior (git log --oneline)
+```
+
+- **No se pierde nada**: hace una copia, cambia el código, lo construye y lo arranca sin tocar la base. Las
+  migraciones solo añaden, así que el código anterior funciona con los datos nuevos. No restaures una copia
+  para esto: borraría lo ocurrido desde que se hizo.
+- Deja las tareas programadas que tenía esa versión y comprueba la portada y el contenido.
+- Si esa versión no se puede construir, sigue en marcha la que hay.
+- **Lo que la versión anterior no conoce deja de aplicarse** mientras tanto. Una versión sin el Área Peñasagra
+  responde 404 en ella, y una anterior a la 025 no sabe qué módulos están cerrados y los muestra todos.
+
+Cuando la versión nueva esté arreglada: `git switch main && sudo ./deploy.sh`.
 
 ## 9. Recuperar el acceso al panel
 
@@ -1074,3 +1095,59 @@ por un medio seguro y bórralo del servidor. Queda en la auditoría como «cuent
 
 La baja la hace la propia persona desde su perfil. Conserva cuotas, pagos, renovaciones y pedidos sin su
 nombre, y vacía todo texto escrito sobre ella, también en la auditoría.
+
+## 28. Área Peñasagra: comprobar cómo está y qué hacer si algo va mal (feature 025)
+
+**Cómo está**, sin entrar en el panel:
+
+```bash
+dc exec -T api python -m app.cli estado-area
+```
+
+Dice cuándo terminó bien cada proceso, cuántos correos hay en la cola, los fallidos, las incidencias de pago
+abiertas y qué módulos están abiertos. No muestra datos personales. Al final lista lo que necesita atención y,
+en ese caso, **termina con 1**: sirve para que un vigilante externo avise.
+
+**Si algo va mal**, en este orden:
+
+1. **Mira qué falla**: `estado-area`, `dc ps` y `dc logs --tail 100 api worker web`. Apunta la hora en que
+   empezó.
+2. **Frena solo lo que falla**, en el panel, «Ajustes del área» → «Módulos». Vale desde la petición siguiente.
+
+   | Qué falla | Qué hacer |
+   |---|---|
+   | Los pagos o la cuota | Cierra «Contratación de la cuota»: no se empieza ningún pago nuevo. Los ya empezados se confirman, y carnets, avisos y renovaciones siguen |
+   | Las altas | Cierra «Cuentas nuevas»: quien ya tiene cuenta entra igual |
+   | Quedadas, rutas, artículos o Pasaporte | Pon en pausa «Entrenamientos», «Artículos exclusivos» o «Pasaporte»: se consultan y solo se puede salir de lo que ya se tenía |
+   | Otra sección | Ciérrala: se anuncia como «Disponible próximamente» y no pierde nada |
+   | Un envío masivo | «Detener» en el propio envío (sección 26) |
+   | Lo que falla vino con la última actualización | `sudo ./deploy.sh --volver` (sección 8) |
+   | Hay que pararlo todo | `AREA_ACTIVA=no` en el `.env` y `sudo ./deploy.sh`. La web pública sigue |
+
+3. **No toques Stripe**: no desactives el webhook, no cambies las claves ni borres nada en su panel. Si la web
+   no contesta a un aviso, Stripe lo repite durante días, y lo que no llegue lo recupera la conciliación. Con
+   `AREA_ACTIVA=no` los avisos no se atienden: apágalo solo el tiempo imprescindible.
+4. **Arregla la causa**. Restaurar una copia es el último recurso, porque borra lo ocurrido desde entonces
+   (sección 7). Antes, haz una copia de cómo está.
+5. **Ponte al día con Stripe** y repasa los pagos:
+
+   ```bash
+   dc exec -T api python -m app.cli revisar-pagos --horas 0
+   dc exec -T api python -m app.cli conciliar-pagos
+   ```
+
+   Resuelve las incidencias que queden en el panel, «Incidencias» (sección 17). Ningún cobro se repite por
+   lanzar estas órdenes más de una vez.
+6. **Comprueba antes de reabrir**: `estado-area` no lista nada nuevo, y el recorrido que fallaba funciona.
+7. **Reabre** los módulos y apunta qué pasó, desde cuándo y a quién afectó. Si se han visto o perdido datos
+   personales, avisa enseguida a la asociación: puede tener que comunicarlo, y el plazo es corto.
+
+**Ensayar todo esto** sin tocar ninguna instalación:
+
+```bash
+infra/scripts/ensayo-area.sh
+```
+
+Instala en una carpeta aparte la versión anterior al área, actualiza, crea actividad, vuelve atrás, actualiza,
+prueba una versión que no arranca, copia, restaura y lo retira. Necesita libres los puertos 80 y 443. No es para el
+servidor de producción.

@@ -34,6 +34,7 @@ from app.services import (
     conciliacion,
     correo,
     cuentas,
+    estado_area,
     importacion,
     limpieza,
     lotes,
@@ -213,6 +214,10 @@ def _parser() -> argparse.ArgumentParser:
         help="Lee de la entrada cómo estaba cada cuenta, para repetir las bajas y los permisos "
         "retirados después de la copia",
     )
+    sub.add_parser(
+        "estado-area",
+        help="Dice cómo está el Área Peñasagra y qué necesita atención, sin datos personales",
+    )
     return p
 
 
@@ -362,6 +367,27 @@ def _exportar_datos(
         file=errores,
     )
     return OK
+
+
+def _estado_area(
+    engine: Engine, decir: Callable[[str], None], ahora: datetime | None = None
+) -> int:
+    """Feature 025 (FR-041, R16): lo que miraría en el panel quien opera el servidor."""
+    ajustes = get_settings()
+    if not ajustes.area_encendida:
+        decir("El Área Peñasagra está apagada (AREA_ACTIVA=no): no hay nada que comprobar.")
+        return OK
+    with Session(engine) as db:
+        e = estado_area.mirar(db, ajustes, ahora or datetime.now(UTC))
+    for linea in e.lineas:
+        decir(linea)
+    if not e.atencion:
+        decir("Nada necesita atención.")
+        return OK
+    decir("Necesita atención:")
+    for linea in e.atencion:
+        decir(f"- {linea}")
+    return ERROR
 
 
 def _tras_restaurar(
@@ -583,6 +609,8 @@ def main(
             return _exportar_datos(engine, args.cuenta, args.correo, salida, errores)
         if args.orden == "tras-restaurar":
             return _tras_restaurar(engine, entrada if args.situaciones else None, decir)
+        if args.orden == "estado-area":
+            return _estado_area(engine, decir)
         with Session(engine) as db:
             if args.orden == "crear-admin":
                 password = _leer_password(args.password_stdin, entrada)
