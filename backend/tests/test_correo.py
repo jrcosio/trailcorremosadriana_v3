@@ -402,6 +402,23 @@ def test_el_bucle_continuo_termina_tras_la_senal_sin_dejar_filas_enviando(fabric
     assert signal.getsignal(signal.SIGTERM) is previo
 
 
+def test_la_senal_llega_al_lote_en_curso(base_migrada, monkeypatch):
+    """Feature 024: a mitad de un envío masivo no espera a terminar los veinte."""
+    vistos = []
+
+    def lote(_fabrica, _transporte, parar):
+        vistos.append(parar())
+        signal.raise_signal(signal.SIGTERM)
+        vistos.append(parar())
+        return correo.ResultadoLote()
+
+    monkeypatch.setattr(correo, "procesar_lote", lote)
+    codigo, _ = _orden(
+        base_migrada, "procesar-correos", "--continuo", transporte=TransporteMemoria()
+    )
+    assert codigo == cli.OK and vistos == [False, True]
+
+
 def _ajustes_smtp() -> SimpleNamespace:
     return SimpleNamespace(
         smtp_host="smtp.example.test",

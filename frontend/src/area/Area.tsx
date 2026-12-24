@@ -10,6 +10,7 @@ import { CuerpoArea } from './componentes/Pagina';
 import Acceso from './pantallas/Acceso';
 import Articulos from './pantallas/Articulos';
 import Asociacion from './pantallas/Asociacion';
+import BajaComunicaciones from './pantallas/BajaComunicaciones';
 import EditorQuedada from './pantallas/EditorQuedada';
 import EditorRuta from './pantallas/EditorRuta';
 import FichaArticulo from './pantallas/FichaArticulo';
@@ -115,6 +116,8 @@ const PANTALLAS: Record<string, Pantalla> = {
   recuperar: { mostrar: () => <Recuperar /> },
   // Feature 014 · US10 (P22): activar la cuenta creada desde el panel.
   invitacion: { mostrar: (sesion) => <Invitacion condicionesPendientes={sesion.condicionesPendientes} /> },
+  // Feature 024: sin sesión, porque se llega desde un correo.
+  'comunicaciones/baja': { mostrar: () => <BajaComunicaciones /> },
   // El perfil atiende él mismo a la cuenta sin verificar: puede cambiar el correo o darse de baja.
   perfil: { privada: true, mostrar: () => <Perfil /> },
   // Feature 015 (research R17): Mi membresía, Mis pagos y el resultado del pago. Las tres se

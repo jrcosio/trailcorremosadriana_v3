@@ -5,8 +5,12 @@ devuelve el asunto y una lista de bloques. El HTML escapa todo lo que viene de l
 fechas se muestran en hora peninsular. Ninguna plantilla incluye textos legales; solo las de
 confirmación de la cuota (feature 015) llevan el importe cobrado, y nunca referencias de Stripe ni
 datos de la tarjeta.
+
+La de los envíos masivos (feature 024) es la única cuyo texto escribe la asociación: se muestra tal
+cual, sin interpretar marcas, y solo sus direcciones web se pueden pulsar.
 """
 
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
@@ -26,7 +30,14 @@ class Enlace:
     url: str
 
 
-Bloque = str | Enlace
+@dataclass(frozen=True)
+class Parrafo:
+    """Texto escrito en el panel (feature 024): conserva sus saltos y lleva enlaces intercalados."""
+
+    partes: tuple[str | Enlace, ...]
+
+
+Bloque = str | Enlace | Parrafo
 Plantilla = Callable[[dict[str, Any]], tuple[str, list[Bloque]]]
 
 
@@ -416,6 +427,51 @@ def _prueba(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
     ]
 
 
+# Feature 024 (FR-003, research R12).
+_DIRECCION = re.compile(r"(?<!\w)https?://\w[^\s<>\"«»“”]*", re.IGNORECASE)
+_PUNTUACION_FINAL = ".,;:!?…'’*_"
+_CIERRES = {")": "(", "]": "["}
+
+
+def _sin_puntuacion_final(url: str) -> str:
+    """Lo que cierra la frase no es de la dirección; un paréntesis, solo si se abrió en ella."""
+    while url:
+        ultimo = url[-1]
+        abre = _CIERRES.get(ultimo)
+        if ultimo in _PUNTUACION_FINAL or (abre and url.count(ultimo) > url.count(abre)):
+            url = url[:-1]
+        else:
+            break
+    return url
+
+
+def _partes(texto: str) -> tuple[str | Enlace, ...]:
+    partes: list[str | Enlace] = []
+    desde = 0
+    for hallada in _DIRECCION.finditer(texto):
+        url = _sin_puntuacion_final(hallada[0])
+        if hallada.start() > desde:
+            partes.append(texto[desde : hallada.start()])
+        partes.append(Enlace(url, url))
+        desde = hallada.start() + len(url)
+    if desde < len(texto):
+        partes.append(texto[desde:])
+    return tuple(partes)
+
+
+def parrafos(texto: str) -> list[Bloque]:
+    """Una línea en blanco separa párrafos; los demás saltos se quedan donde están."""
+    return [Parrafo(_partes(p)) for p in re.split(r"\n[ \t]*\n\s*", texto.strip()) if p]
+
+
+def _envio(d: dict[str, Any]) -> tuple[str, list[Bloque]]:
+    asunto = f"[Prueba] {d['asunto']}" if d.get("prueba") else d["asunto"]
+    bloques: list[Bloque] = [_saludo(d), *parrafos(d["cuerpo"])]
+    if d.get("publicacion"):
+        bloques.append(Enlace(d["publicacion"]["titulo"], d["publicacion"]["url"]))
+    return asunto, bloques
+
+
 PLANTILLAS: dict[str, Plantilla] = {
     "verificar_correo": _verificar_correo,
     "ya_tienes_cuenta": _ya_tienes_cuenta,
@@ -437,6 +493,7 @@ PLANTILLAS: dict[str, Plantilla] = {
     "quedada_cancelada": _quedada_cancelada,
     "pedido_confirmado": _pedido_confirmado,
     "pedido_disponible": _pedido_disponible,
+    "envio": _envio,
     "prueba": _prueba,
 }
 
@@ -448,15 +505,47 @@ def _pie(d: dict[str, Any]) -> list[Bloque]:
     return pie
 
 
+# Por qué llega un envío (feature 024, FR-004). No es un texto legal: ese lo aporta la asociación.
+POR_QUE = {
+    "novedades": "Recibes este correo porque en tu perfil has aceptado recibir las novedades de la "
+    "asociación.",
+    "informacion": "Recibes este correo porque tu cuota está vigente: la asociación envía esta "
+    "información a todos sus socios.",
+}
+
+
+def _pie_envio(d: dict[str, Any]) -> list[Bloque]:
+    """El de siempre, con el motivo y el enlace para dejar las novedades (FR-028)."""
+    baja = Parrafo((Enlace("Dejar de recibir las novedades", d["baja"]),))
+    return [POR_QUE[d["categoria"]], *_pie(d), baja]
+
+
+PIES: dict[str, Callable[[dict[str, Any]], list[Bloque]]] = {"envio": _pie_envio}
+
+
 def _texto(bloques: list[Bloque], pie: list[Bloque]) -> str:
     def linea(b: Bloque) -> str:
-        return f"{b.texto}: {b.url}" if isinstance(b, Enlace) else b
+        if isinstance(b, Parrafo):
+            return "".join(map(linea, b.partes))
+        if isinstance(b, Enlace):
+            return b.url if b.texto == b.url else f"{b.texto}: {b.url}"
+        return b
 
     return "\n\n".join(map(linea, bloques)) + "\n\n--\n" + "\n".join(map(linea, pie)) + "\n"
 
 
 def _html(asunto: str, bloques: list[Bloque], pie: list[Bloque]) -> str:
+    def parte(p: str | Enlace) -> str:
+        if isinstance(p, Enlace):
+            return (
+                f'<a href="{escape(p.url, quote=True)}" style="color:#b4441d;'
+                f'overflow-wrap:anywhere">{escape(p.texto)}</a>'
+            )
+        return escape(p).replace("\n", "<br>\n")
+
     def parrafo(b: Bloque, estilo: str = "") -> str:
+        if isinstance(b, Parrafo):
+            return f"<p{estilo}>{''.join(map(parte, b.partes))}</p>"
         if isinstance(b, Enlace):
             url = escape(b.url, quote=True)
             return (
@@ -484,7 +573,7 @@ def componer(plantilla: str, datos: dict[str, Any]) -> tuple[str, list[Bloque], 
     except KeyError:
         raise PlantillaDesconocida(plantilla) from None
     asunto, bloques = funcion(datos)
-    return asunto, bloques, _pie(datos)
+    return asunto, bloques, PIES.get(plantilla, _pie)(datos)
 
 
 def renderizar(plantilla: str, destinatario: str, datos: dict[str, Any]) -> Mensaje:

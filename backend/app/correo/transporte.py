@@ -15,6 +15,7 @@ import smtplib
 import ssl
 from dataclasses import dataclass, field
 from email.message import EmailMessage
+from email.policy import EmailPolicy
 from email.utils import formatdate, make_msgid, parseaddr
 from typing import Protocol
 
@@ -27,6 +28,31 @@ class Mensaje:
     asunto: str
     texto: str
     html: str
+    # Las que solo llevan algunos correos: la baja en un clic de las novedades (feature 024, R14).
+    cabeceras: tuple[tuple[str, str], ...] = ()
+
+
+class _PoliticaConBaja(EmailPolicy):
+    """Escribe `List-Unsubscribe` en una sola línea (feature 024, R15).
+
+    La política normal pliega a 78 caracteres y, como una dirección no tiene espacios, la codifica
+    como `=?utf-8?q?…?=`: ningún programa de correo la reconocería. El estándar admite 998.
+    """
+
+    SIN_PARTIR = ("list-unsubscribe",)
+
+    def fold(self, name: str, value: str) -> str:
+        if name.lower() in self.SIN_PARTIR:
+            return f"{name}: {value}{self.linesep}"
+        return super().fold(name, value)
+
+    def fold_binary(self, name: str, value: str) -> bytes:
+        if name.lower() in self.SIN_PARTIR:
+            return self.fold(name, value).encode("ascii")
+        return super().fold_binary(name, value)
+
+
+_CON_BAJA = _PoliticaConBaja()
 
 
 class ErrorTemporal(Exception):
@@ -87,7 +113,8 @@ class TransporteSmtp:
         self.timeout = timeout
 
     def _construir(self, m: Mensaje) -> EmailMessage:
-        msg = EmailMessage()
+        # Sin cabeceras propias, el mensaje es el de siempre (feature 024, SC-009).
+        msg = EmailMessage(policy=_CON_BAJA) if m.cabeceras else EmailMessage()
         msg["Subject"] = m.asunto
         msg["From"] = self.remitente
         msg["To"] = m.destinatario
@@ -95,6 +122,8 @@ class TransporteSmtp:
         dominio = parseaddr(self.remitente)[1].rpartition("@")[2] or None
         msg["Message-ID"] = make_msgid(domain=dominio)
         msg["Auto-Submitted"] = "auto-generated"
+        for nombre, valor in m.cabeceras:
+            msg[nombre] = valor
         msg.set_content(m.texto)
         msg.add_alternative(m.html, subtype="html")
         return msg

@@ -6,13 +6,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Check, ChevronLeft, ChevronRight, LoaderCircle, RotateCw } from 'lucide-react';
 import { pedirPanel, rangoPagina, type Pagina, type Resultado } from './lib/api';
 
+export const SESION_CADUCADA_AQUI = 'Tu sesión ha caducado. Entra en el panel en otra pestaña y pulsa «Reintentar»: lo que has escrito sigue aquí.';
+
 export type Carga<T> = { tipo: 'carga' } | { tipo: 'ok'; datos: T } | { tipo: 'error'; mensaje: string; noExiste?: boolean };
 
 /**
  * Pide `url` cada vez que cambia y expone el estado. Una respuesta 401 llama a `onSinSesion` (el
  * panel vuelve al acceso); una respuesta que llega tarde, tras otra petición, se descarta.
+ *
+ * Con `onSinSesion` nulo se dice ahí mismo: lo que se pide junto a un formulario a medio escribir no
+ * puede llevárselo por delante (feature 024, FR-040).
  */
-export function useDatosPanel<T>(url: string, onSinSesion: () => void) {
+export function useDatosPanel<T>(url: string, onSinSesion: (() => void) | null) {
   const [estado, setEstado] = useState<Carga<T>>({ tipo: 'carga' });
   const turno = useRef(0);
   const sinSesion = useRef(onSinSesion);
@@ -26,7 +31,8 @@ export function useDatosPanel<T>(url: string, onSinSesion: () => void) {
     const r: Resultado<T> = await pedirPanel<T>(url);
     if (mio !== turno.current) return;
     if (r.tipo === 'ok') setEstado({ tipo: 'ok', datos: r.datos });
-    else if (r.tipo === 'sin_sesion') sinSesion.current();
+    else if (r.tipo === 'sin_sesion' && sinSesion.current) sinSesion.current();
+    else if (r.tipo === 'sin_sesion') setEstado({ tipo: 'error', mensaje: SESION_CADUCADA_AQUI });
     else if (r.tipo === 'no_disponible')
       setEstado({
         tipo: 'error',
@@ -91,6 +97,19 @@ export function Paginacion({ total, limite, desplazamiento, mostrados, onCambiar
         </div>
       )}
     </nav>
+  );
+}
+
+/** Un filtro de un listado: su nombre no se ve, porque lo dice su primera opción. */
+export function ListaFiltro({ nombre, valor, opciones, onCambiar }: { nombre: string; valor: string; opciones: readonly (readonly [string, string])[]; onCambiar: (valor: string) => void }) {
+  return (
+    <select aria-label={nombre} value={valor} onChange={(e) => onCambiar(e.target.value)}>
+      {opciones.map(([v, t]) => (
+        <option key={v} value={v}>
+          {t}
+        </option>
+      ))}
+    </select>
   );
 }
 

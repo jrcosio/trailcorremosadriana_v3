@@ -144,6 +144,20 @@ EJEMPLOS = {
         "Al marcar un pedido como disponible para recogida, una vez por pedido.",
         **PEDIDO,
     ),
+    # Feature 024 (FR-004). El texto de cada envío lo escribe la asociación.
+    "envio": _ejemplo(
+        "Comunicación",
+        "Al enviar una comunicación desde el panel, a quien corresponda. De 9:00 a 21:00.",
+        asunto="Asunto de ejemplo",
+        cuerpo="Primer párrafo de ejemplo.\n\nSegundo párrafo de ejemplo, con una dirección: "
+        "https://ejemplo.test/pagina.",
+        categoria="novedades",
+        publicacion={
+            "titulo": "Publicación de ejemplo",
+            "url": f"{AREA}/asociacion/1",
+        },
+        baja=f"{AREA}/comunicaciones/baja?token=prueba",
+    ),
     "prueba": _ejemplo("Correo de prueba", "Al comprobar el envío desde el servidor."),
 }
 

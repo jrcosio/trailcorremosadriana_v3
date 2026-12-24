@@ -320,7 +320,7 @@ def _atender(
     sin_base = False
     while not parar.is_set():
         try:
-            lote = correo.procesar_lote(fabrica, transporte)
+            lote = correo.procesar_lote(fabrica, transporte, parar=parar.is_set)
             sin_base = False
         except OperationalError:
             if not continuo:
@@ -334,7 +334,7 @@ def _atender(
             setattr(total, campo, getattr(total, campo) + getattr(lote, campo))
         if continuo and lote.total:
             decir(f"Lote: {_recuento(lote)}.")
-        if lote.total == correo.LOTE:
+        if lote.quedan:
             continue  # quedan más correos disponibles: sin esperar
         if not continuo:
             break

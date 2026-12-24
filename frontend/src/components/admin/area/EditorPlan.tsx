@@ -393,6 +393,8 @@ export default function EditorPlan({ id, onSinSesion }: { id: string; onSinSesio
         estadoPagos={estadoPagos}
         refAviso={refAviso}
         onCambio={(cambios) => {
+          // Al guardar se vuelve a rellenar: lo tecleado entretanto se perdería sin avisar.
+          if (enviando) return;
           setF({ ...formulario, ...cambios });
           if (aviso?.tipo === 'ok') setAviso(null);
         }}

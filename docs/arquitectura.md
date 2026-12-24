@@ -248,7 +248,8 @@ Segunda feature del área. Decisiones detalladas en `specs/014-membresia-carnet/
   - límite de 30 resultados «no activo» cada 15 minutos por IP (`area:verificar-carnet`),
     comprobado antes de consultar;
   - el filtro `OcultarTokens` (`core/registros.py`) quita el token del registro de acceso de
-    uvicorn; Caddy no lleva registro de acceso.
+    uvicorn; Caddy no lleva registro de acceso y en sus fallos lo tapa el bloque `log` del
+    `Caddyfile`. Los dos cubren también el enlace de baja (024) y lo que se busca en el panel.
 - **Invitación** (P22): el panel crea la cuenta y envía un enlace de 7 días; la persona elige su
   contraseña y acepta las condiciones en `/area-penasagra/invitacion` y entra con la sesión
   abierta. Hasta entonces no puede entrar, y registrarse, pedir la verificación o recuperar la
@@ -568,6 +569,34 @@ Undécima feature del área, sobre los archivos privados (020). Decisiones detal
   `VistaPublicacion.tsx` y `Reparto.tsx`: una tabla con un anillo en SVG propio, sin librerías. `BotonArchivo.tsx` y
   `CampoArchivo.tsx` son la descarga y la subida de cualquier archivo privado, también las del track.
 - **Verificación**: `frontend/scripts/verificar-area-asociacion.mjs`.
+
+## Área Peñasagra: envíos masivos de correo (feature 024)
+
+Duodécima feature del área, sobre la cola de correo (013) y el horario de los avisos (017). Decisiones detalladas en
+`specs/024-comunicaciones/research.md`.
+
+- **Datos** (migración `0022_envios`, aditiva y con `downgrade`):
+  - `envios`: el asunto, el texto, el tipo (`novedades` o `informacion`), la audiencia, su estado (`borrador`, `programado`,
+    `enviando`, `enviado`, `detenido` o `cancelado`) y sus fechas. Las cifras no se guardan: se cuentan de sus correos;
+  - `correos`: el envío al que pertenece cada uno, por qué se omitió y cuándo se intentó. La clave única `envio:<envío>:<cuenta>`
+    impide dos correos del mismo envío a una persona. La fila no guarda la dirección ni el texto;
+  - `ajustes_area.informacion_a_socios`, apagado.
+- **Servicios**:
+  - `audiencias.py`: `motivo_sql` es la única regla de quién lo recibe. Con ella se cuenta, se generan los correos y se
+    comprueba cada uno justo antes de entregarlo;
+  - `envios.py`: redactar, confirmar con el número que se ha visto, programar, cancelar, detener y reintentar;
+  - `salida_envios.py`: empezar un envío, reclamar el siguiente correo y componerlo en ese momento, y cerrar los terminados;
+  - `baja.py`: el código del enlace, derivado de `CARNET_SECRETO` con su propio prefijo. No se guarda.
+- **Cola**: `correo.procesar_lote` atiende primero los correos de siempre y, si no queda ninguno, los de los envíos de uno en
+  uno, mirando antes de cada uno si ha llegado otro. Un cerrojo de la base y la hora de cada intento limitan el ritmo
+  (`CORREO_MAX_POR_MINUTO`), también con dos procesos. Si uno muere, su correo vuelve a la cola a los cinco minutos.
+- **Orden de los bloqueos**: publicación → envío → correos.
+- **API**: en el panel, `/api/admin/area/envios`; sin sesión, `/api/area/comunicaciones/baja` y `/baja/un-clic`, a la que llama
+  el programa de correo (`List-Unsubscribe`, RFC 8058). Contratos en `specs/024-comunicaciones/contracts/`.
+- **Frontend**: `area/pantallas/BajaComunicaciones.tsx`; en `components/admin/area/`, `Comunicaciones.tsx`, `FichaEnvio.tsx`,
+  `FormularioEnvio.tsx`, `ConfirmarEnvio.tsx` y `Recuento.tsx`. `CorreoCompuesto.tsx` enseña un correo con las mismas partes
+  con las que se compone, también en las plantillas de los Ajustes.
+- **Verificación**: `frontend/scripts/verificar-area-comunicaciones.mjs`, con la cola procesada a una hora fija.
 
 ## Cierre para el lanzamiento (feature 011)
 

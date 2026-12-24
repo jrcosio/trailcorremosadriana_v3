@@ -928,3 +928,19 @@ p.area-enlaces{font-size:.875rem}
 
 /* Los enlaces dentro de un texto o de una tabla del panel del área se distinguen del texto corriente. */
 .area-admin-membresia p>a:not([class]),.area-admin-datos+p>a:not([class]),.area-admin-auditoria td>a:not([class]),.area-admin-incidencias td>a:not([class]){color:var(--orange-dark);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+
+/*
+ * Feature 024 · Comunicaciones del panel: el tipo de envío, a cuántos llega, cómo va y el correo tal
+ * como llegará.
+ */
+.area-admin-formulario>.area-admin-tipo-envio{margin:24px 0}
+.area-admin-recuento{margin:18px 0;padding:14px 16px;border:1px solid var(--line);border-radius:4px;background:var(--paper);font-size:.875rem;line-height:1.6}
+.area-admin-recuento p{margin:0;font-size:.875rem}
+.area-admin-recuento p+p,.area-admin-recuento p+.button{margin-top:8px}
+.area-admin-recuento .area-admin-falta{margin-bottom:0}
+.area-admin-progreso progress{display:block;width:100%;height:12px;margin:16px 0 6px;accent-color:var(--orange-dark)}
+.area-admin-progreso .area-admin-falta{margin-bottom:0}
+.area-admin-fallidos>.admin-table-wrap{margin-top:16px}
+.area-admin-asunto{margin:14px 0;font-size:.9375rem;overflow-wrap:anywhere}
+.area-admin-correo-ejemplo a,.area-admin-asunto a{color:var(--orange-dark);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.area-admin-informacion .area-admin-alerta-bloque{margin:18px 0 0}

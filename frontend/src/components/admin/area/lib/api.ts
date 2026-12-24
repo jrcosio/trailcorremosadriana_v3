@@ -437,13 +437,17 @@ export type AjustesPanel = {
   horas_alerta: number;
   /** Feature 019 (FR-001): quién usa el Pasaporte. */
   pasaporte_acceso: AccesoPasaporte;
+  /** Feature 024 (FR-010, P43): si se puede escribir a los socios que no han marcado la casilla. */
+  informacion_a_socios: boolean;
   horario: { desde: string; hasta: string };
   version: number;
   actualizado_en: string;
 };
 
 export type PlantillaFila = { nombre: string; titulo: string; cuando: string; asunto: string };
-export type BloquePlantilla = { texto: string; url?: string };
+export type ParteCorreo = { texto: string; url?: string };
+/** Un texto, un enlace en su propia línea o, desde la feature 024, un párrafo con enlaces dentro. */
+export type BloquePlantilla = ParteCorreo | { partes: ParteCorreo[] };
 export type PlantillaPanel = PlantillaFila & { bloques: BloquePlantilla[]; pie: BloquePlantilla[] };
 
 /** Un proceso periódico y su alerta, si lleva demasiado sin terminar bien (FR-037, FR-038). */

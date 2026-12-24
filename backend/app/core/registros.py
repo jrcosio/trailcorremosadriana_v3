@@ -7,19 +7,21 @@ que el código nunca llega a un registro. Caddy no tiene registro de acceso (fea
 
 Feature 017 (research R19, FR-042): lo mismo con el texto que se busca en el panel (`?q=…`), que
 suele ser un nombre o una dirección de correo.
+
+Feature 024 (FR-037): y con el código del enlace de baja (`?token=…`), que no caduca.
 """
 
 import logging
 import re
 
 _TOKEN_EN_RUTA = re.compile(r"(/verificar/)[^\s\"]+")
-_BUSQUEDA = re.compile(r"([?&]q=)[^&\s\"]+")
+_PARAMETRO = re.compile(r"([?&](?:q|token)=)[^&\s\"]+")
 OCULTO = "…"
 
 
 def ocultar(texto: str) -> str:
     texto = _TOKEN_EN_RUTA.sub(rf"\g<1>{OCULTO}", texto)
-    return _BUSQUEDA.sub(rf"\g<1>{OCULTO}", texto)
+    return _PARAMETRO.sub(rf"\g<1>{OCULTO}", texto)
 
 
 class OcultarTokens(logging.Filter):

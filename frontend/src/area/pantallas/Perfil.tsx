@@ -157,7 +157,7 @@ export function FormularioDatos({ yo, onGuardado, onRecargar, aviso: avisoInicia
       </div>
       <fieldset className="area-grupo">
         <legend>{TEXTOS.preferencias}</legend>
-        <Casilla id="perfil-comunicaciones" etiqueta={TEXTOS.aceptaComunicaciones} checked={datos.acepta_comunicaciones} onChange={(e) => setDatos({ ...datos, acepta_comunicaciones: e.target.checked })} />
+        <Casilla id="perfil-comunicaciones" etiqueta={TEXTOS.aceptaComunicaciones} checked={datos.acepta_comunicaciones} ayuda={TEXTOS.aceptaComunicacionesAyuda} onChange={(e) => setDatos({ ...datos, acepta_comunicaciones: e.target.checked })} />
         <Casilla id="perfil-listados" etiqueta={TEXTOS.visibleListados} checked={datos.visible_en_listados} ayuda={TEXTOS.puedesCambiarlo} onChange={(e) => setDatos({ ...datos, visible_en_listados: e.target.checked })} />
       </fieldset>
       {aviso?.tipo === 'guardado' && (

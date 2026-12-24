@@ -4,14 +4,15 @@
  */
 export const RUTA_AREA_PANEL = 'area-penasagra';
 
-export type SeccionArea = { titulo: string; menu: string; ruta: '' | 'socios' | 'cuentas' | 'pagos' | 'incidencias' | 'planes' | 'ventajas' | 'campanas' | 'pedidos' | 'publicaciones' | 'vinculaciones' | 'quedadas' | 'rutas' | 'organizadores' | 'auditoria' | 'avisos' | 'ajustes'; descripcion: string };
+export type SeccionArea = { titulo: string; menu: string; ruta: '' | 'socios' | 'cuentas' | 'pagos' | 'incidencias' | 'planes' | 'ventajas' | 'campanas' | 'pedidos' | 'publicaciones' | 'vinculaciones' | 'quedadas' | 'rutas' | 'organizadores' | 'auditoria' | 'comunicaciones' | 'avisos' | 'ajustes'; descripcion: string };
 
 /**
  * Orden de la barra lateral: Resumen, Socios, Cuentas, Cuotas y pagos, Incidencias, Planes y
  * Auditoría (features 014 y 015, research R18); Avisos y Ajustes, al final (feature 017);
  * Empresas y ventajas, tras Planes (feature 018); Vinculaciones, a continuación (feature 019);
  * Quedadas y Organizadores, tras ella (feature 020), con Rutas entre las dos (feature 021);
- * Campañas y Pedidos, tras Empresas y ventajas (feature 022); y Publicaciones, a continuación (023).
+ * Campañas y Pedidos, tras Empresas y ventajas (feature 022); Publicaciones, a continuación (023); y
+ * Comunicaciones, junto a Avisos: los correos que escribe la asociación y los que salen solos (024).
  */
 export const SECCIONES_AREA: readonly SeccionArea[] = [
   { titulo: 'Resumen del área', menu: 'Resumen', ruta: '', descripcion: 'Socios, cuentas, correo y servicio de envío del Área Peñasagra.' },
@@ -29,12 +30,13 @@ export const SECCIONES_AREA: readonly SeccionArea[] = [
   { titulo: 'Rutas', menu: 'Rutas', ruta: 'rutas', descripcion: 'La biblioteca de recorridos del grupo: créalos, corrígelos y retíralos.' },
   { titulo: 'Organizadores', menu: 'Organizadores', ruta: 'organizadores', descripcion: 'Quién puede convocar quedadas y crear rutas desde su Área Peñasagra.' },
   { titulo: 'Auditoría', menu: 'Auditoría', ruta: 'auditoria', descripcion: 'Registro de las acciones sensibles del área.' },
+  { titulo: 'Comunicaciones', menu: 'Comunicaciones', ruta: 'comunicaciones', descripcion: 'Correos a los socios y a las cuentas del área: escríbelos, elige a quién, envíalos o prográmalos, y sigue cómo salen.' },
   { titulo: 'Avisos', menu: 'Avisos', ruta: 'avisos', descripcion: 'Correos sobre la cuota: en cola, fallidos, enviados y omitidos, con reintento.' },
-  { titulo: 'Ajustes del área', menu: 'Ajustes del área', ruta: 'ajustes', descripcion: 'Días de aviso, aviso de caducidad, alerta de los procesos, acceso al Pasaporte y plantillas de los correos.' },
+  { titulo: 'Ajustes del área', menu: 'Ajustes del área', ruta: 'ajustes', descripcion: 'Días de aviso, aviso de caducidad, alerta de los procesos, acceso al Pasaporte, información a los socios y plantillas de los correos.' },
 ];
 
 /** Secciones que admiten un identificador (`<sección>/<id>`): la ficha, el editor o una plantilla. */
-export const CON_FICHA: readonly SeccionArea['ruta'][] = ['socios', 'cuentas', 'pagos', 'planes', 'ventajas', 'campanas', 'pedidos', 'publicaciones', 'vinculaciones', 'quedadas', 'rutas', 'ajustes'];
+export const CON_FICHA: readonly SeccionArea['ruta'][] = ['socios', 'cuentas', 'pagos', 'planes', 'ventajas', 'campanas', 'pedidos', 'publicaciones', 'vinculaciones', 'quedadas', 'rutas', 'comunicaciones', 'ajustes'];
 
 export function seccionArea(ruta: string | undefined): SeccionArea | undefined {
   return SECCIONES_AREA.find((s) => s.ruta === (ruta ?? ''));

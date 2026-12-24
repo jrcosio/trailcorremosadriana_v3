@@ -35,6 +35,11 @@ def siguiente_apertura(ahora: datetime) -> datetime:
     return apertura(dia)
 
 
+def cierre(ahora: datetime) -> datetime:
+    """Las 21:00 peninsulares de ese día. Ningún cambio de hora cae a esa hora."""
+    return datetime.combine(dia_peninsular(ahora), HASTA, tzinfo=MADRID).astimezone(UTC)
+
+
 def dias_hasta(ahora: datetime, fecha: datetime) -> int:
     """Días de calendario que faltan."""
     return (dia_peninsular(fecha) - dia_peninsular(ahora)).days

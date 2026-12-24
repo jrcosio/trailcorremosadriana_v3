@@ -67,8 +67,9 @@ export function TarjetaVista({ p, vista, tocado }: { p: Pick<PublicacionPanel, '
   );
 }
 
-function VistaPrevia({ p, tocado, onCerrar, onSinSesion }: { p: PublicacionPanel; tocado: boolean; onCerrar: () => void; onSinSesion: () => void }) {
-  const { estado, cargar } = useDatosPanel<Publicacion>(`${API_PUBLICACIONES}/${p.id}/vista-previa`, onSinSesion);
+function VistaPrevia({ p, tocado, onCerrar }: { p: PublicacionPanel; tocado: boolean; onCerrar: () => void }) {
+  // El formulario está al lado, quizá a medio escribir: si la sesión caduca, se dice aquí.
+  const { estado, cargar } = useDatosPanel<Publicacion>(`${API_PUBLICACIONES}/${p.id}/vista-previa`, null);
   const titulo = useRef<HTMLHeadingElement>(null);
   // Sale lejos del botón: el foco va a ella.
   useEffect(() => titulo.current?.focus(), []);
@@ -307,7 +308,6 @@ export default function FichaPublicacion({ id, onSinSesion }: { id: string; onSi
               key={p.version}
               p={p}
               tocado={tocado}
-              onSinSesion={onSinSesion}
               onCerrar={() => {
                 setConVista(false);
                 document.getElementById(ID_VISTA)?.focus();

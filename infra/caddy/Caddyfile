@@ -2,6 +2,19 @@
 # Contrato: specs/001-base-proyecto/contracts/rutas-web.md
 {
 	admin off
+
+	# Si la API se corta a mitad de una respuesta, el fallo se escribe con la dirección pedida, y
+	# algunas llevan un código que no caduca o lo que se busca en el panel. Se tapan igual que en la API
+	# (`app/core/registros.py`). Feature 024 (FR-037), y de paso el del carnet (feature 014, FR-029).
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp "(/verificar/|[?&](?:q|token)=)[^&]+" "${1}…"
+				request>headers>Referer delete
+			}
+		}
+	}
 }
 
 # Cabeceras de seguridad de todas las respuestas. Se importan en la ruta principal y en la de
@@ -144,7 +157,7 @@ import /etc/caddy/sitios/*.caddy
 		# Solo las rutas admitidas sirven el HTML del área (noindex, sin datos), y sin enviar el
 		# token de la URL a terceros. Con AREA_ACTIVA distinta de «si», todo el área da 404 real.
 		@area {
-			path /area-penasagra /area-penasagra/ /area-penasagra/acceso /area-penasagra/registro /area-penasagra/verificacion /area-penasagra/recuperar /area-penasagra/perfil /area-penasagra/invitacion /area-penasagra/membresia /area-penasagra/pagos /area-penasagra/pagos/resultado /area-penasagra/pasaporte /area-penasagra/pasaporte/vincular /area-penasagra/articulos-exclusivos /area-penasagra/pedidos
+			path /area-penasagra /area-penasagra/ /area-penasagra/acceso /area-penasagra/registro /area-penasagra/verificacion /area-penasagra/recuperar /area-penasagra/perfil /area-penasagra/invitacion /area-penasagra/membresia /area-penasagra/pagos /area-penasagra/pagos/resultado /area-penasagra/pasaporte /area-penasagra/pasaporte/vincular /area-penasagra/articulos-exclusivos /area-penasagra/pedidos /area-penasagra/comunicaciones/baja
 			expression `{env.AREA_ACTIVA} == "si"`
 		}
 		header @area Referrer-Policy "no-referrer"

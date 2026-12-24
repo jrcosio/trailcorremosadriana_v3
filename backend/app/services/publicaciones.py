@@ -4,8 +4,8 @@ Qué ve cada persona lo decide `visible_sql` y nada más: lo usan la sección, l
 ofrecen, el detalle y la descarga del PDF y de la foto (R1). Se calcula en cada petición, así que
 retirar una publicación o perder la cuota corta el acceso en la siguiente, sin ningún proceso.
 
-Orden de bloqueo: publicación → archivo. Las operaciones no hacen `commit`: lo hace la ruta de la
-API, que después borra los archivos que han dejado de usarse (R5 y R12).
+Orden de bloqueo: publicación → envío → archivo. Las operaciones no hacen `commit`: lo hace la ruta
+de la API, que después borra los archivos que han dejado de usarse (R5 y R12).
 """
 
 from collections.abc import Sequence
@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, defer
 
 from app.models import Administrador, ArchivoPrivado, PartidaEjercicio, Publicacion
-from app.services import archivos_privados, auditoria, membresia
+from app.services import archivos_privados, auditoria, envios, membresia
 from app.services.auditoria import Actor
 from app.services.errores import Conflicto, NoEncontrado
 from app.services.fechas import MADRID
@@ -467,6 +467,9 @@ def borrar(db: Session, publicacion_id: int, version: int, admin_id: int) -> lis
     p = _para_editar(db, publicacion_id, version)
     if p.estado == "publicada":
         raise Conflicto(NO_SE_BORRA)
+    # Feature 024: los envíos que la enlazaban vuelven a borrador, para que nadie los mande sin ella
+    # sin saberlo. Los que ya están saliendo siguen, sin su título ni su enlace.
+    envios.sin_publicacion(db, p.id, admin_id)
     archivos = [i for i in (p.adjunto_id, p.foto_id) if i is not None]
     for archivo_id in archivos:
         archivos_privados.soltar(db, archivo_id)

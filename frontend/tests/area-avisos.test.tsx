@@ -204,7 +204,7 @@ describe('US6: los avisos en la ficha del socio (FR-028, FR-029)', () => {
 });
 
 describe('US7: ajustes del área (FR-032–FR-035)', () => {
-  const ajustes: AjustesPanel = { dias_aviso: [30, 7, 1], aviso_caducidad: true, horas_alerta: 3, pasaporte_acceso: 'cerrado', horario: { desde: '9:00', hasta: '21:00' }, version: 1, actualizado_en: '2026-12-22T10:00:00Z' };
+  const ajustes: AjustesPanel = { dias_aviso: [30, 7, 1], aviso_caducidad: true, horas_alerta: 3, pasaporte_acceso: 'cerrado', informacion_a_socios: false, horario: { desde: '9:00', hasta: '21:00' }, version: 1, actualizado_en: '2026-12-22T10:00:00Z' };
 
   it('los días se leen de mayor a menor, con los límites de la API', () => {
     expect(leerDias('1, 30,7')).toEqual([30, 7, 1]);
@@ -226,8 +226,8 @@ describe('US7: ajustes del área (FR-032–FR-035)', () => {
     expect(html).toContain('value="30, 7, 1"');
     expect(html).toMatch(/role="switch" checked=""/);
     expect(texto(html)).toContain('De 9:00 a 21:00, hora peninsular.');
-    // Los tres de los avisos y las tres opciones del Pasaporte (feature 019).
-    expect(html.match(/<input/g)).toHaveLength(6);
+    // Los tres de los avisos, las tres opciones del Pasaporte (feature 019) y la información a los socios (024).
+    expect(html.match(/<input/g)).toHaveLength(7);
   });
 
   it('cada error va con su campo', () => {

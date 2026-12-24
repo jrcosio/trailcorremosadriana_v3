@@ -98,11 +98,13 @@ las excluye.
 | Resultado del pago y Mis pagos · la compra de un artículo, con su nombre | `/area-penasagra/pagos/resultado` y `/area-penasagra/pagos` | 022 US4 |
 | Asociación: el destino de las aportaciones, el boletín interno y los documentos del ejercicio elegido | `/area-penasagra/asociacion` y `?ejercicio=` | 023 US3, US5 y US7 · [lámina 08](../socios/imagen_mockup/08-asociacion.png) |
 | Una publicación: el texto, la foto, el reparto con su tabla y su anillo, y «Descargar» | `/area-penasagra/asociacion/:id` | 023 US3, US4 y US5 |
+| Novedades por correo: dejar de recibirlas desde un correo, sin iniciar sesión (confirmar, hecho, o por qué no se puede) | `/area-penasagra/comunicaciones/baja?token=` (el código se quita de la dirección) | 024 US4 |
+| Mi perfil · qué son las novedades, bajo su casilla | `/area-penasagra/perfil` | 024 US4 |
 | Verificador del carnet, sin cabecera ni pie: «Socio activo», «Membresía no activa», «No se ha podido verificar» o el límite | `/verificar/:codigo` (43 caracteres) | 014 US3 · [lámina 04](../socios/imagen_mockup/04-verificar.png) |
 
 Las referencias sin número de feature son de la 013.
 
-En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (013 US8; la 014 añade Socios y Planes; la 015, Cuotas y pagos e Incidencias; la 017, Avisos y Ajustes del área; la 018, Empresas y ventajas; la 019, Vinculaciones; la 020, Quedadas y Organizadores; la 021, Rutas; la 022, Campañas y Pedidos, y la 023, Publicaciones):
+En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (013 US8; la 014 añade Socios y Planes; la 015, Cuotas y pagos e Incidencias; la 017, Avisos y Ajustes del área; la 018, Empresas y ventajas; la 019, Vinculaciones; la 020, Quedadas y Organizadores; la 021, Rutas; la 022, Campañas y Pedidos; la 023, Publicaciones, y la 024, Comunicaciones):
 
 | Pantalla | URL | Referencia |
 |---|---|---|
@@ -136,10 +138,13 @@ En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (013 US8; la 014 añ
 | Publicaciones · listado (filtros en la dirección) | `/admin/area-penasagra/publicaciones` | 023 US1 · [lámina 11](../socios/imagen_mockup/11-operaciones.png) |
 | Publicaciones · crear una | `/admin/area-penasagra/publicaciones/nueva` | 023 US1 y US6 |
 | Publicaciones · ficha: el formulario, la vista previa y publicar, retirar, volver a publicar o borrar | `/admin/area-penasagra/publicaciones/:id` | 023 US2, US6 y US8 |
+| Comunicaciones · listado de envíos (filtros en la dirección) | `/admin/area-penasagra/comunicaciones` | 024 US1 |
+| Comunicaciones · crear un envío, con el recuento de a quién llega | `/admin/area-penasagra/comunicaciones/nueva` | 024 US1 y US2 |
+| Comunicaciones · ficha: el formulario, la vista previa, la prueba, enviar o programar, y cómo va, con «Detener» y «Reintentar los fallidos» | `/admin/area-penasagra/comunicaciones/:id` | 024 US1 a US3 y US5 a US9 (decisiones P44 y P45) |
 | Organizadores · vigentes y revocadas, con «Designar» y «Revocar» | `/admin/area-penasagra/organizadores` y `?estado=revocadas` | 020 US1 |
 | Auditoría | `/admin/area-penasagra/auditoria` | 013 US8 |
 | Avisos (en cola, fallidos, enviados y omitidos; filtros en la dirección y «Reintentar») | `/admin/area-penasagra/avisos` | 017 US6 |
-| Ajustes del área (días de aviso, aviso al caducar, horas de la alerta, quién puede usar el Pasaporte y lista de plantillas) | `/admin/area-penasagra/ajustes` | 017 US7 y 019 |
+| Ajustes del área (días de aviso, aviso al caducar, horas de la alerta, quién puede usar el Pasaporte, la información a los socios y lista de plantillas) | `/admin/area-penasagra/ajustes` | 017 US7, 019 y 024 US10 (decisión P43) |
 | Ajustes del área · plantilla (solo lectura, con datos de ejemplo) | `/admin/area-penasagra/ajustes/:plantilla` | 017 US7 |
 
 Sus vistas de diseño (`/pantallas/admin/area-penasagra/…`) muestran un aviso y no llaman a la API.

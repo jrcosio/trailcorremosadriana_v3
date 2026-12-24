@@ -544,6 +544,8 @@ describe('US5 · Perfil (FR-019, FR-020)', () => {
     expect([...html.matchAll(/<option value="(XS|S|M|L|XL|XXL)"/g)].map((m) => m[1])).toEqual(['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XS', 'S', 'M', 'L', 'XL', 'XXL']);
     expect(html).toContain('<legend>Preferencias</legend>');
     expect(html).toMatch(/id="perfil-comunicaciones" type="checkbox"(?![^>]*checked)[^>]*>/);
+    // Feature 024 (FR-031): qué se recibe con la casilla y qué no depende de ella.
+    expect(html).toContain('id="perfil-comunicaciones-ayuda" class="form-help">Son noticias, actividades y artículos de la asociación. Si no la marcas, seguirás recibiendo los avisos');
     expect(html).toMatch(/id="perfil-listados" type="checkbox"(?![^>]*checked)[^>]*>/);
     expect(html).toContain('>Guardar los cambios</button>');
   });

@@ -5,9 +5,11 @@
  * editan. Cambiar los días solo afecta a los avisos que aún no se han creado.
  *
  * Feature 019 (FR-001): quién puede usar el Pasaporte. Nace cerrado y se abre aquí.
+ * Feature 024 (FR-010, P43): la información a los socios. Nace apagada, hasta que la asociación
+ * confirme que puede escribirles.
  */
 import { useEffect, useRef, useState, type FormEvent, type Ref } from 'react';
-import { Check, Clock, LoaderCircle, RotateCw, Save } from 'lucide-react';
+import { Check, CircleAlert, Clock, LoaderCircle, RotateCw, Save } from 'lucide-react';
 import { Ayuda, descritoPor } from '@/area/componentes/Campo';
 import type { AccesoPasaporte } from '@/area/lib/pasaporte';
 import { pedirPanel, type AjustesPanel, type PlantillaFila } from './lib/api';
@@ -32,11 +34,15 @@ export const ACCESOS_PASAPORTE: readonly [AccesoPasaporte, string, string][] = [
   ['socios', 'Solo para socios', 'Quien ha sido socio consulta su historial y sus diplomas; para pedir más, su membresía tiene que estar activa.'],
 ];
 
-export type FormularioAjustes = { dias: string; caducidad: boolean; horas: string; pasaporte: AccesoPasaporte };
+/** Qué confirmar antes de encenderla (feature 024, P43). La base legal la decide la asociación. */
+export const ANTES_DE_INFORMAR =
+  'Antes de activarla, la asociación tiene que confirmar con quien lleve sus asuntos legales que puede escribir a sus socios sin pedirles permiso, y para qué. Apagada, estos envíos se pueden escribir y probar, pero no salen; los que ya estén saliendo no se paran.';
+
+export type FormularioAjustes = { dias: string; caducidad: boolean; horas: string; pasaporte: AccesoPasaporte; informacion: boolean };
 export type ErroresAjustes = { dias?: string; horas?: string };
 
 export function formularioDeAjustes(a: AjustesPanel): FormularioAjustes {
-  return { dias: a.dias_aviso.join(', '), caducidad: a.aviso_caducidad, horas: String(a.horas_alerta), pasaporte: a.pasaporte_acceso };
+  return { dias: a.dias_aviso.join(', '), caducidad: a.aviso_caducidad, horas: String(a.horas_alerta), pasaporte: a.pasaporte_acceso, informacion: a.informacion_a_socios };
 }
 
 /** «30, 7, 1» → [30, 7, 1], de mayor a menor; vacío, ninguno; nulo si algo no vale (FR-033). */
@@ -153,6 +159,19 @@ export function VistaAjustes({ a, f, errores = {}, enviando = false, aviso = nul
               </label>
             ))}
           </fieldset>
+        </section>
+        <section className="admin-card area-admin-informacion" aria-labelledby="ajustes-informacion">
+          <h3 id="ajustes-informacion">Comunicaciones</h3>
+          <label className="switch-label">
+            <div>
+              <strong>Información a los socios</strong>
+              <p>Permite escribir a todos los socios vigentes, también a quien no ha marcado en su perfil que quiere recibir novedades.</p>
+            </div>
+            <input type="checkbox" role="switch" checked={f.informacion} aria-describedby="ajustes-informacion-antes" onChange={(e) => onCambio({ informacion: e.target.checked })} />
+          </label>
+          <p id="ajustes-informacion-antes" className="area-admin-alerta-bloque">
+            <CircleAlert size={16} aria-hidden="true" /> {ANTES_DE_INFORMAR}
+          </p>
         </section>
       </div>
       <aside className="admin-card publish-card area-admin-estado">
@@ -271,7 +290,7 @@ export default function Ajustes({ onSinSesion }: { onSinSesion: () => void }) {
     const r = await pedirPanel<AjustesPanel>('/api/admin/area/ajustes', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ dias_aviso: leerDias(formulario.dias), aviso_caducidad: formulario.caducidad, horas_alerta: leerHoras(formulario.horas), pasaporte_acceso: formulario.pasaporte, version: actuales.version }),
+      body: JSON.stringify({ dias_aviso: leerDias(formulario.dias), aviso_caducidad: formulario.caducidad, horas_alerta: leerHoras(formulario.horas), pasaporte_acceso: formulario.pasaporte, informacion_a_socios: formulario.informacion, version: actuales.version }),
     });
     setEnviando(false);
     if (r.tipo === 'ok') {
@@ -292,6 +311,8 @@ export default function Ajustes({ onSinSesion }: { onSinSesion: () => void }) {
         aviso={aviso}
         refAviso={refAviso}
         onCambio={(c) => {
+          // Al guardar se vuelve a rellenar: lo tecleado entretanto se perdería sin avisar.
+          if (enviando) return;
           setF({ ...formulario, ...c });
           if (aviso?.tipo === 'ok') setAviso(null);
         }}

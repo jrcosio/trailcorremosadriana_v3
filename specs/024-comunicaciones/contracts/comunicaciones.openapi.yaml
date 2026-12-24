@@ -1,0 +1,279 @@
+openapi: 3.1.0
+info:
+  title: Área Peñasagra · Envíos masivos de correo (feature 024)
+  version: 1.0.0
+  description: >
+    Baja: `/api/area/comunicaciones/...`, sin sesión, autorizada por el código del enlace. Panel: `/api/admin/area/envios`,
+    lecturas con `requiere_admin` y escrituras con `requiere_escritura` (Origin → sesión → CSRF). Con el área apagada, 404.
+    Errores `{"error": "…"}`; validación con 400. Ninguna respuesta del panel lleva direcciones de correo.
+    `GET /api/content` y `/media/...` no cambian.
+paths:
+  /api/area/comunicaciones/baja:
+    parameters: [{$ref: '#/components/parameters/token'}]
+    get:
+      summary: Qué cuenta es y si aún recibe novedades; no cambia nada (FR-030)
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Baja'}}}}
+        '404': {description: 'El código no vale; no dice si la cuenta existe (FR-029)'}
+    post:
+      summary: Dejar de recibir novedades (FR-031). Repetirla da lo mismo
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Baja'}}}}
+        '404': {description: El código no vale}
+  /api/area/comunicaciones/baja/un-clic:
+    parameters: [{$ref: '#/components/parameters/token'}]
+    get:
+      summary: Para programas sin baja en un clic; redirige a la página
+      responses:
+        '303': {description: 'A `/area-penasagra/comunicaciones/baja?token=…`'}
+    post:
+      summary: Baja en un clic (RFC 8058, FR-028); el cuerpo se ignora
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Baja'}}}}
+        '404': {description: El código no vale}
+  /api/admin/area/envios:
+    get:
+      summary: Listado (FR-033)
+      parameters:
+        - {name: q, in: query, schema: {type: string, maxLength: 100}}
+        - {name: estado, in: query, schema: {$ref: '#/components/schemas/Estado'}}
+        - {name: categoria, in: query, schema: {$ref: '#/components/schemas/Categoria'}}
+        - {name: limite, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
+        - {name: desplazamiento, in: query, schema: {type: integer, minimum: 0, default: 0}}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [envios, total]
+                properties:
+                  envios: {type: array, items: {$ref: '#/components/schemas/Fila'}}
+                  total: {type: integer}
+    post:
+      summary: Crear en borrador (FR-001, FR-002)
+      requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/Nuevo'}}}}
+      responses:
+        '201': {content: {application/json: {schema: {$ref: '#/components/schemas/Ficha'}}}}
+        '400': {description: Un campo no válido, con su nombre}
+  /api/admin/area/envios/audiencia:
+    get:
+      summary: Cuántas personas lo recibirían ahora, cuántas no y por qué, y cuándo empezaría a salir (FR-012, FR-020)
+      parameters:
+        - {name: categoria, in: query, required: true, schema: {$ref: '#/components/schemas/Categoria'}}
+        - {name: audiencia, in: query, required: true, schema: {$ref: '#/components/schemas/Audiencia'}}
+        - {name: plan_id, in: query, schema: {type: integer}, description: Obligatorio con `modalidad`}
+        - {name: cuando, in: query, schema: {type: string}, description: 'Fecha y hora; si falta, ahora'}
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Recuento'}}}}
+        '400': {description: 'Combinación imposible, o fecha pasada o a más de un año'}
+  /api/admin/area/envios/{id}:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    get:
+      summary: Ficha
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Ficha'}}}}
+        '404': {description: No existe}
+    patch:
+      summary: Editar un borrador; solo los campos que cambian, y `version`
+      requestBody: {content: {application/json: {schema: {$ref: '#/components/schemas/Edicion'}}}}
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Ficha'}}}}
+        '400': {description: Un campo no válido}
+        '409': {description: Versión anticuada, o no es un borrador}
+    delete:
+      summary: Borrar un borrador (FR-005)
+      parameters: [{name: version, in: query, required: true, schema: {type: integer}}]
+      responses:
+        '204': {description: Borrado}
+        '409': {description: Versión anticuada, o no es un borrador}
+  /api/admin/area/envios/{id}/vista-previa:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    get:
+      summary: Lo guardado, compuesto como llegará, con un nombre de ejemplo (FR-004)
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/CorreoCompuesto'}}}}
+  /api/admin/area/envios/{id}/fallidos:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    get:
+      summary: Quién ha fallado y por qué, sin su dirección (FR-034)
+      parameters:
+        - {name: limite, in: query, schema: {type: integer, minimum: 1, maximum: 100, default: 25}}
+        - {name: desplazamiento, in: query, schema: {type: integer, minimum: 0, default: 0}}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [fallidos, total]
+                properties:
+                  fallidos:
+                    type: array
+                    items:
+                      type: object
+                      properties: {cuenta_id: {type: [integer, 'null']}, nombre: {type: string}, error: {type: string}}
+                  total: {type: integer}
+  /api/admin/area/envios/{id}/prueba:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post:
+      summary: Una prueba de lo guardado a una dirección; borrador o programado (FR-006)
+      requestBody:
+        content: {application/json: {schema: {type: object, required: [correo], properties: {correo: {type: string}}}}}
+      responses:
+        '202': {description: 'En la cola: `{"ok": true}`'}
+        '400': {description: Dirección no válida}
+        '409': {description: 'Ya ha empezado, o no tiene texto'}
+        '429': {description: Más de 10 en una hora}
+  /api/admin/area/envios/{id}/enviar:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post:
+      summary: Enviar en cuanto se pueda (FR-013, FR-014)
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object, required: [version, destinatarios], properties: {version: {type: integer}, destinatarios: {type: integer, minimum: 0}}}
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Ficha'}}}}
+        '409': {description: 'Versión anticuada, no es un borrador, falta algo (dice qué), no lo recibiría nadie o el número es otro (dice cuál)'}
+  /api/admin/area/envios/{id}/programar:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post:
+      summary: Enviar en una fecha (FR-016)
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [version, destinatarios, cuando]
+              properties: {version: {type: integer}, destinatarios: {type: integer, minimum: 0}, cuando: {type: string}}
+      responses:
+        '200': {content: {application/json: {schema: {$ref: '#/components/schemas/Ficha'}}}}
+        '400': {description: Fecha pasada o a más de un año}
+        '409': {description: Como `/enviar`}
+  /api/admin/area/envios/{id}/borrador:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post:
+      summary: Un programado vuelve a borrador para editarlo (FR-017)
+      requestBody: {$ref: '#/components/requestBodies/Version'}
+      responses: {'200': {$ref: '#/components/responses/Ficha'}, '409': {$ref: '#/components/responses/Conflicto'}}
+  /api/admin/area/envios/{id}/cancelar:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post:
+      summary: Cancelar un programado que no ha empezado (FR-018)
+      requestBody: {$ref: '#/components/requestBodies/Version'}
+      responses: {'200': {$ref: '#/components/responses/Ficha'}, '409': {$ref: '#/components/responses/Conflicto'}}
+  /api/admin/area/envios/{id}/detener:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post:
+      summary: Detener uno que está saliendo (FR-027)
+      requestBody: {$ref: '#/components/requestBodies/Version'}
+      responses: {'200': {$ref: '#/components/responses/Ficha'}, '409': {$ref: '#/components/responses/Conflicto'}}
+  /api/admin/area/envios/{id}/reintentar:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post:
+      summary: Volver a la cola los fallidos de un envío terminado (FR-034)
+      requestBody: {$ref: '#/components/requestBodies/Version'}
+      responses: {'200': {$ref: '#/components/responses/Ficha'}, '409': {$ref: '#/components/responses/Conflicto'}}
+  /api/admin/area/envios/{id}/duplicar:
+    parameters: [{$ref: '#/components/parameters/id'}]
+    post:
+      summary: Un borrador nuevo con el mismo contenido (FR-019)
+      responses: {'201': {$ref: '#/components/responses/Ficha'}}
+components:
+  parameters:
+    id: {name: id, in: path, required: true, schema: {type: integer, minimum: 1}}
+    token: {name: token, in: query, required: true, schema: {type: string, maxLength: 100}}
+  requestBodies:
+    Version: {content: {application/json: {schema: {type: object, required: [version], properties: {version: {type: integer}}}}}}
+  responses:
+    Ficha: {description: El envío, content: {application/json: {schema: {$ref: '#/components/schemas/Ficha'}}}}
+    Conflicto: {description: 'Versión anticuada, o ya no está en ese estado (dice cuál)'}
+  schemas:
+    Estado: {type: string, enum: [borrador, programado, enviando, enviado, detenido, cancelado]}
+    Categoria: {type: string, enum: [novedades, informacion]}
+    Audiencia: {type: string, enum: [socios, modalidad, antiguos, cuentas]}
+    Motivo: {type: string, enum: [cuenta_no_activa, sin_verificar, fuera_de_audiencia, sin_consentimiento, detenido]}
+    Baja:
+      type: object
+      required: [correo, recibe]
+      properties:
+        correo: {type: [string, 'null'], description: 'Enmascarada, `a***@e***.com`; nula si la cuenta ya no existe'}
+        recibe: {type: boolean}
+    PorMotivo:
+      type: array
+      items: {type: object, required: [motivo, cuantos], properties: {motivo: {$ref: '#/components/schemas/Motivo'}, cuantos: {type: integer}}}
+    Recuento:
+      type: object
+      required: [destinatarios, excluidos, sale_en, espera, sigue_en]
+      properties:
+        destinatarios: {type: integer}
+        excluidos: {$ref: '#/components/schemas/PorMotivo'}
+        sale_en: {type: string, format: date-time, description: Cuándo empezaría a salir}
+        espera: {type: boolean, description: Si `sale_en` es más tarde que lo pedido por el horario}
+        sigue_en: {type: [string, 'null'], format: date-time, description: 'Cuándo seguirían los que no quepan antes de las 21:00 al ritmo máximo; nulo si caben todos (P44)'}
+    Cifras:
+      type: object
+      required: [destinatarios, enviados, pendientes, fallidos, omitidos]
+      properties:
+        destinatarios: {type: integer}
+        enviados: {type: integer}
+        pendientes: {type: integer}
+        fallidos: {type: integer}
+        omitidos: {type: integer}
+    Fila:
+      type: object
+      properties:
+        id: {type: integer}
+        asunto: {type: string}
+        categoria: {$ref: '#/components/schemas/Categoria'}
+        audiencia: {$ref: '#/components/schemas/Audiencia'}
+        modalidad: {type: [string, 'null'], description: Nombre del plan}
+        estado: {$ref: '#/components/schemas/Estado'}
+        programado_para: {type: [string, 'null'], format: date-time}
+        sale_en: {type: [string, 'null'], format: date-time}
+        iniciado_en: {type: [string, 'null'], format: date-time}
+        terminado_en: {type: [string, 'null'], format: date-time}
+        actualizado_en: {type: string, format: date-time}
+        cifras: {$ref: '#/components/schemas/Cifras'}
+    Ficha:
+      allOf:
+        - {$ref: '#/components/schemas/Fila'}
+        - type: object
+          properties:
+            cuerpo: {type: string}
+            plan_id: {type: [integer, 'null']}
+            publicacion:
+              type: [object, 'null']
+              properties: {id: {type: integer}, titulo: {type: string}, audiencia: {type: string}, estado: {type: string}}
+            falta: {type: array, items: {type: string}, description: Lo que impide enviarlo; vacía si no es un borrador}
+            aviso: {type: [string, 'null'], description: Por qué volvió a borrador}
+            omitidos: {$ref: '#/components/schemas/PorMotivo'}
+            autor: {type: [string, 'null']}
+            creado_en: {type: string, format: date-time}
+            version: {type: integer}
+    Nuevo:
+      type: object
+      required: [asunto]
+      additionalProperties: false
+      properties:
+        asunto: {type: string, minLength: 3, maxLength: 150}
+        cuerpo: {type: string, maxLength: 10000, default: ''}
+        categoria: {$ref: '#/components/schemas/Categoria'}
+        audiencia: {$ref: '#/components/schemas/Audiencia'}
+        plan_id: {type: [integer, 'null']}
+        publicacion_id: {type: [integer, 'null']}
+    Edicion:
+      description: Los de `Nuevo`, todos opcionales, y `version`
+      type: object
+      required: [version]
+    CorreoCompuesto:
+      type: object
+      required: [asunto, bloques, pie]
+      properties:
+        asunto: {type: string}
+        bloques: {type: array, items: {$ref: '#/components/schemas/Bloque'}}
+        pie: {type: array, items: {$ref: '#/components/schemas/Bloque'}}
+    Bloque:
+      description: 'Un texto, un enlace destacado (`texto` y `url`) o un párrafo con `partes`, cada una texto o enlace'
+      type: object

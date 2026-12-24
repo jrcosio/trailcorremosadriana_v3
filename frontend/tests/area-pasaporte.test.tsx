@@ -481,7 +481,7 @@ describe('panel: Clasificaciones, resumen, ajustes y auditoría', () => {
   });
 
   it('los ajustes explican cada valor y marcan el actual (FR-001)', () => {
-    const a: AjustesPanel = { dias_aviso: [], aviso_caducidad: false, horas_alerta: 3, pasaporte_acceso: 'socios', horario: { desde: '9:00', hasta: '21:00' }, version: 1, actualizado_en: '2026-12-22T10:00:00Z' };
+    const a: AjustesPanel = { dias_aviso: [], aviso_caducidad: false, horas_alerta: 3, pasaporte_acceso: 'socios', informacion_a_socios: false, horario: { desde: '9:00', hasta: '21:00' }, version: 1, actualizado_en: '2026-12-22T10:00:00Z' };
     const html = pintar(<VistaAjustes a={a} f={formularioDeAjustes(a)} />);
     for (const [, titulo, explicacion] of ACCESOS_PASAPORTE) {
       expect(html).toContain(titulo);

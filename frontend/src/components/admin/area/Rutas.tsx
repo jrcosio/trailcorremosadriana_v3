@@ -9,7 +9,7 @@ import { textoMedidas, TRAMOS, type Tramo } from '@/area/lib/rutas';
 import { consulta, POR_PAGINA, type Pagina } from './lib/api';
 import { BUSQUEDA_MAX, textoOrganizador } from './lib/quedadas';
 import { API_RUTAS, claseEstadoRuta, ESTADOS_RUTA, FILTRO_ESTADO, filtrosRutasDeUrl, parametrosRutas, RUTA_CREAR, rutaDeRuta, urlDeRutas, type FiltrosPanel, type RutaFilaPanel } from './lib/rutas';
-import { ErrorCarga, Paginacion, parametrosIniciales, useDatosPanel } from './comun';
+import { ErrorCarga, ListaFiltro, Paginacion, parametrosIniciales, useDatosPanel } from './comun';
 
 const ESPERA_BUSQUEDA = 300;
 const BUSQUEDA = 'Buscar por título o punto de salida';
@@ -63,18 +63,6 @@ export function SinRutas({ f }: { f: FiltrosPanel }) {
   );
 }
 
-function Lista({ nombre, valor, opciones, onCambiar }: { nombre: string; valor: string; opciones: readonly (readonly [string, string])[]; onCambiar: (valor: string) => void }) {
-  return (
-    <select aria-label={nombre} value={valor} onChange={(e) => onCambiar(e.target.value)}>
-      {opciones.map(([v, t]) => (
-        <option key={v} value={v}>
-          {t}
-        </option>
-      ))}
-    </select>
-  );
-}
-
 export default function Rutas({ onSinSesion }: { onSinSesion: () => void }) {
   const [filtros, setFiltros] = useState<FiltrosPanel>(() => filtrosRutasDeUrl(parametrosIniciales()));
   const [aplicados, setAplicados] = useState(filtros);
@@ -107,9 +95,9 @@ export default function Rutas({ onSinSesion }: { onSinSesion: () => void }) {
           <Search size={18} aria-hidden="true" />
           <input type="search" aria-label={BUSQUEDA} placeholder={BUSQUEDA} maxLength={BUSQUEDA_MAX} value={filtros.q} onChange={(e) => cambiar({ q: e.target.value })} />
         </div>
-        <Lista nombre="Estado" valor={filtros.estado} opciones={FILTRO_ESTADO} onCambiar={(v) => cambiar({ estado: v })} />
-        <Lista nombre="Dificultad" valor={filtros.dificultad} opciones={[['', 'Cualquier dificultad'], ...Object.entries(DIFICULTADES)]} onCambiar={(v) => cambiar({ dificultad: v as Dificultad | '' })} />
-        <Lista nombre="Distancia" valor={filtros.distancia} opciones={[['', 'Cualquier distancia'], ...Object.entries(TRAMOS)]} onCambiar={(v) => cambiar({ distancia: v as Tramo | '' })} />
+        <ListaFiltro nombre="Estado" valor={filtros.estado} opciones={FILTRO_ESTADO} onCambiar={(v) => cambiar({ estado: v })} />
+        <ListaFiltro nombre="Dificultad" valor={filtros.dificultad} opciones={[['', 'Cualquier dificultad'], ...Object.entries(DIFICULTADES)]} onCambiar={(v) => cambiar({ dificultad: v as Dificultad | '' })} />
+        <ListaFiltro nombre="Distancia" valor={filtros.distancia} opciones={[['', 'Cualquier distancia'], ...Object.entries(TRAMOS)]} onCambiar={(v) => cambiar({ distancia: v as Tramo | '' })} />
       </form>
       {estado.tipo === 'carga' && (
         <p className="area-admin-cargando" role="status">

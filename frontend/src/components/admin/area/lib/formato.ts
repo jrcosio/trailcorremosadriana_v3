@@ -134,6 +134,18 @@ const ACCIONES: Record<string, string> = {
   'publicacion.publicada': 'Publicada en Asociación',
   'publicacion.retirada': 'Publicación retirada',
   'publicacion.borrada': 'Publicación borrada',
+  // Feature 024 (FR-035).
+  'envio.creado': 'Envío creado',
+  'envio.editado': 'Envío modificado',
+  'envio.borrado': 'Borrador de envío borrado',
+  'envio.programado': 'Envío confirmado',
+  'envio.devuelto': 'Envío devuelto a borrador',
+  'envio.cancelado': 'Envío cancelado',
+  'envio.iniciado': 'Envío empezado',
+  'envio.detenido': 'Envío detenido',
+  'envio.reintentado': 'Envío reintentado',
+  'envio.duplicado': 'Envío duplicado',
+  'envio.probado': 'Prueba de un envío',
 };
 
 /** Nombre legible de una acción auditada; si no se conoce, su código. */

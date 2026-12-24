@@ -4,7 +4,7 @@ from functools import lru_cache
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Clave del carnet solo para desarrollo y pruebas (feature 014, research R21). Fuera de
@@ -82,6 +82,9 @@ class Settings(BaseSettings):
     smtp_password: str = ""
     smtp_seguridad: Literal["starttls", "ssl", "ninguna"] = "starttls"
     correo_remitente: str = ""
+    # Feature 024 (FR-024): correos por minuto. Cuentan todos, pero solo esperan los de los envíos
+    # masivos. Es el límite del proveedor, o menos.
+    correo_max_por_minuto: int = Field(default=30, ge=1, le=600)
     # Versión de las condiciones del área aprobadas por la asociación; vacía = «pendiente» (FR-005).
     condiciones_version: str = ""
     # Feature 014 (research R8 y R21): clave con la que se derivan los códigos de los carnets.

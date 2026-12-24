@@ -118,9 +118,9 @@ describe('textos de los pagos (data-model «Estado en palabras» y «Valores der
 });
 
 describe('panel: secciones del Área Peñasagra (feature 015, research R18)', () => {
-  it('orden Resumen, Socios, Cuentas, Cuotas y pagos, Incidencias, Planes y Auditoría (la 017 añade dos al final; la 018, Empresas y ventajas; la 019, Vinculaciones; la 020, Quedadas y Organizadores; la 021, Rutas; la 022, Campañas y Pedidos; la 023, Publicaciones)', () => {
+  it('orden Resumen, Socios, Cuentas, Cuotas y pagos, Incidencias, Planes y Auditoría (la 017 añade dos al final; la 018, Empresas y ventajas; la 019, Vinculaciones; la 020, Quedadas y Organizadores; la 021, Rutas; la 022, Campañas y Pedidos; la 023, Publicaciones; la 024, Comunicaciones)', () => {
     expect(SECCIONES_AREA.map((s) => s.menu).filter((m) => !['Empresas y ventajas', 'Campañas', 'Pedidos', 'Publicaciones', 'Vinculaciones', 'Quedadas', 'Rutas', 'Organizadores'].includes(m)).slice(0, 7)).toEqual(['Resumen', 'Socios', 'Cuentas', 'Cuotas y pagos', 'Incidencias', 'Planes', 'Auditoría']);
-    expect(CON_FICHA).toEqual(['socios', 'cuentas', 'pagos', 'planes', 'ventajas', 'campanas', 'pedidos', 'publicaciones', 'vinculaciones', 'quedadas', 'rutas', 'ajustes']);
+    expect(CON_FICHA).toEqual(['socios', 'cuentas', 'pagos', 'planes', 'ventajas', 'campanas', 'pedidos', 'publicaciones', 'vinculaciones', 'quedadas', 'rutas', 'comunicaciones', 'ajustes']);
     expect(seccionArea('pagos')?.titulo).toBe('Cuotas y pagos');
     expect(seccionArea('incidencias')?.titulo).toBe('Incidencias');
   });
