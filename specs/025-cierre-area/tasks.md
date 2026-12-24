@@ -148,7 +148,7 @@ comprueba el conjunto (US3, US1, US2, US9), para comprobarlo ya con todo dentro.
 
 ## Phase 11: User Story 1 - Los cinco recorridos (P1)
 
-- [ ] T037 [US1] Crear `frontend/scripts/recorridos.mjs` y los cinco `verificar-recorrido-*.mjs` (R18; FR-001, FR-002, SC-001)
+- [x] T037 [US1] Crear `frontend/scripts/recorridos.mjs` y los cinco `verificar-recorrido-*.mjs` (R18; FR-001, FR-002, SC-001)
 
 ---
 

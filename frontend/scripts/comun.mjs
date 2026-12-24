@@ -116,12 +116,13 @@ export function limpiezaDeLimites() {
  * previo. Con varios verificadores a la vez hay que abrirlos antes: el primero en acabar los cerraría.
  */
 export function abrirModulos(...claves) {
-  const columnas = claves.map((c) => `${c}_estado`);
-  const estados = psqlLocal(`SELECT ${columnas.join(', ')} FROM ajustes_area`).split('|');
-  const cerrados = columnas.map((c, i) => [c, estados[i]]).filter(([, estado]) => estado !== 'abierto');
+  // El Pasaporte guarda a quién se abre y, aparte, si está en pausa.
+  const abiertos = claves.flatMap((c) => (c === 'pasaporte' ? [['pasaporte_acceso', 'cuentas'], ['pasaporte_en_pausa', 'false']] : [[`${c}_estado`, 'abierto']]));
+  const estados = psqlLocal(`SELECT ${abiertos.map(([c]) => `${c}::text`).join(', ')} FROM ajustes_area`).split('|');
+  const cerrados = abiertos.map(([c, abierto], i) => [c, abierto, estados[i]]).filter(([, abierto, estado]) => estado !== abierto);
   if (!cerrados.length) return;
-  const poner = (valor) => psqlLocal(`UPDATE ajustes_area SET ${cerrados.map(([c, estado]) => `${c} = '${valor ?? estado}'`).join(', ')}`);
-  poner('abierto');
-  process.on('exit', () => poner());
+  const poner = (cual) => psqlLocal(`UPDATE ajustes_area SET ${cerrados.map((c) => `${c[0]} = '${c[cual]}'`).join(', ')}`);
+  poner(1);
+  process.on('exit', () => poner(2));
   for (const aviso of ['SIGINT', 'SIGTERM']) process.on(aviso, () => process.exit(1));
 }

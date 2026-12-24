@@ -83,7 +83,8 @@ los datos quedan como estaban.
 2. **Given** una ventaja que publica la administración, **When** un socio abre su perfil, **Then** la ve; y deja de verla
    cuando se retira.
 3. **Given** una fila de la clasificación, **When** un corredor la solicita y la organización la aprueba, **Then** aparece en
-   su historial con su diploma, sigue ahí tras volver a importar el CSV, y otra persona no puede quedársela.
+   su historial con su diploma, no se pierde al volver a importar el CSV (queda en revisión y vuelve cuando la organización
+   confirma la fila nueva, como fijó la 019), y otra persona no puede quedársela.
 4. **Given** una quedada creada desde un móvil con una plaza libre, **When** dos personas se apuntan a la vez, **Then** solo
    una la consigue; si la cancela, la otra puede ocuparla, y quien organiza ve quién va.
 5. **Given** una campaña con una pulsera gratuita y una sudadera de pago con talla, **When** un socio pide las dos, **Then**

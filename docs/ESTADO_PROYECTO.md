@@ -74,7 +74,12 @@
     - **US9, la web pública, ligera** ✅ (T036): la portada ya no descarga el panel y pesa 92,5 kB comprimida, menos que
       antes del área (101,9). La construcción falla si engorda un 2 % o si le entra algo del panel o del área.
       Pruebas: `peso-portada.test.ts`, vitest 2280, `tsc` y build.
-    - Siguiente: US1, los cinco recorridos completos (T037).
+    - **US1, los cinco recorridos completos** ✅ (T037): cinco `verificar-recorrido-*.mjs` cuentan la historia entera de
+      una persona, solo por la pantalla: del registro al carnet (con un pago en Stripe, en modo de pruebas), el Pasaporte,
+      una quedada de la comunidad, una pulsera y una sudadera, y un acta de la asociación. Cada pantalla pasa además por
+      vacío, carga, error con «Reintentar», sesión caducada y acceso denegado. Los cinco seguidos, sin fallos (unos dos
+      minutos y medio), y las 49 tablas y los archivos quedan con el mismo contenido. Van de uno en uno: comparan toda la base.
+    - Siguiente: US2, todas las pantallas a los cuatro anchos y con teclado (T038).
 - **024-comunicaciones ✅** (rama `024-comunicaciones`, fusionada en `main` con `--no-ff` y subida a `origin` el
   2026-12-24): envíos masivos de correo desde el panel. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`63c5200`). Línea base, la de `main` del 2026-12-23: pytest 3153, vitest 2006
