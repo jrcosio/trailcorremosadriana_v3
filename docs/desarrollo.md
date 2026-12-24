@@ -90,6 +90,9 @@ dc up -d api worker web                    # volver a encenderla
 - Con el entorno de desarrollo en marcha, todas las órdenes llevan los dos archivos, también `run`: sin
   `compose.dev.yaml`, Compose recrea `db` sin sus puertos y corta lo que esté usando la base, como una
   pasada de pytest.
+- La suite del servidor se puede repartir entre varios `run --rm api-test pytest …` a la vez, con 8 como mucho. Cada uno
+  crea sus bases y aplica todas las migraciones: con 16, PostgreSQL agota la memoria de bloqueos («out of shared memory»)
+  y salen errores que no son del código.
 - `compose.yaml` sin `compose.dev.yaml` deja el área apagada y el `worker` sin transporte
   (`CORREO_TRANSPORTE=ninguno`): los correos esperan en la cola.
 

@@ -4,14 +4,16 @@
 
 ## Punto de continuidad
 
-- **Estado**: features 001–011 y 013–024 terminadas y fusionadas en `main`. La 013 y la 014 se
-  fusionaron el 2026-12-21; de la 015 a la 020, el 2026-12-22; de la 021 a la 023, el 2026-12-23; la 024, el 2026-12-24. Repositorio publicado en `origin`
+- **Estado**: features 001–011 y 013–025 terminadas y fusionadas en `main`. La 013 y la 014 se
+  fusionaron el 2026-12-21; de la 015 a la 020, el 2026-12-22; de la 021 a la 023, el 2026-12-23; la 024 y la 025, el 2026-12-24. Repositorio publicado en `origin`
   (GitHub) a petición del propietario: `main` y las ramas de feature, el 2026-11-20; `main`,
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
   `016-renovacion-automatica`, `017-avisos-vencimiento`, `018-ventajas-colaboradores` y `019-pasaporte`, el 2026-12-22;
   `main`, `020-quedadas`, `016-avisos-simultaneos`, `012-fallos-anotados`, `021-rutas`,
   `022-articulos-exclusivos` y `023-asociacion`, el 2026-12-23; `main` y `024-comunicaciones`, el 2026-12-24.
-- **Feature activa**: `025-cierre-area` 🔄 (rama `025-cierre-area`): el cierre del Área Peñasagra. No despliega ni activa cobros.
+- **Feature activa**: ninguna. Las trece del Área Peñasagra (013–025) están terminadas; el área sigue apagada en producción.
+- **025-cierre-area ✅** (rama `025-cierre-area`, fusionada en `main` con `--no-ff` el 2026-12-24, sin subir a `origin`): el
+  cierre del Área Peñasagra. No despliega ni activa cobros.
   - Preparación ✅: rama desde `main` limpio (`70f8479`). Línea base, la de `main` del 2026-12-24: pytest 3441, vitest 2120
     y ruff (355 archivos). Referencias previas en `frontend/capturas/`: `antes-025` (44), `antes-025-area` (128),
     `logo-antes-025.json` y `panel-antes-025.json`; axe del panel, 0 en 150 vistas.
@@ -20,7 +22,7 @@
     avisos de Stripe (P47); las cuentas sin confirmar se borran a los 30 días (P48).
   - `plan` ✅ (R1–R19, migración `0023_modulos`), `checklist` ✅ (seguridad y privacidad, 30/30; cinco huecos cerrados en el
     diseño), `tasks` ✅ (43) y `analyze` ✅ (47 requisitos y 11 criterios con tarea).
-  - `implement` ⏳:
+  - `implement` ✅:
     - **US6, el estado de cada módulo** ✅ (T005–T014): «Ajustes del área» abre, pone en pausa o cierra cada sección, con
       confirmación, auditoría y efecto en la siguiente petición. Cerrado se anuncia como «Disponible próximamente»; en pausa
       se consulta y solo admite salidas. Con la cuota cerrada, los pagos ya empezados se confirman igual. Cada escritura
@@ -97,15 +99,17 @@
       cerrada; en dos vistas del panel, la barra lateral queda 1 px más arriba. Contra Stripe en modo de pruebas: pagos 21,
       artículos 6 y renovación 16, sin repetirse el corte de «Atrás». Cuatro verificadores no recogían cambios de esta feature
       o leían antes de tiempo, y se han ajustado: panel, cuentas, avisos y quedadas.
-    - Siguiente: el cierre (T042–T043), parado el 2026-12-24 a petición del propietario:
-      - T042: `converge` ya no encuentra nada pendiente; vitest 2282, `tsc`, build, ruff y `shellcheck`, limpios. **Falta la
-        suite completa del servidor** sobre el código final, en 8 grupos como mucho: con 16 a la vez, PostgreSQL agota la
-        memoria de bloqueos (`max_locks_per_transaction`) y salen errores que no son del código. La última pasada
-        completa, en 12 grupos, dio 4059 correctas y un error al preparar `test_cancelar_es_definitivo`, que no se
-        repitió en otras ocho del mismo archivo; su causa no está confirmada.
-      - T043: retirar la cuenta temporal `verificacion025` del panel y sus sesiones, el proyecto de Compose
-        `trail-ensayo25` y las bases `trail_test_*` del 2026-12-24; comparar la base local con la foto inicial, terminar el
-        seguimiento y fusionar en `main` con `--no-ff`, sin `push`.
+  - `converge` ✅: nada pendiente. Suite final sobre el código definitivo: pytest 4060, vitest 2282, `tsc`, build, ruff
+    (379 archivos) y `shellcheck`, sin fallos.
+    - La suite del servidor se reparte en 8 grupos. Con 16 a la vez, PostgreSQL agota la memoria de bloqueos
+      (`max_locks_per_transaction`) y salen errores que no son del código.
+    - Una pasada anterior, en 12 grupos, dio un error al preparar `test_cancelar_es_definitivo`. No se ha repetido ni en
+      ocho pasadas simultáneas de ese archivo ni en la final. No fueron los bloqueos: el registro de PostgreSQL no tiene
+      ninguno en aquella pasada. Lo más probable es que el portátil se suspendiera a mitad; no está demostrado.
+  - Cierre ✅ (T043): retirados la cuenta temporal del panel, el proyecto de Compose del ensayo y las bases de prueba del día;
+    la base local queda idéntica a la foto inicial. Fusionada en `main` con `--no-ff`, sin `push`.
+  - Lo que queda en manos del propietario: abrir el Pasaporte, los entrenamientos, los artículos y la asociación cuando
+    quiera (P46), y lo que recoge `docs/socios/COBROS_REALES.md` antes de cobrar de verdad.
 - **024-comunicaciones ✅** (rama `024-comunicaciones`, fusionada en `main` con `--no-ff` y subida a `origin` el
   2026-12-24): envíos masivos de correo desde el panel. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`63c5200`). Línea base, la de `main` del 2026-12-23: pytest 3153, vitest 2006
