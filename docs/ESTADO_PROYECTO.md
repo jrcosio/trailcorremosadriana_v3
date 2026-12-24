@@ -71,7 +71,10 @@
       Vite sube a 8.1.7 por un aviso de seguridad que solo afectaba al desarrollo.
       Pruebas: pytest 4049, ruff (378 archivos), vitest 2280, `shellcheck`, `verificar-limites.mjs` y `ensayo-area.sh`,
       62 de 62.
-    - Siguiente: US9, el peso de la portada (T036).
+    - **US9, la web pública, ligera** ✅ (T036): la portada ya no descarga el panel y pesa 92,5 kB comprimida, menos que
+      antes del área (101,9). La construcción falla si engorda un 2 % o si le entra algo del panel o del área.
+      Pruebas: `peso-portada.test.ts`, vitest 2280, `tsc` y build.
+    - Siguiente: US1, los cinco recorridos completos (T037).
 - **024-comunicaciones ✅** (rama `024-comunicaciones`, fusionada en `main` con `--no-ff` y subida a `origin` el
   2026-12-24): envíos masivos de correo desde el panel. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`63c5200`). Línea base, la de `main` del 2026-12-23: pytest 3153, vitest 2006

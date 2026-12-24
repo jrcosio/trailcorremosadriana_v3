@@ -98,12 +98,13 @@ backend/
 
 frontend/
 ├── src/components/Site.tsx                                       # el panel, en carga diferida
+├── plugins/peso-portada.ts                                       # el límite de peso, en cada construcción
 ├── src/area/{Area.tsx,lib/{sesion,textos,modulos}.ts,componentes/Modulo.tsx,pantallas/*}
 ├── src/components/admin/area/{Ajustes,AreaAdmin,Resumen}.tsx, AvisoModulo.tsx, lib/modulos.ts
 ├── src/styles/area.css
 ├── tests/area-modulos.test.tsx, tests/admin-modulos.test.tsx, tests/documentos-area.test.ts
 └── scripts/verificar-recorrido-{membresia,pasaporte,comunidad,articulos,asociacion}.mjs,
-    verificar-area-pantallas.mjs, verificar-area-modulos.mjs, verificar-peso.mjs, recorridos.mjs
+    verificar-area-pantallas.mjs, verificar-area-modulos.mjs, verificar-limites.mjs, recorridos.mjs
 
 infra/scripts/{backup,restore,verificar-copia,tareas,probar-tareas}.sh, comun.sh (nuevo), ensayo-area.sh (nuevo)
 deploy.sh                                     # versión anterior, --volver, limpieza y módulos

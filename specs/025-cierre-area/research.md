@@ -261,12 +261,16 @@ seguiría con el antiguo.
 
 ## R17 · El peso de la portada
 
-**Medida**: 101.850 B antes del área y 107.867 B ahora (+5,9 %). Casi todo es el panel, que `Site.tsx` importa de forma estática;
+**Medida**: 101.850 B antes del área y 107.867 B al empezar esta feature (+5,9 %). Casi todo es el panel, que `Site.tsx` importa de forma estática;
 del área solo entran la sesión, el acceso de la cabecera y el enlace del Pasaporte, unos 2 kB.
 
-**Decisión**: cargar el panel con `lazy`, como ya se hace con el área. `verificar-peso.mjs` suma lo que la portada descarga de
-`dist` y falla por encima de 101.850 B × 1,02, o si aparece algo de `src/area/` que no sean esos tres archivos. Forma parte de
-`npm run build`.
+**Decisión**: cargar el panel con `lazy`, como ya se hace con el área. La portada queda en **92.506 B**, un 9 % menos que antes del
+área. `plugins/peso-portada.ts` suma en cada construcción lo que descarga la portada y la hace fallar por encima de
+101.850 B × 1,02, si aparece algo del panel o si aparece algo de `src/area/` que no sea lo imprescindible (`inicio`, `modulos`,
+`rotulos` y `sesion`).
+
+**Por qué un complemento de la construcción**, y no un guion aparte: ahí se sabe de qué archivo viene cada trozo; en `dist` solo
+quedan nombres con huella.
 
 ## R18 · Recorridos y accesibilidad
 

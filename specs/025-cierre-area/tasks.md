@@ -142,7 +142,7 @@ comprueba el conjunto (US3, US1, US2, US9), para comprobarlo ya con todo dentro.
 
 ## Phase 10: User Story 9 - La web pública, ligera (P3)
 
-- [ ] T036 [US9] Cargar el panel con `lazy` en `frontend/src/components/Site.tsx` y crear `frontend/scripts/verificar-peso.mjs` dentro de `npm run build` (R17; FR-006, SC-009)
+- [x] T036 [US9] Cargar el panel con `lazy` en `frontend/src/components/Site.tsx` y crear `frontend/plugins/peso-portada.ts`, que comprueba el peso en cada construcción, con sus pruebas en `frontend/tests/peso-portada.test.ts` (R17; FR-006, SC-009)
 
 ---
 
