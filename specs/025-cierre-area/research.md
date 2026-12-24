@@ -278,6 +278,8 @@ quedan nombres con huella.
   limpieza y estados. Cada uno fuerza además carga, error, sesión caducada y acceso denegado interceptando la red.
 - **Accesibilidad** (US2): `verificar-area-pantallas.mjs` lee las pantallas de `Area.tsx` y de `secciones.ts`, visita cada una
   con contenido a los cuatro anchos y falla si aparece una que no sabe abrir. El teclado se comprueba en cada formulario y diálogo.
+  Encontró dos fallos, corregidos: el menú cerrado del panel en el móvil recibía el foco (A-013) y las opciones de
+  «Registrar anualidad» salían cortadas desde la 014.
 - **Trazabilidad** (FR-007): `docs/socios/TRAZABILIDAD.md`; una prueba comprueba que cada una que cita existe.
 
 ## R19 · Diferencias con la ficha

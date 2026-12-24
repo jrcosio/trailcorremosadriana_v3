@@ -131,6 +131,9 @@ repositorio.
   - A-012: editor de una clasificación en el móvil (decisión P4; feature 019, US6).
     - La columna del CSV lleva `min-width: 0`: la tabla se desplaza en su zona y la página deja de
       medir 812 px a 360. De 768 px en adelante no cambia.
+  - A-013: barra lateral del panel en el móvil (decisión P4; feature 025, US2).
+    - Cerrada, se oculta también para el teclado y los lectores de pantalla. Al abrirse recibe el foco, y Esc la
+      cierra y lo devuelve a su botón. A la vista no cambia. Lo vigila `scripts/verificar-area-pantallas.mjs`.
 - **Textos del panel por sección** (decisión P13; feature 012, US11): `src/lib/textosPanel.ts`
   da el nombre de la lista y del elemento de cada sección, con tilde, artículo y género. De ahí
   salen el buscador, el enlace de vuelta, el bloque del formulario, la lista vacía y el nombre

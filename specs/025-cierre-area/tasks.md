@@ -154,7 +154,7 @@ comprueba el conjunto (US3, US1, US2, US9), para comprobarlo ya con todo dentro.
 
 ## Phase 12: User Story 2 - Todas las pantallas (P1)
 
-- [ ] T038 [US2] Crear `frontend/scripts/verificar-area-pantallas.mjs` (R18; FR-003, FR-004, SC-002) y corregir lo que encuentre
+- [x] T038 [US2] Crear `frontend/scripts/verificar-area-pantallas.mjs` (R18; FR-003, FR-004, SC-002) y corregir lo que encuentre
 
 ---
 

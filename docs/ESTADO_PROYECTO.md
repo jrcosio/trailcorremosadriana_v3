@@ -79,7 +79,13 @@
       una quedada de la comunidad, una pulsera y una sudadera, y un acta de la asociación. Cada pantalla pasa además por
       vacío, carga, error con «Reintentar», sesión caducada y acceso denegado. Los cinco seguidos, sin fallos (unos dos
       minutos y medio), y las 49 tablas y los archivos quedan con el mismo contenido. Van de uno en uno: comparan toda la base.
-    - Siguiente: US2, todas las pantallas a los cuatro anchos y con teclado (T038).
+    - **US2, todas las pantallas** ✅ (T038): `verificar-area-pantallas.mjs` saca la lista del propio código y falla si
+      aparece una pantalla, un diálogo o un formulario que no sabe abrir. 76 pantallas y 36 diálogos a los cuatro anchos,
+      sin incumplimientos de axe ni desbordamiento; todos los controles alcanzables con el teclado y con el foco a la
+      vista; y cada error, unido a su campo. Encontró y quedan corregidos dos fallos: en el móvil, el menú cerrado del
+      panel seguía recibiendo el foco (A-013), y en «Registrar anualidad» las opciones de origen salían cortadas.
+      Pruebas: el guion, completo en 51 s y con la base igual al terminar; vitest 2280 y `tsc`.
+    - Siguiente: la trazabilidad (T039), la documentación (T040), la regresión (T041) y el cierre (T042–T043).
 - **024-comunicaciones ✅** (rama `024-comunicaciones`, fusionada en `main` con `--no-ff` y subida a `origin` el
   2026-12-24): envíos masivos de correo desde el panel. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`63c5200`). Línea base, la de `main` del 2026-12-23: pytest 3153, vitest 2006

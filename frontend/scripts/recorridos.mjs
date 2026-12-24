@@ -97,6 +97,7 @@ function limpiar(previo) {
       nuestras('cuentas', `correo LIKE ${patronCorreo}`),
       nuestras('socios', `cuenta_id IN ${de('r_cuentas')}`),
       nuestras('pagos', `cuenta_id IN ${de('r_cuentas')}`),
+      nuestras('suscripciones', `cuenta_id IN ${de('r_cuentas')}`),
       nuestras('campanas', `titulo LIKE ${patronTexto}`),
       nuestras('quedadas', `titulo LIKE ${patronTexto}`),
       nuestras('publicaciones', `titulo LIKE ${patronTexto}`),
@@ -115,6 +116,7 @@ function limpiar(previo) {
       `DELETE FROM campanas WHERE id IN ${de('r_campanas')}`,
       `DELETE FROM inscripciones_quedada WHERE quedada_id IN ${de('r_quedadas')}`,
       `DELETE FROM quedadas WHERE id IN ${de('r_quedadas')}`,
+      `DELETE FROM rutas WHERE titulo LIKE ${patronTexto}`,
       `DELETE FROM designaciones_organizador WHERE cuenta_id IN ${de('r_cuentas')}`,
       `DELETE FROM publicaciones WHERE id IN ${de('r_publicaciones')}`,
       `DELETE FROM archivos_privados WHERE ${ARCHIVOS}`,
@@ -134,8 +136,11 @@ function limpiar(previo) {
       `DELETE FROM carnets WHERE socio_id IN ${de('r_socios')}`,
       `DELETE FROM anualidades WHERE socio_id IN ${de('r_socios')}`,
       `DELETE FROM pagos WHERE id IN ${de('r_pagos')}`,
+      `DELETE FROM aceptaciones_renovacion WHERE cuenta_id IN ${de('r_cuentas')}`,
+      `DELETE FROM suscripciones WHERE id IN ${de('r_suscripciones')}`,
       `DELETE FROM socios WHERE id IN ${de('r_socios')}`,
       `DELETE FROM correos WHERE cuenta_id IN ${de('r_cuentas')} OR destinatario LIKE ${patronCorreo}`,
+      `DELETE FROM envios WHERE asunto LIKE ${patronTexto}`,
       `DELETE FROM sesiones_cuenta WHERE cuenta_id IN ${de('r_cuentas')}`,
       `DELETE FROM tokens_cuenta WHERE cuenta_id IN ${de('r_cuentas')}`,
       `DELETE FROM cuentas WHERE id IN ${de('r_cuentas')}`,
@@ -271,12 +276,18 @@ export async function entrarEnPanel() {
   return ctx;
 }
 
-/** Una cuota de cortesía, como la registra la asociación en la ficha de la cuenta. */
-export async function hacerSocio(panel, cuenta) {
-  const csrf = (await panel.cookies()).find((c) => c.name === 'penasagra_csrf')?.value ?? '';
-  const r = await panel.request.post(`${base}/api/admin/area/cuentas/${cuenta.id}/anualidades`, { headers: { Origin: origen, 'X-CSRF-Token': csrf }, data: { plan: 'base', origen: 'cortesia', importe_centimos: 0, motivo: 'Recorrido 025', inicio_previsto: null } });
-  if (!r.ok()) throw Error(`no se pudo hacer socia a ${cuenta.nombre}: ${r.status()}`);
+/** Una escritura con la sesión de ese navegador, para preparar el punto de partida. */
+export async function exigir(ctx, ruta, cuerpo) {
+  const galleta = ruta.startsWith('/api/admin') ? 'penasagra_csrf' : 'penasagra_socio_csrf';
+  const csrf = (await ctx.cookies()).find((c) => c.name === galleta)?.value ?? '';
+  const r = await ctx.request.post(`${base}${ruta}`, { headers: { Origin: origen, 'X-CSRF-Token': csrf }, ...cuerpo });
+  if (!r.ok()) throw Error(`${ruta}: ${r.status()} ${(await r.text()).slice(0, 300)}`);
+  return r.json();
 }
+
+/** Una cuota de cortesía, como la registra la asociación en la ficha de la cuenta. */
+export const hacerSocio = (panel, cuenta) =>
+  exigir(panel, `/api/admin/area/cuentas/${cuenta.id}/anualidades`, { data: { plan: 'base', origen: 'cortesia', importe_centimos: 0, motivo: 'Recorrido 025', inicio_previsto: null } });
 
 // ── Los estados de cada pantalla (US1.7, FR-002) ─────────────────────────────────────────────
 

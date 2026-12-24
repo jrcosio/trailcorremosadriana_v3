@@ -142,7 +142,8 @@ p.area-enlaces{font-size:.875rem}
  */
 .area-alta-origen{border:0;padding:0;margin:0 0 20px;min-width:0;display:grid;gap:10px}
 .area-alta-origen legend{font-size:.75rem;font-weight:700;padding:0;margin-bottom:8px}
-.area-alta-origen input[type=radio]{margin:2px 0 0;flex:0 0 auto}
+/* La hoja aprobada da a todo `input` el ancho entero: sin el suyo, el texto se salía del diálogo (025, US2). */
+.area-alta-origen input[type=radio]{flex:none;width:20px;height:20px;margin:0;accent-color:var(--orange-dark)}
 .area-alta-inicio{border-top:1px solid var(--line);padding-top:16px}
 .area-admin-membresia>p{font-size:.8125rem;margin:0 0 12px;overflow-wrap:anywhere}
 .area-admin-membresia>.button{margin-top:6px}

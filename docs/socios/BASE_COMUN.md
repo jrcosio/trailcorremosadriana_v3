@@ -338,7 +338,7 @@ Hechos del código actual que condicionan todo:
 - `Site.tsx` y `components/admin/Admin.tsx` son el código compacto de la propuesta (un
   componente por línea). Se tocan lo mínimo: un `case` nuevo y el botón de la cabecera.
 - `globals.css` no se toca. Los arreglos de pantallas aprobadas van en `ajustes.css`, con su
-  referencia (el último es A-011, el grupo del área en la barra lateral del panel, de la 013).
+  referencia (el último es A-013, la barra lateral del panel en el móvil, de la 025).
 
 Estructura nueva:
 
