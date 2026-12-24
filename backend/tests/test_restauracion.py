@@ -3,31 +3,47 @@
 import io
 import json
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 
 from app import cli
-from app.services import correo, cuentas, restauracion
+from app.core.seguridad import hash_password
+from app.services import (
+    administradores,
+    carnets,
+    correo,
+    cuentas,
+    designaciones,
+    membresia,
+    restauracion,
+)
 from app.services.inventario import CON_DATOS
+from app.services.situacion import Persona, Situacion
 from tests.automatica import Caso, ajustes
 from tests.avisador import DIA, HORA, Avisador, madrid
 from tests.conftest import (
     CORREO_CUENTA,
+    aplicar_migraciones,
     conceder,
     consultar,
+    crear_admin,
+    crear_cliente,
     crear_cuenta,
     entrar,
     entrar_cuenta,
+    secreto_de_pruebas,
     socio_vigente,
     token_carnet,
 )
-from tests.copias import copia_de, situaciones
+from tests.copias import copia_de, situacion_de
 from tests.corredores import en_sesion
 from tests.oficina import Cartero, acciones, alta, confirmar, muchas, panel, ver
 from tests.pasarela_simulada import PasarelaSimulada
-from tests.salidas import en_dias
+from tests.salidas import en_dias, organizador
 
 CLAVE = "clave-corredor-segura"
 CAUSA = "copia_restaurada"
@@ -41,7 +57,7 @@ def preparar(copia, *, original=None, pasarela=None, ahora=None, **cambios):
             sessionmaker(bind=engine, expire_on_commit=False),
             ajustes(**cambios),
             pasarela,
-            restauracion.leer_situaciones(situaciones(original)) if original else [],
+            situacion_de(original, copia) if original else Situacion(),
             ahora or datetime.now(UTC),
         )
     finally:
@@ -120,7 +136,7 @@ def test_un_envio_a_medias_se_detiene_y_uno_vencido_vuelve_a_borrador(base_con_a
         mover(vencido, cartero.ahora - HORA)
         mover(futuro, cartero.ahora + HORA)
         assert len(cartero.enviados) == 7  # los cinco del primero y dos del segundo
-        r = preparar(base, ahora=cartero.ahora)
+        r = preparar(base, original=base, ahora=cartero.ahora)
         assert (r.correos, r.detenidos, r.devueltos) == (3, 1, 1)
         assert entrar(c).status_code == 200  # las sesiones de la copia se han cerrado
         f = ver(c, a_medias["id"])
@@ -141,6 +157,32 @@ def test_un_envio_a_medias_se_detiene_y_uno_vencido_vuelve_a_borrador(base_con_a
         ("sistema", "envio.detenido"),
         ("sistema", "envio.devuelto"),
     ]
+
+
+def test_un_envio_cancelado_o_enviado_tras_la_copia_no_sale(base_con_admin):
+    """La copia aún lo tiene programado: saldría lo que alguien decidió parar, o por segunda vez."""
+    base = base_con_admin
+    muchas(base, 2)
+    with panel(base) as c:
+        sigue, cancelado, movido, enviado = (alta(c) for _ in range(4))
+        for e in (sigue, cancelado, movido, enviado):
+            assert confirmar(c, e, "programar", cuando=en_dias(30)).status_code == 200
+    with copia_de(base) as copia:
+        cambios = {
+            cancelado["id"]: "estado = 'borrador', programado_para = NULL",
+            movido["id"]: "programado_para = programado_para + interval '1 day'",
+            enviado["id"]: "estado = 'enviado', iniciado_en = now(), terminado_en = now()",
+        }
+        for i, cambio in cambios.items():
+            consultar(base, f"UPDATE envios SET {cambio} WHERE id = :e", e=i)  # noqa: S608
+        assert preparar(copia, original=base).devueltos == 3
+        leer = "SELECT id, estado FROM envios"
+        assert dict(filas(copia, leer)) == dict.fromkeys(cambios, "borrador") | {
+            sigue["id"]: "programado"
+        }
+        # Sin la base que se sustituye no se sabe qué fue de él: lo decide una persona.
+        assert preparar(copia).devueltos == 1
+        assert set(dict(filas(copia, leer)).values()) == {"borrador"}
 
 
 # ── Los avisos de la cuota (R14: «después de la copia» no se repite) ─────────────────────────
@@ -200,6 +242,22 @@ def test_los_numeros_dados_tras_la_copia_no_se_repiten(base_migrada):
         # Una segunda restauración, sin altas entre medias, tampoco los repite.
         preparar(copia)
         assert crear_cuenta(copia, "dora@example.test") > nueva + restauracion.MARGEN
+
+
+def test_el_numero_de_socio_no_se_repite(base_migrada):
+    """Lo lleva impreso el carnet: el de quien se asoció después de la copia no es para otro."""
+    leer = "SELECT max(numero) FROM socios"
+    socio_vigente(base_migrada)
+    with copia_de(base_migrada) as copia:
+        socio_vigente(base_migrada, "berta@example.test")
+        [(ultimo,)] = filas(base_migrada, leer)
+        preparar(copia, original=base_migrada)
+        socio_vigente(copia, "carla@example.test")
+        assert filas(copia, leer) == [(ultimo + 1,)]
+        # Y nunca hacia atrás: la base que se sustituye puede ir por detrás de la copia.
+        preparar(copia, original=base_migrada)
+        socio_vigente(copia, "dora@example.test")
+        assert filas(copia, leer) == [(ultimo + 2,)]
 
 
 def test_se_apartan_todas_las_tablas_con_numero_fuera(base_migrada):
@@ -270,18 +328,18 @@ def test_los_permisos_retirados_siguen_retirados(base_migrada):
 def test_la_situacion_de_otra_cuenta_con_el_mismo_numero_no_cuenta(base_migrada):
     """Una copia de otra instalación: el número coincide, la persona no."""
     quien = crear_cuenta(base_migrada)
-    ajena = f"{quien}|2020-01-01 10:00:00+00|t|f|f"
-    desconocida = "999|2020-01-01 10:00:00+00|t|f|f"
+    antigua = datetime(2020, 1, 1, tzinfo=UTC)
+    otras = [Persona(i, antigua, "baja", None, False, False, "otra") for i in (quien, 999)]
     engine = create_engine(base_migrada)
     r = restauracion.preparar(
         sessionmaker(bind=engine, expire_on_commit=False),
         ajustes(),
         None,
-        restauracion.leer_situaciones([ajena, desconocida, "\n"]),
+        Situacion(cuentas=otras),
         datetime.now(UTC),
     )
     engine.dispose()
-    assert (r.bajas, r.sin_repetir) == (0, {})
+    assert (r.bajas, r.claves, r.sin_repetir) == (0, 0, {})
     assert filas(base_migrada, "SELECT estado FROM cuentas") == [("activa",)]
 
 
@@ -309,11 +367,143 @@ def test_una_baja_que_falla_no_deja_usar_la_copia(base_migrada, monkeypatch):
 
         dicho = []
         engine = create_engine(copia)
-        entrada = io.StringIO("\n".join(situaciones(base_migrada)))
-        assert cli._tras_restaurar(engine, entrada, dicho.append) == cli.ERROR
+        base = make_url(base_migrada).database
+        assert cli._tras_restaurar(engine, base, dicho.append) == cli.ERROR
         engine.dispose()
         assert f"{una} (RuntimeError)" in dicho[-2]
         assert "ana@example.test" not in "".join(dicho)
+
+
+# ── Los accesos que la asociación, o la propia persona, había cortado ────────────────────────
+
+
+def test_los_accesos_cortados_tras_la_copia_siguen_cortados(base_con_admin):
+    base = base_con_admin
+    caso = Caso(base)
+    caso.activar()
+    socia = socio_vigente(base, "berta@example.test")
+    olga = organizador(base)
+    qr = token_carnet(base, socia["socio_id"])
+    with copia_de(base) as copia:
+        admin = 1
+        motivo = "Un motivo inventado"
+        version = "SELECT version FROM {} WHERE id = :i"
+        [(v_cuenta,)] = filas(base, version.format("cuentas"), i=caso.cuenta)
+        [(v_socio,)] = filas(base, version.format("socios"), i=socia["socio_id"])
+        [(designacion,)] = filas(base, "SELECT id FROM designaciones_organizador")
+
+        def cortar(db):
+            cuentas.suspender(db, caso.cuenta, admin, motivo, v_cuenta)
+            membresia.suspender(db, socia["socio_id"], motivo, v_socio, admin)
+            membresia.regenerar_carnet(
+                db, socia["socio_id"], motivo, admin, secreto_de_pruebas(base)
+            )
+            designaciones.revocar(db, designacion, admin, motivo)
+
+        en_sesion(base, cortar)
+        r = preparar(copia, original=base, pasarela=caso.pasarela)
+        assert (r.accesos, r.bajas, r.sin_repetir) == (4, 0, {})
+        leer = "SELECT id, motivo_suspension FROM {} WHERE suspendid{}_en IS NOT NULL"
+        assert filas(copia, leer.format("cuentas", "a")) == [(caso.cuenta, motivo)]
+        assert filas(copia, leer.format("socios", "o")) == [(socia["socio_id"], motivo)]
+        assert filas(
+            copia, "SELECT cuenta_id, motivo, revocada_en IS NULL FROM designaciones_organizador"
+        ) == [(olga, motivo, False)]
+        # Tampoco se le vuelve a cobrar: la renovación termina, también en Stripe.
+        assert filas(copia, "SELECT situacion, motivo_fin FROM suscripciones") == [
+            ("terminada", "cuenta_suspendida")
+        ]
+        # Su primer carnet ya no vale; al volver a abrir el área recibe otro.
+        assert not filas(
+            copia,
+            "SELECT 1 FROM carnets WHERE socio_id = :s AND revocado_en IS NULL",
+            s=socia["socio_id"],
+        )
+        with crear_cliente(copia) as c:
+            assert c.get(f"/api/area/verificar/{qr}").json()["resultado"] == "no_activo"
+            assert entrar_cuenta(c).status_code == 403
+        assert filas(
+            copia,
+            "SELECT accion, actor_tipo, datos ->> 'causa' FROM auditoria WHERE accion IN"
+            " ('cuenta.suspendida', 'socio.suspendido', 'carnet.revocado', 'organizador.revocado')"
+            " ORDER BY accion",
+        ) == [
+            ("carnet.revocado", "sistema", CAUSA),
+            ("cuenta.suspendida", "sistema", CAUSA),
+            ("organizador.revocado", "sistema", CAUSA),
+            ("socio.suspendido", "sistema", CAUSA),
+        ]
+        # Repetirla no encuentra nada más que cortar.
+        assert preparar(copia, original=base).accesos == 0
+    caso.cerrar()
+
+
+def test_vale_la_ultima_contrasena_y_no_la_de_la_copia(base_migrada):
+    """Pudo cambiarse porque la sabía otra persona."""
+    quien = crear_cuenta(base_migrada)
+    invitada = crear_cuenta(base_migrada, "berta@example.test")
+    with copia_de(base_migrada) as copia:
+        nueva = "otra-clave-bien-larga"
+        consultar(
+            base_migrada,
+            "UPDATE cuentas SET hash_password = :h",
+            h=hash_password(nueva),
+        )
+        consultar(
+            copia,
+            "UPDATE cuentas SET condiciones_aceptadas_en = NULL, condiciones_version = NULL,"
+            " invitada_en = now() WHERE id = :c",
+            c=invitada,
+        )
+        antes = filas(copia, "SELECT hash_password FROM cuentas WHERE id = :c", c=invitada)
+        assert preparar(copia, original=base_migrada).claves == 1
+        assert filas(copia, "SELECT hash_password FROM cuentas WHERE id = :c", c=invitada) == antes
+        with crear_cliente(copia) as c:
+            assert entrar_cuenta(c).status_code == 401
+            assert entrar_cuenta(c, password=nueva).status_code == 200
+        assert filas(
+            copia,
+            "SELECT entidad_id, datos FROM auditoria WHERE accion = 'cuenta.password_cambiada'",
+        ) == [(str(quien), {"causa": CAUSA})]
+
+
+def test_quien_ya_no_entraba_en_el_panel_sigue_sin_entrar(base_con_admin):
+    crear_admin(base_con_admin, "otra")
+    with copia_de(base_con_admin) as copia:
+        en_sesion(base_con_admin, lambda db: administradores.desactivar(db, "otra"))
+        en_sesion(
+            base_con_admin,
+            lambda db: administradores.restablecer_password(db, "admin", "una-clave-nueva-larga"),
+        )
+        r = preparar(copia, original=base_con_admin)
+        assert (r.accesos, r.claves) == (1, 1)
+        with crear_cliente(copia) as c:
+            assert entrar(c, "otra").status_code == 401
+            assert entrar(c).status_code == 401
+            assert entrar(c, password="una-clave-nueva-larga").status_code == 200
+
+
+def test_si_un_acceso_no_se_puede_cortar_la_copia_no_se_usa(base_migrada, monkeypatch):
+    socia = socio_vigente(base_migrada)
+    with copia_de(base_migrada) as copia:
+        consultar(base_migrada, "UPDATE carnets SET revocado_en = now()")
+
+        def falla(*a):
+            raise RuntimeError
+
+        monkeypatch.setattr(carnets, "repetir_revocacion", falla)
+        r = preparar(copia, original=base_migrada)
+        assert (r.accesos, r.sin_repetir) == (0, {socia["cuenta_id"]: "RuntimeError"})
+
+
+@pytest.mark.parametrize("revision", ["0010", "0011", "0012", "0018"])
+def test_se_lee_una_base_anterior_al_area_o_de_una_version_antigua(base_temporal, revision):
+    nombre = next(p.stem for p in Path("alembic/versions").glob(f"{revision}_*.py"))
+    aplicar_migraciones(base_temporal, nombre)
+    crear_admin(base_temporal)
+    antes = situacion_de(base_temporal, None)
+    assert len(antes.administradores) == 1
+    assert (antes.cuentas, antes.ultimo_socio, antes.programados) == ([], 0, frozenset())
 
 
 def test_las_sesiones_del_panel_se_cierran(cliente_admin, base_con_admin):
@@ -371,44 +561,49 @@ def test_sin_stripe_se_vacia_la_cola_y_se_avisa(base_migrada, monkeypatch):
 # ── La orden ─────────────────────────────────────────────────────────────────────────────────
 
 
-def ejecutar(url, *args, entrada=""):
+def ejecutar(url, *args):
     salida = io.StringIO()
-    codigo = cli.main(
-        ["tras-restaurar", *args], database_url=url, entrada=io.StringIO(entrada), salida=salida
-    )
+    codigo = cli.main(["tras-restaurar", *args], database_url=url, salida=salida)
     return codigo, salida.getvalue()
 
 
-def test_la_orden_dice_cuanto_y_deja_constancia(base_migrada):
+def test_la_orden_dice_cuanto_y_deja_constancia(base_con_admin):
+    base = base_con_admin
+    quien = crear_cuenta(base)
+    with copia_de(base) as copia:
+        en_sesion(
+            base, lambda db: cuentas.repetir_baja(db, cuentas.obtener_cuenta(db, quien), "prueba")
+        )
+        with panel(base) as c:
+            e = alta(c)
+        codigo, texto = ejecutar(copia, "--sustituida", make_url(base).database)
+        assert codigo == 0, texto
+        assert texto == (
+            "Correos cancelados: 0. Envíos detenidos: 0. Envíos devueltos a borrador: 0.\n"
+            "Bajas repetidas: 1. Permisos retirados otra vez: 0. Accesos cortados otra vez: 0. "
+            "Contraseñas al día: 0. Sesiones cerradas: 0.\n"
+            "La administración hizo esto después de la copia y ya no consta. Repásalo:\n"
+            f"  envio.creado: {e['id']}\n"
+        )
+        [(actor, entidad, datos)] = filas(
+            copia,
+            "SELECT actor_tipo, entidad, datos FROM auditoria WHERE accion = 'copia.restaurada'",
+        )
+        assert (actor, entidad, datos["bajas"]) == ("sistema", "copia", 1)
+        assert CORREO_CUENTA not in texto
+
+
+def test_si_no_se_puede_leer_la_que_se_sustituye_no_cambia_nada(base_migrada):
+    """No se confunde con que no hubiera cuentas: volverían las bajas sin avisar."""
     quien = crear_cuenta(base_migrada)
     en_sesion(
         base_migrada,
         lambda db: correo.encolar(db, CORREO_CUENTA, "prueba", {}, cuenta_id=quien),
     )
-    [linea] = situaciones(base_migrada)
-    codigo, texto = ejecutar(base_migrada, "--situaciones", entrada=linea.replace("|f|", "|t|", 1))
-    assert codigo == 0
-    assert texto == (
-        "Correos cancelados: 0. Envíos detenidos: 0. Envíos devueltos a borrador: 0.\n"
-        "Bajas repetidas: 1. Permisos retirados otra vez: 0. Sesiones cerradas: 0.\n"
-    )
-    [(actor, entidad, datos)] = filas(
-        base_migrada,
-        "SELECT actor_tipo, entidad, datos FROM auditoria WHERE accion = 'copia.restaurada'",
-    )
-    assert (actor, entidad, datos["bajas"]) == ("sistema", "copia", 1)
-    assert CORREO_CUENTA not in texto
-
-
-@pytest.mark.parametrize("linea", ["hola", "1|ayer|t|f|f", "1|2026-01-01 10:00:00+00|t|f"])
-def test_si_no_se_entiende_la_entrada_no_cambia_nada(base_migrada, linea):
-    quien = crear_cuenta(base_migrada)
-    en_sesion(
-        base_migrada,
-        lambda db: correo.encolar(db, CORREO_CUENTA, "prueba", {}, cuenta_id=quien),
-    )
-    codigo, texto = ejecutar(base_migrada, "--situaciones", entrada=linea)
-    assert codigo == 2 and "no se ha cambiado nada" in texto
+    codigo, texto = ejecutar(base_migrada, "--sustituida", "trail_test_no_existe")
+    assert codigo == cli.ERROR
+    assert "No se ha podido leer la base que se sustituye (OperationalError)" in texto
+    assert "--sin-repetir-bajas" in texto
     assert filas(base_migrada, "SELECT estado FROM correos") == [("pendiente",)]
 
 

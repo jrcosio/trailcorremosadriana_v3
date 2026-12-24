@@ -9,8 +9,9 @@ from types import SimpleNamespace
 
 import pytest
 from sqlalchemy import event, text
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 
+from app.api import area_cuenta
 from app.api import sesion as sesion_panel
 from app.api.deps import ip_cliente
 from app.core.db import crear_engine
@@ -305,6 +306,35 @@ def test_se_responde_antes_de_mirar_si_existe(base_migrada, ruta):
     assert len(sin_cuenta) >= 4  # cuenta los intentos antes de responder
     assert not any("FROM cuentas" in sql for sql in sin_cuenta)
     assert len(correos_encolados(base_migrada)) == 1
+
+
+@pytest.mark.parametrize("fallos", [2, 4])
+def test_un_corte_de_la_base_despues_de_responder_no_pierde_el_enlace(
+    base_migrada, monkeypatch, caplog, fallos
+):
+    """Ya se ha dicho que el correo va de camino: se espera a que la base vuelva."""
+    crear_cuenta(base_migrada, VICTIMA)
+    esperas, buena, quedan = [], cuentas.buscar_por_correo, [None] * fallos
+
+    def con_cortes(db, correo):
+        if quedan:
+            quedan.pop()
+            raise OperationalError("SELECT 1", {"correo": correo}, Exception(correo))
+        return buena(db, correo)
+
+    monkeypatch.setattr(cuentas, "buscar_por_correo", con_cortes)
+    monkeypatch.setattr(area_cuenta.time, "sleep", esperas.append)
+    monkeypatch.setattr(area_cuenta.registro, "disabled", False)  # lo apaga Alembic al migrar
+    with crear_cliente(base_migrada, ip="203.0.113.93") as c:
+        assert c.post(SOLICITAR, json={"correo": VICTIMA}).status_code == 200
+    enlaces = correos_encolados(base_migrada, "restablecer")
+    if fallos == 2:
+        assert (len(enlaces), esperas) == (1, [1, 5])
+        assert "no se ha podido encolar" not in caplog.text
+    else:
+        assert (len(enlaces), esperas) == (0, [1, 5, 15])
+        assert "no se ha podido encolar (OperationalError)" in caplog.text
+        assert VICTIMA not in caplog.text
 
 
 # ── Los límites, por red en IPv6 ─────────────────────────────────────────────────────────────

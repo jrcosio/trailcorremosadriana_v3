@@ -160,14 +160,31 @@ corta() { git_ log -1 --format='%h (%cd) %s' --date=format:%d/%m/%Y "$1" | cut -
 # --- Volver a la versión anterior (feature 025, research R15) ---------------------------------
 # Las migraciones solo añaden: el código anterior funciona con la base nueva y no se pierde nada.
 # Está entera en funciones porque cambia los archivos del repositorio, este incluido.
-# Si algo falla, el código, las imágenes y las tareas vuelven a ser los de la versión instalada: así
-# la orden se puede repetir cuando se corrija la causa.
+# Si algo falla o se corta (Ctrl-C, conexión perdida), el código, las imágenes y las tareas vuelven a
+# ser los de la versión instalada: así la orden se puede repetir cuando se corrija la causa.
+REPONER=""    # rama o versión instalada, mientras la vuelta no haya terminado
+ARRANCADA=no  # si ya se ha empezado a arrancar la otra
 reponer() { # reponer <rama o versión>
-  git_ checkout -q "$1"
+  # `-f`, por si el cambio se cortó con archivos a medias: al empezar no había cambios locales.
+  git_ checkout -q -f "$1" ||
+    [ "$(git_ rev-parse HEAD) $(git_ status --porcelain --untracked-files=no)" = "$(git_ rev-parse "$1") " ] ||
+    aviso "no se ha podido reponer el código de la versión instalada: git checkout -f $1"
   dc build >/dev/null 2>&1 || aviso "no se han podido reponer las imágenes de la versión instalada."
   if command -v crontab >/dev/null && [ -f infra/scripts/tareas.sh ]; then
     COPIAS_DIR="$COPIAS_DIR" infra/scripts/tareas.sh instalar >/dev/null || aviso "no se han podido reponer las tareas programadas."
   fi
+}
+al_salir() {
+  local codigo=$?
+  trap - EXIT
+  [ -n "$REPONER" ] || exit "$codigo"
+  # Ni otra señal ni un terminal que ya no está detienen lo que queda por hacer.
+  trap '' INT TERM HUP PIPE
+  set +e
+  info "Se repone la versión instalada…"
+  reponer "$REPONER"
+  [ "$ARRANCADA" = no ] || arrancar || aviso "la instalada tampoco arranca: mira arriba el motivo."
+  exit "$codigo"
 }
 volver() {
   local instalada destino rama intento r ruta bien repetir=no
@@ -197,25 +214,25 @@ volver() {
   paso "Copia de seguridad"
   infra/scripts/backup.sh "$COPIAS_DIR"
   ok "copia en $COPIAS_DIR"
+  REPONER="${rama:-$instalada}"
+  trap al_salir EXIT
+  trap 'exit 130' INT TERM HUP
   if command -v crontab >/dev/null && [ -f infra/scripts/tareas.sh ]; then
     # Las retira la versión que las conoce todas; la de destino pone las suyas.
     infra/scripts/tareas.sh retirar >/dev/null || aviso "no se han podido retirar las tareas programadas."
   fi
   paso "Construcción y arranque"
   git_ checkout -q --detach "$destino"
-  if ! dc build; then
-    # La web sigue en marcha con la versión instalada: se deja todo como estaba.
-    reponer "${rama:-$instalada}"
-    error "No se ha podido construir esa versión. No ha cambiado nada: sigue la instalada."
-  fi
-  if ! arrancar; then
-    aviso "esa versión no arranca: se repone la instalada."
-    reponer "${rama:-$instalada}"
-    arrancar || aviso "la instalada tampoco arranca: mira arriba el motivo."
-    error "No se ha podido volver. Los datos siguen igual. Corrige lo que dice arriba y repite la orden."
-  fi
+  dc build || error "No se ha podido construir esa versión. La web sigue con la instalada."
+  ARRANCADA=si
+  arrancar ||
+    error "Esa versión no arranca. Los datos siguen igual. Corrige lo que dice arriba y repite la orden."
   # Hasta que las comprobaciones pasen, la vuelta no está terminada: repetir la orden sigue aquí.
   echo "volviendo=$destino" >>"$ESTADO_DIR/version"
+  if command -v crontab >/dev/null && [ -f infra/scripts/tareas.sh ]; then
+    r="$(COPIAS_DIR="$COPIAS_DIR" infra/scripts/tareas.sh instalar 2>&1)" && ok "$r" || falla "tareas del área: ${r}"
+  fi
+  REPONER=""
   for ruta in / /api/health /api/content; do
     bien=no; intento=$SECONDS
     while [ $((SECONDS - intento)) -lt "$ESPERA" ]; do
@@ -225,9 +242,6 @@ volver() {
     done
     [ "$bien" = si ] && ok "https://$DOMINIO$ruta → 200" || falla "https://$DOMINIO$ruta → ${r}"
   done
-  if command -v crontab >/dev/null && [ -f infra/scripts/tareas.sh ]; then
-    r="$(COPIAS_DIR="$COPIAS_DIR" infra/scripts/tareas.sh instalar 2>&1)" && ok "$r" || falla "tareas del área: ${r}"
-  fi
   [ "$FALLOS" -gt 0 ] || anotar_version "$destino" ""
   echo
   if [ "$FALLOS" -eq 0 ]; then echo " La web funciona con la versión $(corta "$destino")."

@@ -182,6 +182,11 @@ mismo correo.
 4. **Given** un archivo de copia dañado, **When** se intenta restaurar, **Then** se dice y la base actual sigue intacta.
 5. **Given** una baja, un permiso retirado y una cuenta nueva posteriores a la copia, **When** se restaura, **Then** la baja y
    el permiso siguen retirados, y la siguiente cuenta no reutiliza el número de la que se perdió.
+6. **Given** una suspensión, un organizador revocado, un carnet sustituido, una cuenta del panel desactivada y una contraseña
+   cambiada después de la copia, **When** se restaura, **Then** nadie recupera el acceso que ya no tenía.
+7. **Given** un envío programado que se canceló, se cambió de hora o salió después de la copia, **When** se restaura, **Then**
+   queda en borrador.
+8. **Given** una base actual que no se puede leer, **When** se restaura, **Then** se dice y no se cambia nada.
 
 ---
 
@@ -418,9 +423,10 @@ Como asociación tengo por escrito qué datos se guardan, por qué y cuánto tie
 - **FR-039**: Restaurar una copia MUST hacerse con una sola orden y recuperar todas las tablas y los archivos, también desde una
   copia de una versión anterior. Si la copia no vale, la base actual MUST quedar intacta.
 - **FR-040**: Al restaurar, los correos que estaban en la cola MUST cancelarse, un envío a medias MUST quedar detenido y uno
-  programado cuya hora ya ha pasado MUST volver a borrador. La orden MUST decir cuántos. Quien se dio de baja o retiró un
-  permiso después de la copia MUST seguir igual si la base sustituida se puede leer, y ningún QR, enlace o cliente de pago
-  entregado después MUST valer para otra persona.
+  programado cuya hora ya ha pasado, o que ya no lo estaba así en la base sustituida, MUST volver a borrador. La orden MUST
+  decir cuántos. Quien se dio de baja, retiró un permiso, perdió un acceso o cambió su contraseña después de la copia MUST
+  seguir igual. Si la base sustituida no se puede leer, MUST NOT restaurarse sin que el operador lo pida expresamente. Ningún
+  número de socio, QR, enlace o cliente de pago entregado después MUST valer para otra persona.
 - **FR-041**: El operador MUST poder conocer con una orden, y la administración en el panel, el último éxito de cada proceso, la
   cola de correo y las incidencias de pago abiertas. La orden MUST terminar con error si algo necesita atención, para que un
   vigilante externo pueda usarla.

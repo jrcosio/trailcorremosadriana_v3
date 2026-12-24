@@ -620,8 +620,9 @@ en `specs/025-cierre-area/research.md`.
     cada tabla nueva. El mismo contenido, para leerlo, en `docs/socios/DATOS_PERSONALES.md`;
   - `services/huella.py` vacía con la baja los textos libres que hablan de la persona.
 - **Operación**:
-  - `services/restauracion.py` prepara una copia recién restaurada para que no repita correos ni números y no devuelva bajas.
-    `restore.sh` la restaura en una base aparte, que solo sustituye a la actual si vale;
+  - `services/restauracion.py` prepara una copia recién restaurada para que no repita correos ni números y no devuelva bajas
+    ni accesos cortados. Los lee `situacion.py` en la base que se sustituye. `restore.sh` la restaura en una base aparte, que
+    solo sustituye a la actual si vale;
   - `services/estado_area.py` y `services/comprobacion_stripe.py` responden a dos órdenes de solo lectura: `estado-area` y
     `comprobar-stripe`;
   - `deploy.sh --volver` regresa a la versión anterior sin tocar la base (`docs/operacion.md`, secciones 8 y 28).

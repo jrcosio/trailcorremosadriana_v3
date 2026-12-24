@@ -88,6 +88,9 @@
     - **Trazabilidad y documentación** ✅ (T039–T040): `docs/socios/TRAZABILIDAD.md` dice qué prueba demuestra cada uno de
       los casos de aceptación del área, y una prueba comprueba que no falta ninguno y que todas existen. Al día,
       además, arquitectura, desarrollo, operación, mapa de pantallas, `BASE_COMUN.md`, `.env.example`, `README.md` y `CLAUDE.md`.
+    - **Revisión del código de toda la rama** ✅: siete hallazgos, todos corregidos (`research.md` R12 y R14). Los más
+      serios, al restaurar una copia: recuperaban el acceso las personas suspendidas después y salían envíos ya
+      cancelados. `ensayo-area.sh`, 73 de 73.
     - Siguiente: la regresión (T041) y el cierre (T042–T043).
 - **024-comunicaciones ✅** (rama `024-comunicaciones`, fusionada en `main` con `--no-ff` y subida a `origin` el
   2026-12-24): envíos masivos de correo desde el panel. Ciclo SDD completo:

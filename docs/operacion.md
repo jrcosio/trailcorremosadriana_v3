@@ -231,22 +231,24 @@ arrancada (`dc up -d db`). Qué hace:
 La copia no sabe qué pasó después de hacerse. Por eso, al prepararla:
 
 - **Se cancela todo lo que hubiera en la cola de correo**: pudo salir ya, y es preferible que falte un correo a que
-  llegue dos veces. Un envío masivo a medias queda «Detenido» y uno programado cuya hora ha pasado vuelve a borrador. La
-  orden dice cuántos. Los avisos constan como «Se restauró una copia» y se reenvían desde la ficha del socio.
+  llegue dos veces. Un envío masivo a medias queda «Detenido». Uno programado vuelve a borrador si ya ha pasado su hora o
+  si después de la copia se canceló, se cambió o salió. La orden dice cuántos. Los avisos constan como «Se restauró una copia» y se reenvían desde la ficha del socio.
 - **Se recuperan de Stripe las renovaciones cobradas** después de la copia.
-- **Quien se dio de baja o retiró un permiso después** sigue de baja o sin ese permiso. Solo se puede saber si la base
-  que se sustituye aún se lee: en un servidor nuevo, repásalo a mano.
+- **Quien se dio de baja o retiró un permiso después** sigue de baja o sin ese permiso.
+- **Quien perdió el acceso después** sigue sin él: cuentas y membresías suspendidas, organizadores revocados, carnets
+  sustituidos y cuentas del panel desactivadas. Valen las contraseñas de ahora, no las de la copia.
+- Todo eso se lee en la base que se sustituye. En un servidor nuevo no está: repásalo a mano.
 - **Se cierran todas las sesiones**: hay que volver a entrar, también en el panel.
 - Los números internos de cuentas, carnets y pagos dan un salto de 10 000, para que el QR o el enlace de baja que
-  alguien recibió después de la copia no valga nunca para otra persona. El número de socio sigue seguido.
+  alguien recibió después de la copia no valga nunca para otra persona. El número de socio sigue por donde iba.
 
-**Qué revisar después**, porque ninguna orden puede saberlo:
+**Qué revisar después**, porque es una decisión o ninguna orden puede saberlo:
 
 | Qué | Cómo |
 |---|---|
 | Quien se registró después de la copia ya no tiene cuenta | Tiene que registrarse otra vez |
 | Una cuota o un artículo pagados por primera vez después de la copia | Busca en Stripe los cobros desde esa fecha. Si falta en el panel, registra la anualidad a mano o devuelve el cobro |
-| Un carnet renovado después de la copia: el anterior vuelve a valer | Renuévalo otra vez en la ficha de la persona |
+| Lo demás que hizo la administración: una anualidad revocada, una publicación retirada, una cuenta reactivada… | La orden lo enumera al terminar, con la acción y el número de cada cosa (`anualidad.revocada: 12`). Repítelo en el panel |
 | Un envío que en la copia era un borrador y salió después | Antes de confirmarlo, comprueba que no se envió |
 
 **Si se corta a medias**, por ejemplo por un apagón, vuelve a lo que había y repítela:
@@ -258,9 +260,10 @@ infra/scripts/restore.sh --deshacer   # pide escribir DESHACER
 Si la web ya funcionaba con la copia y quieres seguir así, `infra/scripts/restore.sh --terminar` borra lo que había
 antes: la base y los archivos. No borres solo la base a mano. Mientras quede una a medias, no se puede restaurar otra.
 
-**Si dice que no se ha podido repetir una baja**, la copia no se usa y la web sigue como estaba: con ella volverían los
-datos de quien se fue. Si no queda más remedio que usarla, o si la base actual está dañada y no deja leer las cuentas,
-añade `--sin-repetir-bajas` antes de la copia y repasa a mano quién se dio de baja o retiró un permiso después.
+**Si dice que no se ha podido leer la base que se sustituye, o repetir una baja o un acceso cortado**, la copia no se usa y
+la web sigue como estaba: con ella volverían los datos o el acceso de quien ya no está. Si no queda más remedio que usarla,
+añade `--sin-repetir-bajas` antes de la copia y repasa a mano quién se dio de baja, retiró un permiso o fue suspendido
+después. Úsala también si restauras porque alguien entró y cambió contraseñas: sin ella se conservan las que puso.
 
 **Verificación periódica** (en un entorno de pruebas, nunca en producción): `infra/scripts/verificar-copia.sh` hace una
 copia, cambia datos, restaura y compara cada tabla y cada archivo.
@@ -292,8 +295,8 @@ sudo ./deploy.sh --volver <versión>   # a otra anterior (git log --oneline)
   migraciones solo añaden, así que el código anterior funciona con los datos nuevos. No restaures una copia
   para esto: borraría lo ocurrido desde que se hizo.
 - Deja las tareas programadas que tenía esa versión y comprueba la portada y el contenido.
-- Si esa versión no se puede construir o no arranca, se repone la que había, con sus tareas. Corrige lo que diga y
-  repite la orden. También se puede repetir si arranca y falla alguna comprobación.
+- Si esa versión no se puede construir, no arranca o la orden se corta antes de que arranque, se repone la que había,
+  con sus tareas. Corrige lo que diga y repite la orden. También se puede repetir si arranca y falla alguna comprobación.
 - **Lo que la versión anterior no conoce deja de aplicarse** mientras tanto. Una versión sin el Área Peñasagra
   responde 404 en ella, y una anterior a la 025 no sabe qué módulos están cerrados y los muestra todos.
 
@@ -1071,8 +1074,8 @@ prueba** con una dirección de Gmail y, en el correo recibido, «Mostrar origina
 | Muchos fallidos a la vez | Casi siempre es el límite del proveedor o el dominio. Corrígelo antes de reintentar |
 | Ha vuelto a borrador solo | La ficha dice por qué: se apagó la información a los socios o se retiró la publicación que enlazaba |
 
-**Al restaurar una copia de seguridad** (sección 7), un envío a medias queda detenido y uno programado cuya hora ha pasado
-vuelve a borrador: nadie lo recibe dos veces.
+**Al restaurar una copia de seguridad** (sección 7), un envío a medias queda detenido. Uno programado vuelve a borrador si ha
+pasado su hora, o si después de la copia se canceló, se cambió o salió: nadie lo recibe dos veces.
 
 ## 27. Área Peñasagra: datos personales y limpieza diaria (feature 025)
 

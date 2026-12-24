@@ -11,7 +11,7 @@ se usan mal.
 | `exportar-datos (--cuenta N \| --correo X)` | El archivo de datos propios (FR-030) | El JSON en la salida estándar; lo demás, en la de errores |
 | `estado-area` | Procesos, cola, fallidos, incidencias y módulos (FR-041) | Una línea por dato y, al final, lo que necesita atención |
 | `comprobar-stripe` | Modo, entorno, secreto de avisos, último aviso y precio de cada plan (FR-045) | Una línea por comprobación, sin claves |
-| `tras-restaurar [--situaciones]` | Prepara una copia restaurada antes de usarla (R14). Con la opción, lee de la entrada cómo estaba cada cuenta | Cuántos correos, envíos, bajas y permisos ha cambiado. Si alguna baja no se puede repetir, dice cuáles y termina con 1 |
+| `tras-restaurar [--sustituida BASE]` | Prepara una copia restaurada antes de usarla (R14). Con la opción, mira en la base que se deja, del mismo servidor, qué se cortó después de la copia | Cuántos correos, envíos, bajas, permisos, accesos y contraseñas ha cambiado, y qué más hizo la administración. Si no puede leer esa base o repetir algo, lo dice y termina con 1 |
 
 `limpiar-datos` usa el mismo turno que las demás tareas: si otra está en marcha, lo dice y termina con 0.
 
@@ -28,9 +28,9 @@ responde. Con los pagos sin configurar lo dice y termina con 0.
 | Guion | Cambio |
 |---|---|
 | `deploy.sh` | Guarda la versión que funciona; recrea `web`; programa la limpieza y la ejecuta una vez; muestra `estado-area` |
-| `deploy.sh --volver [versión]` | Vuelve a la anterior, o a la indicada, sin tocar la base (R15). Si no se puede construir o no arranca, repone la instalada y se puede repetir |
+| `deploy.sh --volver [versión]` | Vuelve a la anterior, o a la indicada, sin tocar la base (R15). Si falla o se corta antes de que arranque, repone la instalada y se puede repetir |
 | `infra/scripts/backup.sh [carpeta]` | Nombre definitivo solo si el volcado se lee; permisos 600 |
-| `infra/scripts/restore.sh [--conservar-cola] [--sin-repetir-bajas] <dump> [media]` | Restaura aparte, migra, prepara y cambia (R13). `--conservar-cola` deja la copia tal cual; `--sin-repetir-bajas` no repite las bajas posteriores a la copia |
+| `infra/scripts/restore.sh [--conservar-cola] [--sin-repetir-bajas] <dump> [media]` | Restaura aparte, migra, prepara y cambia (R13). `--conservar-cola` deja la copia tal cual; `--sin-repetir-bajas` no repite las bajas ni los accesos cortados después de la copia |
 | `infra/scripts/restore.sh --deshacer` | Vuelve a lo que había si una restauración se cortó |
 | `infra/scripts/restore.sh --terminar` | Se queda con la copia si se cortó con ella ya puesta, y borra lo anterior |
 | `infra/scripts/verificar-copia.sh [carpeta]` | Para el `worker` mientras compara |

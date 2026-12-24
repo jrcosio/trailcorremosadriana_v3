@@ -26,6 +26,7 @@ YA_ES_ORGANIZADORA = "Esa cuenta ya puede organizar quedadas."
 DESIGNACION_NO_EXISTE = "La designación no existe."
 YA_REVOCADA = "Esa designación ya está revocada. Recarga la página."
 MOTIVO_BAJA = "Baja de la cuenta"
+MOTIVO_COPIA = "Ya no constaba al restaurar una copia de seguridad"
 
 
 @dataclass(frozen=True)
@@ -125,6 +126,31 @@ def cerrar_por_baja(db: Session, cuenta_id: int, ahora: datetime) -> None:
     if designacion is not None:
         designacion.revocada_en = ahora
         designacion.motivo = MOTIVO_BAJA
+
+
+def repetir_revocacion(db: Session, cuenta_id: int, motivo: str | None, causa: str) -> int:
+    """A quien ya se le había revocado, al restaurar una copia anterior (025, R14)."""
+    designacion = db.scalar(
+        select(DesignacionOrganizador).where(
+            DesignacionOrganizador.cuenta_id == cuenta_id,
+            DesignacionOrganizador.revocada_en.is_(None),
+        )
+    )
+    if designacion is None:
+        return 0
+    designacion.revocada_en = ahora_utc()
+    designacion.motivo = motivo or MOTIVO_COPIA
+    auditoria.registrar(
+        db,
+        "sistema",
+        None,
+        "organizador.revocado",
+        ENTIDAD,
+        cuenta_id,
+        motivo=designacion.motivo,
+        datos={"causa": causa},
+    )
+    return 1
 
 
 def _filas(

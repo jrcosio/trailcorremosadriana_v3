@@ -4,12 +4,14 @@ Con el área apagada, todas las rutas responden 404 (dependencia `area_activa`, 
 """
 
 import logging
+import time
 from collections.abc import Callable
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from sqlalchemy import select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import IntegrityError, OperationalError
+from sqlalchemy.exc import TimeoutError as SinConexionLibre
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.api.deps import SIN_SESION, ajustes, comprobar_csrf, ip_cliente, requiere_origen
@@ -78,6 +80,8 @@ router = APIRouter(prefix="/api/area", tags=["area"], dependencies=[Depends(area
 VERIFICAR_MAX = 30
 ENVIOS_IP_MAX = 20
 DESCARGAS_DATOS_MAX = 5  # por hora y cuenta (025, FR-029)
+# Segundos entre intentos de encolar un enlace ya prometido, si la base no responde.
+ESPERAS_ENLACE = (1, 5, 15)
 
 
 def _invalido(db: Session, error: cuentas.DatoInvalido) -> HTTPException:
@@ -100,11 +104,19 @@ def crear_cuenta(datos: RegistroEntrada, request: Request, db: Session = Depends
     db.commit()
     try:
         validados = cuentas.validar_registro(cuentas.Registro(**datos.model_dump()))
-        _frenar_envios(db, request, validados.correo, por_ip=False)
-        cuentas.registrar(db, s, validados)
     except cuentas.DatoInvalido as error:
         raise _invalido(db, error) from None
+    _frenar_envios(db, request, validados.correo, por_ip=False)
     db.commit()
+    try:
+        cuentas.registrar(db, s, validados)
+        db.commit()
+    except IntegrityError:
+        # La limpieza ha borrado, entre leerla y escribirle, la cuenta sin confirmar que tenía este
+        # correo (025, R11): ahora está libre y es un alta como cualquier otra.
+        db.rollback()
+        cuentas.registrar(db, s, validados)
+        db.commit()
     return {"ok": True, "mensaje": cuentas.MENSAJE_REGISTRO}
 
 
@@ -197,14 +209,24 @@ def _enviar_enlace(
     """Busca la cuenta y encola su enlace después de responder (025, revisión de seguridad).
 
     Hacerlo antes tardaba más si la cuenta existe, y eso también lo dice. Si la limpieza acaba de
-    borrarla no se envía nada (025, research R11).
+    borrarla no se envía nada (025, research R11). Como ya se ha dicho que el correo va de camino,
+    un corte de la base se espera; si no vuelve, queda en el registro sin decir de quién era.
     """
-    with fabrica() as db:
+    for espera in (*ESPERAS_ENLACE, None):
         try:
-            encolar(db, s, cuentas.buscar_por_correo(db, correo_n))
-            db.commit()
+            with fabrica() as db:
+                encolar(db, s, cuentas.buscar_por_correo(db, correo_n))
+                db.commit()
+            return
         except IntegrityError:
-            db.rollback()
+            return
+        except (OperationalError, SinConexionLibre) as error:
+            if espera is None:
+                registro.error(
+                    "Un enlace pedido no se ha podido encolar (%s)", type(error).__name__
+                )
+                return
+        time.sleep(espera)
 
 
 def _frenar_envios(db: Session, request: Request, correo_n: str, *, por_ip: bool = True) -> None:

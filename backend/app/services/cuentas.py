@@ -747,6 +747,26 @@ def retirar_permisos(
     return len(quitar)
 
 
+def reponer_password(db: Session, cuenta: Cuenta, hash_actual: str, causa: str) -> int:
+    """La contraseña que valía hasta ahora (025, R14): la de la copia pudo cambiarse por robada.
+
+    Una invitación sin aceptar no tiene ninguna: la persona la elige al aceptarla otra vez.
+    """
+    if cuenta.hash_password == hash_actual or cuenta.invitacion_pendiente:
+        return 0
+    cuenta.hash_password, cuenta.password_cambiada_en = hash_actual, _ahora()
+    auditoria.registrar(
+        db,
+        "sistema",
+        None,
+        "cuenta.password_cambiada",
+        "cuenta",
+        cuenta.id,
+        datos={"causa": causa},
+    )
+    return 1
+
+
 # ── Cambio de correo y de contraseña (US6, R10 y R11) ────────────────────────────────────
 
 
@@ -1052,11 +1072,26 @@ def suspender(db: Session, cuenta_id: int, admin_id: int, motivo: str, version: 
 
     Desactiva también su renovación automática (feature 016, FR-034).
     """
-    from app.services import renovacion  # importa este módulo
-
     cuenta, motivo = _accion_panel(db, cuenta_id, motivo, version)
     if cuenta.estado == "suspendida":
         raise Conflicto(YA_SUSPENDIDA)
+    _aplicar_suspension(db, cuenta, ("administrador", admin_id), motivo)
+    return cuenta
+
+
+def repetir_suspension(db: Session, cuenta: Cuenta, motivo: str | None, causa: str) -> int:
+    """Quien ya estaba suspendido vuelve a estarlo al restaurar una copia anterior (025, R14)."""
+    if cuenta.estado == "suspendida":
+        return 0
+    _aplicar_suspension(db, cuenta, ("sistema", None), motivo, causa=causa)
+    return 1
+
+
+def _aplicar_suspension(
+    db: Session, cuenta: Cuenta, actor: tuple[str, int | None], motivo: str | None, **datos: Any
+) -> None:
+    from app.services import renovacion  # importa este módulo
+
     cuenta.estado = "suspendida"
     cuenta.suspendida_en = _ahora()
     cuenta.motivo_suspension = motivo
@@ -1064,11 +1099,10 @@ def suspender(db: Session, cuenta_id: int, admin_id: int, motivo: str, version: 
     sesiones_cuenta.revocar_todas(db, cuenta.id)
     anular_enlaces(db, cuenta.id)
     auditoria.registrar(
-        db, "administrador", admin_id, "cuenta.suspendida", "cuenta", cuenta.id, motivo=motivo
+        db, *actor, "cuenta.suspendida", "cuenta", cuenta.id, motivo=motivo, datos=datos
     )
     db.flush()
     renovacion.desactivar_por_sistema(db, cuenta.id, "cuenta_suspendida")
-    return cuenta
 
 
 def reactivar(db: Session, cuenta_id: int, admin_id: int, motivo: str, version: int) -> Cuenta:

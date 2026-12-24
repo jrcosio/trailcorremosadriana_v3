@@ -4,17 +4,11 @@ import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from sqlalchemy import text
+from sqlalchemy import create_engine, text
 from sqlalchemy.engine import make_url
 
+from app.services import situacion
 from tests.conftest import _engine_admin, consultar
-
-# Lo mismo que pide `infra/scripts/restore.sh` a la base que se va a sustituir.
-SITUACIONES = (
-    "SELECT id || '|' || creado_en || '|' || CASE WHEN estado = 'baja' THEN 't' ELSE 'f' END"
-    " || '|' || CASE WHEN acepta_comunicaciones THEN 't' ELSE 'f' END"
-    " || '|' || CASE WHEN visible_en_listados THEN 't' ELSE 'f' END FROM cuentas ORDER BY id"
-)
 
 
 @contextmanager
@@ -36,5 +30,14 @@ def copia_de(url: str) -> Iterator[str]:
         engine.dispose()
 
 
-def situaciones(url: str) -> list[str]:
-    return [fila[0] for fila in consultar(url, SITUACIONES)]
+def situacion_de(original: str, copia: str | None) -> situacion.Situacion:
+    """Como `tras-restaurar --sustituida`: lo que consta en la base que la copia sustituye."""
+    ultima = 0
+    if copia:
+        [(ultima,)] = consultar(copia, "SELECT coalesce(max(id), 0) FROM auditoria")
+    engine = create_engine(original)
+    try:
+        with engine.connect() as conexion:
+            return situacion.leer(conexion, ultima)
+    finally:
+        engine.dispose()

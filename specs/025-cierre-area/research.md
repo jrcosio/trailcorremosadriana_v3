@@ -178,6 +178,18 @@ esta rama. Lo que encuentren se corrige con su prueba.
 | Media | Un `deploy.sh --volver` que no arrancaba dejaba el código cambiado y no se podía repetir | Repone la versión instalada y recuerda a cuál se volvía; §4 de `ensayo-area.sh` |
 | Baja | Si la contraseña cambiaba mientras se comprobaba la antigua, esta aún abría una sesión, en el área y en el panel | Se compara de nuevo con la fila bloqueada; `test_revision_seguridad.py` |
 
+**Hallazgos de la tercera** (`/code-review` de toda la rama, antes de la regresión final):
+
+| Gravedad | Hallazgo | Arreglo |
+|---|---|---|
+| Alta | Tras restaurar, volvían a entrar las cuentas suspendidas, los organizadores revocados y los administradores desactivados después de la copia, y valían los carnets sustituidos y las contraseñas ya cambiadas | Se repite todo lo que quitaba acceso (R14); `test_restauracion.py` y §7 de `ensayo-area.sh` |
+| Alta | Un envío cancelado o adelantado después de la copia seguía programado en ella y salía a su hora | Vuelve a borrador si en la base sustituida ya no estaba igual; `test_restauracion.py` |
+| Media | Si no se podían leer las cuentas actuales, se tomaba por «no hay cuentas» y no se repetía ninguna baja | Termina con error sin cambiar nada; `test_restauracion.py` y §7 de `ensayo-area.sh` |
+| Media | El número de socio volvía al de la copia y se daba otra vez el de otra persona | Sigue por donde iba; `test_restauracion.py` |
+| Media | Un `--volver` que no podía cambiar el código, o que se cortaba, dejaba el servidor sin tareas programadas | Se repone todo al salir, también con Ctrl-C o sin conexión; §4 de `ensayo-area.sh` |
+| Baja | Registrarse mientras la limpieza borraba la cuenta sin confirmar de ese correo daba un 500 | Se repite como un alta nueva; `test_limpieza_diaria.py` |
+| Baja | Si la base fallaba justo después de responder, el enlace pedido no salía nunca | Se reintenta tres veces en 21 segundos y, si no, queda en el registro; `test_revision_seguridad.py` |
+
 **Dependencias** (FR-017, comprobado el 2026-12-24): `npm audit --omit=dev`, sin avisos. Vite 8.0.13 tenía un aviso crítico que
 afecta al servidor de desarrollo, no a lo que se instala; se sube a 8.1.7 y `npm audit` queda a 0. `pip-audit` sobre lo que lleva
 la imagen da uno: Pillow 13.0.0, CVE-2026-137940, moderado y sin versión corregida. Está en `ImageMath`, que la aplicación no usa:
@@ -217,13 +229,17 @@ borraría todas.
 
 **Decisión**: orden `tras-restaurar`, que lanza `restore.sh` sobre la copia, con la web parada y antes de usarla:
 
-1. salta 10 000 números en `cuentas`, `carnets`, `pagos`, `suscripciones` y `pedidos`, y cierra todas las sesiones;
-2. repite las bajas y los permisos retirados después de la copia, con lo que dice la base que se va a sustituir;
+1. salta 10 000 números en `cuentas`, `carnets`, `pagos`, `suscripciones` y `pedidos`, sigue la numeración de los socios por
+   donde iba y cierra todas las sesiones;
+2. repite lo que se cortó después de la copia, con lo que dice la base que se va a sustituir: bajas, permisos, suspensiones de
+   cuentas y membresías, organizadores, carnets sustituidos, cuentas del panel y contraseñas;
 3. con Stripe configurado, concilia, para recuperar los cobros posteriores a la copia;
 4. crea los avisos de la cuota que ya tocaban, a cualquier hora;
 5. cancela todos los correos de la cola. Los avisos quedan «omitidos» con el motivo «Se restauró una copia», y esos no
    vuelven solos a la cola;
-6. detiene los envíos a medias y devuelve a borrador los programados cuya hora ha pasado.
+6. detiene los envíos a medias y devuelve a borrador los programados cuya hora ha pasado, o que en la base sustituida ya no
+   estaban programados con esa versión y a esa hora;
+7. enumera lo demás que hizo la administración después de la copia (acción y número), para repasarlo.
 
 **Por qué**: la copia no sabe qué salió después de hacerse. Si los pasos 3 y 4 fueran después del 5, los avisos ya enviados
 volverían a salir en la hora siguiente. Es preferible que falte uno a que llegue dos veces.
@@ -231,8 +247,18 @@ volverían a salir en la hora siguiente. Es preferible que falte uno a que llegu
 **Los números** (hallado al implementar): el QR del carnet, el enlace de baja de los correos y el cliente de Stripe se
 derivan del número de la fila. Si se repitieran, lo que recibió una persona después de la copia valdría para otra.
 
+El número de socio es la excepción: lo ve la gente y es correlativo (P16), así que no salta, solo no retrocede.
+
 **Las bajas y los permisos** (hallado al implementar): devolver los datos de quien se fue, o escribir a quien pidió no recibir
 nada, incumple lo que esa persona ya había ejercido.
+
+**Los accesos y las contraseñas** (hallado en la revisión del código): una suspensión o una contraseña cambiada suelen ser la
+respuesta a un problema, y la copia la deshacía sin decirlo. Solo se repite lo que quita acceso. Reactivar a alguien es una
+decisión: aparece en la lista del paso 7. Un carnet sustituido se revoca y el socio recibe otro al abrir su área.
+
+**De dónde se lee**: `tras-restaurar --sustituida <base>` abre la que se deja, que está en el mismo servidor, y mira antes qué
+tablas tiene (`situacion.py`). Antes el guion le pasaba un listado por la entrada, y un fallo al hacerlo se confundía con «no hay
+cuentas». Ahora, si no se puede leer, termina con error y `restore.sh` lo deshace. Seguir a ciegas exige `--sin-repetir-bajas`.
 
 `verificar-copia.sh` usa `--conservar-cola`: para el `worker`, comprueba que las tablas son idénticas y no se ha perdido tiempo.
 
@@ -240,7 +266,8 @@ nada, incumple lo que esa persona ya había ejercido.
 
 **Decisión**: `deploy.sh` anota la versión que funciona en `.despliegue/version` y, al actualizar, la guarda como anterior.
 `deploy.sh --volver` hace una copia, cambia el código, construye y arranca, **sin tocar la base**, y ajusta las tareas programadas a
-esa versión. Comprueba la portada, el contenido y la salud, no `/api/ready`.
+esa versión. Comprueba la portada, el contenido y la salud, no `/api/ready`. Si algo falla o se corta antes de que la otra esté
+en marcha, el código, las imágenes, los contenedores y las tareas vuelven a ser los instalados.
 
 **Por qué**: las migraciones son aditivas (constitución IV), así que el código anterior funciona sobre la base nueva. Hoy la guía
 dice restaurar la copia, que borra lo ocurrido desde entonces (FR-038).

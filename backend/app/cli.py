@@ -14,15 +14,15 @@ from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any, TextIO
 
-from sqlalchemy import Engine
-from sqlalchemy.exc import OperationalError
+from sqlalchemy import Engine, func, select
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import get_settings
 from app.core.db import crear_engine
 from app.core.seguridad import CredencialInvalida
 from app.correo.transporte import Transporte, crear_transporte
-from app.models import Correo, Cuenta
+from app.models import Auditoria, Correo, Cuenta
 from app.pagos import pasarela_de
 from app.pagos.pasarela import PasarelaNoDisponible
 from app.services import (
@@ -42,6 +42,7 @@ from app.services import (
     mis_datos,
     pagos,
     restauracion,
+    situacion,
 )
 from app.services.administradores import AdminNoEncontrado, AdminYaExiste
 from app.services.csv_clasificaciones import (
@@ -55,6 +56,17 @@ from app.services.cuentas import DatoInvalido
 from app.storage import Almacenamiento, crear_almacenamiento
 
 OK, ERROR, INVALIDO = 0, 1, 2
+
+# Lo que `tras-restaurar` ya repite solo, y lo que no cambia nada: no hace falta repasarlo.
+REPETIDAS = {
+    "cuenta.suspendida",
+    "socio.suspendido",
+    "organizador.revocado",
+    "carnet.regenerado",
+    "socios.exportados",
+    "pagos.exportados",
+    "campana.exportada",
+}
 
 # Qué limpia cada orden y cómo lo llama. Los públicos y los privados no se mezclan (020, FR-046).
 LIMPIEZAS = {
@@ -210,10 +222,10 @@ def _parser() -> argparse.ArgumentParser:
         help="Prepara una copia recién restaurada antes de usarla (la lanza restore.sh)",
     )
     tr.add_argument(
-        "--situaciones",
-        action="store_true",
-        help="Lee de la entrada cómo estaba cada cuenta, para repetir las bajas y los permisos "
-        "retirados después de la copia",
+        "--sustituida",
+        metavar="BASE",
+        help="La base que la copia va a sustituir, en el mismo servidor: se repiten las bajas, los "
+        "permisos retirados y los accesos cortados después de la copia",
     )
     sub.add_parser(
         "estado-area",
@@ -408,19 +420,36 @@ def _decir_estado(e: estado_area.Estado, decir: Callable[[str], None]) -> int:
     return ERROR
 
 
+def _lo_que_se_sustituye(engine: Engine, base: str) -> situacion.Situacion:
+    with engine.connect() as copia:
+        ultima = copia.scalar(select(func.max(Auditoria.id))) or 0
+    otra = crear_engine(engine.url.set(database=base).render_as_string(hide_password=False))
+    try:
+        with otra.connect() as conexion:
+            return situacion.leer(conexion, ultima)
+    finally:
+        otra.dispose()
+
+
 def _tras_restaurar(
     engine: Engine,
-    lineas: TextIO | None,
+    sustituida: str | None,
     decir: Callable[[str], None],
     ahora: datetime | None = None,
 ) -> int:
     """Feature 025 (FR-040, R14): deja la copia lista para usarla y dice cuánto ha cambiado."""
     ajustes = get_settings()
-    try:
-        antes = restauracion.leer_situaciones(lineas) if lineas else []
-    except ValueError:
-        decir("No se entiende la situación de las cuentas: no se ha cambiado nada.")
-        return INVALIDO
+    antes = situacion.Situacion()
+    if sustituida:
+        try:
+            antes = _lo_que_se_sustituye(engine, sustituida)
+        except SQLAlchemyError as error:
+            decir(
+                f"No se ha podido leer la base que se sustituye ({type(error).__name__}): no se "
+                "sabría quién se dio de baja ni a quién se le cortó el acceso después de la copia."
+            )
+            decir("Si está dañada, repite la orden con --sin-repetir-bajas y repásalo a mano.")
+            return ERROR
     try:
         pasarela = pasarela_de(ajustes)
     except PasarelaNoDisponible:
@@ -437,6 +466,7 @@ def _tras_restaurar(
     )
     decir(
         f"Bajas repetidas: {r.bajas}. Permisos retirados otra vez: {r.permisos}. "
+        f"Accesos cortados otra vez: {r.accesos}. Contraseñas al día: {r.claves}. "
         f"Sesiones cerradas: {r.sesiones}."
     )
     if r.errores_stripe:
@@ -448,9 +478,15 @@ def _tras_restaurar(
         decir(f"ATENCIÓN: {r.errores_avisos} avisos sin revisar: alguno podría repetirse.")
     if r.sin_repetir:
         cuales = ", ".join(f"{n} ({error})" for n, error in r.sin_repetir.items())
-        decir(f"No se ha podido repetir la baja o el permiso de las cuentas {cuales}.")
-        decir("La copia no se puede usar así: volverían los datos de quien se fue.")
+        decir(f"No se ha podido repetir la baja o el acceso cortado de las cuentas {cuales}.")
+        decir("La copia no se puede usar así: volverían los datos o el acceso de quien ya no está.")
         return ERROR
+    pendientes = [h for h in antes.hechas if h[0] not in REPETIDAS]
+    if pendientes:
+        decir("La administración hizo esto después de la copia y ya no consta. Repásalo:")
+        for accion in dict.fromkeys(a for a, _ in pendientes):
+            numeros = dict.fromkeys(n for a, n in pendientes if a == accion)
+            decir(f"  {accion}: {', '.join(numeros)}")
     return OK
 
 
@@ -628,7 +664,7 @@ def main(
         if args.orden == "exportar-datos":
             return _exportar_datos(engine, args.cuenta, args.correo, salida, errores)
         if args.orden == "tras-restaurar":
-            return _tras_restaurar(engine, entrada if args.situaciones else None, decir)
+            return _tras_restaurar(engine, args.sustituida, decir)
         if args.orden == "estado-area":
             return _estado_area(engine, decir)
         if args.orden == "comprobar-stripe":

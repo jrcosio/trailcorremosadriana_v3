@@ -75,6 +75,8 @@ cat >"$TMP/bin/docker" <<FALSO
 [ "\$1 \$2" != "image prune" ] || exit 0
 # Con este archivo, el siguiente arranque falla una vez, como con un puerto ocupado.
 case " \$* " in *" up "*) if [ -f "$TMP/no-arranca" ]; then rm "$TMP/no-arranca"; echo "puerto ocupado (ensayo)" >&2; exit 1; fi ;; esac
+# Con este, el siguiente «build» se queda sin terminal, como si se perdiera la conexión.
+case " \$* " in *" build "*) if [ -f "$TMP/se-corta" ]; then rm "$TMP/se-corta"; kill -HUP "\$PPID"; exit 0; fi ;; esac
 exec "$DOCKER" "\$@"
 FALSO
 chmod +x "$TMP/bin/crontab" "$TMP/bin/docker"
@@ -235,10 +237,19 @@ ANTES="$(huella)"
 
 # --- 4. Volver ----------------------------------------------------------------------------------
 paso "4. Volver a la versión anterior, sin tocar los datos"
+no_vuelve() { # no_vuelve <qué> <código>: termina con ese código y todo queda como estaba
+  es "$1" "$2" "$(codigo en_web ./deploy.sh --volver)"
+  rm -f "$WEB/.git/index.lock"
+  es "  el código sigue siendo el instalado" "main $ACTUAL " \
+    "$(git -C "$WEB" symbolic-ref --short HEAD) $(git -C "$WEB" rev-parse HEAD) $(git -C "$WEB" status --porcelain --untracked-files=no)"
+  es "  la web responde, con sus tareas" "200 1 1 1" "$(espera_estado 200 /area-penasagra) $(cuantas backup.sh) $(cuantas procesar-avisos) $(cuantas limpiar-datos)"
+}
+touch "$WEB/.git/index.lock"
+no_vuelve "si no se puede cambiar el código, termina con error" 128
+touch "$TMP/se-corta"
+no_vuelve "si se pierde la conexión a medias, lo deshace" 130
 touch "$TMP/no-arranca"
-es "si no arranca, lo dice y termina con error" 1 "$(codigo en_web ./deploy.sh --volver)"
-es "  el código vuelve a ser el instalado" "main $ACTUAL" "$(git -C "$WEB" symbolic-ref --short HEAD) $(git -C "$WEB" rev-parse HEAD)"
-es "  la web responde, con sus tareas" "200 1 1 1" "$(espera_estado 200 /area-penasagra) $(cuantas backup.sh) $(cuantas procesar-avisos) $(cuantas limpiar-datos)"
+no_vuelve "si no arranca, lo dice y termina con error" 1
 es "deploy.sh --volver termina bien" 0 "$(codigo en_web ./deploy.sh --volver)"
 es "es la versión anterior" "$ANTERIOR" "$(git -C "$WEB" rev-parse HEAD)"
 es "la portada responde" 200 "$(estado /)"
@@ -279,13 +290,16 @@ es "todas las tablas y los archivos vuelven idénticos" 0 "$(codigo verificar)"
 cat "$TMP/salida" >>"$REGISTRO"
 en_web infra/scripts/backup.sh "$COPIAS/actual"
 DUMP="$(find "$COPIAS/actual" -name '*.dump')"; ARCHIVOS="$(find "$COPIAS/actual" -name '*.tgz')"
-# Lo que pasa después de la copia: sale el correo que esperaba.
+# Lo que pasa después de la copia: sale el correo que esperaba y se suspende a una persona.
 sql "UPDATE correos SET disponible_en = now() WHERE estado = 'pendiente'"
+sql "UPDATE cuentas SET estado = 'suspendida', suspendida_en = now(), motivo_suspension = 'Ensayo' WHERE correo = 'ensayo2@example.test'"
 for _ in $(seq 20); do [ "$(buzon)" = 1 ] || break; sleep 1; done
 es "copia actual" 0 "$(codigo restaurar "$DUMP" "$ARCHIVOS")"
 cat "$TMP/salida" >>"$REGISTRO"
 es "la web está disponible" '{"estado":"disponible"}' "$(web /api/ready)"
 es "con sus socios" 2 "$(sql "SELECT count(*) FROM socios")"
+es "a quien se suspendió después sigue suspendido" "activa,suspendida" "$(sql "SELECT string_agg(estado, ',' ORDER BY id) FROM cuentas")"
+contiene "  y lo dice" "Accesos cortados otra vez: 1." "$(cat "$TMP/salida")"
 sleep 8 # una vuelta del servicio de correo
 es "nadie recibe el correo otra vez" "2 cancelado,enviado" "$(buzon) $(sql "SELECT string_agg(estado, ',' ORDER BY estado) FROM correos")"
 ANTES="$(huella)"
@@ -303,6 +317,9 @@ sql "UPDATE alembic_version SET version_num = '9999_futura'"
 dc exec -T db sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom --no-owner' </dev/null >"$COPIAS/futura.dump"
 sql "UPDATE alembic_version SET version_num = '$REVISION'"
 rechaza "copia de una versión más nueva" "versión más nueva que la instalada" "$COPIAS/futura.dump"
+sql "ALTER TABLE cuentas RENAME COLUMN motivo_suspension TO ilegible"
+rechaza "sin poder leer quién se dio de baja o fue suspendido después" "--sin-repetir-bajas" "$DUMP"
+sql "ALTER TABLE cuentas RENAME COLUMN ilegible TO motivo_suspension"
 es "copia antigua, anterior al área" 0 "$(codigo restaurar "$ANTIGUA")"
 cat "$TMP/salida" >>"$REGISTRO"
 es "queda al día y disponible" "$REVISION {\"estado\":\"disponible\"}" "$(sql "SELECT version_num FROM alembic_version") $(web /api/ready)"

@@ -592,3 +592,25 @@ def test_la_salud_alerta_tras_un_dia_y_el_margen(limpiador):
     tarde = alerta(AHORA + timedelta(hours=27, seconds=1))
     assert "No se ejecuta bien desde el 28/02/2028 a las 06:20." in tarde
     assert "Comprueba en el servidor la tarea programada." in tarde
+
+
+def test_quien_se_registra_otra_vez_mientras_se_borra_queda_dado_de_alta(limpiador, monkeypatch):
+    """La cuenta que se iba a avisar ya no está: es un alta nueva, no un error."""
+    vieja = limpiador.sin_confirmar()
+    datos = {
+        "nombre": "Nadia",
+        "apellidos": "Prueba",
+        "correo": "nadie@example.test",
+        "password": PASSWORD_CUENTA,
+        "acepta_condiciones": True,
+    }
+    with crear_cliente(limpiador.base) as c:
+        [r] = _durante_el_borrado(
+            limpiador, monkeypatch, lambda: c.post("/api/area/cuentas", json=datos)
+        )
+    assert (r.status_code, r.json()) == (201, {"ok": True, "mensaje": cuentas.MENSAJE_REGISTRO})
+    [(nueva, nombre)] = limpiador.sql("SELECT id, nombre FROM cuentas")
+    assert nueva != vieja and nombre == "Nadia"
+    assert [f[0] for f in limpiador.sql("SELECT plantilla FROM correos")] == ["verificar_correo"]
+    # El intento sigue contando, aunque la primera escritura se haya deshecho.
+    assert limpiador.cuantas("limites_login") == 2

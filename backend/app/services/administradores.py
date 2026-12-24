@@ -83,6 +83,19 @@ def activar(db: Session, usuario: str) -> None:
     db.commit()
 
 
+def repetir_retirada(admin: Administrador, activo: bool, hash_actual: str) -> dict[str, int]:
+    """Al restaurar una copia: quien ya no podía entrar en el panel, y con qué contraseña (025).
+
+    Una cuenta que se activó después de la copia se queda desactivada: activarla es una decisión.
+    """
+    retirado, cambiada = admin.activo and not activo, admin.hash_password != hash_actual
+    if retirado:
+        admin.activo = False
+    if cambiada:
+        admin.hash_password, admin.password_cambiada_en = hash_actual, datetime.now(UTC)
+    return {"accesos": int(retirado), "claves": int(cambiada)}
+
+
 def revocar_sesiones(db: Session, usuario: str) -> int:
     admin = _obtener(db, usuario)
     return sesiones.revocar_todas(db, admin.id)

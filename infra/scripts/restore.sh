@@ -6,13 +6,14 @@
 # responda, todo vuelve a como estaba. Lo que haya cambiado desde la copia se pierde.
 #
 # Antes de usarla se prepara (`tras-restaurar`, R14): lo que había en la cola de correo se cancela,
-# para que nadie reciba dos veces lo mismo, y quien se dio de baja después de la copia sigue de baja.
+# para que nadie reciba dos veces lo mismo, y quien se dio de baja o perdió el acceso después de la
+# copia sigue igual.
 #
 # Uso: infra/scripts/restore.sh [opciones] <archivo.dump> [media.tgz]
 #      infra/scripts/restore.sh --deshacer | --terminar
 #   --conservar-cola      deja la copia tal cual, sin prepararla. Solo para comprobar copias.
-#   --sin-repetir-bajas   no mira quién se dio de baja después de la copia: hay que repasarlo a mano. Solo
-#                         si la base actual está dañada o si repetir una baja falla siempre.
+#   --sin-repetir-bajas   no mira quién se dio de baja o perdió el acceso después de la copia: hay que
+#                         repasarlo a mano. Solo si la base actual está dañada o si repetirlo falla siempre.
 # Si una restauración se cortó, por ejemplo por un apagón:
 #   --deshacer            vuelve a lo que había.
 #   --terminar            se queda con la copia, si llegó a ponerse, y borra lo que había antes.
@@ -208,13 +209,11 @@ corriendo worker && WORKER=si
 PARADA=si
 dc stop api worker
 if [ "$CONSERVAR" = no ]; then
-  # Cómo está cada cuenta ahora, sin nombre ni dirección: las bajas y los permisos retirados
-  # después de la copia se repiten. Sin la base actual (servidor nuevo) no hay nada que mirar.
-  situaciones=""
-  if [ "$REPETIR" = si ] && [ "$(sql "$BASE" <<<"SELECT to_regclass('public.cuentas') IS NOT NULL" 2>/dev/null)" = t ]; then
-    situaciones="$(sql "$BASE" <<<"SELECT id, creado_en, estado = 'baja', acepta_comunicaciones, visible_en_listados FROM cuentas ORDER BY id")"
-  fi
-  en_nueva python -m app.cli tras-restaurar --situaciones <<<"$situaciones" ||
+  # De la base que se deja sale quién se dio de baja o a quién se le cortó el acceso después de la
+  # copia, para repetirlo. Si no se puede leer, la orden lo dice y no se sigue.
+  sustituida=()
+  [ "$REPETIR" = no ] || sustituida=(--sustituida "$BASE")
+  en_nueva python -m app.cli tras-restaurar ${sustituida[@]+"${sustituida[@]}"} </dev/null ||
     no "La copia no se ha podido preparar: arriba dice por qué (docs/operacion.md §7)."
 fi
 [ -z "$media" ] || cambiar_archivos
