@@ -6,7 +6,8 @@
 #   1. instala la versión anterior al Área Peñasagra;      2. actualiza a la de esta carpeta;
 #   3. crea actividad;                                     4. vuelve a la anterior sin perder nada;
 #   5. actualiza otra vez;                                 6. una actualización que no arranca;
-#   7. copia y restaura: actual, dañada, más nueva y antigua;          8. lo retira todo.
+#   7. copia y restaura: actual, dañada, más nueva y antigua;
+#   8. restauraciones cortadas a medias;                   9. lo retira todo.
 #
 # Ensaya lo que hay en la carpeta, esté confirmado en Git o no. No toca la instalación local ni la de
 # producción: tiene su clon, su proyecto de Compose, su base, su buzón de correo y un crontab falso, y
@@ -72,6 +73,8 @@ FALSO
 cat >"$TMP/bin/docker" <<FALSO
 #!/usr/bin/env bash
 [ "\$1 \$2" != "image prune" ] || exit 0
+# Con este archivo, el siguiente arranque falla una vez, como con un puerto ocupado.
+case " \$* " in *" up "*) if [ -f "$TMP/no-arranca" ]; then rm "$TMP/no-arranca"; echo "puerto ocupado (ensayo)" >&2; exit 1; fi ;; esac
 exec "$DOCKER" "\$@"
 FALSO
 chmod +x "$TMP/bin/crontab" "$TMP/bin/docker"
@@ -92,6 +95,11 @@ dc() { (cd "$WEB" && docker compose -f compose.yaml -f compose.produccion.yaml "
 sql() { dc exec -T db sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -qtAX -v ON_ERROR_STOP=1 -c "$0"' "$1" </dev/null; }
 web() { local ruta="$1"; shift; curl -sk --max-time 10 --resolve "$DOMINIO:443:127.0.0.1" "$@" "https://$DOMINIO$ruta"; }
 estado() { web "$1" -o /dev/null -w '%{http_code}' || true; }
+espera_estado() { # espera_estado <código> <dirección>: el último que da, en 40 s como mucho
+  local r=""
+  for _ in $(seq 20); do r="$(estado "$2")"; [ "$r" != "$1" ] || break; sleep 2; done
+  echo "$r"
+}
 buzon() { docker exec "$BUZON" wget -qO- http://127.0.0.1:8025/api/v1/messages | python3 -c 'import json,sys; print(json.load(sys.stdin)["total"])'; }
 cuantas() { if [ -f "$TMP/crontab" ]; then grep -c "$1" "$TMP/crontab" || true; else echo 0; fi; }
 # Lo que nadie puede perder: las personas, sus cuotas, sus carnets, lo publicado y los archivos.
@@ -227,6 +235,10 @@ ANTES="$(huella)"
 
 # --- 4. Volver ----------------------------------------------------------------------------------
 paso "4. Volver a la versión anterior, sin tocar los datos"
+touch "$TMP/no-arranca"
+es "si no arranca, lo dice y termina con error" 1 "$(codigo en_web ./deploy.sh --volver)"
+es "  el código vuelve a ser el instalado" "main $ACTUAL" "$(git -C "$WEB" symbolic-ref --short HEAD) $(git -C "$WEB" rev-parse HEAD)"
+es "  la web responde, con sus tareas" "200 1 1 1" "$(espera_estado 200 /area-penasagra) $(cuantas backup.sh) $(cuantas procesar-avisos) $(cuantas limpiar-datos)"
 es "deploy.sh --volver termina bien" 0 "$(codigo en_web ./deploy.sh --volver)"
 es "es la versión anterior" "$ANTERIOR" "$(git -C "$WEB" rev-parse HEAD)"
 es "la portada responde" 200 "$(estado /)"
@@ -252,7 +264,8 @@ g update-index --cacheinfo "100644,$(g hash-object -w "$TMP/roto"),backend/app/m
 publicar "$(g commit-tree "$(g write-tree)" -p "$ACTUAL" -m "Ensayo: versión que no arranca")"
 es "deploy.sh lo dice y termina con error" 1 "$(codigo en_web env DEPLOY_ESPERA=15 ./deploy.sh)"
 es "la web no responde" 503 "$(estado /api/content)"
-es "deploy.sh --volver termina bien" 0 "$(codigo en_web ./deploy.sh --volver)"
+es "si al volver falla una comprobación, termina con error" 1 "$(codigo en_web env DEPLOY_ESPERA=0 ./deploy.sh --volver)"
+es "y repetirlo termina bien" 0 "$(codigo en_web ./deploy.sh --volver)"
 es "vuelve a la que funcionaba" "$ACTUAL" "$(git -C "$WEB" rev-parse HEAD)"
 es "la web está disponible" '{"estado":"disponible"}' "$(web /api/ready)"
 es "con sus tareas" "1 1 1" "$(cuantas backup.sh) $(cuantas procesar-avisos) $(cuantas limpiar-datos)"
@@ -296,6 +309,34 @@ es "queda al día y disponible" "$REVISION {\"estado\":\"disponible\"}" "$(sql "
 es "como era entonces, sin socios" 0 "$(sql "SELECT count(*) FROM socios")"
 contiene "con lo publicado entonces" ensayo-1 "$(web /api/content)"
 es "el área responde" 200 "$(estado /area-penasagra)"
+
+# --- 8. Restauraciones cortadas -----------------------------------------------------------------
+# Cada caso deja el servidor como lo habría dejado un apagón en ese momento.
+paso "8. Restauraciones que se cortaron"
+en_disco() { dc exec -T api sh -euc "cd /data/media; $1" </dev/null; }
+postgres() { dc exec -T db sh -c 'psql -U "$POSTGRES_USER" -d postgres -qtAX -v ON_ERROR_STOP=1 -c "$0"' "$1" </dev/null; }
+responder() { (cd "$WEB" && echo "$1" | infra/scripts/restore.sh "$2") >"$TMP/salida" 2>&1; }
+# shellcheck disable=SC2016
+apartados() { en_disco 'for d in .anterior .cambio .restaurada; do [ ! -e $d ] || printf "%s " $d; done; cat ensayo.txt'; }
+
+en_disco 'echo actual >ensayo.txt; mkdir .anterior; echo antiguo >.anterior/ensayo.txt; touch .cambio'
+es "terminada sin recoger: restaurar otra vez funciona" 0 "$(codigo restaurar "$ANTIGUA")"
+cat "$TMP/salida" >>"$REGISTRO"
+es "  y los archivos de ahora se quedan" actual "$(apartados)"
+
+en_disco 'mkdir .anterior; mv ensayo.txt .anterior/; echo copia >ensayo.txt; touch .cambio'
+postgres "CREATE DATABASE trail_restaurada"
+es "cortada antes de cambiar la base: no deja restaurar encima" 1 "$(codigo restaurar "$ANTIGUA")"
+es "  ni quedarse con ella" 1 "$(codigo responder TERMINAR --terminar)"
+es "  se deshace" 0 "$(codigo responder DESHACER --deshacer)"
+es "  y vuelven los archivos de antes" "200 actual" "$(espera_estado 200 /api/ready) $(apartados)"
+
+en_disco 'mkdir .anterior; mv ensayo.txt .anterior/; echo copia >ensayo.txt; touch .cambio'
+postgres "CREATE DATABASE trail_anterior"
+es "cortada con la copia puesta: se puede quedar" 0 "$(codigo responder TERMINAR --terminar)"
+es "  con los archivos de la copia y sin restos" "copia 0" \
+  "$(apartados) $(postgres "SELECT count(*) FROM pg_database WHERE datname IN ('trail_anterior', 'trail_restaurada')")"
+es "sin nada a medias, deshacer no cambia nada" "0 200 copia" "$(codigo responder DESHACER --deshacer) $(espera_estado 200 /api/ready) $(apartados)"
 
 echo
 if [ "$FALLOS" -eq 0 ]; then echo "Ensayo terminado: $TOTAL comprobaciones, todas correctas ($((SECONDS - INICIO)) s)."

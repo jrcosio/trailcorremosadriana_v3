@@ -107,7 +107,10 @@ cd <carpeta de la v2> && docker compose -p <proyecto de la v2> up -d
 
 - Servidor Linux con Docker Engine 24 o posterior y Docker Compose v2.24 o posterior.
 - 2 GB de RAM y 10 GB de disco libres (más el espacio de las fotos si se usa almacenamiento local).
-- Dominio con registros DNS `A` (y `AAAA` si hay IPv6) apuntando al servidor.
+- Dominio con registro DNS `A` apuntando al servidor, y **sin registro `AAAA`** (`dig +short AAAA <dominio>` no
+  devuelve nada). Docker entrega todas las conexiones IPv6 con la misma dirección interna: esas personas
+  compartirían los límites de uso, y ocho accesos fallidos de una bloquearían a las demás. Solo se publica `AAAA`
+  después de activar IPv6 en la red de Docker y de ver en el registro de `api` direcciones distintas.
 - Puertos 80 y 443 abiertos (TCP; 443 también UDP para HTTP/3).
 - Un bucket de Cloudflare R2 (recomendado) o espacio en disco para las fotos.
 
@@ -252,8 +255,12 @@ La copia no sabe qué pasó después de hacerse. Por eso, al prepararla:
 infra/scripts/restore.sh --deshacer   # pide escribir DESHACER
 ```
 
-Si la web ya funcionaba con la copia y quieres seguir así, borra solo la base de antes:
-`dc exec db psql -U trail -d postgres -c 'DROP DATABASE trail_anterior'`.
+Si la web ya funcionaba con la copia y quieres seguir así, `infra/scripts/restore.sh --terminar` borra lo que había
+antes: la base y los archivos. No borres solo la base a mano. Mientras quede una a medias, no se puede restaurar otra.
+
+**Si dice que no se ha podido repetir una baja**, la copia no se usa y la web sigue como estaba: con ella volverían los
+datos de quien se fue. Si no queda más remedio que usarla, o si la base actual está dañada y no deja leer las cuentas,
+añade `--sin-repetir-bajas` antes de la copia y repasa a mano quién se dio de baja o retiró un permiso después.
 
 **Verificación periódica** (en un entorno de pruebas, nunca en producción): `infra/scripts/verificar-copia.sh` hace una
 copia, cambia datos, restaura y compara cada tabla y cada archivo.
@@ -285,7 +292,8 @@ sudo ./deploy.sh --volver <versión>   # a otra anterior (git log --oneline)
   migraciones solo añaden, así que el código anterior funciona con los datos nuevos. No restaures una copia
   para esto: borraría lo ocurrido desde que se hizo.
 - Deja las tareas programadas que tenía esa versión y comprueba la portada y el contenido.
-- Si esa versión no se puede construir, sigue en marcha la que hay.
+- Si esa versión no se puede construir o no arranca, se repone la que había, con sus tareas. Corrige lo que diga y
+  repite la orden. También se puede repetir si arranca y falla alguna comprobación.
 - **Lo que la versión anterior no conoce deja de aplicarse** mientras tanto. Una versión sin el Área Peñasagra
   responde 404 en ella, y una anterior a la 025 no sabe qué módulos están cerrados y los muestra todos.
 

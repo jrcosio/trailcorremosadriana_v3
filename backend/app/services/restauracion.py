@@ -10,12 +10,12 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from datetime import datetime
 
-from sqlalchemy import case, cast, func, select, update
+from sqlalchemy import case, cast, delete, func, select, update
 from sqlalchemy.dialects.postgresql import REGCLASS
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import Settings
-from app.models import Aviso, Correo, Cuenta, Envio, Sesion, SesionCuenta
+from app.models import Aviso, Correo, Cuenta, Envio, Sesion, SesionCuenta, TokenCuenta
 from app.pagos.pasarela import Pasarela
 from app.services import auditoria, avisos, conciliacion, cuentas, envios, renovacion
 
@@ -50,7 +50,8 @@ class Resultado:
     errores_stripe: int | None = None
     errores_avisos: int = 0
     # Cuentas cuya baja o permiso no se ha podido repetir.
-    sin_repetir: list[int] = field(default_factory=list)
+    # Cuenta y tipo de error. El mensaje no se guarda: puede llevar datos.
+    sin_repetir: dict[int, str] = field(default_factory=dict)
 
 
 def leer_situaciones(lineas: Iterable[str]) -> list[Situacion]:
@@ -77,12 +78,19 @@ def _apartar_numeros(db: Session) -> None:
 
 
 def _cerrar_sesiones(db: Session, ahora: datetime) -> int:
-    """Una sesión que se cerró después de la copia volvería a valer."""
+    """Una sesión cerrada después de la copia volvería a valer, y un enlace ya usado también."""
     cerradas = 0
     for modelo in (Sesion, SesionCuenta):
         cerradas += db.execute(
             update(modelo).where(modelo.revocada_en.is_(None)).values(revocada_en=ahora)
         ).rowcount
+    # El de confirmar el correo y el de una invitación siguen: solo hacen lo que faltaba por hacer.
+    db.execute(
+        delete(TokenCuenta).where(
+            TokenCuenta.proposito.in_(("restablecer", "cambiar_correo")),
+            TokenCuenta.usado_en.is_(None),
+        )
+    )
     return cerradas
 
 
@@ -161,9 +169,9 @@ def preparar(
             try:
                 bajas, permisos = _repetir(db, situacion, ajustes, ahora)
                 db.commit()
-            except Exception:
+            except Exception as error:
                 db.rollback()
-                r.sin_repetir.append(situacion.cuenta_id)
+                r.sin_repetir[situacion.cuenta_id] = type(error).__name__
                 continue
         r.bajas += bajas
         r.permisos += permisos

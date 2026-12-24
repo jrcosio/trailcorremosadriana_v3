@@ -447,8 +447,10 @@ def _tras_restaurar(
     if r.errores_avisos:
         decir(f"ATENCIÓN: {r.errores_avisos} avisos sin revisar: alguno podría repetirse.")
     if r.sin_repetir:
-        numeros = ", ".join(str(n) for n in r.sin_repetir)
-        decir(f"ATENCIÓN: no se ha podido repetir la baja o el permiso de las cuentas {numeros}.")
+        cuales = ", ".join(f"{n} ({error})" for n, error in r.sin_repetir.items())
+        decir(f"No se ha podido repetir la baja o el permiso de las cuentas {cuales}.")
+        decir("La copia no se puede usar así: volverían los datos de quien se fue.")
+        return ERROR
     return OK
 
 

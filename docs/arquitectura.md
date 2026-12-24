@@ -774,7 +774,8 @@ servidor, con sus versiones. Cada feature siguiente añade su recurso a este mó
   - El GPX se analiza con `defusedxml`: sin DTD ni entidades, raíz `gpx`.
   - SVG, HTML y cualquier otro formato se rechazan.
   - Límite de 10 MB (`UPLOAD_MAX_BYTES`): Caddy corta a 11 MB y la API a 10 MB, ambos con 413 en
-    JSON.
+    JSON. Fuera de las subidas, Caddy admite 5 MB en `/api/admin/*` y 512 KB en el resto de la API (025);
+    lo comprueba `frontend/scripts/verificar-limites.mjs`.
   - Clave aleatoria `uuid4().hex.<ext>`. Primero se guarda el objeto y después la fila en
     `archivos` (tipo, tamaño, sha256, nombre saneado, quién lo subió y cuándo). Si falla el
     almacenamiento: 503 sin fila.

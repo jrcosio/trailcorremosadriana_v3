@@ -32,11 +32,6 @@ VENTANA_CORTA = timedelta(minutes=15)
 VENTANA_HORA = timedelta(minutes=60)
 
 
-def ip_cliente(request: Request) -> str:
-    # Uvicorn (--proxy-headers) ya resuelve la IP real a partir de X-Forwarded-For de Caddy.
-    return request.client.host if request.client else "desconocido"
-
-
 def clave_limite(ambito: str, valor: str | int) -> str:
     """Clave de `limites_login` del área: huella de `area:<ámbito>:<valor>` (BASE_COMUN §5)."""
     return huella(f"area:{ambito}:{valor}")

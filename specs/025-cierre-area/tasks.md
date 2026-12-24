@@ -134,9 +134,9 @@ comprueba el conjunto (US3, US1, US2, US9), para comprobarlo ya con todo dentro.
 
 **Independent Test**: la matriz y la revisión independiente.
 
-- [ ] T033 [US3] Crear `backend/tests/test_permisos.py` (R12; FR-008 a FR-011): todas las rutas con cada sesión, sin clasificar, otro origen, sin testigo y lo ajeno
-- [ ] T034 [US3] Comprobar FR-012 a FR-017 con pruebas localizadas; las que falten, añadirlas; dependencias sin vulnerabilidades altas ni críticas en producción
-- [ ] T035 [US3] Revisión independiente de seguridad del área completa y revisión de los cambios de la rama; corregir cada hallazgo con su prueba (SC-003)
+- [x] T033 [US3] Crear `backend/tests/test_permisos.py` (R12; FR-008 a FR-011): todas las rutas con cada sesión, sin clasificar, otro origen, sin testigo y lo ajeno
+- [x] T034 [US3] Comprobar FR-012 a FR-017 con pruebas localizadas; las que falten, añadirlas; dependencias sin vulnerabilidades altas ni críticas en producción
+- [x] T035 [US3] Revisión independiente de seguridad del área completa y revisión de los cambios de la rama; corregir cada hallazgo con su prueba (SC-003)
 
 ---
 

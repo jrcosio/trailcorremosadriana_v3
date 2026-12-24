@@ -339,7 +339,8 @@ Como asociación tengo por escrito qué datos se guardan, por qué y cuánto tie
 - **FR-012**: Los avisos de Stripe MUST exigir su firma sobre el cuerpo original, ser del mismo entorno (pruebas o real) y
   aplicarse una sola vez aunque lleguen repetidos o desordenados.
 - **FR-013**: Registro, acceso, recuperación, baja de comunicaciones y verificación del carnet MUST NOT revelar si existe una
-  cuenta o un carnet, y MUST tener límites de uso que sobrevivan a un reinicio.
+  cuenta o un carnet. Todas menos la baja MUST tener límites de uso que sobrevivan a un reinicio: a la baja la llaman los
+  programas de correo desde direcciones compartidas, y su código no se puede adivinar (024).
 - **FR-014**: Ninguna página MUST cargar recursos de terceros ni incumplir la política de seguridad de contenido. La página de
   verificación MUST conservar sus cabeceras de privacidad.
 - **FR-015**: Los secretos, las contraseñas, los enlaces de un solo uso y los códigos del carnet MUST NOT aparecer en el

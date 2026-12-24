@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.exceptions import HTTPException, RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy.exc import OperationalError
+from sqlalchemy.exc import DataError, OperationalError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.formparsers import MultiPartException
 
@@ -401,6 +401,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def base_no_disponible(_: Request, __: OperationalError) -> JSONResponse:
         return JSONResponse(
             {"error": "El servicio no está disponible. Inténtalo más tarde."}, status_code=503
+        )
+
+    @app.exception_handler(DataError)
+    async def dato_no_admitido(_: Request, __: DataError) -> JSONResponse:
+        # El carácter nulo, sobre todo: PostgreSQL no lo guarda (025, revisión de seguridad).
+        return JSONResponse(
+            {"error": "Revisa los datos: hay algún carácter que no se puede guardar."},
+            status_code=400,
         )
 
     @app.exception_handler(AlmacenamientoNoDisponible)

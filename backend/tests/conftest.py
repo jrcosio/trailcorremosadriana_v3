@@ -7,6 +7,7 @@ servidor PostgreSQL de Compose y eliminada al terminar. Nunca se usa SQLite.
 import tempfile
 import uuid
 from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import pytest
@@ -35,9 +36,9 @@ def aplicar_migraciones(database_url: str, revision: str = "head") -> None:
     command.upgrade(cfg, revision)
 
 
-@pytest.fixture
-def base_temporal() -> Iterator[str]:
-    """URL de una base de datos PostgreSQL vacía y exclusiva de la prueba."""
+@contextmanager
+def base_nueva() -> Iterator[str]:
+    """URL de una base de datos PostgreSQL vacía, que se borra al terminar."""
     nombre = f"trail_test_{uuid.uuid4().hex[:12]}"
     engine = _engine_admin()
     with engine.connect() as conn:
@@ -48,6 +49,13 @@ def base_temporal() -> Iterator[str]:
     engine.dispose()
 
 
+@pytest.fixture
+def base_temporal() -> Iterator[str]:
+    """Una base vacía y exclusiva de la prueba."""
+    with base_nueva() as url:
+        yield url
+
+
 # Feature 025 (R6): las pruebas de cada módulo lo dan por abierto. Cómo nacen y qué cambia con cada
 # estado lo comprueban `test_modulos_migracion.py` y `test_modulos.py`.
 ABRIR_MODULOS = (
@@ -56,11 +64,15 @@ ABRIR_MODULOS = (
 )
 
 
+def preparar(database_url: str) -> str:
+    aplicar_migraciones(database_url)
+    consultar(database_url, ABRIR_MODULOS)
+    return database_url
+
+
 @pytest.fixture
 def base_migrada(base_temporal: str) -> str:
-    aplicar_migraciones(base_temporal)
-    consultar(base_temporal, ABRIR_MODULOS)
-    return base_temporal
+    return preparar(base_temporal)
 
 
 ORIGEN = "http://localhost:8080"

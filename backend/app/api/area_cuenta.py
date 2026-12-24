@@ -7,12 +7,12 @@ import logging
 from collections.abc import Callable
 from datetime import UTC, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, sessionmaker
 
-from app.api.deps import SIN_SESION, ajustes, comprobar_csrf, requiere_origen
+from app.api.deps import SIN_SESION, ajustes, comprobar_csrf, ip_cliente, requiere_origen
 from app.api.deps_area import (
     COOKIE_CSRF_CUENTA,
     VENTANA_CORTA,
@@ -24,13 +24,13 @@ from app.api.deps_area import (
     cuenta_actual,
     exigir_modulo,
     frenar_si_bloqueado,
-    ip_cliente,
     poner_cookie_csrf,
     poner_cookies,
     requiere_cuenta,
     requiere_escritura_cuenta,
     requiere_escritura_verificada,
 )
+from app.core.config import Settings
 from app.core.db import get_db
 from app.core.seguridad import huella, huellas_iguales
 from app.models import Cuenta
@@ -87,7 +87,11 @@ def _invalido(db: Session, error: cuentas.DatoInvalido) -> HTTPException:
 
 @router.post("/cuentas", status_code=201, dependencies=[Depends(requiere_origen)])
 def crear_cuenta(datos: RegistroEntrada, request: Request, db: Session = Depends(get_db)) -> dict:
-    """US1 (R4): la misma respuesta exista o no el correo; el límite cuenta todos los intentos."""
+    """US1 (R4): la misma respuesta exista o no el correo; el límite cuenta todos los intentos.
+
+    También cuenta como un envío a esa dirección: sin ello, desde muchas conexiones se podría llenar
+    el buzón de otra persona (025, revisión de seguridad).
+    """
     exigir_modulo(db, "registro")  # 025, FR-023
     s = ajustes(request)
     clave = clave_limite("registro", ip_cliente(request))
@@ -95,7 +99,9 @@ def crear_cuenta(datos: RegistroEntrada, request: Request, db: Session = Depends
     limites.registrar_fallo(db, clave)
     db.commit()
     try:
-        cuentas.registrar(db, s, cuentas.Registro(**datos.model_dump()))
+        validados = cuentas.validar_registro(cuentas.Registro(**datos.model_dump()))
+        _frenar_envios(db, request, validados.correo, por_ip=False)
+        cuentas.registrar(db, s, validados)
     except cuentas.DatoInvalido as error:
         raise _invalido(db, error) from None
     db.commit()
@@ -154,6 +160,7 @@ def verificar_correo(datos: TokenEntrada, request: Request, db: Session = Depend
 def reenviar_verificacion(
     datos: ReenvioEntrada,
     request: Request,
+    tareas: BackgroundTasks,
     sesion: SesionCuentaValida | None = Depends(cuenta_actual),
     db: Session = Depends(get_db),
 ) -> dict:
@@ -164,37 +171,50 @@ def reenviar_verificacion(
     s = ajustes(request)
     if sesion is not None:
         comprobar_csrf(request, sesion)
-        cuenta = db.get(Cuenta, sesion.cuenta_id)
-        correo_n = cuenta.correo if cuenta else ""
+        propia = db.get(Cuenta, sesion.cuenta_id)
+        correo_n = propia.correo if propia else ""
     else:
         try:
             correo_n = cuentas.validar_correo(datos.correo or "")
         except cuentas.DatoInvalido as error:
             raise _invalido(db, error) from None
-        cuenta = None
     _frenar_envios(db, request, correo_n)
-    if cuenta is None:
-        cuenta = cuentas.buscar_por_correo(db, correo_n)
-    _enviar_enlace(db, lambda: cuentas.reenviar_verificacion(db, s, cuenta))
+    db.commit()
+    tareas.add_task(_enviar_enlace, _fabrica(request), s, correo_n, cuentas.reenviar_verificacion)
     return {"ok": True, "mensaje": cuentas.MENSAJE_REENVIO}
 
 
-def _enviar_enlace(db: Session, encolar: Callable[[], object]) -> None:
-    """La misma respuesta también si la limpieza acaba de borrar la cuenta (025, research R11)."""
-    try:
-        encolar()
-        db.commit()
-    except IntegrityError:
-        db.rollback()
+def _fabrica(request: Request) -> sessionmaker[Session]:
+    return sessionmaker(bind=request.app.state.engine, expire_on_commit=False)
 
 
-def _frenar_envios(db: Session, request: Request, correo_n: str) -> None:
-    """Límites de envío (R23): por dirección y por IP; cada petición cuenta en los dos."""
+def _enviar_enlace(
+    fabrica: sessionmaker[Session],
+    s: Settings,
+    correo_n: str,
+    encolar: Callable[[Session, Settings, Cuenta | None], object],
+) -> None:
+    """Busca la cuenta y encola su enlace después de responder (025, revisión de seguridad).
+
+    Hacerlo antes tardaba más si la cuenta existe, y eso también lo dice. Si la limpieza acaba de
+    borrarla no se envía nada (025, research R11).
+    """
+    with fabrica() as db:
+        try:
+            encolar(db, s, cuentas.buscar_por_correo(db, correo_n))
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+
+
+def _frenar_envios(db: Session, request: Request, correo_n: str, *, por_ip: bool = True) -> None:
+    """Límites de envío (R23): por dirección y por IP; cada petición cuenta en los dos.
+
+    El registro ya tiene su propio límite por IP: solo cuenta en el de la dirección."""
     s = ajustes(request)
-    claves = (
-        (clave_limite("envios", correo_n), s.area_envios_max),
-        (clave_limite("envios-ip", ip_cliente(request)), ENVIOS_IP_MAX),
-    )
+    claves = [(clave_limite("envios", correo_n), s.area_envios_max)]
+    if por_ip:
+        claves.append((clave_limite("envios-ip", ip_cliente(request)), ENVIOS_IP_MAX))
     for clave, maximo in claves:
         frenar_si_bloqueado(db, clave, maximo, VENTANA_HORA)
     for clave, _ in claves:
@@ -203,7 +223,10 @@ def _frenar_envios(db: Session, request: Request, correo_n: str) -> None:
 
 @router.post("/password/solicitar", dependencies=[Depends(requiere_origen)])
 def solicitar_restablecimiento(
-    datos: CorreoEntrada, request: Request, db: Session = Depends(get_db)
+    datos: CorreoEntrada,
+    request: Request,
+    tareas: BackgroundTasks,
+    db: Session = Depends(get_db),
 ) -> dict:
     """US4 (R8): la misma respuesta exista o no la cuenta; solo una activa recibe el enlace."""
     try:
@@ -211,8 +234,14 @@ def solicitar_restablecimiento(
     except cuentas.DatoInvalido as error:
         raise _invalido(db, error) from None
     _frenar_envios(db, request, correo_n)
-    cuenta = cuentas.buscar_por_correo(db, correo_n)
-    _enviar_enlace(db, lambda: cuentas.solicitar_restablecimiento(db, ajustes(request), cuenta))
+    db.commit()
+    tareas.add_task(
+        _enviar_enlace,
+        _fabrica(request),
+        ajustes(request),
+        correo_n,
+        cuentas.solicitar_restablecimiento,
+    )
     return {"ok": True, "mensaje": cuentas.MENSAJE_RECUPERAR}
 
 

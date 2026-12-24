@@ -75,10 +75,9 @@ https_() { # https_ <host> <ruta> [opciones de curl…]
 # tocaría el contenedor y Caddy seguiría con el antiguo.
 arrancar() {
   local otros
-  otros="$(dc config --services | grep -vx web | tr '\n' ' ')"
+  otros="$(dc config --services | grep -vx web | tr '\n' ' ')" || return 1
   # shellcheck disable=SC2086
-  dc up -d --remove-orphans $otros
-  dc up -d --no-deps --force-recreate web
+  dc up -d --remove-orphans $otros && dc up -d --no-deps --force-recreate web
 }
 puerto_ocupado() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
 
@@ -160,16 +159,28 @@ corta() { git_ log -1 --format='%h (%cd) %s' --date=format:%d/%m/%Y "$1" | cut -
 
 # --- Volver a la versión anterior (feature 025, research R15) ---------------------------------
 # Las migraciones solo añaden: el código anterior funciona con la base nueva y no se pierde nada.
-# Está entera en una función porque cambia los archivos del repositorio, este incluido.
+# Está entera en funciones porque cambia los archivos del repositorio, este incluido.
+# Si algo falla, el código, las imágenes y las tareas vuelven a ser los de la versión instalada: así
+# la orden se puede repetir cuando se corrija la causa.
+reponer() { # reponer <rama o versión>
+  git_ checkout -q "$1"
+  dc build >/dev/null 2>&1 || aviso "no se han podido reponer las imágenes de la versión instalada."
+  if command -v crontab >/dev/null && [ -f infra/scripts/tareas.sh ]; then
+    COPIAS_DIR="$COPIAS_DIR" infra/scripts/tareas.sh instalar >/dev/null || aviso "no se han podido reponer las tareas programadas."
+  fi
+}
 volver() {
-  local instalada destino rama intento r ruta bien
+  local instalada destino rama intento r ruta bien repetir=no
   paso "Vuelta a la versión anterior"
   [ -z "$(git_ status --porcelain --untracked-files=no)" ] ||
     error "Hay cambios locales en archivos del repositorio (git status). Deshazlos antes de volver."
   instalada="$(git_ rev-parse HEAD)"
   rama="$(git_ symbolic-ref --short -q HEAD || true)"
   destino="$DESTINO"
-  if [ -z "$destino" ]; then
+  if [ -z "$destino" ] && [ "$(anotada volviendo)" = "$instalada" ]; then
+    # La vuelta anterior arrancó, pero falló alguna comprobación: se repite a la misma.
+    destino="$instalada"; repetir=si
+  elif [ -z "$destino" ]; then
     # Si la última actualización no llegó a funcionar, la que lo hacía es la «actual» anotada.
     destino="$(anotada actual)"
     [ "$destino" != "$instalada" ] || destino="$(anotada anterior)"
@@ -178,7 +189,7 @@ volver() {
   fi
   destino="$(git_ rev-parse -q --verify "$destino^{commit}" || true)"
   [ -n "$destino" ] || error "Esa versión no está en el repositorio."
-  [ "$destino" != "$instalada" ] || error "Esa es la versión instalada."
+  [ "$destino" != "$instalada" ] || [ "$repetir" = si ] || error "Esa es la versión instalada."
   git_ merge-base --is-ancestor "$destino" "$instalada" || error "Esa versión no es anterior a la instalada."
   info "De  $(corta "$instalada")"
   info "a   $(corta "$destino")"
@@ -194,11 +205,17 @@ volver() {
   git_ checkout -q --detach "$destino"
   if ! dc build; then
     # La web sigue en marcha con la versión instalada: se deja todo como estaba.
-    git_ checkout -q "${rama:-$instalada}"
-    [ ! -f infra/scripts/tareas.sh ] || COPIAS_DIR="$COPIAS_DIR" infra/scripts/tareas.sh instalar || true
+    reponer "${rama:-$instalada}"
     error "No se ha podido construir esa versión. No ha cambiado nada: sigue la instalada."
   fi
-  arrancar
+  if ! arrancar; then
+    aviso "esa versión no arranca: se repone la instalada."
+    reponer "${rama:-$instalada}"
+    arrancar || aviso "la instalada tampoco arranca: mira arriba el motivo."
+    error "No se ha podido volver. Los datos siguen igual. Corrige lo que dice arriba y repite la orden."
+  fi
+  # Hasta que las comprobaciones pasen, la vuelta no está terminada: repetir la orden sigue aquí.
+  echo "volviendo=$destino" >>"$ESTADO_DIR/version"
   for ruta in / /api/health /api/content; do
     bien=no; intento=$SECONDS
     while [ $((SECONDS - intento)) -lt "$ESPERA" ]; do
@@ -214,7 +231,10 @@ volver() {
   [ "$FALLOS" -gt 0 ] || anotar_version "$destino" ""
   echo
   if [ "$FALLOS" -eq 0 ]; then echo " La web funciona con la versión $(corta "$destino")."
-  else echo " La versión anterior ha arrancado con $FALLOS comprobación(es) fallida(s): revisa arriba."; fi
+  else
+    echo " La versión anterior ha arrancado con $FALLOS comprobación(es) fallida(s): revisa arriba."
+    ! grep -q '^volver()' deploy.sh || echo " Para repetirlo: sudo ./deploy.sh --volver"
+  fi
   echo " Para actualizar otra vez cuando esté arreglada: git switch ${rama:-main} && sudo ./deploy.sh"
   [ "$FALLOS" -eq 0 ]
 }
@@ -400,6 +420,8 @@ ok "https://$DOMINIO/api/ready → disponible ($((SECONDS - inicio)) s)"
 instalada="$(git_ rev-parse HEAD)"
 if [ "$(anotada actual)" != "$instalada" ]; then
   anotar_version "$instalada" "$(anotada actual)"
+elif [ -n "$(anotada volviendo)" ]; then
+  anotar_version "$instalada" "$(anotada anterior)"
 fi
 
 # --- 9. Comprobaciones ------------------------------------------------------------------------

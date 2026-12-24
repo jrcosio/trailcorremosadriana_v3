@@ -18,6 +18,7 @@
   sin datos y con `Referrer-Policy: no-referrer`.
 - Que exista el HTML de `/entrenamientos/123` no dice que exista la quedada: la pantalla lo pregunta con la sesión.
 - Sin sesión llevan a `/area-penasagra/acceso?destino=…` y vuelven.
-- `/api/area/archivos` y `/api/admin/area/archivos` tienen en Caddy el máximo de 11 MB de `/api/upload`.
+- `/api/area/archivos` y `/api/admin/area/archivos` tienen en Caddy el máximo de 11 MB de `/api/upload`. El resto de la
+  API tiene desde la 025 un máximo menor (`specs/025-cierre-area/research.md` R12).
 - `/pantallas/admin/area-penasagra/quedadas` y `/organizadores` muestran el aviso de demostración y no llaman a la
   API.

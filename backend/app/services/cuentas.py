@@ -45,7 +45,12 @@ VIGENCIA_TOKEN = {
     "invitacion": timedelta(days=7),
 }
 
-_PATRON_CORREO = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+# Sin los signos que en una cabecera son un comentario, un nombre o varias direcciones: con ellos,
+# «ana@example.test(1)» sería otra cuenta con el mismo buzón (025, revisión de seguridad).
+_ETIQUETA = r"[^\W_](?:[^\W_]|-)*"
+_PATRON_CORREO = re.compile(rf"[\w.!#$%&'*+/=?^`{{|}}~-]+@{_ETIQUETA}(?:\.{_ETIQUETA})+")
+# Los que no se ven, los que cambian el sentido del texto y los saltos de línea.
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]")
 _PATRON_TELEFONO = re.compile(r"^[0-9+()\-\s.]{6,25}$")
 TALLAS = ("XS", "S", "M", "L", "XL", "XXL")
 TELEFONO_MIN_CIFRAS = 6
@@ -137,14 +142,14 @@ def normalizar_correo(valor: str) -> str:
 
 def validar_correo(valor: str, etiqueta: str = "correo") -> str:
     correo_n = normalizar_correo(valor)
-    if not 3 <= len(correo_n) <= CORREO_MAX or not _PATRON_CORREO.match(correo_n):
+    if not 3 <= len(correo_n) <= CORREO_MAX or not _PATRON_CORREO.fullmatch(correo_n):
         raise DatoInvalido(revisa(etiqueta))
     return correo_n
 
 
 def validar_texto(valor: str, maximo: int, etiqueta: str) -> str:
     texto = valor.strip()
-    if not 1 <= len(texto) <= maximo:
+    if not 1 <= len(texto) <= maximo or _CONTROL.search(texto):
         raise DatoInvalido(revisa(etiqueta))
     return texto
 
@@ -233,6 +238,29 @@ def usar_token(db: Session, token: str, propositos: tuple[str, ...]) -> tuple[To
     return fila, cuenta
 
 
+def anular_enlaces(db: Session, cuenta_id: int) -> None:
+    """Todos los enlaces sin usar de la cuenta dejan de valer (025, revisión de seguridad).
+
+    Al recuperar o cambiar la contraseña, al cambiar el correo y al suspender. Cerrar las sesiones
+    no basta: el enlace que cambia el correo no pide sesión, y quien lo hubiera pedido antes con la
+    contraseña anterior podría quedarse después con la cuenta.
+    """
+    db.execute(
+        delete(TokenCuenta).where(
+            TokenCuenta.cuenta_id == cuenta_id, TokenCuenta.usado_en.is_(None)
+        )
+    )
+
+
+def _nombre_en_correo(cuenta: Cuenta) -> str:
+    """El nombre, solo si la dirección es de quien lo escribió.
+
+    Sin confirmar, cualquiera ha podido registrarla con otro texto en el nombre, y la asociación se
+    lo enviaría a esa persona. Sin nombre, el correo saluda con «Hola:».
+    """
+    return cuenta.nombre if cuenta.verificada else ""
+
+
 def encolar_verificacion(db: Session, s: Settings, cuenta: Cuenta) -> None:
     token, expira = emitir_token(db, cuenta, "verificar_correo")
     correo.encolar(
@@ -240,7 +268,7 @@ def encolar_verificacion(db: Session, s: Settings, cuenta: Cuenta) -> None:
         cuenta.correo,
         "verificar_correo",
         {
-            "nombre": cuenta.nombre,
+            "nombre": _nombre_en_correo(cuenta),
             "enlace": enlace(s, "verificacion", token),
             "caduca": a_iso(expira),
             "area": enlace(s, ""),
@@ -255,7 +283,7 @@ def _encolar_ya_tienes_cuenta(db: Session, s: Settings, cuenta: Cuenta) -> None:
         cuenta.correo,
         "ya_tienes_cuenta",
         {
-            "nombre": cuenta.nombre,
+            "nombre": _nombre_en_correo(cuenta),
             "acceso": enlace(s, "acceso"),
             "recuperar": enlace(s, "recuperar"),
             "area": enlace(s, ""),
@@ -388,10 +416,12 @@ def autenticar(db: Session, correo_recibido: str, password: str) -> Cuenta | Non
     if cuenta is None or cuenta.estado == "baja" or cuenta.invitacion_pendiente:
         verificar_password(HASH_FICTICIO, password)
         return None
-    if not verificar_password(cuenta.hash_password, password):
+    comprobada = cuenta.hash_password
+    if not verificar_password(comprobada, password):
         return None
-    # Feature 025 (R11): mientras se comprobaba la contraseña, la limpieza ha podido borrarla o la
-    # persona darse de baja. Bloqueada, ya no cambia hasta abrir la sesión.
+    # Feature 025 (R11 y R12): mientras se comprobaba, la limpieza ha podido borrar la cuenta o la
+    # persona, darse de baja o cambiar la contraseña, que cierra todas las sesiones: la que se
+    # abriera ahora con la antigua se quedaría abierta. Bloqueada, ya no cambia hasta abrirla.
     cuenta = db.scalar(
         select(Cuenta)
         .where(Cuenta.id == cuenta.id)
@@ -399,6 +429,11 @@ def autenticar(db: Session, correo_recibido: str, password: str) -> Cuenta | Non
         .execution_options(populate_existing=True)
     )
     if cuenta is None or cuenta.estado == "baja":
+        return None
+    # Otro acceso a la vez ha podido recalcular la misma: solo entonces se comprueba otra vez.
+    if cuenta.hash_password != comprobada and not verificar_password(
+        cuenta.hash_password, password
+    ):
         return None
     if cuenta.estado == "suspendida":
         raise CuentaSuspendida(cuenta.id)
@@ -428,7 +463,7 @@ def solicitar_restablecimiento(db: Session, s: Settings, cuenta: Cuenta | None) 
         cuenta.correo,
         "restablecer",
         {
-            "nombre": cuenta.nombre,
+            "nombre": _nombre_en_correo(cuenta),
             "enlace": enlace(s, "recuperar", token),
             "caduca": a_iso(expira),
             "area": enlace(s, ""),
@@ -453,13 +488,7 @@ def restablecer_password(db: Session, s: Settings, token: str, password: str) ->
     if cuenta.correo_verificado_en is None:
         cuenta.correo_verificado_en = ahora
     sesiones_cuenta.revocar_todas(db, cuenta.id)
-    db.execute(
-        delete(TokenCuenta).where(
-            TokenCuenta.cuenta_id == cuenta.id,
-            TokenCuenta.proposito == "restablecer",
-            TokenCuenta.usado_en.is_(None),
-        )
-    )
+    anular_enlaces(db, cuenta.id)
     auditoria.registrar(
         db, "cuenta", cuenta.id, "cuenta.password_restablecida", "cuenta", cuenta.id
     )
@@ -765,7 +794,7 @@ def solicitar_cambio_correo(
         nuevo,
         "cambiar_correo",
         {
-            "nombre": cuenta.nombre,
+            "nombre": "",  # esta dirección todavía no es de nadie
             "enlace": enlace(s, "verificacion", token),
             "caduca": a_iso(expira),
             "area": enlace(s, ""),
@@ -787,13 +816,7 @@ def _confirmar_cambio_correo(db: Session, cuenta: Cuenta, nuevo: str) -> None:
             db.flush()
     except IntegrityError:
         raise CorreoOcupado() from None
-    db.execute(
-        delete(TokenCuenta).where(
-            TokenCuenta.cuenta_id == cuenta.id,
-            TokenCuenta.proposito == "verificar_correo",
-            TokenCuenta.usado_en.is_(None),
-        )
-    )
+    anular_enlaces(db, cuenta.id)
     # Sin direcciones en la auditoría: la ficha de la cuenta ya muestra el correo actual.
     auditoria.registrar(db, "cuenta", cuenta.id, "cuenta.correo_cambiado", "cuenta", cuenta.id)
 
@@ -808,6 +831,7 @@ def cambiar_password(
     cuenta.hash_password = hash_password(nueva)
     cuenta.password_cambiada_en = ahora
     sesiones_cuenta.revocar_todas(db, cuenta.id, excepto=sesion_id)
+    anular_enlaces(db, cuenta.id)
     auditoria.registrar(db, "cuenta", cuenta.id, "cuenta.password_cambiada", "cuenta", cuenta.id)
     correo.encolar(
         db,
@@ -1038,6 +1062,7 @@ def suspender(db: Session, cuenta_id: int, admin_id: int, motivo: str, version: 
     cuenta.motivo_suspension = motivo
     cuenta.version += 1
     sesiones_cuenta.revocar_todas(db, cuenta.id)
+    anular_enlaces(db, cuenta.id)
     auditoria.registrar(
         db, "administrador", admin_id, "cuenta.suspendida", "cuenta", cuenta.id, motivo=motivo
     )

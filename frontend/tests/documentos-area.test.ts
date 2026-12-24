@@ -3,8 +3,10 @@
  * - US10 (FR-033): `DATOS_PERSONALES.md` explica las mismas tablas que `services/inventario.py`.
  * - US7 (FR-028): el archivo de datos propios se llama igual en la pantalla y en el servidor, y cada
  *   acción de la auditoría tiene un nombre que se entiende en el panel.
+ * - US3 (FR-015): ningún archivo versionado lleva una clave ni una contraseña de verdad.
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ARCHIVO_DATOS } from '@/area/pantallas/Perfil';
@@ -64,5 +66,31 @@ describe('Los nombres que comparten el servidor y las pantallas', () => {
     const sinNombre = [...acciones].filter((a) => !a.endsWith('.id') && nombreAccion(a) === a);
     expect(acciones.size).toBeGreaterThan(40);
     expect(sinNombre).toEqual([]);
+  });
+});
+
+describe('Secretos', () => {
+  const raiz = resolve(__dirname, '../..');
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: raiz, maxBuffer: 64 * 1024 * 1024 }).toString();
+
+  it('ningún archivo versionado lleva una clave con la forma de las de verdad', () => {
+    const FORMAS = [
+      /\b[sr]k_live_[A-Za-z0-9]{20,}/, // Stripe, cobros reales; las inventadas de las pruebas son más cortas
+      /\b[sr]k_test_[A-Za-z0-9]{40,}/,
+      /\bwhsec_[A-Za-z0-9]{32,}/,
+      /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
+      /\bAKIA[0-9A-Z]{16}\b/,
+    ];
+    const conClave = git('ls-files', '-z', '--', ':!*.webp', ':!*.png', ':!*.jpg', ':!*.pdf', ':!*.woff2')
+      .split('\0')
+      .filter((f) => f && existsSync(resolve(raiz, f)))
+      .filter((f) => FORMAS.some((forma) => forma.test(readFileSync(resolve(raiz, f), 'utf8'))));
+    expect(conClave).toEqual([]);
+  });
+
+  it('los archivos de entorno con valores no se versionan', () => {
+    const entornos = git('ls-files').split('\n').filter((f) => /(^|\/)\.env/.test(f));
+    expect(entornos).toEqual(['.env.example']);
+    for (const f of ['.env', '.env.produccion', '.env.stripe-pruebas']) expect(git('check-ignore', f).trim()).toBe(f);
   });
 });

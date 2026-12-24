@@ -11,7 +11,7 @@ se usan mal.
 | `exportar-datos (--cuenta N \| --correo X)` | El archivo de datos propios (FR-030) | El JSON en la salida estándar; lo demás, en la de errores |
 | `estado-area` | Procesos, cola, fallidos, incidencias y módulos (FR-041) | Una línea por dato y, al final, lo que necesita atención |
 | `comprobar-stripe` | Modo, entorno, secreto de avisos, último aviso y precio de cada plan (FR-045) | Una línea por comprobación, sin claves |
-| `tras-restaurar [--situaciones]` | Prepara una copia restaurada antes de usarla (R14). Con la opción, lee de la entrada cómo estaba cada cuenta | Cuántos correos, envíos, bajas y permisos ha cambiado |
+| `tras-restaurar [--situaciones]` | Prepara una copia restaurada antes de usarla (R14). Con la opción, lee de la entrada cómo estaba cada cuenta | Cuántos correos, envíos, bajas y permisos ha cambiado. Si alguna baja no se puede repetir, dice cuáles y termina con 1 |
 
 `limpiar-datos` usa el mismo turno que las demás tareas: si otra está en marcha, lo dice y termina con 0.
 
@@ -28,13 +28,14 @@ responde. Con los pagos sin configurar lo dice y termina con 0.
 | Guion | Cambio |
 |---|---|
 | `deploy.sh` | Guarda la versión que funciona; recrea `web`; programa la limpieza y la ejecuta una vez; muestra `estado-area` |
-| `deploy.sh --volver [versión]` | Vuelve a la anterior, o a la indicada, sin tocar la base (R15). Si no se puede construir, sigue la instalada |
+| `deploy.sh --volver [versión]` | Vuelve a la anterior, o a la indicada, sin tocar la base (R15). Si no se puede construir o no arranca, repone la instalada y se puede repetir |
 | `infra/scripts/backup.sh [carpeta]` | Nombre definitivo solo si el volcado se lee; permisos 600 |
-| `infra/scripts/restore.sh [--conservar-cola] <dump> [media]` | Restaura aparte, migra, prepara y cambia (R13); con la opción, deja la copia tal cual |
+| `infra/scripts/restore.sh [--conservar-cola] [--sin-repetir-bajas] <dump> [media]` | Restaura aparte, migra, prepara y cambia (R13). `--conservar-cola` deja la copia tal cual; `--sin-repetir-bajas` no repite las bajas posteriores a la copia |
 | `infra/scripts/restore.sh --deshacer` | Vuelve a lo que había si una restauración se cortó |
+| `infra/scripts/restore.sh --terminar` | Se queda con la copia si se cortó con ella ya puesta, y borra lo anterior |
 | `infra/scripts/verificar-copia.sh [carpeta]` | Para el `worker` mientras compara |
 | `infra/scripts/tareas.sh` | Una línea más: `20 5 * * *`, `limpiar-datos` |
 | `infra/scripts/ensayo-area.sh` | Instala, actualiza, vuelve y restaura en un clon aparte (FR-043) |
 
-`restore.sh` pide escribir `RESTAURAR`. Mensajes que dejan la base actual como estaba: «La copia no se puede leer», «La copia es de
+`restore.sh` pide escribir `RESTAURAR` y, con `--terminar`, `TERMINAR`. Con una restauración a medias no empieza otra. Mensajes que dejan la base actual como estaba: «La copia no se puede leer», «La copia es de
 una versión más nueva que la instalada» y «Los archivos de la copia no se pueden leer».

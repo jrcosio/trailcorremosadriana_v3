@@ -220,7 +220,12 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
   track de una ruta cuenta como una subida, 021) y `huella("area:pedido:" + cuenta_id)` (pedir un
   artículo o anularlo, 20 por hora, 022). `huella("area:prueba-envio:" + administrador_id)` limita las
   pruebas de un envío masivo a 10 por hora (024) y `huella("area:datos:" + cuenta_id)`, la descarga de
-  los datos propios a 5 (025). La clave del panel (`huella(ip)`) no se toca.
+  los datos propios a 5 (025). El registro cuenta también en el límite de envíos de esa dirección de correo
+  (025). La clave del panel (`huella(ip)`) no se toca.
+- La dirección de quien llama sale siempre de `ip_cliente` (`backend/app/api/deps.py`, 025): en IPv6 cuenta la red
+  /64, porque una sola conexión dispone de miles de millones de direcciones.
+- Tamaño máximo de lo que llega (025, en el `Caddyfile`): 11 MB en las tres subidas, 5 MB en `/api/admin/*` y 512 KB
+  en lo demás. Una ruta nueva que reciba archivos se añade a la lista de subidas en sus tres sitios.
 - Sesiones y enlaces se conservan 30 días desde que caducan, se cierran o se usan (P47), y después los
   borra la limpieza diaria (025). Una cuenta que no confirma su correo se borra a los 30 días si no tiene
   nada asociado (P48).
@@ -229,6 +234,11 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
 - Tokens de un solo uso (`tokens_cuenta`): por propósito (`verificar_correo`, `restablecer`,
   `cambiar_correo` e `invitacion`, de 7 días, que añade la 014), con huella, caducidad y consumo
   único. Restablecer la contraseña invalida todas las sesiones de la cuenta.
+- Cambiar o recuperar la contraseña, cambiar el correo y suspender una cuenta anulan sus enlaces pendientes de
+  recuperación y de cambio de correo (`cuentas.anular_enlaces`, 025). Las peticiones de un enlace buscan la cuenta
+  después de responder, para que el tiempo no diga si existe.
+- Un correo a una dirección sin confirmar no saluda por el nombre: lo escribe quien se registra, que puede no ser
+  su dueña (025). Los errores de la base no llevan al registro los datos de la fila (`app/core/db.py`, 025).
 - Una cuenta creada por el panel (014, P22) no puede entrar hasta aceptar la invitación: el
   acceso la trata como un correo inexistente y la recuperación o el registro con su correo le
   reenvían la invitación, con la respuesta uniforme de siempre.
@@ -305,7 +315,7 @@ Cada uno lo crea una feature y los demás lo **reutilizan**; nadie crea un segun
 | Proceso periódico | 017 | Órdenes por lotes en `app.cli` (`procesar-avisos`, `conciliar-pagos`, `limpiar-datos`) lanzadas por `cron` en el host. Las instala `infra/scripts/tareas.sh`, que llama `deploy.sh`. `services/lotes.py` da el bloqueo entre ejecuciones (*advisory lock*), el registro en `procesos` y la salud del resumen; una orden nueva lo reutiliza y añade allí su línea. |
 | Inventario de datos | 025 | `services/inventario.py`: una entrada por tabla con qué guarda de una persona, para qué, cuánto, qué hace la baja y en qué sección del archivo de datos propios sale, o por qué no. Una tabla sin entrada hace fallar `test_inventario.py`; el texto se repite en `docs/socios/DATOS_PERSONALES.md`, y otra prueba comprueba que coinciden. Los plazos (`RASTRO`, 30 días; `REGISTRO_MESES`, 13) solo están ahí. |
 | Limpieza diaria | 025 | `services/limpieza.py` (orden `limpiar-datos`, con `--simular`): una función por parte, cada una en su transacción. Una tabla nueva que apunte a `cuentas` ya cuenta como «algo asociado» y conserva una cuenta sin confirmar. Lo nuevo que tenga plazo añade allí su parte. |
-| Tras restaurar una copia | 025 | `services/restauracion.py` (orden `tras-restaurar`, que lanza `restore.sh`): aparta los números que salen fuera (`CON_NUMERO_FUERA`), cierra sesiones, repite bajas y permisos retirados desde la copia, concilia y vacía la cola con el motivo `copia_restaurada`. Una tabla cuyo número acabe en un QR, un enlace o Stripe se añade a `CON_NUMERO_FUERA`; un correo que salga por otra vía, a la parte que vacía la cola. |
+| Tras restaurar una copia | 025 | `services/restauracion.py` (orden `tras-restaurar`, que lanza `restore.sh`): aparta los números que salen fuera (`CON_NUMERO_FUERA`), cierra sesiones, repite bajas y permisos retirados desde la copia, concilia y vacía la cola con el motivo `copia_restaurada`. Si no puede repetir una baja, termina con error y no se restaura. Una tabla cuyo número acabe en un QR, un enlace o Stripe se añade a `CON_NUMERO_FUERA`; un correo que salga por otra vía, a la parte que vacía la cola. |
 | Si Stripe está listo | 025 | `services/comprobacion_stripe.py` (orden `comprobar-stripe`): solo lee, y usa `planes.problema_del_precio`, el mismo criterio que el editor de modalidades. Lo que se decide y se autoriza antes de cobrar está en `COBROS_REALES.md` |
 | Ventajas | 018 | `services/ventajas.py`: `estado_sql(ahora)` es la única regla que decide si una ventaja se ve. La usan los listados, los recuentos, la vista previa y `directorio(db, cuenta_id, ahora)`, lo único que sale hacia un socio. `fichas_colaborador` se apoya en `entidades` sin copiar nada, así que un colaborador con ficha no se borra. Nada de esto sale por la API pública. |
 | Pasaporte | 019 | `services/vinculos.py`: solicitudes, decisiones y vinculaciones. Solo una decisión humana crea o confirma una, e `invalidar` las deja en revisión desde `services/clasificaciones.py` cuando se sustituye, se borra o se cambia de prueba una clasificación; quien añada otra forma de tocar sus filas la llama. `services/pasaporte.py`: `acceso(db, cuenta_id, ahora)` (el ajuste `pasaporte_acceso`), `historial` y `para_diploma`. `services/diploma.py` dibuja el PDF con ReportLab, sin guardarlo. |

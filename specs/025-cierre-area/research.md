@@ -157,6 +157,38 @@ tienen sus pruebas. Aparte, toda escritura con sesión se llama desde otro orige
 **Revisión independiente**: un agente sin mi contexto lee el código con la lista de FR-008 a FR-016 y otro revisa los cambios de
 esta rama. Lo que encuentren se corrige con su prueba.
 
+**Hallazgos de la primera** (ninguno crítico) y su arreglo, en `test_revision_seguridad.py` salvo lo indicado:
+
+| Gravedad | Hallazgo | Arreglo |
+|---|---|---|
+| Alta | Un enlace pendiente para cambiar el correo seguía valiendo después de recuperar o cambiar la contraseña: quien hubiera entrado en una cuenta ajena podía quedársela | `anular_enlaces` al recuperar, cambiar la contraseña, cambiar el correo y suspender |
+| Media | Solo las tres subidas tenían un tamaño máximo: un cuerpo enorme agotaba la memoria de la API | 5 MB en el panel y 512 KB en el resto, en el `Caddyfile`; `verificar-limites.mjs` lo comprueba con y sin `Content-Length` |
+| Baja | El saludo de un correo llevaba el nombre escrito por quien registra una dirección ajena, y registrar la misma muchas veces no tenía límite por destinataria | Saludo sin nombre mientras no se confirme, texto sin caracteres de control y el registro cuenta en el límite de envíos |
+| Baja | Un error de la base escribía en el registro la fila entera, y un carácter nulo daba un 500 | Los errores conservan el motivo y pierden los datos; `DataError` responde 400 |
+| Baja | El tiempo de respuesta al pedir un enlace podía decir si la cuenta existe | La cuenta se busca y el correo se encola después de responder |
+| Baja | Tras restaurar una copia, un enlace ya usado volvía a valer | `tras-restaurar` anula los de recuperación y cambio de correo |
+| Baja | En IPv6 el límite era por dirección completa, y cada conexión tiene muchísimas | `ip_cliente` cuenta la red /64 |
+
+**Hallazgos de la segunda**, sobre los cambios de la rama:
+
+| Gravedad | Hallazgo | Arreglo |
+|---|---|---|
+| Alta | Con una restauración cortada, volver a lanzar `restore.sh` podía borrar los archivos actuales y dejar los antiguos | Con algo a medias se niega y ofrece `--deshacer` o `--terminar`; lo comprueba el §8 de `ensayo-area.sh` |
+| Media | Si fallaba repetir una baja o retirar un permiso, `tras-restaurar` lo anotaba y seguía: volvían los datos de quien se fue | Termina con error y `restore.sh` lo deshace todo. Seguir sin ello exige `--sin-repetir-bajas`; `test_restauracion.py` |
+| Media | Un `deploy.sh --volver` que no arrancaba dejaba el código cambiado y no se podía repetir | Repone la versión instalada y recuerda a cuál se volvía; §4 de `ensayo-area.sh` |
+| Baja | Si la contraseña cambiaba mientras se comprobaba la antigua, esta aún abría una sesión, en el área y en el panel | Se compara de nuevo con la fila bloqueada; `test_revision_seguridad.py` |
+
+**Dependencias** (FR-017, comprobado el 2026-12-24): `npm audit --omit=dev`, sin avisos. Vite 8.0.13 tenía un aviso crítico que
+afecta al servidor de desarrollo, no a lo que se instala; se sube a 8.1.7 y `npm audit` queda a 0. `pip-audit` sobre lo que lleva
+la imagen da uno: Pillow 13.0.0, CVE-2026-137940, moderado y sin versión corregida. Está en `ImageMath`, que la aplicación no usa:
+`fotos.py` solo abre JPEG, PNG y WebP. Se actualizará cuando salga la corrección.
+
+**Pruebas de cada requisito** (FR-012 a FR-016): los avisos de Stripe, `test_pagos_webhook`; que nada diga si una cuenta existe,
+`test_area_registro`, `test_area_acceso`, `test_area_tokens`, `test_baja` y `test_verificador`; límites que sobreviven, `test_limites`;
+recursos de terceros, cada `verificar-area-*.mjs`; secretos, `test_registros`, los `test_*_privacidad` y `documentos-area.test.ts`,
+que mira todos los archivos versionados; exportaciones, `test_admin_socios`, `test_admin_pagos`, `test_articulos_cierre` y
+`test_mis_datos`.
+
 ## R13 · Restaurar sin poner en riesgo lo actual
 
 **Decisión**: `restore.sh`:

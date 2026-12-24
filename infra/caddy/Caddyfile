@@ -52,6 +52,24 @@ import /etc/caddy/sitios/*.caddy
 	request_body @subida {
 		max_size 11MB
 	}
+	# Feature 025 (revisión de seguridad): el resto también tiene máximo, para que un cuerpo enorme
+	# no ocupe la memoria del servidor. El panel guarda textos largos (el CSV admite un millón de
+	# caracteres); lo demás son formularios cortos y los avisos de Stripe, que la API corta antes.
+	# Las tres condiciones se excluyen: si no, se aplicaría siempre la más corta.
+	@cuerpo_panel {
+		path /api/admin/*
+		not path /api/admin/area/archivos
+	}
+	request_body @cuerpo_panel {
+		max_size 5MB
+	}
+	@cuerpo_general {
+		path /api/* /media/*
+		not path /api/admin/* /api/upload /api/area/archivos
+	}
+	request_body @cuerpo_general {
+		max_size 512KB
+	}
 
 	# API y archivos: proxy al servicio FastAPI.
 	@backend path /api/* /media/*
@@ -66,11 +84,20 @@ import /etc/caddy/sitios/*.caddy
 		# posible token) al dar 404.
 		@area_error path /area-penasagra /area-penasagra/* /verificar /verificar/*
 		header @area_error Referrer-Policy "no-referrer"
+		@archivo_grande {
+			path /api/upload /api/area/archivos /api/admin/area/archivos
+			expression `{err.status_code} == 413`
+		}
+		handle @archivo_grande {
+			header Content-Type "application/json"
+			header Cache-Control "no-store"
+			respond `{"error":"Máximo 10 MB por archivo."}` 413
+		}
 		@demasiado_grande expression `{err.status_code} == 413`
 		handle @demasiado_grande {
 			header Content-Type "application/json"
 			header Cache-Control "no-store"
-			respond `{"error":"Máximo 10 MB por archivo."}` 413
+			respond `{"error":"Lo que envías ocupa demasiado. Acórtalo e inténtalo de nuevo."}` 413
 		}
 		# Si la API no responde (502/503/504): error de servicio.
 		@backend_caido path /api/* /media/*

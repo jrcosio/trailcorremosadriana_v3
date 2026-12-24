@@ -11,6 +11,7 @@ from app.api.deps import (
     COOKIE_SESION,
     ajustes,
     comprobar_csrf,
+    ip_cliente,
     requiere_origen,
     sesion_actual,
 )
@@ -62,17 +63,12 @@ def _borrar_cookies(response: Response, s: Settings) -> None:
         )
 
 
-def _ip_cliente(request: Request) -> str:
-    # Uvicorn (--proxy-headers) ya resuelve la IP real a partir de X-Forwarded-For de Caddy.
-    return request.client.host if request.client else "desconocido"
-
-
 @router.post("/login", dependencies=[Depends(requiere_origen)])
 def login(
     datos: Credenciales, request: Request, response: Response, db: Session = Depends(get_db)
 ) -> dict:
     s = ajustes(request)
-    clave = huella(_ip_cliente(request))
+    clave = huella(ip_cliente(request))
     ventana = timedelta(minutes=s.login_ventana_minutos)
 
     espera = limites.segundos_de_bloqueo(db, clave, s.login_max_intentos, ventana)
@@ -87,7 +83,10 @@ def login(
     if not datos.password or len(datos.password) > PASSWORD_MAX:
         correcto = False  # sin calcular el hash: evita abusar del coste de Argon2id
     elif admin is not None and admin.activo:
-        correcto = verificar_password(admin.hash_password, datos.password)
+        comprobada = admin.hash_password
+        correcto = verificar_password(
+            comprobada, datos.password
+        ) and administradores.confirmar_acceso(db, admin, comprobada, datos.password)
     else:
         verificar_password(HASH_FICTICIO, datos.password)  # iguala el tiempo de respuesta
         correcto = False

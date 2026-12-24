@@ -63,7 +63,15 @@
       Pruebas: `test_comprobacion_stripe` 17, pytest 3659 y los recorridos contra Stripe en modo de pruebas:
       renovación 16 de 16 y artículos 6 de 6. El de pagos se cortó una vez al volver de Stripe con «Atrás» y pasó
       entero al repetirlo (21 de 21), igual que otras 20 vueltas seguidas; la causa del corte no se ha encontrado.
-    - Siguiente: US3, permisos y revisión de seguridad (T033–T035).
+    - **US3, permisos y revisión de seguridad** ✅ (T033–T035): cada operación del servidor está clasificada y probada con
+      cada tipo de sesión, y una nueva sin clasificar hace fallar las pruebas. Dos revisiones: del área completa y de los
+      cambios de la rama. Ningún hallazgo crítico; los once encontrados están corregidos (`specs/025-cierre-area/research.md`
+      R12). Los tres que más importaban: un enlace pendiente para cambiar el correo seguía valiendo después de recuperar la
+      contraseña; una petición enorme podía agotar la memoria, y repetir una restauración cortada podía perder los archivos.
+      Vite sube a 8.1.7 por un aviso de seguridad que solo afectaba al desarrollo.
+      Pruebas: pytest 4049, ruff (378 archivos), vitest 2280, `shellcheck`, `verificar-limites.mjs` y `ensayo-area.sh`,
+      62 de 62.
+    - Siguiente: US9, el peso de la portada (T036).
 - **024-comunicaciones ✅** (rama `024-comunicaciones`, fusionada en `main` con `--no-ff` y subida a `origin` el
   2026-12-24): envíos masivos de correo desde el panel. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`63c5200`). Línea base, la de `main` del 2026-12-23: pytest 3153, vitest 2006

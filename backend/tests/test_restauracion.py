@@ -222,7 +222,7 @@ def test_quien_se_dio_de_baja_tras_la_copia_vuelve_a_estarlo(base_migrada):
     with copia_de(base_migrada) as copia:
         assert caso.post("/api/area/yo/baja", password=CLAVE, motivo="Me mudo").status_code == 200
         r = preparar(copia, original=base_migrada, pasarela=caso.pasarela)
-        assert (r.bajas, r.permisos, r.sin_repetir, r.errores_stripe) == (1, 0, [], 0)
+        assert (r.bajas, r.permisos, r.sin_repetir, r.errores_stripe) == (1, 0, {}, 0)
         [(estado, nombre, direccion)] = filas(
             copia, "SELECT estado, nombre, correo FROM cuentas WHERE id = :c", c=caso.cuenta
         )
@@ -281,11 +281,12 @@ def test_la_situacion_de_otra_cuenta_con_el_mismo_numero_no_cuenta(base_migrada)
         datetime.now(UTC),
     )
     engine.dispose()
-    assert (r.bajas, r.sin_repetir) == (0, [])
+    assert (r.bajas, r.sin_repetir) == (0, {})
     assert filas(base_migrada, "SELECT estado FROM cuentas") == [("activa",)]
 
 
-def test_una_baja_que_falla_no_impide_lo_demas(base_migrada, monkeypatch):
+def test_una_baja_que_falla_no_deja_usar_la_copia(base_migrada, monkeypatch):
+    """`restore.sh` deshace: si siguiera, volverían los datos de quien se fue (FR-040)."""
     una, otra = crear_cuenta(base_migrada), crear_cuenta(base_migrada, "berta@example.test")
     with copia_de(base_migrada) as copia:
         for c in (una, otra):
@@ -297,14 +298,22 @@ def test_una_baja_que_falla_no_impide_lo_demas(base_migrada, monkeypatch):
 
         def falla(db, cuenta, causa):
             if cuenta.id == una:
-                raise RuntimeError
+                raise RuntimeError("ana@example.test")
             buena(db, cuenta, causa)
 
         monkeypatch.setattr(cuentas, "repetir_baja", falla)
         r = preparar(copia, original=base_migrada)
-        assert (r.bajas, r.sin_repetir) == (1, [una])
+        assert (r.bajas, r.sin_repetir) == (1, {una: "RuntimeError"})
         estados = dict(filas(copia, "SELECT id, estado FROM cuentas"))
         assert estados == {una: "activa", otra: "baja"}
+
+        dicho = []
+        engine = create_engine(copia)
+        entrada = io.StringIO("\n".join(situaciones(base_migrada)))
+        assert cli._tras_restaurar(engine, entrada, dicho.append) == cli.ERROR
+        engine.dispose()
+        assert f"{una} (RuntimeError)" in dicho[-2]
+        assert "ana@example.test" not in "".join(dicho)
 
 
 def test_las_sesiones_del_panel_se_cierran(cliente_admin, base_con_admin):
