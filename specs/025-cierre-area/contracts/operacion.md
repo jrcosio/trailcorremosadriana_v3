@@ -19,8 +19,9 @@ se usan mal.
 alerta, hay avisos fallidos por reintentar, algún otro correo ha fallado en las últimas 24 horas o hay incidencias de pago abiertas.
 Los correos de un envío masivo esperan su turno y no cuentan. Con el área apagada lo dice y termina con 0.
 
-`comprobar-stripe` termina con 1 si el modo no encaja con el entorno o un plan visible con importe no tiene un precio válido. Con
-los pagos sin configurar lo dice y termina con 0.
+`comprobar-stripe` termina con 1 si una credencial no tiene su prefijo, el modo no encaja con el entorno, todavía no ha llegado
+ningún aviso firmado de ese modo, hay avisos sin procesar, un plan visible con importe no tiene un precio válido o Stripe no
+responde. Con los pagos sin configurar lo dice y termina con 0.
 
 ## Guiones
 

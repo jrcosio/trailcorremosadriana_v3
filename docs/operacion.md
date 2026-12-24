@@ -644,6 +644,18 @@ dc logs api | grep -c -E 'sk_(test|live)_|rk_(test|live)_|whsec_'   # 0
 
 No se define `STRIPE_LOG`: haría que el SDK escribiera las peticiones fuera del registro.
 
+**Comprobar toda la configuración** (feature 025), antes de abrir los pagos y después de cambiar una clave, el
+webhook, una cuota o un precio:
+
+```bash
+dc exec -T api python -m app.cli comprobar-stripe
+```
+
+Solo lee. Dice si la clave es de pruebas o real y si encaja con el servidor, si el secreto de los avisos tiene su
+formato, cuándo llegó el último aviso firmado y si el precio de cada modalidad coincide con su cuota. Termina con 1
+si algo no cuadra. Lo que hay que decidir y autorizar antes de cobrar de verdad está en
+[`docs/socios/COBROS_REALES.md`](socios/COBROS_REALES.md).
+
 ## 18. Área Peñasagra: renovación automática (feature 016)
 
 Quien la elige paga la cuota cada año, hasta que la desactiva. La web nunca cobra por su cuenta:

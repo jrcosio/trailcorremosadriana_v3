@@ -31,6 +31,7 @@ from app.services import (
     archivos_privados,
     avisos,
     clasificaciones,
+    comprobacion_stripe,
     conciliacion,
     correo,
     cuentas,
@@ -218,6 +219,10 @@ def _parser() -> argparse.ArgumentParser:
         "estado-area",
         help="Dice cómo está el Área Peñasagra y qué necesita atención, sin datos personales",
     )
+    sub.add_parser(
+        "comprobar-stripe",
+        help="Comprueba las claves, los avisos y los precios de Stripe; no cobra ni cambia nada",
+    )
     return p
 
 
@@ -378,7 +383,20 @@ def _estado_area(
         decir("El Área Peñasagra está apagada (AREA_ACTIVA=no): no hay nada que comprobar.")
         return OK
     with Session(engine) as db:
-        e = estado_area.mirar(db, ajustes, ahora or datetime.now(UTC))
+        return _decir_estado(estado_area.mirar(db, ajustes, ahora or datetime.now(UTC)), decir)
+
+
+def _comprobar_stripe(engine: Engine, decir: Callable[[str], None]) -> int:
+    """Feature 025 (FR-045, R16): si Stripe está listo para cobrar. Solo lee."""
+    ajustes = get_settings()
+    if not ajustes.pagos_configurados:
+        decir("Los pagos no están configurados: faltan STRIPE_SECRET_KEY o STRIPE_WEBHOOK_SECRET.")
+        return OK
+    with Session(engine) as db:
+        return _decir_estado(comprobacion_stripe.mirar(db, ajustes, pasarela_de(ajustes)), decir)
+
+
+def _decir_estado(e: estado_area.Estado, decir: Callable[[str], None]) -> int:
     for linea in e.lineas:
         decir(linea)
     if not e.atencion:
@@ -611,6 +629,8 @@ def main(
             return _tras_restaurar(engine, entrada if args.situaciones else None, decir)
         if args.orden == "estado-area":
             return _estado_area(engine, decir)
+        if args.orden == "comprobar-stripe":
+            return _comprobar_stripe(engine, decir)
         with Session(engine) as db:
             if args.orden == "crear-admin":
                 password = _leer_password(args.password_stdin, entrada)

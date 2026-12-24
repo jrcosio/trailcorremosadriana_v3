@@ -123,8 +123,8 @@ comprueba el conjunto (US3, US1, US2, US9), para comprobarlo ya con todo dentro.
 
 **Independent Test**: seguirla punto por punto.
 
-- [ ] T031 [US8] Crear `backend/app/services/comprobacion_stripe.py` y la orden `comprobar-stripe`, con `backend/tests/test_comprobacion_stripe.py` (R16; FR-045), y ejecutarla contra Stripe en modo de pruebas
-- [ ] T032 [US8] Escribir `docs/socios/COBROS_REALES.md` (FR-044) y recorrerla con las claves de prueba, sin desplegar, sin cobros reales y sin fijar políticas (FR-046)
+- [x] T031 [US8] Crear `backend/app/services/comprobacion_stripe.py` y la orden `comprobar-stripe`, con `backend/tests/test_comprobacion_stripe.py` (R16; FR-045), y ejecutarla contra Stripe en modo de pruebas
+- [x] T032 [US8] Escribir `docs/socios/COBROS_REALES.md` (FR-044) y recorrerla con las claves de prueba, sin desplegar, sin cobros reales y sin fijar políticas (FR-046)
 
 ---
 

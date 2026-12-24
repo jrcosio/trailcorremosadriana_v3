@@ -57,7 +57,13 @@
       área, actualiza, crea actividad, vuelve, actualiza, prueba una versión que no arranca, copia, restaura cuatro copias y
       lo retira. `test_estado_area` 14, `probar-tareas.sh` 19 de 19 y `shellcheck`. Fallo encontrado y corregido: un cambio
       solo en el Caddyfile no llegaba a la web hasta reiniciarla a mano.
-    - Siguiente: US8, qué falta para cobrar de verdad (T031–T032).
+    - **US8, qué falta para cobrar de verdad** ✅ (T031–T032): `comprobar-stripe` dice si las claves, los avisos y el
+      precio de cada modalidad cuadran, sin cobrar ni cambiar nada. `docs/socios/COBROS_REALES.md` reúne lo que
+      hay que decidir y autorizar antes de activar los cobros. No se ha desplegado ni activado nada.
+      Pruebas: `test_comprobacion_stripe` 17, pytest 3659 y los recorridos contra Stripe en modo de pruebas:
+      renovación 16 de 16 y artículos 6 de 6. El de pagos se cortó una vez al volver de Stripe con «Atrás» y pasó
+      entero al repetirlo (21 de 21), igual que otras 20 vueltas seguidas; la causa del corte no se ha encontrado.
+    - Siguiente: US3, permisos y revisión de seguridad (T033–T035).
 - **024-comunicaciones ✅** (rama `024-comunicaciones`, fusionada en `main` con `--no-ff` y subida a `origin` el
   2026-12-24): envíos masivos de correo desde el panel. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`63c5200`). Línea base, la de `main` del 2026-12-23: pytest 3153, vitest 2006
