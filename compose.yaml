@@ -106,6 +106,9 @@ services:
       context: ./backend
       target: runtime
     command: ["python", "-m", "app.cli", "procesar-correos", "--continuo"]
+    # Al parar, un envío termina el correo que está entregando y suelta los demás. Un servidor
+    # de correo puede tardar 20 s en contestar y Docker cortaría a los 10: ese correo se repetiría (024).
+    stop_grace_period: 1m
     environment:
       <<: *area-env
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-trail}:${POSTGRES_PASSWORD:-trail_dev}@db:5432/${POSTGRES_DB:-trail}

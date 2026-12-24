@@ -434,7 +434,8 @@ correcto y el último error.
   el `.env` y ejecutar `dc up -d api worker web`; los correos pendientes salen solos. El error se ve en
   el resumen del panel desde el primer intento.
 - **Reinicios**: un reinicio o una parada del `worker` (`dc restart worker`) no pierde correos.
-  Termina el lote en curso y sale; lo pendiente sale al volver.
+  Termina el lote en curso y sale; lo pendiente sale al volver. En un envío de «Comunicaciones» solo
+  termina el correo que está entregando. Docker le da un minuto antes de cortarlo.
 - **Datos**: una vez enviado, fallido o cancelado, la cola ya no guarda los datos del mensaje,
   como los enlaces de un solo uso.
 - **Registros**: `dc logs --since 24h worker` muestra cuántos se enviaron, reprogramaron o
@@ -467,8 +468,9 @@ openssl rand -hex 32     # pegar el resultado en el .env de la MV como CARNET_SE
 
 - Responde con `noindex`, `no-referrer` y `no-store`, y solo con el área encendida; apagada, da
   404.
-- El código no queda en ningún registro: Caddy no guarda registro de acceso y la API lo
-  sustituye por `…` en el suyo (`dc logs api` muestra `/api/area/verificar/…`).
+- El código no queda en ningún registro: la API lo sustituye por `…` en el suyo (`dc logs api`
+  muestra `/api/area/verificar/…`), y Caddy, que no guarda registro de acceso, hace lo mismo
+  cuando anota un fallo. Vale también para el del enlace de baja y para lo que se busca en el panel.
 - Admite 30 resultados «Membresía no activa» cada 15 minutos por dirección IP; después responde
   «Demasiadas comprobaciones» hasta que pase la ventana. Como los demás límites, está en
   `limites_login`.

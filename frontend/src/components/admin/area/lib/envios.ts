@@ -53,7 +53,14 @@ export type EnvioPanel = EnvioFila & {
   creado_en: string;
   version: number;
 };
-export type Prevision = { destinatarios: number; excluidos: PorMotivo[]; sale_en: string; espera: boolean };
+export type Prevision = {
+  destinatarios: number;
+  excluidos: PorMotivo[];
+  sale_en: string;
+  espera: boolean;
+  /** Cuándo seguirían los que no quepan antes de las 21:00; nulo si caben todos. */
+  sigue_en: string | null;
+};
 export type CorreoVisto = { asunto: string; bloques: BloquePlantilla[]; pie: BloquePlantilla[] };
 export type PaginaFallidos = { fallidos: { cuenta_id: number | null; nombre: string; error: string }[]; total: number };
 
@@ -102,10 +109,10 @@ export const textoRecuento = (n: number) => (n === 0 ? NADIE : n === 1 ? 'Ahora 
 
 export const HORARIO = 'Los envíos salen de 9:00 a 21:00, hora peninsular.';
 
-/** Cuándo empezará a salir, antes de confirmarlo (FR-020). */
-export function textoSalida(p: Pick<Prevision, 'sale_en' | 'espera'>, programado: boolean): string {
-  if (p.espera) return `${HORARIO} Este empezará el ${fechaLarga(p.sale_en)}.`;
-  return programado ? `Empezará a salir el ${fechaLarga(p.sale_en)}.` : 'Empezará a salir en unos momentos.';
+/** Cuándo empezará a salir y si acabará ese día, antes de confirmarlo (FR-020, P44). */
+export function textoSalida(p: Pick<Prevision, 'sale_en' | 'espera' | 'sigue_en'>, programado: boolean): string {
+  const empieza = p.espera ? `${HORARIO} Este empezará el ${fechaLarga(p.sale_en)}.` : programado ? `Empezará a salir el ${fechaLarga(p.sale_en)}.` : 'Empezará a salir en unos momentos.';
+  return p.sigue_en ? `${empieza} No dará tiempo a que salgan todos antes de las 21:00: los que falten seguirán el ${fechaLarga(p.sigue_en)}.` : empieza;
 }
 
 /** Lo que queda por salir ahora mismo no lleva fecha: el servicio lo recoge en segundos. */
@@ -139,10 +146,11 @@ export const textoSinSalir = (c: Cifras) =>
 
 /**
  * Cada cuánto se pide otra vez la ficha, en milisegundos; nulo si no va a cambiar sola (FR-033).
- * Si espera al horario o a su fecha, basta con mirar de vez en cuando.
+ * Si espera al horario o a su fecha, basta con mirar de vez en cuando. En uno detenido, el correo que
+ * se estaba entregando aún puede acabar.
  */
-export function esperaDeFicha(e: Pick<EnvioFila, 'estado' | 'sale_en'>, ahora = new Date()): number | null {
-  if (e.estado !== 'programado' && e.estado !== 'enviando') return null;
+export function esperaDeFicha(e: Pick<EnvioFila, 'estado' | 'sale_en' | 'cifras'>, ahora = new Date()): number | null {
+  if (e.estado !== 'programado' && e.estado !== 'enviando' && !e.cifras.pendientes) return null;
   return !e.sale_en || new Date(e.sale_en).getTime() - ahora.getTime() < 60_000 ? 4000 : 60_000;
 }
 

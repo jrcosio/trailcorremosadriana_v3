@@ -168,7 +168,7 @@ describe('Área Peñasagra: textos visibles (FR-049)', () => {
     ...[ESTADOS_ENVIO, CATEGORIAS_ENVIO, AUDIENCIAS_ENVIO, EXPLICA_CATEGORIA, EXPLICA_AUDIENCIA, HECHO_ENVIO].flatMap((t) => Object.values(t)),
     ...[PUBLICACION_SOLO_SOCIOS, ANTES_DE_INFORMAR, textoRecuento(0), textoRecuento(1), textoRecuento(12)],
     ...(['cuenta_no_activa', 'sin_verificar', 'fuera_de_audiencia', 'sin_consentimiento', 'detenido'] as const).flatMap((motivo) => [textoMotivo({ motivo, cuantos: 1 }), textoMotivo({ motivo, cuantos: 12 })]),
-    ...[true, false].map((espera) => textoSalida({ sale_en: '2027-06-18T07:00:00.000Z', espera }, true)),
+    ...[true, false].map((espera) => textoSalida({ sale_en: '2027-06-18T07:00:00.000Z', espera, sigue_en: espera ? '2027-06-19T07:00:00.000Z' : null }, true)),
     ...['', '2000-01-01T10:00', '2099-01-01T10:00'].map((cuando) => errorCuando(cuando) ?? ''),
     ...Object.values(validarEnvio({ ...envioVacio, audiencia: 'modalidad' })),
     ...(['novedades', 'informacion'] as const).map((categoria) => renderToStaticMarkup(<FormularioEnvio inicial={{ ...envioVacio, categoria }} nueva modalidades={[]} publicaciones={[]} onGuardar={async () => ({ tipo: 'no_disponible' })} />).replace(/<[^>]+>/g, ' ')),

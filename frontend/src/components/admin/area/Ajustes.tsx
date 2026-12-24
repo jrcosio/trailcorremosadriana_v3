@@ -311,6 +311,8 @@ export default function Ajustes({ onSinSesion }: { onSinSesion: () => void }) {
         aviso={aviso}
         refAviso={refAviso}
         onCambio={(c) => {
+          // Al guardar se vuelve a rellenar: lo tecleado entretanto se perdería sin avisar.
+          if (enviando) return;
           setF({ ...formulario, ...c });
           if (aviso?.tipo === 'ok') setAviso(null);
         }}

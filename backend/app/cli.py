@@ -320,7 +320,7 @@ def _atender(
     sin_base = False
     while not parar.is_set():
         try:
-            lote = correo.procesar_lote(fabrica, transporte)
+            lote = correo.procesar_lote(fabrica, transporte, parar=parar.is_set)
             sin_base = False
         except OperationalError:
             if not continuo:

@@ -1,4 +1,5 @@
 /** Dejar de recibir las novedades desde un correo (feature 024 · US4), sin red. */
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup as pintar } from 'react-dom/server';
 import { clavePantalla } from '@/area/Area';
@@ -54,5 +55,20 @@ describe('página de baja de las novedades (FR-029 a FR-031)', () => {
     const html = pintar(<PantallaBaja fase={{ tipo: 'fallo', mensaje: 'Sin conexión.' }} onReintentar={() => {}} />);
     expect(html).toContain('Sin conexión.');
     expect(html).toContain('>Reintentar</button>');
+  });
+});
+
+/** Caddy anota la dirección pedida cuando la API se corta a mitad de una respuesta (FR-037). */
+describe('registros de Caddy', () => {
+  const [, patron] = readFileSync(new URL('../../infra/caddy/Caddyfile', import.meta.url), 'utf8').match(/request>uri regexp "(.+?)" "\$\{1\}…"/) ?? [];
+  const tapada = (uri: string) => uri.replace(new RegExp(patron, 'g'), '$1…');
+
+  it('no llevan el código de la baja, el del carnet ni lo que se busca', () => {
+    expect(patron).toBeTruthy();
+    expect(tapada('/api/area/comunicaciones/baja?token=7.abc_-9')).toBe('/api/area/comunicaciones/baja?token=…');
+    expect(tapada('/api/area/comunicaciones/baja/un-clic?token=7.abc&x=1')).toBe('/api/area/comunicaciones/baja/un-clic?token=…&x=1');
+    expect(tapada('/api/area/verificar/abc_-9')).toBe('/api/area/verificar/…');
+    expect(tapada('/api/admin/area/cuentas?limite=5&q=ana%40ejemplo.test')).toBe('/api/admin/area/cuentas?limite=5&q=…');
+    expect(tapada('/api/content?admin=1')).toBe('/api/content?admin=1');
   });
 });

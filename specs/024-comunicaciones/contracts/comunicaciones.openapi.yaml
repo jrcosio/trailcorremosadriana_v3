@@ -205,12 +205,13 @@ components:
       items: {type: object, required: [motivo, cuantos], properties: {motivo: {$ref: '#/components/schemas/Motivo'}, cuantos: {type: integer}}}
     Recuento:
       type: object
-      required: [destinatarios, excluidos, sale_en, espera]
+      required: [destinatarios, excluidos, sale_en, espera, sigue_en]
       properties:
         destinatarios: {type: integer}
         excluidos: {$ref: '#/components/schemas/PorMotivo'}
         sale_en: {type: string, format: date-time, description: Cuándo empezaría a salir}
         espera: {type: boolean, description: Si `sale_en` es más tarde que lo pedido por el horario}
+        sigue_en: {type: [string, 'null'], format: date-time, description: 'Cuándo seguirían los que no quepan antes de las 21:00 al ritmo máximo; nulo si caben todos (P44)'}
     Cifras:
       type: object
       required: [destinatarios, enviados, pendientes, fallidos, omitidos]

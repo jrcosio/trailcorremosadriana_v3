@@ -133,6 +133,8 @@ class Prevision:
     recuento: Recuento
     sale_en: datetime
     espera: bool
+    # Cuándo seguirían los que no quepan antes de las 21:00, ni siquiera al ritmo máximo (P44).
+    sigue_en: datetime | None = None
 
 
 # ── Qué se escribe (R8, R11 y R12) ───────────────────────────────────────────────────────────
@@ -355,8 +357,18 @@ def _comprobar_fecha(cuando: datetime, ahora: datetime) -> None:
         raise DatoInvalido(FECHA_LEJANA)
 
 
+def _sigue_en(sale_en: datetime, destinatarios: int, por_minuto: int) -> datetime | None:
+    cierre = horario.cierre(sale_en)
+    caben = (cierre - sale_en).total_seconds() / 60 * por_minuto
+    return horario.siguiente_apertura(cierre) if destinatarios > caben else None
+
+
 def prever(
-    db: Session, a: Audiencia, cuando: datetime | None = None, ahora: datetime | None = None
+    db: Session,
+    s: Settings,
+    a: Audiencia,
+    cuando: datetime | None = None,
+    ahora: datetime | None = None,
 ) -> Prevision:
     """A cuántas personas llegaría ahora mismo y cuándo empezaría a salir (FR-012, FR-020)."""
     ahora = ahora or ahora_utc()
@@ -365,7 +377,9 @@ def prever(
         _comprobar_fecha(cuando, ahora)
     pedido = cuando or ahora
     sale_en = horario.siguiente_apertura(pedido)
-    return Prevision(audiencias.contar(db, a, ahora), sale_en, sale_en != pedido)
+    recuento = audiencias.contar(db, a, ahora)
+    sigue_en = _sigue_en(sale_en, recuento.destinatarios, s.correo_max_por_minuto)
+    return Prevision(recuento, sale_en, sale_en != pedido, sigue_en)
 
 
 def _confirmar_numero(db: Session, e: Envio, visto: int, ahora: datetime) -> None:

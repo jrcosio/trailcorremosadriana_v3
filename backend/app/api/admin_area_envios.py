@@ -87,6 +87,7 @@ def crear(datos: EnvioNuevo, sesion: Escritura, db: Base) -> dict[str, Any]:
 
 @router.get("/audiencia")
 def prever(
+    request: Request,
     _: Lectura,
     db: Base,
     categoria: Categoria,
@@ -96,7 +97,8 @@ def prever(
 ) -> dict[str, Any]:
     """Lo que se lee mientras se elige y antes de confirmar (FR-012, FR-020)."""
     with datos_admitidos():
-        return prevision(envios.prever(db, Audiencia(categoria, audiencia, plan_id), cuando))
+        a = Audiencia(categoria, audiencia, plan_id)
+        return prevision(envios.prever(db, ajustes(request), a, cuando))
 
 
 @router.get("/{envio_id}")

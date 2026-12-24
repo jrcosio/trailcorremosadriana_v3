@@ -49,12 +49,16 @@ export function useEnvio<D extends object, Cuerpo>({ inicial, nueva, acceso, onG
   /** Un archivo a medias: hasta que termine no se puede enviar. */
   const [ocupado, setOcupado] = useState(false);
 
+  // Mientras se guarda no se admite nada: al terminar, el formulario se vuelve a montar con lo
+  // guardado, y lo tecleado entretanto desaparecería después de haberse visto escrito.
   function cambiar<C extends Campos<D>>(campo: C, valor: D[C]) {
+    if (enviando) return;
     setDatos((d) => ({ ...d, [campo]: valor }));
     onCambio?.();
   }
   /** Varios a la vez, con sus errores: los de una ruta o los que salen del track. */
   function rellenar(cambio: (d: D) => D, campos: readonly Campos<D>[]) {
+    if (enviando) return;
     setDatos(cambio);
     setErrores((previos) => ({ ...previos, ...Object.fromEntries(campos.map((c) => [c, undefined])) }));
     onCambio?.();

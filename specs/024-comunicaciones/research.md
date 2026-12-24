@@ -92,6 +92,8 @@ la 017, el borrador con `lo_que_falta` de la 022 y la 023, y el listado y la fic
 - **Motivo**: FR-013 pide la confirmación también fuera de la pantalla, y una casilla «sí, confirmo» no diría a cuántos.
 - `GET /envios/audiencia` devuelve, para un tipo, una audiencia y, si se indica, una fecha: el recuento, los excluidos por
   motivo y cuándo empezaría a salir. Lo usan el formulario, mientras se elige, y el diálogo de confirmación.
+- Si ni siquiera al ritmo máximo caben todos antes de las 21:00, devuelve también cuándo seguirían (`sigue_en`), y el
+  diálogo lo dice (P44). Es lo mejor que puede pasar: con otros correos en la cola o un servidor lento, tardarán más.
 
 ## R11 · Qué impide enviar
 

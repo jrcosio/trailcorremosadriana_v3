@@ -650,9 +650,15 @@ async function detiene(panel) {
   const dialogo = await textoDe(pg, '[role=dialog]');
   c.que(dialogo.includes('no se pueden recoger') && dialogo.includes('No se puede reanudar.'), `al detener dice: ${dialogo}`);
   await revisar(pg, 'panel: detener');
+  // Uno se está entregando en ese momento: cuando acaba, la ficha lo dice sin recargar (FR-033).
+  psql(`UPDATE correos SET estado = 'enviando', reclamado_hasta = now() + interval '5 minutes' WHERE id = (SELECT min(id) FROM correos WHERE envio_id = ${id} AND estado = 'pendiente')`);
   await enDialogo(pg).click();
   await aviso(pg, 'Detenido. No sale ninguno más.');
+  const enCurso = await textoDe(pg, '.area-admin-progreso');
+  c.que(enCurso.replace(/\s+/g, '').includes('Pendientes1'), `no cuenta el que se está entregando: ${enCurso}`);
   c.que(quienes(cola(dentroDe(1, '10:22')), SEGUNDO).length === 0, 'detenido, siguen saliendo');
+  const alDia = await pg.waitForFunction(() => document.querySelector('.area-admin-progreso')?.textContent.replace(/\s+/g, '').includes('Pendientes0'), null, { timeout: 10_000 }).catch(() => null);
+  c.que(alDia, 'detenido, las cifras se quedan como estaban');
   const e = await enPanel(panel, id);
   c.que(e.estado === 'detenido' && JSON.stringify(e.cifras) === JSON.stringify({ destinatarios: total, enviados: primeros.length, pendientes: 0, fallidos: 0, omitidos: total - primeros.length }), `cifras: ${JSON.stringify(e.cifras)}`);
   await ir(pg, `${PANEL}/${id}`, '.area-admin-progreso');
@@ -885,6 +891,17 @@ async function errores(panel) {
       await ir(pg, `${PANEL}/${id}`, '#envio-ver-vista');
       await cortar(pg, (u) => u.pathname === `${ENVIOS}/${id}/vista-previa`, reintentar, () => pg.click('#envio-ver-vista'));
       await pg.waitForSelector('.area-admin-vista .area-admin-asunto');
+      // P44: si no caben todos antes de las 21:00, se dice antes de confirmar.
+      const deRecuento = (u) => u.pathname === `${ENVIOS}/audiencia`;
+      await pg.route(deRecuento, async (r) => {
+        const real = await (await r.fetch()).json();
+        await r.fulfill({ json: { ...real, sigue_en: '2027-06-18T07:00:00.000Z' } });
+      });
+      await accion(pg, 'Enviar ahora').click();
+      await pg.waitForSelector('[role=dialog] p:has-text("No dará tiempo a que salgan todos antes de las 21:00")');
+      await revisar(pg, 'panel: no caben todos ese día');
+      await pg.unroute(deRecuento);
+      await boton(pg, 'Volver').last().click();
       await pg.route(deLista, async (r) => {
         await new Promise((t) => setTimeout(t, 600));
         await r.continue();
@@ -900,6 +917,16 @@ async function errores(panel) {
     (async () => {
       const [uno, dos] = await Promise.all([abrirFicha(panel, id), abrirFicha(panel, id)]);
       await uno.fill('#envio-cuerpo', 'Lo escrito con la sesión caducada');
+      // La vista previa está al lado del formulario: no puede llevárselo por delante.
+      const previa = (u) => u.pathname === `${ENVIOS}/${id}/vista-previa`;
+      await uno.route(previa, (r) => r.fulfill({ status: 401, json: { error: 'Sesión no válida.' } }));
+      await uno.click('#envio-ver-vista');
+      await uno.waitForSelector('.area-admin-vista .error-message:has-text("Tu sesión ha caducado.")');
+      c.que((await uno.inputValue('#envio-cuerpo')) === 'Lo escrito con la sesión caducada', 'la vista previa borra lo escrito');
+      await revisar(uno, 'panel: sesión caducada en la vista previa');
+      await uno.unroute(previa);
+      await boton(uno, 'Reintentar').click();
+      await uno.waitForSelector('.area-admin-vista .area-admin-asunto');
       const esta = (u) => u.pathname === `${ENVIOS}/${id}`;
       await uno.route(esta, (r) => (r.request().method() === 'PATCH' ? r.fulfill({ status: 401, json: { error: 'Sesión no válida.' } }) : r.continue()));
       await boton(uno, 'Guardar los cambios').click();
@@ -907,8 +934,18 @@ async function errores(panel) {
       c.que((await uno.inputValue('#envio-cuerpo')) === 'Lo escrito con la sesión caducada', 'la sesión caducada borra lo escrito');
       await revisar(uno, 'panel: sesión caducada al escribir');
       await uno.unroute(esta);
+      // Mientras se guarda no se puede escribir algo que luego desaparecería.
+      await uno.route(esta, async (r) => {
+        if (r.request().method() === 'PATCH') await new Promise((t) => setTimeout(t, 800));
+        await r.continue();
+      });
       await boton(uno, 'Guardar los cambios').click();
+      await uno.waitForSelector('button:has-text("Guardando…")');
+      await uno.focus('#envio-cuerpo');
+      await uno.keyboard.type('Tarde');
+      c.que((await uno.inputValue('#envio-cuerpo')) === 'Lo escrito con la sesión caducada', 'mientras guarda admite cambios que se perderán');
       await aviso(uno, 'Cambios guardados.');
+      await uno.unroute(esta);
       await dos.fill('#envio-cuerpo', 'La segunda edición');
       await boton(dos, 'Guardar los cambios').click();
       await dos.waitForSelector('.area-admin-formulario .error-message');

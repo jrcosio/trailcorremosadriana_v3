@@ -90,7 +90,7 @@ export function CorreoDelEnvio({ correo }: { correo: CorreoVisto }) {
   );
 }
 
-function VistaPrevia({ id, onSinSesion }: { id: number; onSinSesion: () => void }) {
+function VistaPrevia({ id, onSinSesion }: { id: number; onSinSesion: (() => void) | null }) {
   const { estado, cargar } = useDatosPanel<CorreoVisto>(`${API_ENVIOS}/${id}/vista-previa`, onSinSesion);
   if (estado.tipo === 'carga')
     return (
@@ -102,7 +102,7 @@ function VistaPrevia({ id, onSinSesion }: { id: number; onSinSesion: () => void 
   return <CorreoDelEnvio correo={estado.datos} />;
 }
 
-function PanelVistaPrevia({ e, tocado, onCerrar, onSinSesion }: { e: EnvioPanel; tocado: boolean; onCerrar: () => void; onSinSesion: () => void }) {
+function PanelVistaPrevia({ e, tocado, onCerrar }: { e: EnvioPanel; tocado: boolean; onCerrar: () => void }) {
   const titulo = useRef<HTMLHeadingElement>(null);
   // Sale lejos del botón: el foco va a ella.
   useEffect(() => titulo.current?.focus(), []);
@@ -120,7 +120,8 @@ function PanelVistaPrevia({ e, tocado, onCerrar, onSinSesion }: { e: EnvioPanel;
         El nombre es de ejemplo: cada persona verá el suyo.
         {tocado && ' Lo que no has guardado no sale.'}
       </p>
-      <VistaPrevia key={e.version} id={e.id} onSinSesion={onSinSesion} />
+      {/* El formulario está al lado, quizá a medio escribir: si la sesión caduca, se dice aquí. */}
+      <VistaPrevia key={e.version} id={e.id} onSinSesion={null} />
     </section>
   );
 }
@@ -489,7 +490,6 @@ export default function FichaEnvio({ id, onSinSesion }: { id: string; onSinSesio
                 <PanelVistaPrevia
                   e={e}
                   tocado={tocado}
-                  onSinSesion={onSinSesion}
                   onCerrar={() => {
                     setConVista(false);
                     document.getElementById(ID_VISTA)?.focus();

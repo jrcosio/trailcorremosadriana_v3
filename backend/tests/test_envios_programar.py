@@ -1,9 +1,10 @@
 """Feature 024 · US2, US3 y US10: contar, confirmar, programar y echarse atrás (T015)."""
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 import pytest
 
+from app.core.config import Settings
 from app.services import audiencias, envios
 from app.services.audiencias import Audiencia
 from app.services.fechas import MADRID, a_iso, hora_peninsular
@@ -76,6 +77,11 @@ def test_un_recuento_que_no_se_puede_pedir(c, filtros, error):
 AHORA = madrid(2027, 6, 15, 12)
 
 
+def prever(base: str, a: Audiencia, cuando=None, ahora=AHORA, por_minuto: int = 30):
+    s = Settings(database_url=base, correo_max_por_minuto=por_minuto)
+    return en_sesion(base, lambda db: envios.prever(db, s, a, cuando, ahora))
+
+
 @pytest.mark.parametrize(
     ("ahora", "cuando", "sale", "espera"),
     [
@@ -94,18 +100,49 @@ AHORA = madrid(2027, 6, 15, 12)
 )
 def test_cuando_empezaria_a_salir(base, ahora, cuando, sale, espera):
     a = Audiencia("novedades", "socios")
-    p = en_sesion(base, lambda db: envios.prever(db, a, cuando, ahora))
+    p = prever(base, a, cuando, ahora)
     assert (p.sale_en, p.espera) == (sale, espera)
+
+
+@pytest.mark.parametrize(
+    ("ahora", "cuando", "por_minuto", "sigue"),
+    [
+        # Son dos personas: a una por minuto hacen falta dos minutos.
+        (madrid(2027, 6, 15, 20, 58), None, 1, None),
+        (madrid(2027, 6, 15, 20, 59), None, 1, madrid(2027, 6, 16, 9)),
+        (madrid(2027, 6, 15, 20, 59), None, 2, None),
+        (AHORA, madrid(2027, 6, 20, 20, 59), 1, madrid(2027, 6, 21, 9)),
+        # Si ya espera al horario, cuenta desde las 9:00.
+        (madrid(2027, 6, 15, 23), None, 1, None),
+        # La víspera del cambio de hora: las 9:00 siguientes son las peninsulares.
+        (AHORA, madrid(2027, 10, 30, 20, 59), 1, madrid(2027, 10, 31, 9)),
+    ],
+)
+def test_avisa_si_no_salen_todos_antes_de_las_nueve_de_la_noche(
+    base, ahora, cuando, por_minuto, sigue
+):
+    """FR-020 (P44): se dice antes de confirmar, no cuando ya han salido la mitad."""
+    a = Audiencia("novedades", "socios")
+    assert prever(base, a, cuando, ahora, por_minuto).sigue_en == sigue
+
+
+def test_el_panel_recibe_cuando_seguiria(base):
+    dia = MANANA[:10]
+    with panel(base, correo_max_por_minuto=1) as c:
+        r = recuento(c, cuando=f"{dia}T20:59").json()
+        assert hora_peninsular(datetime.fromisoformat(r["sigue_en"]))[11:] == "09:00"
+        assert r["sale_en"] < r["sigue_en"]
+        assert recuento(c, cuando=f"{dia}T12:00").json()["sigue_en"] is None
 
 
 def test_un_ano_justo_vale_y_un_minuto_mas_no(base):
     a = Audiencia("novedades", "socios")
     limite = madrid(2028, 6, 15, 12)
-    assert en_sesion(base, lambda db: envios.prever(db, a, limite, AHORA)).sale_en == limite
+    assert prever(base, a, limite).sale_en == limite
     with pytest.raises(DatoInvalido, match="un año"):
-        en_sesion(base, lambda db: envios.prever(db, a, limite + timedelta(minutes=1), AHORA))
+        prever(base, a, limite + timedelta(minutes=1))
     with pytest.raises(DatoInvalido, match="posterior"):
-        en_sesion(base, lambda db: envios.prever(db, a, AHORA, AHORA))
+        prever(base, a, AHORA)
 
 
 # ── Confirmar (FR-013, FR-014) ───────────────────────────────────────────────────────────────
@@ -251,5 +288,5 @@ def test_dice_todo_lo_que_falta(c):
 def test_el_numero_que_se_confirma_es_el_de_la_regla(base):
     """SC-003: el recuento del panel y el de `audiencias` son el mismo."""
     a, ahora = Audiencia("novedades", "cuentas"), ahora_utc()
-    visto = en_sesion(base, lambda db: envios.prever(db, a, None, ahora)).recuento
+    visto = prever(base, a, None, ahora).recuento
     assert visto == en_sesion(base, lambda db: audiencias.contar(db, a, ahora))

@@ -248,7 +248,8 @@ Segunda feature del área. Decisiones detalladas en `specs/014-membresia-carnet/
   - límite de 30 resultados «no activo» cada 15 minutos por IP (`area:verificar-carnet`),
     comprobado antes de consultar;
   - el filtro `OcultarTokens` (`core/registros.py`) quita el token del registro de acceso de
-    uvicorn; Caddy no lleva registro de acceso.
+    uvicorn; Caddy no lleva registro de acceso y en sus fallos lo tapa el bloque `log` del
+    `Caddyfile`. Los dos cubren también el enlace de baja (024) y lo que se busca en el panel.
 - **Invitación** (P22): el panel crea la cuenta y envía un enlace de 7 días; la persona elige su
   contraseña y acepta las condiciones en `/area-penasagra/invitacion` y entra con la sesión
   abierta. Hasta entonces no puede entrar, y registrarse, pedir la verificación o recuperar la

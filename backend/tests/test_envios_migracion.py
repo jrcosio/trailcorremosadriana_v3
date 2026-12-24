@@ -58,11 +58,18 @@ def test_sube_y_baja_sobre_base_poblada_sin_tocar_los_datos(base_temporal):
     # Lo que no había salido no puede salir ya: iría sin su texto.
     de_envios = consultar(url, "SELECT estado FROM correos WHERE plantilla = 'envio' ORDER BY id")
     assert de_envios == [("cancelado",), ("cancelado",), ("enviado",)]
+    # Subirla otra vez numera los envíos desde 1. Con las claves de los de antes, sus destinatarios
+    # se quedarían sin el nuevo sin que nadie lo supiera (`ON CONFLICT DO NOTHING`).
+    aplicar_migraciones(url)
+    assert "envios" in _tablas(url)
+    [(otro,)] = consultar(url, ENVIO)
+    assert otro == envio
+    for n in range(3):
+        consultar(url, CORREO, datos="{}", estado="pendiente", envio=otro, clave=f"x{n}")
+    _bajar(url, "0021_asociacion")
     consultar(url, "DELETE FROM correos WHERE plantilla = 'envio'")
     for tabla, filas in antes.items():
         assert _filas(url, tabla) == filas, tabla
-    aplicar_migraciones(url)
-    assert "envios" in _tablas(url)
 
 
 def test_los_modelos_y_la_migracion_dicen_lo_mismo(base_migrada):

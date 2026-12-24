@@ -337,11 +337,13 @@ def procesar_lote(
     limite: int = LOTE,
     reloj: Callable[[], datetime] = _ahora,
     ajustes: Settings | None = None,
+    parar: Callable[[], bool] = lambda: False,
 ) -> ResultadoLote:
     """Envía hasta `limite` correos disponibles y registra la vuelta en `procesos`.
 
     `ahora` decide qué correos se reclaman; `reloj`, la hora de cada intento. Si no queda ninguno de
-    los de siempre, sigue con los de los envíos masivos, hasta otros `limite` (feature 024).
+    los de siempre, sigue con los de los envíos masivos, hasta otros `limite` (feature 024), salvo
+    que le pidan `parar`: no toma ninguno más, para que un despliegue no lo corte a mitad de uno.
     """
     from app.services import salida_envios
 
@@ -361,6 +363,8 @@ def procesar_lote(
         if not resultado.quedan:
             salida_envios.empezar(db, s, reloj())
             for _ in range(limite):
+                if parar():
+                    break
                 # Antes de cada uno: si alguien ha pedido otro correo, va primero (R5).
                 if _hay_otros(db, reloj()):
                     resultado.quedan = True

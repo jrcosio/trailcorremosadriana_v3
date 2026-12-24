@@ -133,6 +133,9 @@ def downgrade() -> None:
         "UPDATE correos SET estado = 'cancelado', motivo_omision = 'detenido', datos = '{}'::jsonb,"
         " reclamado_hasta = NULL WHERE envio_id IS NOT NULL AND estado IN ('pendiente', 'enviando')"
     )
+    # Al subir otra vez, los envíos se numeran desde 1: con las claves de antes, esas personas se
+    # quedarían sin su correo, y en silencio.
+    op.execute("UPDATE correos SET clave_unica = NULL WHERE envio_id IS NOT NULL")
     op.drop_column("ajustes_area", "informacion_a_socios")
     op.drop_index("ix_correos_intentado_en", table_name="correos")
     op.drop_index("ix_correos_envio_id_estado", table_name="correos")

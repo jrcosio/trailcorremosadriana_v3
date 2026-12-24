@@ -131,6 +131,21 @@ def test_si_ya_no_queda_nadie_termina_con_cero(c, base, cartero):
     assert (f["estado"], f["cifras"]["destinatarios"]) == ("enviado", 0)
 
 
+def test_al_pararlo_termina_el_que_esta_entregando_y_no_toma_otro(c, base, cartero):
+    """Un despliegue a mitad de un envío: Docker mata al que tarda, y ese correo se repetiría."""
+    muchas(base, 5)
+    e = confirmar(c, alta(c)).json()
+    ordenes = dict(reloj=lambda: cartero.ahora, ajustes=cartero.ajustes)
+    dos = lambda: len(cartero.enviados) >= 2  # noqa: E731
+    correo.procesar_lote(cartero.fabrica, cartero.transporte, parar=dos, **ordenes)
+    assert len(cartero.enviados) == 2
+    estados = cartero.filas("SELECT estado, count(*) FROM correos GROUP BY 1 ORDER BY 1")
+    assert estados == [("enviado", 2), ("pendiente", 3)]
+    # Al volver a encenderlo sigue por donde iba.
+    assert cartero.repartir() == 3 and len(set(cartero.quienes())) == 5
+    assert ver(c, e)["estado"] == "enviado"
+
+
 # ── Cuándo (FR-016, FR-020) ──────────────────────────────────────────────────────────────────
 
 

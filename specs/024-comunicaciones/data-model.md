@@ -2,7 +2,8 @@
 
 Migración `0022_envios` sobre `0021_asociacion`: una tabla nueva, tres columnas en `correos` y una en `ajustes_area`. Solo
 aditiva: no cambia ninguna fila ni siembra nada (FR-039). `downgrade` cancela y vacía antes los correos de envíos que no han
-salido, porque sin sus columnas saldrían como un correo corriente y sin texto.
+salido, porque sin sus columnas saldrían como un correo corriente y sin texto. También suelta las claves únicas de todos:
+al subir otra vez, los envíos se numeran desde 1 y chocarían con ellas.
 
 ## `envios`
 

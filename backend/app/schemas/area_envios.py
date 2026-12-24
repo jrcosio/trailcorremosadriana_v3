@@ -82,6 +82,7 @@ def prevision(p: Prevision) -> dict[str, Any]:
         "excluidos": _por_motivo(p.recuento.excluidos),
         "sale_en": a_iso(p.sale_en),
         "espera": p.espera,
+        "sigue_en": a_iso(p.sigue_en) or None,
     }
 
 

@@ -679,6 +679,15 @@ async function errores(panel, ana, id) {
       await pg.waitForSelector('.area-admin-paginacion');
       await ir(pg, `${PANEL}/${id}`, '#publicacion-titulo');
       await pg.fill('#publicacion-extracto', 'Lo escrito con la sesión caducada');
+      // La vista previa está al lado del formulario: no puede llevárselo por delante (024, T029).
+      const previa = `**${API_PANEL}/publicaciones/${id}/vista-previa`;
+      await pg.route(previa, (r) => r.fulfill({ status: 401, json: { error: 'Sesión no válida.' } }));
+      await pg.click('#publicacion-ver-vista');
+      await pg.waitForSelector('.area-admin-vista .error-message:has-text("Tu sesión ha caducado.")');
+      c.que((await pg.inputValue('#publicacion-extracto')) === 'Lo escrito con la sesión caducada', 'la vista previa borra lo escrito');
+      await pg.unroute(previa);
+      await boton(pg, 'Reintentar').click();
+      await pg.waitForSelector('.area-admin-vista-titulo');
       const esa = `**${API_PANEL}/publicaciones/${id}`;
       await pg.route(esa, (r) => (r.request().method() === 'PATCH' ? r.fulfill({ status: 401, json: { error: 'Sesión no válida.' } }) : r.continue()));
       await boton(pg, 'Guardar los cambios').click();

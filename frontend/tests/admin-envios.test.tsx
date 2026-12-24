@@ -86,7 +86,7 @@ const E: EnvioPanel = {
   version: 3,
 };
 const PUBLICACION: PublicacionFila = { id: 4, tipo: 'boletin', categoria: null, titulo: 'Boletín de prueba', fecha: '2027-05-01', ejercicio: 2027, audiencia: 'socios', estado: 'publicada' };
-const prevision = (cambios: Partial<Prevision> = {}): Prevision => ({ destinatarios: 45, excluidos: [], sale_en: '2027-06-17T10:00:00.000Z', espera: false, ...cambios });
+const prevision = (cambios: Partial<Prevision> = {}): Prevision => ({ destinatarios: 45, excluidos: [], sale_en: '2027-06-17T10:00:00.000Z', espera: false, sigue_en: null, ...cambios });
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -201,6 +201,13 @@ describe('cuándo (US3)', () => {
     expect(texto(textoSalida(prevision({ sale_en: '2027-06-18T08:30:00.000Z' }), true))).toBe('Empezará a salir el viernes, 18 de junio de 2027, a las 10:30.');
   });
 
+  it('avisa si no van a salir todos antes de las 21:00 (P44)', () => {
+    const sigue_en = '2027-06-18T07:00:00.000Z';
+    const falta = 'No dará tiempo a que salgan todos antes de las 21:00: los que falten seguirán el viernes, 18 de junio de 2027, a las 9:00.';
+    expect(texto(textoSalida(prevision({ sigue_en }), false))).toBe(`Empezará a salir en unos momentos. ${falta}`);
+    expect(texto(textoSalida(prevision({ sale_en: '2027-06-17T18:50:00.000Z', sigue_en }), true))).toBe(`Empezará a salir el jueves, 17 de junio de 2027, a las 20:50. ${falta}`);
+  });
+
   it('la lista lo resume en cada estado', () => {
     const cuando = (e: Partial<EnvioPanel>) => texto(textoCuando({ ...E, ...e }, AHORA));
     expect(cuando({})).toBe('Sin enviar');
@@ -261,6 +268,8 @@ describe('ficha (US3, US6 y US9)', () => {
   it('se pide sola mientras puede cambiar, y con calma si espera', () => {
     const espera = (e: Partial<EnvioPanel>) => esperaDeFicha({ ...E, ...e }, AHORA);
     for (const estado of ['borrador', 'enviado', 'detenido', 'cancelado'] satisfies EstadoEnvio[]) expect(espera({ estado })).toBeNull();
+    // Detenido con uno a medio entregar: sus cifras aún cambian.
+    expect(espera({ estado: 'detenido', cifras: { ...SIN_CIFRAS, destinatarios: 3, pendientes: 1 } })).toBe(4000);
     expect(espera({ estado: 'enviando' })).toBe(4000);
     expect(espera({ estado: 'programado', sale_en: '2027-06-17T10:00:30.000Z' })).toBe(4000);
     expect(espera({ estado: 'programado', sale_en: '2027-06-18T07:00:00.000Z' })).toBe(60_000);

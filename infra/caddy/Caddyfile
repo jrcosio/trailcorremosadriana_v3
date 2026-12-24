@@ -2,6 +2,19 @@
 # Contrato: specs/001-base-proyecto/contracts/rutas-web.md
 {
 	admin off
+
+	# Si la API se corta a mitad de una respuesta, el fallo se escribe con la dirección pedida, y
+	# algunas llevan un código que no caduca o lo que se busca en el panel. Se tapan igual que en la API
+	# (`app/core/registros.py`). Feature 024 (FR-037), y de paso el del carnet (feature 014, FR-029).
+	log {
+		format filter {
+			wrap json
+			fields {
+				request>uri regexp "(/verificar/|[?&](?:q|token)=)[^&]+" "${1}…"
+				request>headers>Referer delete
+			}
+		}
+	}
 }
 
 # Cabeceras de seguridad de todas las respuestas. Se importan en la ruta principal y en la de
