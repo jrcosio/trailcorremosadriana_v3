@@ -85,10 +85,10 @@ comprueba el conjunto (US3, US1, US2, US9), para comprobarlo ya con todo dentro.
 
 **Independent Test**: una cuenta con actividad en todo descarga, se da de baja y se busca en toda la base.
 
-- [ ] T020 [US7] Crear `backend/app/services/mis_datos.py`, `GET /api/area/yo/datos` en `backend/app/api/area_cuenta.py` y la orden `exportar-datos` (R8; FR-028 a FR-030)
-- [ ] T021 [US7] Pruebas en `backend/tests/test_mis_datos.py`: cada sección con su contenido y vacía; cada tabla del inventario, exportada o excluida; sin datos de otras personas, claves ni notas internas; sin confirmar, suspendida y de baja; límite, cabeceras, auditoría y SC-008 con mucha actividad; la orden con cuenta, con correo y con uno que no existe
-- [ ] T022 [US7] Vaciar en `backend/app/services/cuentas.py` lo que aún queda tras la baja (R9; FR-031, FR-032, SC-007), y `backend/tests/test_huella_baja.py`: una persona con textos únicos en todos los módulos, su baja y la búsqueda en todas las tablas; con renovación, pedido pagado, regalo, plazas y quedada propia
-- [ ] T023 [US7] Sección «Tus datos» en `frontend/src/area/pantallas/Perfil.tsx`, con sus pruebas, y su recorrido en `verificar-area-modulos.mjs`; seguimiento y commit
+- [x] T020 [US7] Crear `backend/app/services/mis_datos.py`, `GET /api/area/yo/datos` en `backend/app/api/area_cuenta.py` y la orden `exportar-datos` (R8; FR-028 a FR-030)
+- [x] T021 [US7] Pruebas en `backend/tests/test_mis_datos.py`: cada sección con su contenido y vacía; cada tabla del inventario, exportada o excluida; sin datos de otras personas, claves ni notas internas; sin confirmar, suspendida y de baja; límite, cabeceras, auditoría y SC-008 con mucha actividad; la orden con cuenta, con correo y con uno que no existe
+- [x] T022 [US7] Vaciar en `backend/app/services/cuentas.py` lo que aún queda tras la baja (R9; FR-031, FR-032, SC-007), y `backend/tests/test_huella_baja.py`: una persona con textos únicos en todos los módulos, su baja y la búsqueda en todas las tablas; con renovación, pedido pagado, regalo, plazas y quedada propia
+- [x] T023 [US7] Sección «Una copia de tus datos» en `frontend/src/area/pantallas/Perfil.tsx`, con sus pruebas, y su recorrido en `verificar-area-modulos.mjs`; seguimiento y commit
 
 ---
 

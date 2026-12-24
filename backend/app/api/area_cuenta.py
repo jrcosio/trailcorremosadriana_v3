@@ -20,6 +20,7 @@ from app.api.deps_area import (
     area_activa,
     borrar_cookies,
     clave_limite,
+    contar_uso,
     cuenta_actual,
     exigir_modulo,
     frenar_si_bloqueado,
@@ -58,6 +59,7 @@ from app.services import (
     designaciones,
     limites,
     membresia,
+    mis_datos,
     modulos,
     pagos,
     pasaporte,
@@ -75,6 +77,7 @@ router = APIRouter(prefix="/api/area", tags=["area"], dependencies=[Depends(area
 # Límites sin variable propia (R23).
 VERIFICAR_MAX = 30
 ENVIOS_IP_MAX = 20
+DESCARGAS_DATOS_MAX = 5  # por hora y cuenta (025, FR-029)
 
 
 def _invalido(db: Session, error: cuentas.DatoInvalido) -> HTTPException:
@@ -331,6 +334,27 @@ def yo(
     if cuenta is None:
         raise HTTPException(status_code=401, detail=SIN_SESION)
     return _yo(db, cuenta)
+
+
+@router.get("/yo/datos", response_class=Response)
+def mis_datos_propios(
+    request: Request,
+    sesion: SesionCuentaValida = Depends(requiere_cuenta),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Feature 025 · US7 (FR-028, FR-029): lo que se guarda de quien lo pide, en un archivo."""
+    contar_uso(db, "datos", sesion.cuenta_id, DESCARGAS_DATOS_MAX)
+    datos = mis_datos.reunir(db, sesion.cuenta_id, ajustes(request), membresia.ahora_utc())
+    mis_datos.anotar(db, sesion.cuenta_id, "perfil")
+    db.commit()
+    return Response(
+        content=mis_datos.en_texto(datos),
+        media_type="application/json",
+        headers={
+            "Cache-Control": "private, no-store",
+            "Content-Disposition": f'attachment; filename="{mis_datos.NOMBRE_ARCHIVO}"',
+        },
+    )
 
 
 def _yo(db: Session, cuenta: Cuenta) -> dict:

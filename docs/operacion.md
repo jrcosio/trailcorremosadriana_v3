@@ -1039,3 +1039,19 @@ cada cosa, sin datos de nadie:
 Nunca toca anualidades, pagos, renovaciones, pedidos ni auditoría. Si una parte falla, las demás se hacen
 igual, el resumen del panel dice cuál falta y se vuelve a intentar al día siguiente. Una cuenta que alguien
 esté usando en ese instante se deja para otro día.
+
+### Alguien pide sus datos
+
+Cada persona los descarga desde «Mi perfil» → «Una copia de tus datos», también sin haber confirmado el
+correo. Si no puede entrar, comprueba primero que es quien dice ser y dáselos con la misma orden:
+
+```bash
+dc exec -T api python -m app.cli exportar-datos --correo ana@ejemplo.es > datos.json
+dc exec -T api python -m app.cli exportar-datos --cuenta 12 > datos.json
+```
+
+El archivo sale solo; lo que la orden te diga va aparte, por la salida de errores. Entrégaselo en mano o
+por un medio seguro y bórralo del servidor. Queda en la auditoría como «cuenta.datos_descargados».
+
+La baja la hace la propia persona desde su perfil. Conserva cuotas, pagos, renovaciones y pedidos sin su
+nombre, y vacía todo texto escrito sobre ella, también en la auditoría.

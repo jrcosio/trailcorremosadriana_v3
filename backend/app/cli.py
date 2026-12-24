@@ -22,7 +22,7 @@ from app.core.config import get_settings
 from app.core.db import crear_engine
 from app.core.seguridad import CredencialInvalida
 from app.correo.transporte import Transporte, crear_transporte
-from app.models import Correo
+from app.models import Correo, Cuenta
 from app.pagos import pasarela_de
 from app.pagos.pasarela import PasarelaNoDisponible
 from app.services import (
@@ -37,6 +37,7 @@ from app.services import (
     importacion,
     limpieza,
     lotes,
+    mis_datos,
     pagos,
 )
 from app.services.administradores import AdminNoEncontrado, AdminYaExiste
@@ -194,6 +195,13 @@ def _parser() -> argparse.ArgumentParser:
         help="Borra los datos que han cumplido su plazo (la lanza cada día la tarea del servidor)",
     )
     lpd.add_argument("--simular", action="store_true", help="Dice cuánto borraría, sin borrar nada")
+    exp = sub.add_parser(
+        "exportar-datos",
+        help="Escribe en la salida lo que se guarda de una persona, para atender su petición",
+    )
+    de_quien = exp.add_mutually_exclusive_group(required=True)
+    de_quien.add_argument("--cuenta", type=int, metavar="N", help="El número interno de la cuenta")
+    de_quien.add_argument("--correo", metavar="X", help="El correo de la cuenta")
     return p
 
 
@@ -316,6 +324,33 @@ def _limpiar_datos(
     if r.fallos:
         decir(f"Sin terminar: {sin_hacer}. Se volverá a intentar en la próxima limpieza.")
     return ERROR if r.fallos else OK
+
+
+def _exportar_datos(
+    engine: Engine, cuenta_id: int | None, direccion: str | None, salida: TextIO, errores: TextIO
+) -> int:
+    """Feature 025 (FR-030): lo mismo que la persona descarga desde su perfil, si no puede entrar.
+
+    El archivo sale por la salida estándar y lo demás por la de errores: con `>` queda limpio.
+    """
+    with Session(engine) as db:
+        if direccion is not None:
+            cuenta = cuentas.buscar_por_correo(db, cuentas.normalizar_correo(direccion))
+        else:
+            cuenta = db.get(Cuenta, cuenta_id)
+        if cuenta is None:
+            print(cuentas.CUENTA_NO_EXISTE, file=errores)
+            return ERROR
+        datos = mis_datos.reunir(db, cuenta.id, get_settings(), datetime.now(UTC))
+        mis_datos.anotar(db, cuenta.id, "operador")
+        db.commit()
+        numero = cuenta.id
+    salida.write(mis_datos.en_texto(datos))
+    print(
+        f"Datos de la cuenta {numero}. Entrégaselos solo a esa persona y borra el archivo después.",
+        file=errores,
+    )
+    return OK
 
 
 def _procesar_correos(
@@ -465,10 +500,12 @@ def main(
     salida: TextIO | None = None,
     almacenamiento: Almacenamiento | None = None,
     transporte: Transporte | None = None,
+    errores: TextIO | None = None,
 ) -> int:
     args = _parser().parse_args(argv)
     entrada = entrada or sys.stdin
     salida = salida or sys.stdout
+    errores = errores or sys.stderr
 
     def decir(texto: str) -> None:
         print(texto, file=salida)
@@ -487,6 +524,8 @@ def main(
             return _procesar_avisos(engine, decir)
         if args.orden == "limpiar-datos":
             return _limpiar_datos(engine, args.simular, decir, almacenamiento)
+        if args.orden == "exportar-datos":
+            return _exportar_datos(engine, args.cuenta, args.correo, salida, errores)
         with Session(engine) as db:
             if args.orden == "crear-admin":
                 password = _leer_password(args.password_stdin, entrada)

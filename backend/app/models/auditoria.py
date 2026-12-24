@@ -1,7 +1,8 @@
 """Registro de acciones sensibles del área (feature 013, data-model.md `auditoria`, R16).
 
 Sin claves ajenas: el historial sobrevive a cualquier cambio del actor o de la entidad. No se
-edita ni se borra desde la aplicación.
+edita ni se borra desde la aplicación, salvo el texto del motivo de quien se da de baja (feature
+025, `services/huella.py`).
 """
 
 from datetime import datetime

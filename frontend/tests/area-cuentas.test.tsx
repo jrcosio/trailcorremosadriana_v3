@@ -11,6 +11,7 @@ import { interpretar, textoEspera, MENSAJE_RED } from '@/area/lib/api';
 import { TODO_ABIERTO, TODO_CERRADO } from '@/area/lib/modulos';
 import { CLAVE_PISTA, consultarSesion, escucharPista, estadoDesde, guardarPista, leerPista } from '@/area/lib/sesion';
 import { AccesoArea, AccesoAreaMovil } from '@/components/AccesoArea';
+import BotonArchivo from '@/area/componentes/BotonArchivo';
 import Estado from '@/area/componentes/Estado';
 import Destinos from '@/area/componentes/Destinos';
 import { destinosCon } from '@/area/lib/textos';
@@ -23,7 +24,8 @@ import Acceso from '@/area/pantallas/Acceso';
 import { InicioConSesion, InicioSinSesion, type CuentaYo } from '@/area/pantallas/Inicio';
 import { ConfirmaAntes } from '@/area/Area';
 import { ContrasenaCambiada, ElegirContrasena, EnlaceNoSirve, PedirEnlace } from '@/area/pantallas/Recuperar';
-import { DarseDeBaja, FormularioContrasena, FormularioCorreo, FormularioDatos, PantallaPerfil } from '@/area/pantallas/Perfil';
+import { ARCHIVO_DATOS, DarseDeBaja, FormularioContrasena, FormularioCorreo, FormularioDatos, PantallaPerfil } from '@/area/pantallas/Perfil';
+import { pedirDatos } from '@/area/lib/quedadas';
 import { tokenDeUrl } from '@/area/lib/token';
 import AreaAdmin from '@/components/admin/area/AreaAdmin';
 import { consulta, rangoPagina } from '@/components/admin/area/lib/api';
@@ -884,12 +886,42 @@ describe('US8 · Panel del área (FR-033–FR-039, R20)', () => {
   });
 });
 
+describe('025 · US7 · Una copia de tus datos (FR-028)', () => {
+  it('está en el perfil antes de la baja, también sin verificar', () => {
+    for (const verificada of [true, false]) {
+      const html = renderToStaticMarkup(<PantallaPerfil yo={yo(verificada)} />);
+      expect(html).toContain('<section id="copia-datos" class="area-formulario" aria-labelledby="titulo-copia-datos"><h2 id="titulo-copia-datos">Una copia de tus datos</h2>');
+      expect(html).toMatch(/<button type="button" class="button secondary">.*? Descargar mis datos<\/button><small>mis-datos-penasagra\.json<\/small>/);
+      expect(html).toContain('guárdalo en un sitio seguro.');
+      expect(html.indexOf('id="copia-datos"')).toBeLessThan(html.indexOf('id="baja"'));
+    }
+  });
+
+  it('el botón dice lo que pasa si no se puede descargar', () => {
+    const html = renderToStaticMarkup(<BotonArchivo archivo={ARCHIVO_DATOS} textos={{ descargar: 'Descargar mis datos', preparando: '', descargado: '', noDisponible: '' }} pedir={pedirDatos} error="Demasiados intentos." />);
+    expect(html).toContain('<p class="area-error-campo" role="alert">Demasiados intentos.</p>');
+  });
+
+  it('pide lo suyo al servidor y entiende el límite por hora', async () => {
+    const llamadas: string[] = [];
+    vi.stubGlobal('fetch', async (url: string) => {
+      llamadas.push(url);
+      return llamadas.length === 1 ? new Response('{}', { status: 200 }) : Response.json({ error: 'Has hecho demasiados intentos.' }, { status: 429, headers: { 'Retry-After': '1800' } });
+    });
+    expect((await pedirDatos()).tipo).toBe('ok');
+    expect(await pedirDatos()).toMatchObject({ tipo: 'limite' });
+    expect(llamadas).toEqual(['/api/area/yo/datos', '/api/area/yo/datos']);
+  });
+});
+
 describe('US9 · Darse de baja (FR-025, decisión P21)', () => {
   it('el perfil ofrece la baja, también sin verificar, sin abrir el diálogo', () => {
     for (const verificada of [true, false]) {
       const html = renderToStaticMarkup(<PantallaPerfil yo={yo(verificada)} />);
       expect(html).toContain('<section id="baja" class="area-formulario" aria-labelledby="titulo-baja"><h2 id="titulo-baja">Darse de baja</h2>');
       expect(html).toContain('No se puede deshacer, pero podrás crear una cuenta nueva cuando quieras.');
+      // Feature 025 (FR-031): qué queda, y dónde está la copia de sus datos.
+      expect(html).toContain('La asociación conserva tus cuotas, tus pagos y tus pedidos, ya sin tu nombre. Si quieres una copia de tus datos, descárgala antes.');
       expect(html).not.toContain('role="dialog"');
     }
   });
@@ -909,7 +941,7 @@ describe('US9 · Darse de baja (FR-025, decisión P21)', () => {
     expect(html).toContain('Se cerrará la sesión en todos tus dispositivos.');
     expect(html).toMatch(/<label for="baja-password">Contraseña<\/label>.*<input[^>]*id="baja-password"[^>]*autoComplete="current-password"/);
     expect(html).toContain('<label for="baja-motivo">Motivo<span class="area-opcional"> (opcional)</span></label><textarea id="baja-motivo" rows="3" maxLength="500" aria-describedby="baja-motivo-ayuda">');
-    expect(html).toContain('Si quieres, cuéntanos por qué te vas.');
+    expect(html).toContain('Si quieres, cuéntanos por qué te vas. Se guarda sin tu nombre.');
     expect(html).toMatch(/<div class="area-dialogo-botones"><button type="button" class="button secondary">Cancelar<\/button><button type="submit" class="button">Darme de baja<\/button><\/div>/);
   });
 });

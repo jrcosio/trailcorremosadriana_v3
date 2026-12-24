@@ -13,8 +13,9 @@
 | Registro cerrado | En Registro: «Ahora mismo no se pueden crear cuentas nuevas.», y «Acceder». En el inicio sin sesión no aparece «Crear cuenta» |
 | Ventajas cerradas | En el inicio no aparece el bloque de ventajas, ni su invitación |
 
-**Perfil**: sección «Tus datos» antes de la baja, con «Descargar mis datos». También sin confirmar el correo. Mientras se prepara, el
-botón lo dice; después anuncia «Archivo descargado.». Con el límite alcanzado dice cuánto esperar.
+**Perfil**: sección «Una copia de tus datos» antes de la baja, con «Descargar mis datos». También sin confirmar el correo. Mientras se
+prepara, el botón lo dice; después anuncia «Tus datos se han descargado.». Con el límite alcanzado dice cuánto esperar. La baja dice
+qué se conserva, y su motivo, que «Se guarda sin tu nombre.».
 
 ## Panel
 

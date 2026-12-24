@@ -219,7 +219,8 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
   `huella("area:archivo:" + cuenta_id)` (subidas de archivos privados, 20 por hora, 020; copiar el
   track de una ruta cuenta como una subida, 021) y `huella("area:pedido:" + cuenta_id)` (pedir un
   artículo o anularlo, 20 por hora, 022). `huella("area:prueba-envio:" + administrador_id)` limita las
-  pruebas de un envío masivo a 10 por hora (024). La clave del panel (`huella(ip)`) no se toca.
+  pruebas de un envío masivo a 10 por hora (024) y `huella("area:datos:" + cuenta_id)`, la descarga de
+  los datos propios a 5 (025). La clave del panel (`huella(ip)`) no se toca.
 - Sesiones y enlaces se conservan 30 días desde que caducan, se cierran o se usan (P47), y después los
   borra la limpieza diaria (025). Una cuenta que no confirma su correo se borra a los 30 días si no tiene
   nada asociado (P48).
@@ -262,7 +263,8 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
   una base **poblada**.
 - No se borra historial: perfil, resultados vinculados, pagos, anualidades, pedidos y auditoría
   se conservan al caducar o cancelar. La baja de cuenta anonimiza lo personal y conserva lo
-  económico (regla en la 013; revisión final en la 025).
+  económico (013). Un texto libre sobre una persona se vacía en `services/huella.py`, también el
+  motivo de sus filas de auditoría (025): un módulo nuevo que guarde uno lo añade allí.
 - Concurrencia: `SELECT … FOR UPDATE` sobre la fila que manda (el socio, la quedada, el artículo)
   **antes** de comprobar el estado, y un único `commit`. Las pruebas de concurrencia usan
   PostgreSQL real con dos conexiones.

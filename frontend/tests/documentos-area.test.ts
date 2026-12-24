@@ -1,10 +1,14 @@
 /**
  * Feature 025: los documentos del área dicen lo mismo que el código.
  * - US10 (FR-033): `DATOS_PERSONALES.md` explica las mismas tablas que `services/inventario.py`.
+ * - US7 (FR-028): el archivo de datos propios se llama igual en la pantalla y en el servidor, y cada
+ *   acción de la auditoría tiene un nombre que se entiende en el panel.
  */
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { ARCHIVO_DATOS } from '@/area/pantallas/Perfil';
+import { nombreAccion } from '@/components/admin/area/lib/formato';
 
 const leer = (ruta: string) => readFileSync(resolve(__dirname, '../..', ruta), 'utf8');
 
@@ -42,5 +46,23 @@ describe('Inventario de datos personales', () => {
     expect(plano).toContain('REGISTRO_MESES = 13');
     expect(documento).toContain('30 días después de caducar');
     expect(documento).toContain('A los 13 meses');
+  });
+});
+
+describe('Los nombres que comparten el servidor y las pantallas', () => {
+  it('el archivo de datos propios', () => {
+    expect(leer('backend/app/services/mis_datos.py')).toContain(`NOMBRE_ARCHIVO = "${ARCHIVO_DATOS.nombre}"`);
+  });
+
+  it('cada acción que se registra con su nombre entero', () => {
+    const servicios = resolve(__dirname, '../../backend/app/services');
+    const acciones = new Set(
+      readdirSync(servicios)
+        .filter((f) => f.endsWith('.py'))
+        .flatMap((f) => [...leer(`backend/app/services/${f}`).matchAll(/"((?:cuenta|socio|anualidad|carnet|pago|incidencia|renovacion|vinculo|vinculos|organizador|quedada|aviso|ajustes|plan)s?\.[a-z_]+)"/g)].map((m) => m[1])),
+    );
+    const sinNombre = [...acciones].filter((a) => !a.endsWith('.id') && nombreAccion(a) === a);
+    expect(acciones.size).toBeGreaterThan(40);
+    expect(sinNombre).toEqual([]);
   });
 });

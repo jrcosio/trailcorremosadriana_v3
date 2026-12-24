@@ -839,7 +839,14 @@ def dar_de_baja(db: Session, cuenta: Cuenta, password: str, motivo: str | None =
     próximas y deja de constar como responsable de las que organizó.
 
     Feature 022 (FR-046): se anulan sus regalos sin entregar de campañas sin cerrar.
+
+    Feature 025 (FR-031): tampoco quedan los motivos que la administración escribió sobre ella ni
+    los nombres de sus archivos. De lo que escribe solo se conserva el motivo de la baja, que es
+    opcional: el formulario avisa de que se guarda sin su nombre.
     """
+    # Importación local, como en `_revocar_carnet_por_baja`: `vinculos` usa `membresia`.
+    from app.services import huella, pedidos, quedadas, vinculos
+
     motivo_n = comprobar_baja(cuenta, password, motivo)
     ahora = _ahora()
     anonimo = correo_de_baja(cuenta.id)
@@ -852,6 +859,7 @@ def dar_de_baja(db: Session, cuenta: Cuenta, password: str, motivo: str | None =
     cuenta.telefono = None
     cuenta.talla_camiseta = None
     cuenta.talla_sudadera = None
+    cuenta.motivo_suspension = None
     # Consentimientos retirados, con la fecha en que dejan de valer.
     cuenta.acepta_comunicaciones = False
     cuenta.acepta_comunicaciones_en = ahora
@@ -861,13 +869,11 @@ def dar_de_baja(db: Session, cuenta: Cuenta, password: str, motivo: str | None =
     sesiones_cuenta.revocar_todas(db, cuenta.id)
     db.execute(delete(TokenCuenta).where(TokenCuenta.cuenta_id == cuenta.id))
     correo.cancelar_de_cuenta(db, cuenta.id, anonimo)
+    huella.vaciar(db, cuenta.id)
     auditoria.registrar(
         db, "cuenta", cuenta.id, "cuenta.baja", "cuenta", cuenta.id, motivo=motivo_n or None
     )
     _revocar_carnet_por_baja(db, cuenta.id, ahora)
-    # Importación local, como en `_revocar_carnet_por_baja`: `vinculos` usa `membresia`.
-    from app.services import pedidos, quedadas, vinculos
-
     vinculos.borrar_de_cuenta(db, cuenta.id)
     quedadas.por_baja(db, cuenta.id, ahora)
     pedidos.por_baja(db, cuenta.id, ahora)

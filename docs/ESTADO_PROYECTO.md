@@ -35,7 +35,13 @@
       siete partes independientes; con `--simular` solo lo cuenta. Si deja de funcionar, avisa el resumen del panel.
       Pruebas: pytest 3580, vitest 2263, `tsc` y ruff; `probar-tareas.sh`, 19 de 19. Fallos encontrados y corregidos: entrar
       justo cuando se borra la cuenta daba un error del servidor, y una fila ocupada podía parar la limpieza sin fin.
-    - Siguiente: US7, mis datos y la baja completa (T020–T023).
+    - **US7, mis datos y la baja completa** ✅ (T020–T023): cada persona descarga desde su perfil un archivo con todo lo que
+      el área guarda de ella, sin datos de nadie más; el operador saca el mismo con `exportar-datos`. Una prueba busca en
+      todas las tablas lo que queda de una persona tras su baja.
+      Pruebas: pytest 3603, vitest 2275, `tsc` y ruff (369 archivos). `verificar-area-modulos.mjs`: 12 OK, axe 0 en 72
+      vistas; cuentas, 57. Fallo encontrado y corregido: los motivos que escribe la administración se copiaban en la
+      auditoría y podían decir el nombre; ahora se vacían con la baja. El de la baja se conserva y el formulario lo avisa.
+    - Siguiente: US5, recuperar una copia (T024–T026).
 - **024-comunicaciones ✅** (rama `024-comunicaciones`, fusionada en `main` con `--no-ff` y subida a `origin` el
   2026-12-24): envíos masivos de correo desde el panel. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`63c5200`). Línea base, la de `main` del 2026-12-23: pytest 3153, vitest 2006

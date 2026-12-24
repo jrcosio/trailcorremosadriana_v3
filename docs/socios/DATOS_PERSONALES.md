@@ -71,17 +71,17 @@ La columna «Tabla» es el nombre que tiene en la base de datos. Una prueba impi
 
 | Tabla | Qué guarda | Para qué | Cuánto tiempo | Con la baja |
 |---|---|---|---|---|
-| `quedadas` | Quién la organiza y lo que escribió: punto de encuentro, recorrido y recomendaciones. | Quedar para entrenar. | Mientras exista la cuenta. | Queda a cargo de la organización, sin su nombre. |
+| `quedadas` | Quién la organiza y lo que escribió: punto de encuentro, recorrido y recomendaciones. | Quedar para entrenar. | Mientras exista la cuenta. | Queda a cargo de la organización, sin su nombre. Lo que escribió para el grupo sigue. |
 | `inscripciones_quedada` | A qué quedadas se apuntó y si canceló. | Saber cuántas plazas quedan y quién va. | Mientras exista la cuenta. | Libera las plazas de las próximas; las pasadas quedan sin nombre. |
 | `designaciones_organizador` | Desde cuándo y hasta cuándo puede organizar, y por qué terminó. | Saber quién puede crear quedadas y rutas. | Mientras exista la cuenta. | Termina, y queda sin nombre ni motivo. |
 | `rutas` | Quién la creó y lo que escribió de ella. | Compartir recorridos con el grupo. | Hasta que la administración lo borre. | Sigue en la biblioteca como «Organización». |
-| `archivos_privados` | Los tracks que sube cada persona, con su nombre de archivo, y las fotos y los documentos de la asociación. | Descargarlos desde su quedada, su ruta o su publicación. | Lo que dure aquello en lo que se usan. Los que nadie llega a usar, un día. | Se borran los que no se usan; los demás pierden su nombre original. |
+| `archivos_privados` | Los tracks que sube cada persona, con su nombre de archivo, y las fotos y los documentos de la asociación. | Descargarlos desde su quedada, su ruta o su publicación. | Lo que dure aquello en lo que se usan. Los que nadie llega a usar, un día. | Los que no se usan se borran; los demás siguen en su quedada o su ruta, sin el nombre que les puso. |
 
 ### Registro de actividad
 
 | Tabla | Qué guarda | Para qué | Cuánto tiempo | Con la baja |
 |---|---|---|---|---|
-| `auditoria` | Qué hizo cada persona y cuándo, sin nombres ni direcciones. | Poder explicar cualquier cambio. | Sin plazo automático. | Se conserva: solo tiene el número interno de la cuenta. |
+| `auditoria` | Qué hizo cada persona y cuándo, con su número interno, y el motivo que se escribió si la acción lo pide. | Poder explicar cualquier cambio. | Sin plazo automático. | Se conserva sin los motivos que se escribieron de esa persona. El de la baja, si quiso escribirlo, sí queda: el formulario avisa de ello. |
 
 ### Web pública y panel
 
@@ -137,7 +137,7 @@ baja (`docs/operacion.md`).
 
 | La persona quiere | Qué hace | Si no puede entrar |
 |---|---|---|
-| Saber qué se guarda de ella | «Mi perfil» → «Tus datos» → «Descargar mis datos» | El operador ejecuta `exportar-datos --correo …` y le entrega el archivo |
+| Saber qué se guarda de ella | «Mi perfil» → «Una copia de tus datos» → «Descargar mis datos» | El operador ejecuta `exportar-datos --correo …` y le entrega el archivo |
 | Corregir algo | «Mi perfil». El correo se confirma con un enlace | Recupera la contraseña con «¿Has olvidado tu contraseña?» |
 | No salir en los listados | «Mi perfil» → preferencias | Igual |
 | No recibir novedades | El enlace al pie de cualquier envío, sin entrar | Ese mismo enlace |

@@ -1,16 +1,17 @@
 /**
- * La descarga de un archivo privado con su espera y su error al lado (features 020, 021 y 023). Se
+ * La descarga de un archivo privado con su espera y su error al lado (features 020, 021, 023 y 025). Se
  * pide aquí y no con un enlace: si ya no se puede descargar, se lee y no se guarda nada.
  */
 import { useState } from 'react';
 import { Download } from 'lucide-react';
 import type { Resultado } from '../lib/api';
 import { guardarArchivo } from '../lib/pasaporte';
-import { textoTamano, type Track } from '../lib/quedadas';
+import { textoTamano } from '../lib/quedadas';
 import { falloDeRespuesta } from './SolicitudesVinculo';
 
 type Props = {
-  archivo: Track;
+  /** Sin tamaño si se hace al pedirlo, como los datos propios. */
+  archivo: { nombre: string; tamano?: number };
   textos: { descargar: string; preparando: string; descargado: string; noDisponible: string };
   /** De qué es, para quien recorre los botones sin ver lo que hay al lado. */
   de?: string;
@@ -44,7 +45,8 @@ export default function BotonArchivo({ archivo, textos: T, de, pedir, error: err
         {de && <span className="area-oculto"> «{de}»</span>}
       </button>
       <small>
-        {archivo.nombre} · {textoTamano(archivo.tamano)}
+        {archivo.nombre}
+        {archivo.tamano !== undefined && ` · ${textoTamano(archivo.tamano)}`}
       </small>
       <span className="area-oculto" role="status">
         {estado === 'preparando' ? T.preparando : estado === 'hecho' ? T.descargado : ''}

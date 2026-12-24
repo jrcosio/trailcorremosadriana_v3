@@ -391,7 +391,9 @@ Como asociación tengo por escrito qué datos se guardan, por qué y cuánto tie
 - **FR-030**: El operador MUST poder obtener el mismo archivo con una orden del servidor, para atender a quien no puede entrar.
 - **FR-031**: Tras una baja, MUST NOT quedar en la base el nombre, los apellidos, el correo, el teléfono ni ningún texto que la
   persona escribiera sobre sí misma, ni los motivos que la administración anotó en su ficha. MUST conservarse sin nombre lo
-  económico: anualidades, pagos, renovaciones y pedidos. La auditoría se conserva.
+  económico: anualidades, pagos, renovaciones y pedidos. La auditoría conserva qué se hizo, quién y cuándo, sin los motivos que
+  se escribieron de esa persona. El que ella quiera dejar al irse sí queda: es opcional y el formulario MUST avisar de que se
+  guarda sin su nombre.
 - **FR-032**: La baja MUST aplicar las reglas de cada módulo en una sola operación: sin más cargos, carnet anulado, plazas
   liberadas, quedadas propias a cargo de la organización, regalos sin entregar anulados y pedidos pagados conservados.
 - **FR-033**: MUST existir un inventario de los datos personales que diga, por cada tabla y por cada archivo, qué se guarda, por
@@ -471,7 +473,10 @@ Como asociación tengo por escrito qué datos se guardan, por qué y cuánto tie
   ningún pago, tampoco de artículos, aunque los módulos estén abiertos.
 - El rastro que Stripe guarda de una persona (su ficha de cliente y sus recibos) lo gestiona la asociación desde Stripe; aquí se
   documenta.
-- La auditoría se conserva entera: es el registro de quién hizo qué. Sus motivos los escribe la administración.
+- La auditoría es el registro de quién hizo qué y no pierde filas. Con la baja solo se vacía el texto de los motivos sobre esa
+  persona, que los escribe la administración y pueden decir su nombre.
+- Lo que alguien escribió para el grupo (una quedada, una ruta o su track) no es un texto sobre sí misma: sigue, a nombre de la
+  organización, como decidieron la 020 y la 021.
 - El ensayo se hace en el equipo de desarrollo con un dominio `.localhost`; la instalación real la pide el propietario.
 - «Panel: no perder lo escrito si caduca la sesión» en las fichas de las features 018 a 022 se propuso aparte y no entra aquí.
 

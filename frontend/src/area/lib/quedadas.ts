@@ -532,6 +532,9 @@ export async function descargarArchivo(url: string, cookieCsrf?: string): Promis
   }
 }
 
+/** Lo que se guarda de quien lo pide (025, FR-028). */
+export const pedirDatos = (): Promise<Resultado<Blob>> => descargarArchivo('/api/area/yo/datos', COOKIE_CSRF_AREA);
+
 export function pedirTrack(id: number): Promise<Resultado<Blob>> {
   return descargarArchivo(`${API_ARCHIVOS}/${id}`, COOKIE_CSRF_AREA);
 }

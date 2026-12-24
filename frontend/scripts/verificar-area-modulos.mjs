@@ -1,9 +1,10 @@
-// Feature 025 · US6: abrir, pausar y cerrar cada módulo, a través de Caddy (specs/025-cierre-area/quickstart.md).
+// Feature 025 · US6 y US7: abrir, pausar y cerrar cada módulo, y descargar los datos propios, a través
+// de Caddy (specs/025-cierre-area/quickstart.md).
 // Uso (desde frontend/, con el Compose de desarrollo en marcha y la migración 0023 aplicada):
 //   ADMIN_USUARIO=… ADMIN_PASSWORD=… node scripts/verificar-area-modulos.mjs [url-base]
 //   Con CAPTURAS=<carpeta> guarda además cada vista a 360 y 1440 px, para revisarlas a ojo.
 //
-// Todo es local y ficticio: tres cuentas inventadas, dos quedadas y un pedido «ficticios». Lo que se
+// Todo es local y ficticio: cuatro cuentas inventadas, dos quedadas y un pedido «ficticios». Lo que se
 // decide en el servidor con un pago empezado está en `backend/tests/test_modulos_cuota.py`.
 //
 // Cambia los ajustes del área para todo el mundo: se ejecuta SOLO, sin otro verificador del área a la
@@ -11,7 +12,7 @@
 // auditoría, correos y sesiones.
 import AxeBuilder from '@axe-core/playwright';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ANCHOS, fallo, navegador, ok } from './comun.mjs';
@@ -143,7 +144,7 @@ const boton = (pg, nombre) => pg.locator(`button:has-text("${nombre}")`);
 
 const accesibilidad = [];
 let vistas = 0;
-/** 10: axe y desbordamiento de lo que se ve en ese momento, a los cuatro anchos. */
+/** 11: axe y desbordamiento de lo que se ve en ese momento, a los cuatro anchos. */
 async function revisar(pg, nombre) {
   const { width } = pg.viewportSize();
   for (const ancho of ANCHOS) {
@@ -445,6 +446,38 @@ async function pasaporteEnPausa(ana) {
   c.fin('se consulta y no se solicita, ni lo anuncian las clasificaciones');
 }
 
+/** 9: lo que se guarda de cada persona, en un archivo para ella (US7.1 y US7.2, SC-008). */
+async function misDatos(ana, olga) {
+  const c = comprobador('9 mis datos');
+  const dora = await crearCuenta('Dora');
+  psql(`UPDATE cuentas SET correo_verificado_en = NULL WHERE id = ${dora.id}`);
+  const personas = [ana, { cuenta: dora, ctx: await contextoArea(dora, 360) }];
+  await Promise.all(
+    personas.map(async ({ cuenta, ctx }) => {
+      const pg = await abrir(ctx, `${AREA}/perfil`, '#copia-datos');
+      const inicio = Date.now();
+      const [descarga] = await Promise.all([pg.waitForEvent('download', { timeout: 15000 }), boton(pg, 'Descargar mis datos').click()]);
+      const segundos = (Date.now() - inicio) / 1000;
+      c.que(segundos < 5, `${cuenta.nombre}: tarda ${segundos} s`);
+      c.que(descarga.suggestedFilename() === 'mis-datos-penasagra.json', `se llama ${descarga.suggestedFilename()}`);
+      const texto = readFileSync(await descarga.path(), 'utf8');
+      const datos = JSON.parse(texto);
+      c.que(datos.cuenta.correo === cuenta.correo && datos.cuenta.nombre === cuenta.nombre, `${cuenta.nombre}: no son sus datos`);
+      c.que(![olga.cuenta, ...personas.map((p) => p.cuenta)].some((x) => x !== cuenta && texto.includes(x.correo)), `${cuenta.nombre}: lleva el correo de otra persona`);
+      if (cuenta === ana.cuenta) {
+        c.que(datos.membresia.numero > 0 && datos.membresia.anualidades.length === 1, 'falta su cuota');
+        c.que(datos.pedidos.some((p) => p.articulo === 'Pañuelo ficticio'), 'falta su pedido');
+        c.que(datos.quedadas.inscripciones.some((q) => q.quedada === `Con plaza ficticia ${sufijo}`), 'falta su plaza');
+        c.que(!texto.includes('Verificación 025'), 'lleva el motivo que anotó la administración');
+      } else c.que(datos.cuenta.correo_confirmado_en === null, 'Dora figura como confirmada');
+      await pg.waitForSelector('#copia-datos [role="status"]:text("Tus datos se han descargado.")', { state: 'attached' });
+      await revisar(pg, `perfil de ${cuenta.nombre} con sus datos`);
+      await pg.close();
+    }),
+  );
+  c.fin('en una pulsación, también sin confirmar el correo, y solo lo suyo');
+}
+
 try {
   if (!ADMIN || !process.env.ADMIN_PASSWORD) throw Error('faltan ADMIN_USUARIO y ADMIN_PASSWORD');
   const publicoAntes = await contenidoPublico();
@@ -460,10 +493,11 @@ try {
   await Promise.all([sinContratar(bea.ctx), sinRegistro(bea), pedidos(ana)]);
   await conflicto(panel);
   await pasaporteEnPausa(ana.ctx);
-  if ((await contenidoPublico()) !== publicoAntes) fallo('9 /api/content cambia con los módulos');
-  else ok('9 /api/content, idéntico antes y después');
-  if (accesibilidad.length) fallo(`10 accesibilidad y desbordamiento:\n  ${[...new Set(accesibilidad)].join('\n  ')}`);
-  else ok(`10 axe 0 y sin desbordamiento en ${vistas} vistas`);
+  await misDatos(ana, olga);
+  if ((await contenidoPublico()) !== publicoAntes) fallo('10 /api/content cambia con los módulos');
+  else ok('10 /api/content, idéntico antes y después');
+  if (accesibilidad.length) fallo(`11 accesibilidad y desbordamiento:\n  ${[...new Set(accesibilidad)].join('\n  ')}`);
+  else ok(`11 axe 0 y sin desbordamiento en ${vistas} vistas`);
   if (externas.size) fallo(`peticiones a otros orígenes: ${[...externas].join(', ')}`);
   if (erroresJs.length) fallo(`errores de JavaScript: ${erroresJs.join(' | ')}`);
 } catch (e) {

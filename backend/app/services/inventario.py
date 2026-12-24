@@ -172,7 +172,7 @@ CON_DATOS: dict[str, Datos] = {
         "Quién la organiza y lo que escribió: punto de encuentro, recorrido y recomendaciones.",
         "Quedar para entrenar.",
         SIEMPRE,
-        "Queda a cargo de la organización, sin su nombre.",
+        "Queda a cargo de la organización, sin su nombre. Lo que escribió para el grupo sigue.",
         archivo="quedadas",
     ),
     "inscripciones_quedada": Datos(
@@ -201,15 +201,18 @@ CON_DATOS: dict[str, Datos] = {
         "de la asociación.",
         "Descargarlos desde su quedada, su ruta o su publicación.",
         "Lo que dure aquello en lo que se usan. Los que nadie llega a usar, un día.",
-        "Se borran los que no se usan; los demás pierden su nombre original.",
+        "Los que no se usan se borran; los demás siguen en su quedada o su ruta, sin el nombre "
+        "que les puso.",
         archivo="archivos",
     ),
     # ── Registro de quién hizo qué ───────────────────────────────────────────────────────────
     "auditoria": Datos(
-        "Qué hizo cada persona y cuándo, sin nombres ni direcciones.",
+        "Qué hizo cada persona y cuándo, con su número interno, y el motivo que se escribió si la "
+        "acción lo pide.",
         "Poder explicar cualquier cambio.",
         "Sin plazo automático.",
-        "Se conserva: solo tiene el número interno de la cuenta.",
+        "Se conserva sin los motivos que se escribieron de esa persona. El de la baja, si quiso "
+        "escribirlo, sí queda: el formulario avisa de ello.",
         archivo="actividad",
     ),
     # ── Administración y web pública ─────────────────────────────────────────────────────────

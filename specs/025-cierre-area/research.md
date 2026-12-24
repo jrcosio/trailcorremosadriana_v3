@@ -96,14 +96,18 @@ El operador usa `exportar-datos --cuenta N` o `--correo X`, que escribe en la sa
 
 ## R9 · La baja, comprobada con una huella
 
-**Decisión**: `dar_de_baja` vacía además `motivo_suspension` de la cuenta y del socio, el motivo de la designación, el nombre
-original de sus archivos y cualquier otro texto que encuentre la prueba. Esa prueba crea una persona con textos únicos en todos
-los módulos, la da de baja y los busca en el texto completo de todas las tablas (SC-007).
+**Decisión**: `dar_de_baja` vacía además, con `huella.vaciar`, los motivos de la suspensión, de las altas manuales, de las
+revocaciones y de las designaciones, la nota de sus incidencias de pago, el nombre original de sus archivos y el motivo de sus
+filas de la auditoría. Donde la base exige un texto queda «Ya no se conserva.»; las frases fijas del sistema en su ficha no
+cambian. La prueba crea una persona con textos únicos en todos los módulos, la da de baja y los busca en el texto completo de
+todas las tablas (SC-007).
 
-**Por qué**: la lista de columnas siempre se queda corta; buscar en todas no.
+**Por qué**: la lista de columnas siempre se queda corta; buscar en todas no. La auditoría lo demuestra: el diseño la daba por
+anónima y la prueba encontró en ella los motivos de la ficha, que pueden decir un nombre.
 
-**Lo que se conserva**: anualidades, pagos, renovaciones, pedidos y auditoría, que no llevan su nombre. Las rutas que publicó siguen
-como «Organización», igual que decidió la 021; son recorridos, no textos sobre sí misma.
+**Lo que se conserva**: anualidades, pagos, renovaciones, pedidos y las filas de la auditoría, que no llevan su nombre. Las rutas y
+las quedadas que publicó siguen como de la organización, igual que decidieron la 020 y la 021; son recorridos, no textos sobre sí
+misma. El motivo de la baja, opcional, queda en la auditoría y el formulario lo dice.
 
 ## R10 · La limpieza diaria
 
