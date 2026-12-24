@@ -1,0 +1,37 @@
+# Contrato de operación
+
+Órdenes de `python -m app.cli` y guiones. Todas en español. Salida 0 si todo va bien; 1 si algo falla o necesita atención; 2 si
+se usan mal.
+
+## Órdenes de la aplicación
+
+| Orden | Hace | Escribe |
+|---|---|---|
+| `limpiar-datos [--simular]` | La limpieza diaria (R10) | Una línea con el recuento de cada parte |
+| `exportar-datos (--cuenta N \| --correo X)` | El archivo de datos propios (FR-030) | El JSON en la salida estándar; lo demás, en la de errores |
+| `estado-area` | Procesos, cola, fallidos, incidencias y módulos (FR-041) | Una línea por dato y, al final, lo que necesita atención |
+| `comprobar-stripe` | Modo, entorno, secreto de avisos, último aviso y precio de cada plan (FR-045) | Una línea por comprobación, sin claves |
+| `tras-restaurar` | Prepara la cola después de restaurar (R14) | Cuántos correos y envíos ha cambiado |
+
+`limpiar-datos` usa el mismo turno que las demás tareas: si otra está en marcha, lo dice y termina con 0.
+
+`estado-area` termina con 1 si un proceso va retrasado, hay avisos o correos fallidos que reintentar o hay incidencias de pago
+abiertas.
+
+`comprobar-stripe` termina con 1 si el modo no encaja con el entorno o un plan visible con importe no tiene un precio válido. Con
+los pagos sin configurar lo dice y termina con 0.
+
+## Guiones
+
+| Guion | Cambio |
+|---|---|
+| `deploy.sh` | Guarda la versión que funciona; recrea `web`; programa la limpieza y la ejecuta una vez; dice qué módulos están abiertos |
+| `deploy.sh --volver [versión]` | Vuelve a la anterior, o a la indicada, sin tocar la base (R15) |
+| `infra/scripts/backup.sh [carpeta]` | Nombre definitivo solo si el volcado se lee; permisos 600 |
+| `infra/scripts/restore.sh [--conservar-cola] <dump> [media]` | Restaura aparte, migra y cambia (R13); prepara la cola salvo que se pida conservarla |
+| `infra/scripts/verificar-copia.sh [carpeta]` | Para el `worker` mientras compara |
+| `infra/scripts/tareas.sh` | Una línea más: `20 5 * * *`, `limpiar-datos` |
+| `infra/scripts/ensayo-area.sh` | Instala, actualiza, vuelve y restaura en un clon aparte (FR-043) |
+
+`restore.sh` pide escribir `RESTAURAR`. Mensajes que dejan la base actual como estaba: «La copia no se puede leer», «La copia es de
+una versión más nueva que la instalada» y «Los archivos de la copia no se pueden leer».

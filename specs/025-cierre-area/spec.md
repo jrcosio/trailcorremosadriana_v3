@@ -54,8 +54,8 @@ Precisiones de esta sesión, deducidas sin pregunta:
 - **Cerrar por una incidencia no es lo mismo que no haber abierto.** En una incidencia, las personas tienen plazas, pedidos y
   un historial que deben poder ver. Por eso hay dos estados además de «Abierto»: «En pausa» se consulta y no admite nada
   nuevo; «Cerrado» se anuncia como «Disponible próximamente» (FR-020 y FR-021).
-- **Con un módulo en pausa siempre se puede salir**: cancelar una plaza o una quedada, anular un pedido, desactivar la
-  renovación, retirar una vinculación y darse de baja. Impedirlo obligaría a alguien a seguir donde no quiere (FR-021).
+- **Con un módulo en pausa siempre se puede salir**: cancelar una plaza o una quedada, retirar una ruta propia, anular un
+  pedido, desactivar la renovación y darse de baja. Impedirlo obligaría a alguien a seguir donde no quiere (FR-021).
 - **Ventajas y Asociación solo tienen «Abierto» y «Cerrado»**: ahí las personas no escriben nada que se pueda parar.
 - **Actualizar no cierra lo que ya se usa**: si una instalación ya tiene quedadas, rutas, campañas o publicaciones, ese módulo
   sigue abierto tras actualizar (FR-019).
@@ -366,8 +366,8 @@ Como asociación tengo por escrito qué datos se guardan, por qué y cuánto tie
 - **FR-020**: Un módulo **cerrado** MUST anunciarse en el inicio del área como «Disponible próximamente», sin enlace. Sus
   páginas MUST explicarlo a quien llegue por su dirección, y el servidor MUST NOT entregar su contenido a ninguna cuenta.
 - **FR-021**: Un módulo **en pausa** MUST poder consultarse y MUST rechazar, en el servidor, cualquier alta o cambio de las
-  personas, con un texto que lo explique. MUST seguir admitiendo las salidas: cancelar una plaza o una quedada, anular un
-  pedido y retirar una solicitud o una vinculación. Las pantallas MUST avisar de la pausa antes de que alguien rellene nada.
+  personas, con un texto que lo explique. MUST seguir admitiendo las salidas: cancelar una plaza o una quedada, retirar una
+  ruta propia y anular un pedido. Las pantallas MUST avisar de la pausa antes de que alguien rellene nada.
 - **FR-022**: Con la contratación de la cuota cerrada, MUST NOT poder iniciarse ningún pago ni activarse ninguna renovación. MUST
   seguir funcionando: los avisos de Stripe, la conciliación, terminar o anular un pago ya empezado, los cargos de las
   renovaciones ya contratadas, desactivarlas y las altas manuales de la administración.

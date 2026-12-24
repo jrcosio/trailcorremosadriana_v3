@@ -18,6 +18,9 @@
   - `specify` ✅ (US1–US10, FR-001–FR-047, SC-001–SC-011) y `clarify` ✅ con tres decisiones del propietario: al instalar solo
     se abren cuenta, cuota, carnet y ventajas (P46); 30 días para sesiones y enlaces, y 13 meses para direcciones de correo y
     avisos de Stripe (P47); las cuentas sin confirmar se borran a los 30 días (P48).
+  - `plan` ✅ (R1–R19, migración `0023_modulos`), `checklist` ✅ (seguridad y privacidad, 30/30; cinco huecos cerrados en el
+    diseño), `tasks` ✅ (43) y `analyze` ✅ (47 requisitos y 11 criterios con tarea).
+  - `implement` ⏳: siguiente, el estado de los módulos (T005–T014).
 - **024-comunicaciones ✅** (rama `024-comunicaciones`, fusionada en `main` con `--no-ff` y subida a `origin` el
   2026-12-24): envíos masivos de correo desde el panel. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`63c5200`). Línea base, la de `main` del 2026-12-23: pytest 3153, vitest 2006

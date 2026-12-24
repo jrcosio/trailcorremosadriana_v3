@@ -1,0 +1,233 @@
+# Research: Cierre del Área Peñasagra
+
+Formato: **decisión**, por qué y qué se descartó.
+
+## R1 · Dónde vive el estado de un módulo
+
+**Decisión**: columnas en `ajustes_area`, con `CHECK` de los valores de cada una. `services/modulos.py` lo traduce a tres estados
+(`abierto`, `pausa`, `cerrado`) con sus textos. El Pasaporte conserva `pasaporte_acceso` y gana `pasaporte_en_pausa`.
+
+**Por qué**: la fila ya tiene pantalla, versión, 409 y auditoría (017). Cambia en la siguiente petición sin reiniciar (SC-006).
+
+**Descartado**: variables de entorno (exigen reiniciar y acceso al servidor) y una tabla por módulo (son siete valores fijos).
+
+## R2 · Cómo se aplica: una dependencia por *router*
+
+**Decisión**: `modulo("entrenamientos")` se pone en el `APIRouter` de cada módulo:
+
+- lectura (`GET`, `HEAD`): vale si no está cerrado;
+- escritura: vale solo si está abierto, salvo las rutas de `modulos.SALIDAS`, que valen siempre;
+- sin sesión no decide nada: la ruta responde 401 o 403 como hasta ahora.
+
+Las rutas que no son de ningún módulo figuran en `modulos.SIEMPRE`. Una prueba recorre la aplicación y falla si una escritura del
+corredor no está en un *router* con módulo ni en una de las dos listas (FR-027).
+
+**Por qué**: es seguro por defecto. Una ruta nueva en `area_quedadas.py` ya nace protegida.
+
+**Descartado**: comprobarlo en cada servicio. Son más de treinta sitios, y olvidarse de uno no se nota.
+
+**Respuesta**: 403 con el texto en los dos casos. Las pantallas ya muestran el mensaje de un 403 sin vaciar el formulario. Un 409
+significa «recarga», y aquí recargar no arregla nada.
+
+## R3 · Rutas con un caso propio
+
+- `POST /yo/renovacion`: activar es contratar; desactivar es una salida. Decide el cuerpo.
+- `GET|HEAD /archivos/{id}`: depende de lo que contiene el archivo. Con su módulo cerrado, 404, como cualquier otro que no se
+  puede leer.
+- `GET /yo/pasaporte`: responde también cerrado, sin historial, para que la pantalla lo explique (019).
+- `GET /yo/pedidos` y su anulación: siempre (FR-024).
+
+## R4 · Contratación de la cuota cerrada
+
+**Decisión**: las rutas de la cuota reciben unos `Settings` derivados con `pagos_activos="no"`. Es el comportamiento que ya existe
+y está probado con la pasarela apagada: avisos, conciliación, renovaciones, consultar y anular siguen. Antes de llamar a
+`iniciar_pago` se rechaza, para que no cierre el pago que ya estaba abierto. Los pedidos de artículos usan los ajustes sin
+derivar.
+
+**Por qué**: no hay un segundo camino que mantener ni que probar por separado.
+
+**Descartado**: un estado nuevo dentro de `pagos.py`, que tendría que consultarse en ocho sitios.
+
+## R5 · Qué ve cada persona
+
+**Decisión**: `GET /api/area/sesion` devuelve `modulos`, con el estado de los siete. Sustituye a `pasaporte`. Con él:
+
+- el inicio pinta «Disponible próximamente» en lo cerrado, como ya hacía (013);
+- `Area.tsx` declara el módulo de cada pantalla y, si está cerrado, muestra la explicación sin pedir nada más;
+- en pausa, un aviso encabeza las pantallas del módulo y no se ofrecen altas; los editores no abren el formulario.
+
+El estado de los módulos no es secreto: es lo mismo que se lee en el inicio. No aparece en `/api/content` (FR-005).
+
+**En el panel**: `AreaAdmin` lee los ajustes una vez y cada sección del módulo muestra un aviso si está en pausa o cerrado, con
+enlace a «Ajustes del área». El panel trabaja igual con cualquier estado (FR-025).
+
+## R6 · Cómo nacen y cómo se actualiza
+
+**Decisión**: la migración pone los valores de P46 y, en la misma transacción, abre lo que ya tiene contenido: quedadas o rutas,
+campañas y publicaciones. `downgrade` retira las columnas.
+
+**En las pruebas**: `conftest` abre todos los módulos en cada caso, porque los más de 3.400 que existen los dan por abiertos.
+`test_modulos.py` comprueba aparte cómo nacen. En los verificadores del navegador, `abrirModulos` los abre por SQL y los devuelve;
+si ya estaban abiertos, no toca nada, y así pueden ir varios a la vez.
+
+## R7 · El inventario, en el código
+
+**Decisión**: `services/inventario.py` tiene una entrada por tabla: qué guarda de una persona, por qué, cuánto, qué hace la baja
+y si va en el archivo de datos propios. Las pruebas comparan sus claves con las tablas de SQLAlchemy. `docs/socios/DATOS_PERSONALES.md`
+lo explica para la asociación, y una prueba comprueba que nombra las mismas tablas.
+
+**Por qué**: un documento solo se queda viejo (US10.4).
+
+## R8 · Archivo de datos propios
+
+**Decisión**: `GET /api/area/yo/datos` con `requiere_cuenta`, que devuelve un adjunto `mis-datos-penasagra.json` con
+`Cache-Control: private, no-store`, 5 por hora y auditoría. Cada sección la compone una función pequeña de `mis_datos.py`. Claves
+en español y fechas ISO. Un bloque inicial dice qué contiene y qué no.
+
+- De lo que afecta a otros, solo lo propio: de una quedada que organiza, sus datos, no quién va.
+- Fuera: huellas de contraseñas y enlaces, identificador y código del carnet, notas internas, motivos de suspensión, errores
+  técnicos e identificadores de Stripe.
+- Una prueba exige que cada tabla con `cuenta_id` esté declarada en el inventario como exportada o como excluida con su motivo.
+
+El operador usa `exportar-datos --cuenta N` o `--correo X`, que escribe en la salida estándar y queda en la auditoría.
+
+**Descartado**: ZIP con los GPX y PDF. Los archivos subidos aparecen con su nombre, su tamaño y dónde se descargan.
+
+## R9 · La baja, comprobada con una huella
+
+**Decisión**: `dar_de_baja` vacía además `motivo_suspension` de la cuenta y del socio, el motivo de la designación, el nombre
+original de sus archivos y cualquier otro texto que encuentre la prueba. Esa prueba crea una persona con textos únicos en todos
+los módulos, la da de baja y los busca en el texto completo de todas las tablas (SC-007).
+
+**Por qué**: la lista de columnas siempre se queda corta; buscar en todas no.
+
+**Lo que se conserva**: anualidades, pagos, renovaciones, pedidos y auditoría, que no llevan su nombre. Las rutas que publicó siguen
+como «Organización», igual que decidió la 021; son recorridos, no textos sobre sí misma.
+
+## R10 · La limpieza diaria
+
+**Decisión**: orden `limpiar-datos`, con `--simular`. Cada parte tiene su transacción; si una falla, las demás siguen y el error
+queda en `procesos` como `limpieza`. Los plazos están juntos en `inventario.py`: `RASTRO = 30 días` y `REGISTRO = 13 meses`.
+
+| Parte | Qué borra |
+|---|---|
+| `sesiones` | Sesiones del corredor y del panel caducadas o cerradas hace más de 30 días |
+| `enlaces` | Enlaces de un solo uso caducados o usados hace más de 30 días |
+| `limites` | Contadores de intentos que ya no cuentan |
+| `cuentas` | Cuentas sin confirmar (R11) |
+| `correos` | La dirección de los correos cerrados hace más de 13 meses |
+| `avisos_stripe` | Avisos de Stripe de más de 13 meses, salvo los de una incidencia abierta |
+| `subidas` | Archivos privados que nadie llegó a usar y vistas previas de CSV caducadas |
+
+- `correos.destinatario` pasa a `''`. Un `CHECK` impide que uno sin dirección vuelva a la cola, y «Reintentar los fallidos» los
+  salta.
+- Una incidencia resuelta conserva su texto y suelta el aviso de Stripe que la originó.
+- Se programa a las 05:20, entre la copia (04:00) y la conciliación (05:35), y `deploy.sh` la ejecuta una vez al terminar.
+- Las limpiezas que ya se hacían al entrar pasan de 7 a 30 días, para que el plazo sea uno solo.
+
+**Descartado**: hacerla en el `worker`. Mezclaría un proceso de cada cinco segundos con uno diario, y el panel no podría
+distinguir cuál falla.
+
+## R11 · Borrar una cuenta sin confirmar
+
+**Decisión**: de una en una. Primero se bloquea la fila y después, con otra consulta, se comprueban las condiciones de FR-035.
+«Nada asociado» se calcula con las claves foráneas de los modelos: cualquier tabla que apunte a `cuentas`, salvo sesiones,
+enlaces y correos. Una tabla futura cuenta sin tocar nada. Antes se vacían sus correos y al final queda en la auditoría
+«cuenta.eliminada», sin datos.
+
+**Por qué**: quien confirma a la vez espera el bloqueo o lo tiene. Si llega antes, la segunda consulta ya la ve confirmada; si
+llega después, su enlace no vale y puede registrarse otra vez.
+
+## R12 · Autorización: la matriz
+
+**Decisión**: `test_permisos.py` recorre las rutas de la aplicación y las cruza con una tabla que dice, para cada una, qué responde a
+cada sesión: ninguna, del otro ámbito, cuenta sin confirmar, confirmada sin cuota, suspendida, socia, organizadora y
+administradora. Una ruta que no esté en la tabla hace fallar la prueba. Se comprueba «pasa o no pasa», no el contenido, que ya
+tienen sus pruebas. Aparte, toda escritura con sesión se llama desde otro origen y sin su testigo (FR-009).
+
+**Revisión independiente**: un agente sin mi contexto lee el código con la lista de FR-008 a FR-016 y otro revisa los cambios de
+esta rama. Lo que encuentren se corrige con su prueba.
+
+## R13 · Restaurar sin poner en riesgo lo actual
+
+**Decisión**: `restore.sh`:
+
+1. comprueba que la copia se lee entera (`pg_restore --list` y `tar -t`) y pide la confirmación;
+2. la restaura en una base nueva, `<base>_restaurada`, con la web en marcha;
+3. la migra allí. Si es más nueva que el código, lo dice y termina;
+4. extrae los archivos en una carpeta aparte del mismo volumen;
+5. para `api` y `worker`, cambia los nombres de las bases y las carpetas, y arranca `api`;
+6. prepara la cola (R14) y arranca `worker`;
+7. si todo responde, borra la base y los archivos sustituidos. Si algo falla antes, los devuelve a su sitio.
+
+Los archivos quedan como en la copia, sin los que se añadieron después.
+
+**Por qué**: hoy `pg_restore --clean` escribe sobre la base actual. Una copia dañada, o de una versión con menos tablas, la deja a
+medias (US5.2 y US5.4).
+
+**Copia**: `backup.sh` escribe con otro nombre, comprueba que el volcado se lee y entonces lo renombra; los archivos nacen con
+permisos 600, y la tarea diaria solo borra las copias antiguas si la de hoy ha salido bien. Hoy, tras 14 días de fallos, las
+borraría todas.
+
+## R14 · La cola tras restaurar
+
+**Decisión**: orden `tras-restaurar`, que lanza `restore.sh` antes de arrancar el `worker`:
+
+1. con Stripe configurado, concilia, para recuperar los cobros posteriores a la copia;
+2. crea los avisos de la cuota que ya tocaban;
+3. cancela todos los correos de la cola. Los avisos quedan «omitidos» con el motivo «Se restauró una copia»;
+4. detiene los envíos a medias y devuelve a borrador los programados cuya hora ha pasado.
+
+**Por qué**: la copia no sabe qué salió después de hacerse. Si los pasos 1 y 2 fueran después del 3, los avisos ya enviados
+volverían a salir en la hora siguiente. Es preferible que falte uno a que llegue dos veces.
+
+`verificar-copia.sh` usa `--conservar-cola`: para el `worker`, comprueba que las tablas son idénticas y no se ha perdido tiempo.
+
+## R15 · Volver a la versión anterior
+
+**Decisión**: `deploy.sh` anota la versión que funciona en `.despliegue/version` y, al actualizar, la guarda como anterior.
+`deploy.sh --volver` hace una copia, cambia el código, construye y arranca, **sin tocar la base**, y ajusta las tareas programadas a
+esa versión. Comprueba la portada, el contenido y la salud, no `/api/ready`.
+
+**Por qué**: las migraciones son aditivas (constitución IV), así que el código anterior funciona sobre la base nueva. Hoy la guía
+dice restaurar la copia, que borra lo ocurrido desde entonces (FR-038).
+
+**`/api/ready`**: desde ahora, una base con una revisión que este código no conoce es una base más nueva, y responde
+«disponible». Solo una revisión conocida y anterior es una migración pendiente.
+
+**`web` se recrea siempre**: el `Caddyfile` va montado como archivo. Si solo cambia él, Compose no recrea el contenedor y Caddy
+seguiría con el antiguo.
+
+## R16 · Lo que mira el operador
+
+- `estado-area`: último éxito de cada proceso, correos en cola, fallidos, incidencias abiertas y módulos. Termina con 1 si algo
+  necesita atención, para usarla con cualquier vigilante.
+- `comprobar-stripe`: solo lectura. Dice el modo de la clave y si encaja con el entorno, el estado del secreto de avisos, el
+  último aviso recibido y, para cada plan visible, si su precio existe, está activo y coincide en importe, moneda y periodo.
+  No muestra ninguna clave.
+
+## R17 · El peso de la portada
+
+**Medida**: 101.850 B antes del área y 107.867 B ahora (+5,9 %). Casi todo es el panel, que `Site.tsx` importa de forma estática;
+del área solo entran la sesión, el acceso de la cabecera y el enlace del Pasaporte, unos 2 kB.
+
+**Decisión**: cargar el panel con `lazy`, como ya se hace con el área. `verificar-peso.mjs` suma lo que la portada descarga de
+`dist` y falla por encima de 101.850 B × 1,02, o si aparece algo de `src/area/` que no sean esos tres archivos. Forma parte de
+`npm run build`.
+
+## R18 · Recorridos y accesibilidad
+
+- **Recorridos** (US1): cinco guiones que actúan solo por la pantalla. `recorridos.mjs` tiene lo común: cuentas, correo, base,
+  limpieza y estados. Cada uno fuerza además carga, error, sesión caducada y acceso denegado interceptando la red.
+- **Accesibilidad** (US2): `verificar-area-pantallas.mjs` lee las pantallas de `Area.tsx` y de `secciones.ts`, visita cada una
+  con contenido a los cuatro anchos y falla si aparece una que no sabe abrir. El teclado se comprueba en cada formulario y diálogo.
+- **Trazabilidad** (FR-007): `docs/socios/TRAZABILIDAD.md`; una prueba comprueba que cada una que cita existe.
+
+## R19 · Diferencias con la ficha
+
+| Ficha | Aquí | Por qué |
+|---|---|---|
+| Interruptores de sí o no | Tres estados | Cerrar por una incidencia no puede quitar a nadie lo que ya tiene (FR-020 y FR-021) |
+| Variables del área con `:?` en Compose | La comprobación de `deploy.sh` y de la aplicación | Con el área apagada no hacen falta, y `:?` obligaría a definirlas |
+| US6 y US10 | P1 y P2 | P46 hace que la apertura dependa de los módulos; P47 y P48 merecen su propia historia |
+| Ampliar `verificar-accesibilidad` | Guion propio | El de la web pública no inicia sesión |
