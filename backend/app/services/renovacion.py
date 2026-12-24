@@ -1519,6 +1519,17 @@ def cancelar_por_baja(
         raise RenovacionNoCambiada from None
 
 
+def terminar_por_baja(db: Session, cuenta: Cuenta, ajustes: Settings, ahora: datetime) -> None:
+    """Al repetir una baja tras restaurar una copia (feature 025, R14). Sin `commit`.
+
+    Stripe ya canceló los cargos cuando la persona se dio de baja: la conciliación lo confirma.
+    """
+    descartar_sin_terminar(db, pendiente(db, cuenta.id, bloquear=True), "baja")
+    s = vigente(db, cuenta.id, bloquear=True)
+    if s is not None:
+        _terminar(db, s, cuenta, "baja", ajustes, ahora, por_cancelar=True, avisar=False)
+
+
 def _cerrar_contratacion(
     db: Session,
     suscripcion_id: int,

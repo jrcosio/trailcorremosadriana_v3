@@ -39,6 +39,7 @@ from app.services import (
     lotes,
     mis_datos,
     pagos,
+    restauracion,
 )
 from app.services.administradores import AdminNoEncontrado, AdminYaExiste
 from app.services.csv_clasificaciones import (
@@ -202,6 +203,16 @@ def _parser() -> argparse.ArgumentParser:
     de_quien = exp.add_mutually_exclusive_group(required=True)
     de_quien.add_argument("--cuenta", type=int, metavar="N", help="El número interno de la cuenta")
     de_quien.add_argument("--correo", metavar="X", help="El correo de la cuenta")
+    tr = sub.add_parser(
+        "tras-restaurar",
+        help="Prepara una copia recién restaurada antes de usarla (la lanza restore.sh)",
+    )
+    tr.add_argument(
+        "--situaciones",
+        action="store_true",
+        help="Lee de la entrada cómo estaba cada cuenta, para repetir las bajas y los permisos "
+        "retirados después de la copia",
+    )
     return p
 
 
@@ -350,6 +361,50 @@ def _exportar_datos(
         f"Datos de la cuenta {numero}. Entrégaselos solo a esa persona y borra el archivo después.",
         file=errores,
     )
+    return OK
+
+
+def _tras_restaurar(
+    engine: Engine,
+    lineas: TextIO | None,
+    decir: Callable[[str], None],
+    ahora: datetime | None = None,
+) -> int:
+    """Feature 025 (FR-040, R14): deja la copia lista para usarla y dice cuánto ha cambiado."""
+    ajustes = get_settings()
+    try:
+        antes = restauracion.leer_situaciones(lineas) if lineas else []
+    except ValueError:
+        decir("No se entiende la situación de las cuentas: no se ha cambiado nada.")
+        return INVALIDO
+    try:
+        pasarela = pasarela_de(ajustes)
+    except PasarelaNoDisponible:
+        pasarela = None
+    fabrica = sessionmaker(bind=engine, expire_on_commit=False)
+    try:
+        r = restauracion.preparar(fabrica, ajustes, pasarela, antes, ahora or datetime.now(UTC))
+    except OperationalError:
+        decir("La base de datos no está disponible.")
+        return ERROR
+    decir(
+        f"Correos cancelados: {r.correos}. Envíos detenidos: {r.detenidos}. "
+        f"Envíos devueltos a borrador: {r.devueltos}."
+    )
+    decir(
+        f"Bajas repetidas: {r.bajas}. Permisos retirados otra vez: {r.permisos}. "
+        f"Sesiones cerradas: {r.sesiones}."
+    )
+    if r.errores_stripe:
+        decir(
+            f"ATENCIÓN: Stripe ha fallado en {r.errores_stripe} de las consultas. Ejecuta "
+            "conciliar-pagos cuando responda: puede repetirse algún correo de confirmación."
+        )
+    if r.errores_avisos:
+        decir(f"ATENCIÓN: {r.errores_avisos} avisos sin revisar: alguno podría repetirse.")
+    if r.sin_repetir:
+        numeros = ", ".join(str(n) for n in r.sin_repetir)
+        decir(f"ATENCIÓN: no se ha podido repetir la baja o el permiso de las cuentas {numeros}.")
     return OK
 
 
@@ -526,6 +581,8 @@ def main(
             return _limpiar_datos(engine, args.simular, decir, almacenamiento)
         if args.orden == "exportar-datos":
             return _exportar_datos(engine, args.cuenta, args.correo, salida, errores)
+        if args.orden == "tras-restaurar":
+            return _tras_restaurar(engine, entrada if args.situaciones else None, decir)
         with Session(engine) as db:
             if args.orden == "crear-admin":
                 password = _leer_password(args.password_stdin, entrada)

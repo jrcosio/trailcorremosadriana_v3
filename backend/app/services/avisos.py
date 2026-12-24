@@ -373,7 +373,12 @@ def _recuperar_omitido(
         return None
     return db.execute(
         update(Aviso)
-        .where(Aviso.clave == clave, Aviso.estado == "omitido")
+        .where(
+            Aviso.clave == clave,
+            Aviso.estado == "omitido",
+            # Feature 025 (R14): ese pudo salir antes de restaurar la copia.
+            Aviso.motivo_omision != "copia_restaurada",
+        )
         .values(
             estado="pendiente",
             motivo_omision=None,
@@ -622,12 +627,19 @@ def _revisar_cuenta(
 
 
 def procesar(
-    fabrica: sessionmaker[Session], ajustes: Settings, ahora: datetime | None = None
+    fabrica: sessionmaker[Session],
+    ajustes: Settings,
+    ahora: datetime | None = None,
+    *,
+    a_cualquier_hora: bool = False,
 ) -> ResultadoAvisos:
-    """Crea los avisos que tocan, cada uno en su transacción (FR-017, FR-022). No envía nada."""
+    """Crea los avisos que tocan, cada uno en su transacción (FR-017, FR-022). No envía nada.
+
+    `a_cualquier_hora`: al restaurar una copia de noche hay que anotar ya los que tocaban (025).
+    """
     ahora = ahora or membresia.ahora_utc()
     resultado = ResultadoAvisos()
-    if not horario.abierto(ahora):
+    if not (a_cualquier_hora or horario.abierto(ahora)):
         return resultado
     with fabrica() as db:
         area = ajustes_area.leer(db)

@@ -165,9 +165,12 @@ esta rama. Lo que encuentren se corrige con su prueba.
 2. la restaura en una base nueva, `<base>_restaurada`, con la web en marcha;
 3. la migra allí. Si es más nueva que el código, lo dice y termina;
 4. extrae los archivos en una carpeta aparte del mismo volumen;
-5. para `api` y `worker`, cambia los nombres de las bases y las carpetas, y arranca `api`;
-6. prepara la cola (R14) y arranca `worker`;
-7. si todo responde, borra la base y los archivos sustituidos. Si algo falla antes, los devuelve a su sitio.
+5. para `api` y `worker`, y prepara la copia (R14) todavía aparte;
+6. cambia las carpetas y los nombres de las bases, estos en una sola transacción, y arranca `api`;
+7. si la web responde, arranca `worker` y borra la base y los archivos sustituidos. Si algo falla antes, los devuelve a su
+   sitio.
+
+Usa los archivos de Compose con los que se creó la base: con otros, una orden suelta usaría los valores de desarrollo.
 
 Los archivos quedan como en la copia, sin los que se añadieron después.
 
@@ -180,15 +183,24 @@ borraría todas.
 
 ## R14 · La cola tras restaurar
 
-**Decisión**: orden `tras-restaurar`, que lanza `restore.sh` antes de arrancar el `worker`:
+**Decisión**: orden `tras-restaurar`, que lanza `restore.sh` sobre la copia, con la web parada y antes de usarla:
 
-1. con Stripe configurado, concilia, para recuperar los cobros posteriores a la copia;
-2. crea los avisos de la cuota que ya tocaban;
-3. cancela todos los correos de la cola. Los avisos quedan «omitidos» con el motivo «Se restauró una copia»;
-4. detiene los envíos a medias y devuelve a borrador los programados cuya hora ha pasado.
+1. salta 10 000 números en `cuentas`, `carnets`, `pagos`, `suscripciones` y `pedidos`, y cierra todas las sesiones;
+2. repite las bajas y los permisos retirados después de la copia, con lo que dice la base que se va a sustituir;
+3. con Stripe configurado, concilia, para recuperar los cobros posteriores a la copia;
+4. crea los avisos de la cuota que ya tocaban, a cualquier hora;
+5. cancela todos los correos de la cola. Los avisos quedan «omitidos» con el motivo «Se restauró una copia», y esos no
+   vuelven solos a la cola;
+6. detiene los envíos a medias y devuelve a borrador los programados cuya hora ha pasado.
 
-**Por qué**: la copia no sabe qué salió después de hacerse. Si los pasos 1 y 2 fueran después del 3, los avisos ya enviados
+**Por qué**: la copia no sabe qué salió después de hacerse. Si los pasos 3 y 4 fueran después del 5, los avisos ya enviados
 volverían a salir en la hora siguiente. Es preferible que falte uno a que llegue dos veces.
+
+**Los números** (hallado al implementar): el QR del carnet, el enlace de baja de los correos y el cliente de Stripe se
+derivan del número de la fila. Si se repitieran, lo que recibió una persona después de la copia valdría para otra.
+
+**Las bajas y los permisos** (hallado al implementar): devolver los datos de quien se fue, o escribir a quien pidió no recibir
+nada, incumple lo que esa persona ya había ejercido.
 
 `verificar-copia.sh` usa `--conservar-cola`: para el `worker`, comprueba que las tablas son idénticas y no se ha perdido tiempo.
 

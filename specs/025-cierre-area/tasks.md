@@ -98,9 +98,9 @@ comprueba el conjunto (US3, US1, US2, US9), para comprobarlo ya con todo dentro.
 
 **Independent Test**: copiar, cambiar, restaurar y comparar.
 
-- [ ] T024 [US5] Crear `infra/scripts/comun.sh` (archivos de Compose en uso y utilidades) y rehacer `backup.sh`, `restore.sh` y `verificar-copia.sh` (R13; FR-039)
-- [ ] T025 [US5] Crear `backend/app/services/restauracion.py` y la orden `tras-restaurar` (R14; FR-040), con el motivo `copia_restaurada` en `backend/app/services/avisos.py` y en el panel; pruebas en `backend/tests/test_restauracion.py`: correos de cuenta, de aviso y de envío en cada estado; avisos que tocaban entre la copia y la restauración; envío a medias, programado vencido y futuro; repetirla no cambia nada; con y sin Stripe
-- [ ] T026 [US5] Reconocer una base más nueva en `backend/app/services/esquema.py` (R15), con su prueba
+- [x] T024 [US5] Crear `infra/scripts/comun.sh` (archivos de Compose en uso y utilidades) y rehacer `backup.sh`, `restore.sh` y `verificar-copia.sh` (R13; FR-039)
+- [x] T025 [US5] Crear `backend/app/services/restauracion.py` y la orden `tras-restaurar` (R14; FR-040), con las bajas y los permisos posteriores a la copia y los números que salen fuera, con el motivo `copia_restaurada` en `backend/app/services/avisos.py` y en el panel; pruebas en `backend/tests/test_restauracion.py`: correos de cuenta, de aviso y de envío en cada estado; avisos que tocaban entre la copia y la restauración; envío a medias, programado vencido y futuro; repetirla no cambia nada; con y sin Stripe
+- [x] T026 [US5] Reconocer una base más nueva en `backend/app/services/esquema.py` (R15), con su prueba
 
 ---
 

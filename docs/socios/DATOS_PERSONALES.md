@@ -130,8 +130,9 @@ Si alguien escribe el nombre de una persona en un texto libre (una noticia, un b
 | Stripe | Correo, titular y medio de pago de quien paga, y sus recibos | Según Stripe; lo gestiona la asociación desde su cuenta |
 | Proveedor de correo | Los correos que entrega | Según el contrato con el proveedor |
 
-Al restaurar una copia vuelven los datos que tenía ese día. Si después de esa copia alguien se dio de baja, hay que repetir su
-baja (`docs/operacion.md`).
+Al restaurar una copia vuelven los datos que tenía ese día, pero quien se dio de baja o retiró un permiso después sigue de
+baja o sin él: la orden lo repite sola. Solo en un servidor nuevo, sin la base anterior, hay que repasarlo a mano
+(`docs/operacion.md` §7).
 
 ## Cómo se atiende una petición
 

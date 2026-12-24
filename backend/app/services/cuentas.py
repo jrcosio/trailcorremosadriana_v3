@@ -8,6 +8,7 @@ import re
 import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from sqlalchemy import delete, func, null, or_, select
 from sqlalchemy.exc import IntegrityError
@@ -691,6 +692,32 @@ def actualizar_perfil(db: Session, cuenta_id: int, datos: Perfil) -> Cuenta | No
     return cuenta
 
 
+def retirar_permisos(
+    db: Session, cuenta: Cuenta, *, comunicaciones: bool, listados: bool, causa: str
+) -> int:
+    """Quita los permisos que la persona ya había retirado (025, R14). Devuelve cuántos."""
+    quitar = []
+    if comunicaciones and cuenta.acepta_comunicaciones:
+        cuenta.acepta_comunicaciones, cuenta.acepta_comunicaciones_en = False, _ahora()
+        quitar.append("comunicaciones")
+    if listados and cuenta.visible_en_listados:
+        cuenta.visible_en_listados, cuenta.visible_en_listados_en = False, _ahora()
+        quitar.append("listados")
+    if quitar:
+        cuenta.version += 1
+    for consentimiento in quitar:
+        auditoria.registrar(
+            db,
+            "sistema",
+            None,
+            "cuenta.consentimiento",
+            "cuenta",
+            cuenta.id,
+            datos={"consentimiento": consentimiento, "valor": False, "origen": causa},
+        )
+    return len(quitar)
+
+
 # ── Cambio de correo y de contraseña (US6, R10 y R11) ────────────────────────────────────
 
 
@@ -844,10 +871,25 @@ def dar_de_baja(db: Session, cuenta: Cuenta, password: str, motivo: str | None =
     los nombres de sus archivos. De lo que escribe solo se conserva el motivo de la baja, que es
     opcional: el formulario avisa de que se guarda sin su nombre.
     """
+    motivo_n = comprobar_baja(cuenta, password, motivo)
+    _aplicar_baja(db, cuenta, ("cuenta", cuenta.id), motivo_n or None)
+
+
+def repetir_baja(db: Session, cuenta: Cuenta, causa: str) -> None:
+    """Quien ya se dio de baja vuelve a estarlo al restaurar una copia anterior (025, R14)."""
+    _aplicar_baja(db, cuenta, ("sistema", None), None, causa=causa)
+
+
+def _aplicar_baja(
+    db: Session,
+    cuenta: Cuenta,
+    actor: tuple[str, int | None],
+    motivo: str | None,
+    **datos: Any,
+) -> None:
     # Importación local, como en `_revocar_carnet_por_baja`: `vinculos` usa `membresia`.
     from app.services import huella, pedidos, quedadas, vinculos
 
-    motivo_n = comprobar_baja(cuenta, password, motivo)
     ahora = _ahora()
     anonimo = correo_de_baja(cuenta.id)
     cuenta.estado = "baja"
@@ -870,9 +912,7 @@ def dar_de_baja(db: Session, cuenta: Cuenta, password: str, motivo: str | None =
     db.execute(delete(TokenCuenta).where(TokenCuenta.cuenta_id == cuenta.id))
     correo.cancelar_de_cuenta(db, cuenta.id, anonimo)
     huella.vaciar(db, cuenta.id)
-    auditoria.registrar(
-        db, "cuenta", cuenta.id, "cuenta.baja", "cuenta", cuenta.id, motivo=motivo_n or None
-    )
+    auditoria.registrar(db, *actor, "cuenta.baja", "cuenta", cuenta.id, motivo=motivo, datos=datos)
     _revocar_carnet_por_baja(db, cuenta.id, ahora)
     vinculos.borrar_de_cuenta(db, cuenta.id)
     quedadas.por_baja(db, cuenta.id, ahora)

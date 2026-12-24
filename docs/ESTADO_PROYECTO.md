@@ -41,7 +41,16 @@
       Pruebas: pytest 3603, vitest 2275, `tsc` y ruff (369 archivos). `verificar-area-modulos.mjs`: 12 OK, axe 0 en 72
       vistas; cuentas, 57. Fallo encontrado y corregido: los motivos que escribe la administración se copiaban en la
       auditoría y podían decir el nombre; ahora se vacían con la baja. El de la baja se conserva y el formulario lo avisa.
-    - Siguiente: US5, recuperar una copia (T024–T026).
+    - **US5, recuperar una copia** ✅ (T024–T026): la copia se prepara y se comprueba aparte antes de sustituir nada; si algo
+      falla, todo queda como estaba, y `restore.sh --deshacer` arregla un corte a mitad. Después, `tras-restaurar` repite
+      las bajas y los permisos retirados desde la copia, concilia con Stripe y vacía la cola para no repetir correos. Una
+      base más nueva que el código ya no deja la web fuera de servicio.
+      Pruebas: pytest 3628, vitest 2275, `tsc`, ruff (372 archivos) y `shellcheck`. Ensayo en un proyecto de Compose aparte:
+      `verificar-copia.sh` con 50 tablas y 4 archivos idénticos; copia actual, de las revisiones 0010 y 0018, cortada,
+      falsa y más nueva; web que no responde, Ctrl+C y `kill -9`. Fallos encontrados y corregidos: tras restaurar se
+      repetían los números de cuenta y de carnet; volvían los datos de quien se había dado de baja; `backup.sh` no copiaba
+      los archivos con la API parada, y las copias antiguas se borraban aunque la del día fallara.
+    - Siguiente: US4, instalar, volver atrás y atender una incidencia (T027–T030).
 - **024-comunicaciones ✅** (rama `024-comunicaciones`, fusionada en `main` con `--no-ff` y subida a `origin` el
   2026-12-24): envíos masivos de correo desde el panel. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`63c5200`). Línea base, la de `main` del 2026-12-23: pytest 3153, vitest 2006

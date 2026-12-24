@@ -199,26 +199,57 @@ dc up -d
 infra/scripts/backup.sh /ruta/copias      # trail-AAAAMMDD-HHMMSS.dump [+ media-….tgz]
 ```
 
-- Programa la copia diaria con cron, por ejemplo
-  `0 4 * * * cd /srv/trail && infra/scripts/backup.sh /srv/copias >> /var/log/trail-copias.log 2>&1`.
-- Conserva al menos 14 días y guarda una copia fuera del servidor.
+- `deploy.sh` programa la copia diaria a las 04:00. Las de más de 14 días se borran solo si la de hoy ha salido bien.
+- Una copia toma su nombre cuando se ha comprobado que se lee entera. Si algo falla, la orden termina con error y no
+  deja nada a medias.
+- Lleva datos personales: solo la puede leer quien la hace. Guarda además una fuera del servidor.
 
-**Restauración** (sustituye la base actual; pide escribir `RESTAURAR`):
+**Restauración**: sustituye la base actual y, si se indica, los archivos. Lo que haya cambiado desde esa copia **se
+pierde**: si la base actual se puede leer, haz antes una copia de ella.
 
 ```bash
-dc up -d db api                       # la API debe estar en marcha para restaurar archivos
-infra/scripts/restore.sh /ruta/trail-….dump [/ruta/media-….tgz]
-dc run --rm api alembic upgrade head  # por si la copia es de una versión anterior
-dc up -d
+infra/scripts/restore.sh /ruta/trail-….dump [/ruta/media-….tgz]   # pide escribir RESTAURAR
 ```
 
-- **Si se usan los envíos de «Comunicaciones»**, para antes el `worker` y sigue la sección 26: la copia no sabe qué correos
-  salieron después de hacerse y los volvería a enviar.
-- La restauración funciona igual sobre una base nueva (servidor nuevo) que sobre una existente.
-- Restaurar los archivos **añade y sobrescribe**; no borra los archivos que no estén en la copia.
-- **Verificación periódica** (en un entorno de pruebas, nunca en producción):
-  `infra/scripts/verificar-copia.sh`. Hace una copia, cambia datos, restaura y compara las
-  huellas de cada tabla y de cada archivo.
+Vale igual para una copia de una versión anterior, que se pone al día sola, y en un servidor nuevo con la base recién
+arrancada (`dc up -d db`). Qué hace:
+
+1. Comprueba la copia, la restaura **aparte** y la pone al día, con la web en marcha.
+2. Para la web unos segundos, prepara la copia y la cambia por la actual.
+3. Comprueba que la web responde y entonces borra lo sustituido. **Si algo falla antes, todo vuelve a como estaba.**
+
+La copia no sabe qué pasó después de hacerse. Por eso, al prepararla:
+
+- **Se cancela todo lo que hubiera en la cola de correo**: pudo salir ya, y es preferible que falte un correo a que
+  llegue dos veces. Un envío masivo a medias queda «Detenido» y uno programado cuya hora ha pasado vuelve a borrador. La
+  orden dice cuántos. Los avisos constan como «Se restauró una copia» y se reenvían desde la ficha del socio.
+- **Se recuperan de Stripe las renovaciones cobradas** después de la copia.
+- **Quien se dio de baja o retiró un permiso después** sigue de baja o sin ese permiso. Solo se puede saber si la base
+  que se sustituye aún se lee: en un servidor nuevo, repásalo a mano.
+- **Se cierran todas las sesiones**: hay que volver a entrar, también en el panel.
+- Los números internos de cuentas, carnets y pagos dan un salto de 10 000, para que el QR o el enlace de baja que
+  alguien recibió después de la copia no valga nunca para otra persona. El número de socio sigue seguido.
+
+**Qué revisar después**, porque ninguna orden puede saberlo:
+
+| Qué | Cómo |
+|---|---|
+| Quien se registró después de la copia ya no tiene cuenta | Tiene que registrarse otra vez |
+| Una cuota o un artículo pagados por primera vez después de la copia | Busca en Stripe los cobros desde esa fecha. Si falta en el panel, registra la anualidad a mano o devuelve el cobro |
+| Un carnet renovado después de la copia: el anterior vuelve a valer | Renuévalo otra vez en la ficha de la persona |
+| Un envío que en la copia era un borrador y salió después | Antes de confirmarlo, comprueba que no se envió |
+
+**Si se corta a medias**, por ejemplo por un apagón, vuelve a lo que había y repítela:
+
+```bash
+infra/scripts/restore.sh --deshacer   # pide escribir DESHACER
+```
+
+Si la web ya funcionaba con la copia y quieres seguir así, borra solo la base de antes:
+`dc exec db psql -U trail -d postgres -c 'DROP DATABASE trail_anterior'`.
+
+**Verificación periódica** (en un entorno de pruebas, nunca en producción): `infra/scripts/verificar-copia.sh` hace una
+copia, cambia datos, restaura y compara cada tabla y cada archivo.
 
 ## 8. Actualizar a una versión nueva
 
@@ -999,20 +1030,8 @@ prueba** con una dirección de Gmail y, en el correo recibido, «Mostrar origina
 | Muchos fallidos a la vez | Casi siempre es el límite del proveedor o el dominio. Corrígelo antes de reintentar |
 | Ha vuelto a borrador solo | La ficha dice por qué: se apagó la información a los socios o se retiró la publicación que enlazaba |
 
-**Restaurar una copia de seguridad** (sección 7). La copia no sabe qué salió después de hacerse. Si había un envío a medias o
-programado, se repetiría:
-
-```bash
-dc stop worker                        # antes de restaurar
-infra/scripts/restore.sh /ruta/trail-….dump [/ruta/media-….tgz]
-dc run --rm api alembic upgrade head
-dc up -d db api web                   # todavía sin el worker
-#   En el panel → Comunicaciones: «Detener» los que estén en «Enviando» y «Cancelar el envío»
-#   en los programados cuya fecha ya ha pasado.
-dc up -d worker
-```
-
-Los demás correos que estuvieran en la cola al hacer la copia, como una confirmación de cuota, también se repiten.
+**Al restaurar una copia de seguridad** (sección 7), un envío a medias queda detenido y uno programado cuya hora ha pasado
+vuelve a borrador: nadie lo recibe dos veces.
 
 ## 27. Área Peñasagra: datos personales y limpieza diaria (feature 025)
 

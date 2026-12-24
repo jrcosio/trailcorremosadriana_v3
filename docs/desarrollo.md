@@ -293,7 +293,8 @@ ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-asociacion.mj
 ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-comunicaciones.mjs
 ```
 
-Copia y restauración (solo en un entorno de pruebas): `infra/scripts/verificar-copia.sh`.
+Copia y restauración (solo en un entorno de pruebas): `infra/scripts/verificar-copia.sh`. Para el `worker` mientras
+compara y lo vuelve a arrancar.
 
 `/pantallas` solo está activa con `PANTALLAS=si`: `compose.dev.yaml` la activa y
 `compose.yaml` la deja desactivada. `verificar-rutas.mjs` y `verificar-admin.mjs` se adaptan al

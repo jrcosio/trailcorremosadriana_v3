@@ -179,6 +179,8 @@ mismo correo.
 3. **Given** una copia con correos en la cola y un envío a medias o programado, **When** se restaura, **Then** no se repite
    ninguno, y el panel muestra el envío detenido o en borrador.
 4. **Given** un archivo de copia dañado, **When** se intenta restaurar, **Then** se dice y la base actual sigue intacta.
+5. **Given** una baja, un permiso retirado y una cuenta nueva posteriores a la copia, **When** se restaura, **Then** la baja y
+   el permiso siguen retirados, y la siguiente cuenta no reutiliza el número de la que se perdió.
 
 ---
 
@@ -414,7 +416,9 @@ Como asociación tengo por escrito qué datos se guardan, por qué y cuánto tie
 - **FR-039**: Restaurar una copia MUST hacerse con una sola orden y recuperar todas las tablas y los archivos, también desde una
   copia de una versión anterior. Si la copia no vale, la base actual MUST quedar intacta.
 - **FR-040**: Al restaurar, los correos que estaban en la cola MUST cancelarse, un envío a medias MUST quedar detenido y uno
-  programado cuya hora ya ha pasado MUST volver a borrador. La orden MUST decir cuántos.
+  programado cuya hora ya ha pasado MUST volver a borrador. La orden MUST decir cuántos. Quien se dio de baja o retiró un
+  permiso después de la copia MUST seguir igual si la base sustituida se puede leer, y ningún QR, enlace o cliente de pago
+  entregado después MUST valer para otra persona.
 - **FR-041**: El operador MUST poder conocer con una orden, y la administración en el panel, el último éxito de cada proceso, la
   cola de correo y las incidencias de pago abiertas. La orden MUST terminar con error si algo necesita atención, para que un
   vigilante externo pueda usarla.

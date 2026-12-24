@@ -83,7 +83,7 @@ dirección de los correos y avisos de Stripe).
 |---|---|---|---|
 | `cuenta.datos_descargados` | `cuenta` o `sistema` | `cuenta` | origen: `perfil` u `operador` |
 | `cuenta.eliminada` | `sistema` | `cuenta` | `{"motivo": "sin_confirmar"}` |
-| `copia.restaurada` | `sistema` | `ajustes_area` | cuántos correos, envíos detenidos y envíos a borrador |
+| `copia.restaurada` | `sistema` | `copia`, con la fecha | cuántos correos, envíos detenidos y a borrador, bajas y permisos |
 
 ## Archivo de datos propios (R8)
 
