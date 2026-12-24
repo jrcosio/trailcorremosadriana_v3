@@ -10,9 +10,10 @@
   `013-area-cuentas` y `014-membresia-carnet`, el 2026-12-21; `main`, `015-pagos-stripe`,
   `016-renovacion-automatica`, `017-avisos-vencimiento`, `018-ventajas-colaboradores` y `019-pasaporte`, el 2026-12-22;
   `main`, `020-quedadas`, `016-avisos-simultaneos`, `012-fallos-anotados`, `021-rutas`,
-  `022-articulos-exclusivos` y `023-asociacion`, el 2026-12-23; `main` y `024-comunicaciones`, el 2026-12-24.
+  `022-articulos-exclusivos` y `023-asociacion`, el 2026-12-23; `main`, `024-comunicaciones` y
+  `025-cierre-area`, el 2026-12-24.
 - **Feature activa**: ninguna. Las trece del Área Peñasagra (013–025) están terminadas; el área sigue apagada en producción.
-- **025-cierre-area ✅** (rama `025-cierre-area`, fusionada en `main` con `--no-ff` el 2026-12-24, sin subir a `origin`): el
+- **025-cierre-area ✅** (rama `025-cierre-area`, fusionada en `main` con `--no-ff` y subida a `origin` el 2026-12-24): el
   cierre del Área Peñasagra. No despliega ni activa cobros.
   - Preparación ✅: rama desde `main` limpio (`70f8479`). Línea base, la de `main` del 2026-12-24: pytest 3441, vitest 2120
     y ruff (355 archivos). Referencias previas en `frontend/capturas/`: `antes-025` (44), `antes-025-area` (128),
@@ -107,7 +108,8 @@
       ocho pasadas simultáneas de ese archivo ni en la final. No fueron los bloqueos: el registro de PostgreSQL no tiene
       ninguno en aquella pasada. Lo más probable es que el portátil se suspendiera a mitad; no está demostrado.
   - Cierre ✅ (T043): retirados la cuenta temporal del panel, el proyecto de Compose del ensayo y las bases de prueba del día;
-    la base local queda idéntica a la foto inicial. Fusionada en `main` con `--no-ff`, sin `push`.
+    la base local queda idéntica a la foto inicial. Fusionada en `main` con `--no-ff` y subida después a `origin`, a petición
+    del propietario.
   - Lo que queda en manos del propietario: abrir el Pasaporte, los entrenamientos, los artículos y la asociación cuando
     quiera (P46), y lo que recoge `docs/socios/COBROS_REALES.md` antes de cobrar de verdad.
 - **024-comunicaciones ✅** (rama `024-comunicaciones`, fusionada en `main` con `--no-ff` y subida a `origin` el
