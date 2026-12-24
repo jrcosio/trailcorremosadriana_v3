@@ -3,6 +3,7 @@
  * - US10 (FR-033): `DATOS_PERSONALES.md` explica las mismas tablas que `services/inventario.py`.
  * - US7 (FR-028): el archivo de datos propios se llama igual en la pantalla y en el servidor, y cada
  *   acción de la auditoría tiene un nombre que se entiende en el panel.
+ * - FR-007: `TRAZABILIDAD.md` tiene cada caso de aceptación, y las pruebas que cita existen.
  * - US3 (FR-015): ningún archivo versionado lleva una clave ni una contraseña de verdad.
  */
 import { execFileSync } from 'node:child_process';
@@ -66,6 +67,33 @@ describe('Los nombres que comparten el servidor y las pantallas', () => {
     const sinNombre = [...acciones].filter((a) => !a.endsWith('.id') && nombreAccion(a) === a);
     expect(acciones.size).toBeGreaterThan(40);
     expect(sinNombre).toEqual([]);
+  });
+});
+
+describe('Trazabilidad de los casos de aceptación', () => {
+  const documento = leer('docs/socios/TRAZABILIDAD.md');
+  const filas = [...documento.matchAll(/^\| (?!Caso \|)([^|]+) \| ([^|]+) \| (.+) \|$/gm)];
+
+  it('tiene cada caso del roadmap §4.3, una vez y sin ninguno de más', () => {
+    const tabla = leer('docs/socios/ROADMAP.md').split('### 4.3.')[1].split('### 4.4.')[0];
+    const casos = [...tabla.matchAll(/^\| (?!Caso \|)([^|]+) \| .+ \|$/gm)].map((m) => m[1]);
+    expect(casos.length).toBeGreaterThan(30);
+    expect(filas.map((f) => f[1]).sort()).toEqual(casos.sort());
+  });
+
+  it('cita solo pruebas que existen', () => {
+    const inexistentes: string[] = [];
+    for (const [, caso, , pruebas] of filas) {
+      const citas = [...pruebas.matchAll(/`([^`]+)`/g)].map((m) => m[1]);
+      expect(citas.length, caso).toBeGreaterThan(0);
+      for (const cita of citas) {
+        const [archivo, nombre] = cita.split('::');
+        const ruta = nombre ? `backend/tests/${archivo}` : `frontend/scripts/${archivo}`;
+        const existe = existsSync(resolve(__dirname, '../..', ruta));
+        if (!existe || (nombre && !new RegExp(`^(async )?def test_${nombre}\\(`, 'm').test(leer(ruta)))) inexistentes.push(`${caso}: ${cita}`);
+      }
+    }
+    expect(inexistentes).toEqual([]);
   });
 });
 

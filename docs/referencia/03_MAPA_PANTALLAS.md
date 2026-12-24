@@ -54,16 +54,15 @@ Cada ficha describe objetivo, composición, datos, acciones, estados y criterios
 | Reglamento | `/admin/reglamento` | [Abrir](screens/admin/23-reglamento.md) |
 | Contacto y ajustes | `/admin/ajustes` | [Abrir](screens/admin/24-ajustes.md) |
 
-## Área Peñasagra (features 013 a 019)
+## Área Peñasagra (features 013 a 025)
 
-Añadidas por las features 013 a 020 (decisión P14). No tienen ficha en este paquete: su referencia
-es la especificación de cada una (`specs/013-area-cuentas/spec.md`,
-`specs/014-membresia-carnet/spec.md`, `specs/015-pagos-stripe/spec.md`,
-`specs/016-renovacion-automatica/spec.md`, `specs/017-avisos-vencimiento/spec.md`,
-`specs/018-ventajas-colaboradores/spec.md`, `specs/019-pasaporte/spec.md` y
-`specs/020-quedadas/spec.md`, por historia) y las láminas del área. Solo existen con el
+Añadidas por las features 013 a 025 (decisiones P14 y P17). No tienen ficha en este paquete: su referencia
+es la especificación de cada una (`specs/NNN-*/spec.md`, por historia) y las láminas del área. Solo existen con el
 área encendida (`AREA_ACTIVA=si`); apagada, todas responden 404. Son `noindex` y `robots.txt`
 las excluye.
+
+Cada sección se abre por separado (025 US6, decisión P46). Cerrada, su dirección muestra «Disponible próximamente»; en
+pausa, se consulta con un aviso y sin los botones de alta.
 
 | Pantalla | URL | Referencia |
 |---|---|---|
@@ -100,6 +99,8 @@ las excluye.
 | Una publicación: el texto, la foto, el reparto con su tabla y su anillo, y «Descargar» | `/area-penasagra/asociacion/:id` | 023 US3, US4 y US5 |
 | Novedades por correo: dejar de recibirlas desde un correo, sin iniciar sesión (confirmar, hecho, o por qué no se puede) | `/area-penasagra/comunicaciones/baja?token=` (el código se quita de la dirección) | 024 US4 |
 | Mi perfil · qué son las novedades, bajo su casilla | `/area-penasagra/perfil` | 024 US4 |
+| Una sección sin abrir: para qué sirve y «Volver al inicio del área» (en Artículos exclusivos, además, «Ver mis pedidos») | La de cada sección: `/pasaporte`, `/entrenamientos`, `/articulos-exclusivos` y `/asociacion`, y las que cuelgan de ellas | 025 US6 |
+| Mi perfil · «Una copia de tus datos», con «Descargar mis datos», y qué se conserva al darse de baja | `/area-penasagra/perfil` | 025 US7 |
 | Verificador del carnet, sin cabecera ni pie: «Socio activo», «Membresía no activa», «No se ha podido verificar» o el límite | `/verificar/:codigo` (43 caracteres) | 014 US3 · [lámina 04](../socios/imagen_mockup/04-verificar.png) |
 
 Las referencias sin número de feature son de la 013.
@@ -144,7 +145,8 @@ En el panel, grupo «ÁREA PEÑASAGRA» de la barra lateral (013 US8; la 014 añ
 | Organizadores · vigentes y revocadas, con «Designar» y «Revocar» | `/admin/area-penasagra/organizadores` y `?estado=revocadas` | 020 US1 |
 | Auditoría | `/admin/area-penasagra/auditoria` | 013 US8 |
 | Avisos (en cola, fallidos, enviados y omitidos; filtros en la dirección y «Reintentar») | `/admin/area-penasagra/avisos` | 017 US6 |
-| Ajustes del área (días de aviso, aviso al caducar, horas de la alerta, quién puede usar el Pasaporte, la información a los socios y lista de plantillas) | `/admin/area-penasagra/ajustes` | 017 US7, 019 y 024 US10 (decisión P43) |
+| Ajustes del área (los módulos: abrir, poner en pausa o cerrar cada sección, con confirmación; días de aviso, aviso al caducar, horas de la alerta, la información a los socios y lista de plantillas) | `/admin/area-penasagra/ajustes` | 025 US6 (decisión P46), 017 US7, 019 y 024 US10 (decisión P43) |
+| Aviso en las secciones de un módulo que no está abierto, con un enlace a los ajustes | Cuentas, Planes, Empresas y ventajas, Vinculaciones, Quedadas, Rutas, Organizadores, Campañas, Pedidos y Publicaciones | 025 US6 |
 | Ajustes del área · plantilla (solo lectura, con datos de ejemplo) | `/admin/area-penasagra/ajustes/:plantilla` | 017 US7 |
 
 Sus vistas de diseño (`/pantallas/admin/area-penasagra/…`) muestran un aviso y no llaman a la API.

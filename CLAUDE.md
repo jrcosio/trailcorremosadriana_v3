@@ -14,7 +14,8 @@ en español: la documentación, el código, los identificadores, los mensajes y 
 
 4. Para el **Área Peñasagra** (sistema de socios, features 013–025; decisión P14), lee además
    `docs/socios/ROADMAP.md`, `docs/socios/BASE_COMUN.md` y la ficha de la feature en
-   `docs/socios/features/`. El ciclo de cada una se lanza como indica el §3 de ese roadmap.
+   `docs/socios/features/`. El ciclo de cada una se lanza como indica el §3 de ese roadmap. Las trece
+   están construidas; el área sigue apagada en producción hasta que el propietario la abra.
 
 Orden de autoridad: propietario > decisiones aprobadas (`docs/referencia/`) > código de la
 propuesta > código de producción.
@@ -113,6 +114,15 @@ ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-<area>.mjs
 Cada feature e historia tiene su `verificar-*.mjs`, que deja los datos como estaban. Antes de un
 cambio visual, guarda capturas o medidas de referencia del estado anterior.
 
+Para el Área Peñasagra, además (con `compose.dev.yaml`, **de uno en uno**; detalle en
+`docs/desarrollo.md`):
+
+- `verificar-area-pantallas.mjs`: todas las pantallas, diálogos y formularios. Saca la lista del código:
+  si añades uno, falla hasta que le enseñas a abrirlo;
+- `verificar-recorrido-*.mjs`: cinco historias completas. `membresia` y `articulos` pagan en Stripe, en
+  modo de pruebas;
+- `infra/scripts/ensayo-area.sh`: si tocas `deploy.sh`, Compose, el Caddyfile o los guiones de copia.
+
 ## Arquitectura
 
 ```text
@@ -138,7 +148,7 @@ Navegador → web (Caddy) ─┬─ /api/*, /media/* → api (FastAPI :8000) →
     `404.html` y `app.html`.
   - Estilos:
     - `styles/globals.css` es la propuesta aprobada y **no se toca**;
-    - cada arreglo va en `styles/ajustes.css`, con su referencia (A-001…A-009) y su decisión.
+    - cada arreglo va en `styles/ajustes.css`, con su referencia (A-001…A-013) y su decisión.
 - **Backend** (`backend/app`):
   - `api/`: las rutas. Las `admin_*` exigen sesión, CSRF y Origin;
   - `services/`: la lógica;
@@ -152,10 +162,18 @@ Navegador → web (Caddy) ─┬─ /api/*, /media/* → api (FastAPI :8000) →
   `seed/contenido_inicial.json` tiene los datos aprobados.
 - **Contratos**: el frontend lee de `GET /api/content` (con `?admin=1`, el panel); no existe
   `PUT /api/content`. Los contratos de cada feature están en `specs/*/contracts/`.
+- **Lo que obliga a declarar el área** (las pruebas fallan si falta): cada operación, en
+  `backend/tests/test_permisos.py`; cada tabla, en `services/inventario.py` y
+  `docs/socios/DATOS_PERSONALES.md`; cada escritura del corredor, en un *router* con módulo o en
+  `services/modulos.py`; cada caso de aceptación, en `docs/socios/TRAZABILIDAD.md`.
+- **Peso de la portada**: el panel y el área se cargan con `lazy`. El build falla si a la portada le entra
+  código suyo o si engorda (`plugins/peso-portada.ts`).
 - **Infra**:
   - `infra/caddy/`: Caddyfile, CSP y redirección de `www`;
-  - `infra/scripts/`: `backup.sh`, `restore.sh` y `verificar-copia.sh`;
-  - `deploy.sh`: instala o actualiza la MV (`docs/operacion.md` §0).
+  - `infra/scripts/`: `backup.sh`, `restore.sh`, `verificar-copia.sh`, `tareas.sh` (el `cron` del área) y
+    `ensayo-area.sh`;
+  - `deploy.sh`: instala o actualiza la MV, y con `--volver` regresa a la versión anterior
+    (`docs/operacion.md` §0 y §8).
 
 Más detalle en `docs/arquitectura.md`. La operación y el despliegue están en `docs/operacion.md`.
 
@@ -182,6 +200,8 @@ Más detalle en `docs/arquitectura.md`. La operación y el despliegue están en 
 
 ## Trampas conocidas
 
+- **Secciones del área cerradas**: tras migrar, las que no se habían usado quedan cerradas (P46) y sus
+  pantallas dicen «Disponible próximamente». Se abren en el panel, «Ajustes del área».
 - **Acceso bloqueado**: tras 8 accesos fallidos al panel en local, se desbloquea con
   `docker compose exec db psql -U trail -c 'DELETE FROM limites_login'`.
 - **Scripts con condiciones**:

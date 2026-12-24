@@ -85,7 +85,10 @@
       vista; y cada error, unido a su campo. Encontró y quedan corregidos dos fallos: en el móvil, el menú cerrado del
       panel seguía recibiendo el foco (A-013), y en «Registrar anualidad» las opciones de origen salían cortadas.
       Pruebas: el guion, completo en 51 s y con la base igual al terminar; vitest 2280 y `tsc`.
-    - Siguiente: la trazabilidad (T039), la documentación (T040), la regresión (T041) y el cierre (T042–T043).
+    - **Trazabilidad y documentación** ✅ (T039–T040): `docs/socios/TRAZABILIDAD.md` dice qué prueba demuestra cada uno de
+      los casos de aceptación del área, y una prueba comprueba que no falta ninguno y que todas existen. Al día,
+      además, arquitectura, desarrollo, operación, mapa de pantallas, `BASE_COMUN.md`, `.env.example`, `README.md` y `CLAUDE.md`.
+    - Siguiente: la regresión (T041) y el cierre (T042–T043).
 - **024-comunicaciones ✅** (rama `024-comunicaciones`, fusionada en `main` con `--no-ff` y subida a `origin` el
   2026-12-24): envíos masivos de correo desde el panel. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`63c5200`). Línea base, la de `main` del 2026-12-23: pytest 3153, vitest 2006

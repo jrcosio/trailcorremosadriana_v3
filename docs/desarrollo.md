@@ -136,6 +136,22 @@ dc up -d api worker web                    # volver a encenderla
   confirmado. Dura unos tres minutos, necesita libres los puertos 80 y 443 y lo retira todo al terminar.
   Ejecútalo si cambias `deploy.sh`, los guiones de `infra/scripts/`, Compose o el Caddyfile.
 
+### Módulos, limpieza y estado en local (feature 025)
+
+- **Módulos**: tras `alembic upgrade head` quedan cerrados los que no se habían usado (decisión P46): en una base
+  de desarrollo, casi siempre Pasaporte, Entrenamientos, Artículos exclusivos y Asociación. Se abren en
+  `/admin/area-penasagra/ajustes`. Los verificadores abren los que necesitan y los dejan como estaban.
+- **Órdenes**, con `dc exec api python -m app.cli …`:
+  - `estado-area` dice qué módulos están abiertos y qué necesita atención, y termina con 1 si hay algo. En local
+    avisa de los procesos que en el servidor lanza `cron`, hasta que los ejecutas;
+  - `limpiar-datos --simular` cuenta lo que borraría;
+  - `comprobar-stripe` comprueba las claves, los avisos y los precios, sin cobrar.
+- **Una tabla o una operación nueva** hace fallar las pruebas hasta que se declara: la tabla, en
+  `services/inventario.py` y en `docs/socios/DATOS_PERSONALES.md`; la operación, en `tests/test_permisos.py` y, si
+  escribe, en un *router* con módulo o en `services/modulos.py`.
+- **Peso de la portada**: `npm run build` falla si crece más de un 2 % sobre lo que pesaba antes del área, o si le
+  entra código del panel o del área. Lo nuevo se carga con `lazy`, como el resto.
+
 ### Pagos con Stripe en local (feature 015)
 
 - **Por defecto, sin Stripe**: `compose.dev.yaml` no da valor a `PAGOS_ACTIVOS`,
@@ -295,7 +311,27 @@ ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-asociacion.mj
 # `worker` mientras dura y procesa la cola con un reloj fijo. Reinicia la API: no se lanza a la vez que otra
 # verificación (1 min). Con CAPTURAS=<carpeta> guarda cada pantalla a 360 y 1440 px
 ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-comunicaciones.mjs
+# Módulos y datos propios (025), con compose.dev.yaml: abre, pausa y cierra cada sección, y descarga los datos de una
+# cuenta. Con CAPTURAS=<carpeta> guarda cada vista a 360 y 1440 px
+ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-modulos.mjs
+# Los cinco recorridos completos (025), con compose.dev.yaml: cada uno cuenta la historia entera de una persona solo por
+# la pantalla. `membresia` y `articulos` pagan en Stripe en modo de pruebas: necesitan Stripe CLI y `.env.stripe-pruebas`
+for r in membresia pasaporte comunidad articulos asociacion; do
+  ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-recorrido-$r.mjs || break
+done
+# Todas las pantallas del área y de su panel (025), con compose.dev.yaml: axe, desbordamiento, teclado, diálogos y errores
+# de los formularios (1 min). Saca la lista del código: una pantalla, un diálogo o un formulario nuevos hacen que falle
+# hasta que se le enseña a abrirlos. Con --solo=<parte de la dirección> revisa solo esas
+ADMIN_USUARIO=admin ADMIN_PASSWORD=… node scripts/verificar-area-pantallas.mjs
+# Tamaño máximo de cada petición, a través de Caddy (025). No necesita cuenta
+node scripts/verificar-limites.mjs
 ```
+
+Los verificadores del área van **de uno en uno**. Los recorridos y `verificar-area-pantallas.mjs` comparan al terminar
+toda la base y los archivos con lo que había al empezar: cualquier otro cambio a la vez los hace fallar.
+`recorridos.mjs` y `comun.mjs` no se ejecutan: son lo que comparten.
+
+Qué prueba demuestra cada caso de aceptación del área: `docs/socios/TRAZABILIDAD.md`.
 
 Copia y restauración (solo en un entorno de pruebas): `infra/scripts/verificar-copia.sh`. Para el `worker` mientras
 compara y lo vuelve a arrancar.

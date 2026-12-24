@@ -93,7 +93,7 @@ la web anterior. Con el área encendida, también la orden del correo de prueba.
 | `ADMIN_USUARIO`, `ADMIN_PASSWORD` | Cuenta del panel que se crea si no hay ninguna. Después se puede borrar `ADMIN_PASSWORD` del `.env` |
 | `COPIAS_DIR` | Copias y registros (por defecto `/srv/copias-trail`) |
 | `COPIAS_PROGRAMADAS` | `si` (por defecto) o `no` |
-| `TAREAS_PROGRAMADAS` | `si` (por defecto) o `no`: avisos de la cuota y conciliación (sección 19) |
+| `TAREAS_PROGRAMADAS` | `si` (por defecto) o `no`: avisos de la cuota, conciliación y limpieza de datos (secciones 19 y 27) |
 | `WEB_ANTERIOR_DIR`, `CSV_2026_DIR` | Solo si no detecta sola la carpeta de la web anterior o los CSV |
 
 **Volver a la web anterior** (lo que imprime el script al final):

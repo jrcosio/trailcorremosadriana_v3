@@ -314,6 +314,8 @@ Cada uno lo crea una feature y los demás lo **reutilizan**; nadie crea un segun
 | Ajustes del área | 017 | `services/ajustes_area.py` sobre `ajustes_area` (una fila, con `version`): `leer(db)` y `guardar(db, cambios, version, admin_id)`, con auditoría. Pantalla `Ajustes.tsx`. Una feature con ajustes propios añade su columna y su bloque allí. |
 | Proceso periódico | 017 | Órdenes por lotes en `app.cli` (`procesar-avisos`, `conciliar-pagos`, `limpiar-datos`) lanzadas por `cron` en el host. Las instala `infra/scripts/tareas.sh`, que llama `deploy.sh`. `services/lotes.py` da el bloqueo entre ejecuciones (*advisory lock*), el registro en `procesos` y la salud del resumen; una orden nueva lo reutiliza y añade allí su línea. |
 | Inventario de datos | 025 | `services/inventario.py`: una entrada por tabla con qué guarda de una persona, para qué, cuánto, qué hace la baja y en qué sección del archivo de datos propios sale, o por qué no. Una tabla sin entrada hace fallar `test_inventario.py`; el texto se repite en `docs/socios/DATOS_PERSONALES.md`, y otra prueba comprueba que coinciden. Los plazos (`RASTRO`, 30 días; `REGISTRO_MESES`, 13) solo están ahí. |
+| Módulos | 025 | `services/modulos.py`: qué secciones están abiertas, en pausa o cerradas (P46), sobre `ajustes_area`. Las aplica la dependencia de `api/deps_area.py`, que se pone en el *router*: un módulo nuevo añade su entrada en `MODULOS`, su columna y su opción en `BloqueModulos.tsx`. Las pantallas lo reciben con la sesión y usan `area/componentes/Modulo.tsx`. |
+| Matriz de permisos | 025 | `backend/tests/test_permisos.py`: a qué personas responde cada operación del área, del panel y de Stripe. Una operación nueva se clasifica allí; hasta entonces fallan las pruebas. |
 | Limpieza diaria | 025 | `services/limpieza.py` (orden `limpiar-datos`, con `--simular`): una función por parte, cada una en su transacción. Una tabla nueva que apunte a `cuentas` ya cuenta como «algo asociado» y conserva una cuenta sin confirmar. Lo nuevo que tenga plazo añade allí su parte. |
 | Tras restaurar una copia | 025 | `services/restauracion.py` (orden `tras-restaurar`, que lanza `restore.sh`): aparta los números que salen fuera (`CON_NUMERO_FUERA`), cierra sesiones, repite bajas y permisos retirados desde la copia, concilia y vacía la cola con el motivo `copia_restaurada`. Si no puede repetir una baja, termina con error y no se restaura. Una tabla cuyo número acabe en un QR, un enlace o Stripe se añade a `CON_NUMERO_FUERA`; un correo que salga por otra vía, a la parte que vacía la cola. |
 | Si Stripe está listo | 025 | `services/comprobacion_stripe.py` (orden `comprobar-stripe`): solo lee, y usa `planes.problema_del_precio`, el mismo criterio que el editor de modalidades. Lo que se decide y se autoriza antes de cobrar está en `COBROS_REALES.md` |
@@ -446,7 +448,8 @@ Una feature del área está terminada cuando, además de lo que pide su ficha:
 3. `npm run typecheck`, `npm test` y `npm run build` pasan.
 4. Hay un `frontend/scripts/verificar-area-<nombre>.mjs` con Playwright que recorre el camino de
    la ficha por URL directa detrás de Caddy y **deja los datos como estaban**.
-5. axe con 0 incumplimientos AA y sin desbordamiento a 360, 768, 1024 y 1440 px (más 320 si toca
+5. `verificar-area-pantallas.mjs` (025) sabe abrir cada pantalla, diálogo y formulario nuevos y pasa: revisa el
+   teclado, el foco y los errores. axe con 0 incumplimientos AA y sin desbordamiento a 360, 768, 1024 y 1440 px (más 320 si toca
    la cabecera), con capturas de antes y después donde cambie una pantalla existente.
 6. La regresión de la web pública y del panel sigue en verde (`verificar-rutas`,
    `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-logo`).

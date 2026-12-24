@@ -127,6 +127,14 @@ clasificaciones están difuminados porque son datos personales.</sub></p>
 </tr>
 </table>
 
+**Área Peñasagra**, la zona de socios de la asociación. Está terminada y **apagada** hasta que la asociación apruebe su
+apertura; después, cada sección se abre por separado desde el panel:
+
+- Cuenta de corredor, cuota anual con Stripe, renovación automática y carnet con QR verificable
+- Ventajas en comercios, Pasaporte con los resultados de cada persona, quedadas y biblioteca de rutas
+- Artículos exclusivos, boletín, documentos y transparencia económica
+- Avisos por correo, envíos a los socios, descarga de los datos propios y baja
+
 ## Arquitectura
 
 ```mermaid
@@ -135,6 +143,7 @@ flowchart LR
     W -->|/api · /media| A["api · FastAPI<br/>Python 3.13"]
     A --> D[("db · PostgreSQL 17")]
     A --> F[("Archivos<br/>disco o S3/R2")]
+    K["worker<br/>cola de correo"] --> D
 ```
 
 | Capa | Tecnología |
@@ -192,7 +201,8 @@ Para actualizar, basta con volver a ejecutar `sudo ./deploy.sh`. Guía completa 
 - **En el navegador**: scripts de Playwright por funcionalidad, que dejan los datos como estaban.
 - **Accesibilidad**: axe (WCAG 2.1 AA) a 0 incumplimientos en la web y en el panel.
 - **Diseño**: capturas a 360, 768, 1024 y 1440 px, sin desbordamiento horizontal.
-- **Operación**: restauración de copias verificada tabla a tabla y `shellcheck` sin avisos.
+- **Operación**: restauración de copias verificada tabla a tabla, ensayo completo de instalación, vuelta atrás y
+  recuperación, y `shellcheck` sin avisos.
 
 <details>
 <summary><b>Comandos de pruebas</b></summary>
@@ -232,7 +242,7 @@ de trabajo para agentes de IA.
 ├── frontend/        React + TypeScript: web pública, panel y verificaciones en el navegador
 ├── backend/         FastAPI, modelos, migraciones Alembic, semilla y pruebas
 ├── infra/           Caddy y scripts de copias y restauración
-├── specs/           Una carpeta de Spec Kit por funcionalidad (001–012)
+├── specs/           Una carpeta de Spec Kit por funcionalidad (001–025)
 ├── docs/            Arquitectura, desarrollo, operación, estado y referencia aprobada
 ├── deploy.sh        Instalación y actualización en el servidor
 └── compose*.yaml    Servicios de desarrollo, pruebas y producción
@@ -247,6 +257,10 @@ de trabajo para agentes de IA.
 | [docs/arquitectura.md](docs/arquitectura.md) | Procesos, estructura y decisiones técnicas |
 | [docs/desarrollo.md](docs/desarrollo.md) | Arranque, pruebas y comandos |
 | [docs/operacion.md](docs/operacion.md) | Despliegue, HTTPS, R2, copias, restauración y recuperación del acceso |
+| [docs/socios/ROADMAP.md](docs/socios/ROADMAP.md) | Área Peñasagra: qué hace cada parte y su estado |
+| [docs/socios/DATOS_PERSONALES.md](docs/socios/DATOS_PERSONALES.md) | Qué datos personales se guardan, para qué y cuánto tiempo |
+| [docs/socios/COBROS_REALES.md](docs/socios/COBROS_REALES.md) | Lo que hay que decidir y comprobar antes de cobrar de verdad |
+| [docs/socios/TRAZABILIDAD.md](docs/socios/TRAZABILIDAD.md) | Qué prueba demuestra cada caso de aceptación del área |
 | [docs/PROCEDENCIA_RECURSOS.md](docs/PROCEDENCIA_RECURSOS.md) | Origen y licencias de los recursos reutilizados |
 | [docs/referencia/](docs/referencia/README.md) | Documentación funcional aprobada |
 | [CLAUDE.md](CLAUDE.md) | Guía para agentes de IA: reglas, flujo, comandos y trampas conocidas |

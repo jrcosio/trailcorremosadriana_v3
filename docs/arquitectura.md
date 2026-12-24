@@ -1,6 +1,6 @@
 # Arquitectura
 
-Estado a 2026-12-22 (features 001–011, ajustes de la 012 y features 013 a 019 del Área Peñasagra). Las decisiones detalladas y sus alternativas están en el
+Estado a 2026-12-24 (features 001–011, ajustes de la 012 y features 013 a 025 del Área Peñasagra). Las decisiones detalladas y sus alternativas están en el
 `research.md` de cada feature (`specs/NNN-*/`). Operación y despliegue: `docs/operacion.md`.
 
 ## Procesos
@@ -16,8 +16,8 @@ worker (misma imagen que api, sin puertos) ──► db (cola `correos`) ──�
 api ──► Stripe (HTTPS, solo con los pagos configurados; feature 015)
 Stripe ──► web /api/stripe/webhook ──► api (avisos firmados)
 
-cron del servidor ──► `docker compose exec api` (procesar-avisos cada hora, conciliar-pagos cada día;
-                     feature 017)
+cron del servidor ──► `docker compose exec api` (procesar-avisos cada hora; conciliar-pagos y
+                     limpiar-datos cada día; features 017 y 025)
 ```
 
 | Servicio | Imagen | Responsabilidad | Puertos |
@@ -600,6 +600,41 @@ Duodécima feature del área, sobre la cola de correo (013) y el horario de los 
   `FormularioEnvio.tsx`, `ConfirmarEnvio.tsx` y `Recuento.tsx`. `CorreoCompuesto.tsx` enseña un correo con las mismas partes
   con las que se compone, también en las plantillas de los Ajustes.
 - **Verificación**: `frontend/scripts/verificar-area-comunicaciones.mjs`, con la cola procesada a una hora fija.
+
+## Área Peñasagra: abrir por partes, datos personales y operación (feature 025)
+
+Última feature del área. No añade secciones: la deja lista para abrirse por partes y para operarla. Decisiones detalladas
+en `specs/025-cierre-area/research.md`.
+
+- **Datos** (migración `0023_modulos`, aditiva y con `downgrade`): el estado de cada módulo en `ajustes_area` y un motivo más
+  por el que se omite un correo (`copia_restaurada`). Sin tablas nuevas.
+- **Módulos** (decisión P46): `services/modulos.py` tiene los estados (`abierto`, `pausa` o `cerrado`) y sus textos.
+  - Los aplica una dependencia por *router* (`api/deps_area.py`): una escritura nueva queda protegida sin acordarse de ella.
+  - En pausa se consulta, pero no se escribe. Lo que alguien puede hacer siempre para dejar de participar (cancelar una
+    plaza, anular un pedido, darse de baja) está en `SALIDAS`. Cerrar la cuota no detiene los pagos empezados, los avisos de
+    Stripe ni las renovaciones contratadas.
+  - El estado se lee en cada petición: un cambio en «Ajustes del área» vale desde la siguiente.
+- **Datos personales** (decisiones P47 y P48):
+  - `services/inventario.py` dice qué guarda cada tabla de una persona, cuánto tiempo y qué pasa con la baja. De ahí salen la
+    descarga de los datos propios (`mis_datos.py`), la limpieza diaria (`limpieza.py`) y las pruebas que obligan a declarar
+    cada tabla nueva. El mismo contenido, para leerlo, en `docs/socios/DATOS_PERSONALES.md`;
+  - `services/huella.py` vacía con la baja los textos libres que hablan de la persona.
+- **Operación**:
+  - `services/restauracion.py` prepara una copia recién restaurada para que no repita correos ni números y no devuelva bajas.
+    `restore.sh` la restaura en una base aparte, que solo sustituye a la actual si vale;
+  - `services/estado_area.py` y `services/comprobacion_stripe.py` responden a dos órdenes de solo lectura: `estado-area` y
+    `comprobar-stripe`;
+  - `deploy.sh --volver` regresa a la versión anterior sin tocar la base (`docs/operacion.md`, secciones 8 y 28).
+- **Permisos**: `backend/tests/test_permisos.py` clasifica todas las operaciones del área, de su panel y de Stripe por quién
+  puede usarlas, y prueba cada una con cada tipo de sesión. Una operación sin clasificar hace fallar las pruebas.
+- **Tamaño de las peticiones**: lo limita Caddy antes de que lleguen a la API (véase «Archivos»).
+- **Peso de la portada**: el panel se carga aparte, como el área. `frontend/plugins/peso-portada.ts` hace fallar la
+  construcción si la portada pasa del límite o si le entra código del panel o del área.
+- **Frontend**: `area/pantallas/ModuloSinAbrir.tsx` y `area/componentes/Modulo.tsx`; en `components/admin/area/`,
+  `BloqueModulos.tsx` y `AvisoModulo.tsx`.
+- **Verificación**: `verificar-area-modulos.mjs`, los cinco `verificar-recorrido-*.mjs`, `verificar-area-pantallas.mjs`,
+  `verificar-limites.mjs` e `infra/scripts/ensayo-area.sh`. Qué prueba demuestra cada caso de aceptación:
+  `docs/socios/TRAZABILIDAD.md`.
 
 ## Cierre para el lanzamiento (feature 011)
 
