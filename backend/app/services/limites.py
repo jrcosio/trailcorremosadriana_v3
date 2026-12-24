@@ -47,5 +47,6 @@ def reiniciar(db: Session, clave: str) -> None:
     db.execute(delete(LimiteLogin).where(LimiteLogin.clave == clave))
 
 
-def limpiar_caducados(db: Session, ventana: timedelta) -> None:
-    db.execute(delete(LimiteLogin).where(LimiteLogin.inicio < _ahora() - ventana))
+def limpiar_caducados(db: Session, ventana: timedelta, ahora: datetime | None = None) -> int:
+    limite = (ahora or _ahora()) - ventana
+    return db.execute(delete(LimiteLogin).where(LimiteLogin.inicio < limite)).rowcount

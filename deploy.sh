@@ -355,7 +355,8 @@ elif command -v crontab >/dev/null; then
 else
   aviso "no hay crontab: programa la copia a mano (docs/operacion.md §7)."
 fi
-# Feature 017: avisos de la cuota cada hora y conciliación con Stripe cada día.
+# Feature 017: avisos de la cuota cada hora y conciliación con Stripe cada día. Feature 025: limpieza
+# diaria de los datos que han cumplido su plazo.
 if ! command -v crontab >/dev/null; then
   [ "$AREA" != si ] || aviso "no hay crontab: programa las tareas del área a mano (docs/operacion.md §19)."
 elif r="$(COPIAS_DIR="$COPIAS_DIR" infra/scripts/tareas.sh instalar 2>&1)"; then
@@ -366,6 +367,8 @@ fi
 if [ "$AREA" = si ] && [ "$(leer_env TAREAS_PROGRAMADAS)" != no ]; then
   # Una vez ahora: comprueba que funcionan y deja la primera ejecución que mira el panel.
   if r="$(dc exec -T api python -m app.cli procesar-avisos 2>&1)"; then ok "$r"; else falla "procesar-avisos: ${r}"; fi
+  if r="$(dc exec -T api python -m app.cli limpiar-datos 2>&1)"; then ok "limpieza de datos. ${r}"
+  else aviso "la limpieza de datos no ha terminado bien: revisa el Resumen del área."; fi
   if [ -n "$(leer_env STRIPE_SECRET_KEY)" ] && [ -n "$(leer_env STRIPE_WEBHOOK_SECRET)" ]; then
     if dc exec -T api python -m app.cli conciliar-pagos >/dev/null 2>&1; then ok "conciliación con Stripe"
     else aviso "la conciliación con Stripe no ha terminado bien: revisa el Resumen del área."; fi

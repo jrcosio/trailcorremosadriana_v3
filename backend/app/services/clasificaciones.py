@@ -92,9 +92,10 @@ def validar_filas(filas: list[dict]) -> None:
             raise ClasificacionRechazada(IMPORTACION_NO_VALIDA)
 
 
-def limpiar_caducadas(db: Session) -> None:
+def limpiar_caducadas(db: Session, ahora: datetime | None = None) -> int:
     """Borra importaciones pendientes caducadas (contienen datos personales; FR-014)."""
-    db.execute(delete(ImportacionCsv).where(ImportacionCsv.expira_en <= _ahora()))
+    limite = ahora or _ahora()
+    return db.execute(delete(ImportacionCsv).where(ImportacionCsv.expira_en <= limite)).rowcount
 
 
 def preparar(db: Session, sesion_id: int, entrada: VistaPreviaEntrada) -> dict:

@@ -29,7 +29,13 @@
       Pruebas: pytest 3508, vitest 2260, `tsc` y ruff (360 archivos). `verificar-area-modulos.mjs`: 11 OK, axe 0 en 64
       vistas. Cuentas (57), Pasaporte (17), quedadas (16), rutas (11), artículos (19), asociación (16), comunicaciones (15)
       y avisos (5), sin fallos. Fallo encontrado y corregido: la nueva regla de `correos` rechazaba los de un envío masivo.
-    - Siguiente: US10, inventario y limpieza diaria (T015–T019).
+    - **US10, qué se guarda y hasta cuándo** ✅ (T015–T019, decisiones P47 y P48): el inventario dice de cada tabla qué guarda,
+      por qué, cuánto tiempo y qué pasa con la baja, y una tabla nueva sin entrada hace fallar las pruebas. La asociación lo
+      lee en `docs/socios/DATOS_PERSONALES.md`. `limpiar-datos` borra cada día a las 05:20 lo que ha cumplido su plazo, en
+      siete partes independientes; con `--simular` solo lo cuenta. Si deja de funcionar, avisa el resumen del panel.
+      Pruebas: pytest 3580, vitest 2263, `tsc` y ruff; `probar-tareas.sh`, 19 de 19. Fallos encontrados y corregidos: entrar
+      justo cuando se borra la cuenta daba un error del servidor, y una fila ocupada podía parar la limpieza sin fin.
+    - Siguiente: US7, mis datos y la baja completa (T020–T023).
 - **024-comunicaciones ✅** (rama `024-comunicaciones`, fusionada en `main` con `--no-ff` y subida a `origin` el
   2026-12-24): envíos masivos de correo desde el panel. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`63c5200`). Línea base, la de `main` del 2026-12-23: pytest 3153, vitest 2006

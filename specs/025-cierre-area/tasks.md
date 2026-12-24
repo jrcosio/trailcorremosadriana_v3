@@ -71,11 +71,11 @@ comprueba el conjunto (US3, US1, US2, US9), para comprobarlo ya con todo dentro.
 
 **Independent Test**: con datos de distintas edades, ejecutar la limpieza y comprobar qué queda.
 
-- [ ] T015 [US10] Crear `backend/app/services/inventario.py` con una entrada por tabla y los plazos (R7; FR-033, FR-034, FR-035) y `backend/tests/test_inventario.py`
-- [ ] T016 [US10] Crear `backend/app/services/limpieza.py` y la orden `limpiar-datos` (R10, R11; FR-034 a FR-036), con `limpieza` en `backend/app/services/lotes.py`; plazo de 30 días en `sesiones.py`, `sesiones_cuenta.py` y `cuentas.py`
-- [ ] T017 [US10] Pruebas en `backend/tests/test_limpieza.py`: cada parte justo antes y después de su plazo; cada condición de FR-035 por separado, también con cada tabla que apunta a la cuenta; confirmar, pedir otro enlace y entrar mientras se borra; incidencia abierta y resuelta; correos con su registro y sus cifras; un fallo en cada parte sin afectar a las demás; simulación; dos a la vez; lo económico y la auditoría, intactos; salud y su alerta
-- [ ] T018 [US10] Mostrar la limpieza en el resumen del panel (`frontend/src/components/admin/area/Resumen.tsx` y sus pruebas) y programarla en `infra/scripts/tareas.sh` y `probar-tareas.sh`
-- [ ] T019 [US10] Escribir `docs/socios/DATOS_PERSONALES.md` y comprobarlo contra el inventario en `frontend/tests/documentos-area.test.ts`; §5 y §7 de `docs/socios/BASE_COMUN.md`; seguimiento y commit
+- [x] T015 [US10] Crear `backend/app/services/inventario.py` con una entrada por tabla y los plazos (R7; FR-033, FR-034, FR-035) y `backend/tests/test_inventario.py`
+- [x] T016 [US10] Crear `backend/app/services/limpieza.py` y la orden `limpiar-datos` (R10, R11; FR-034 a FR-036), con `limpieza` en `backend/app/services/lotes.py`; plazo de 30 días en `sesiones.py`, `sesiones_cuenta.py` y `cuentas.py`
+- [x] T017 [US10] Pruebas en `backend/tests/test_limpieza_diaria.py`: cada parte justo antes y después de su plazo; cada condición de FR-035 por separado, también con cada tabla que apunta a la cuenta; confirmar, pedir otro enlace y entrar mientras se borra; incidencia abierta y resuelta; correos con su registro y sus cifras; un fallo en cada parte sin afectar a las demás; simulación; dos a la vez; lo económico y la auditoría, intactos; salud y su alerta
+- [x] T018 [US10] Mostrar la limpieza en el resumen del panel (`frontend/src/components/admin/area/Resumen.tsx` y sus pruebas) y programarla en `infra/scripts/tareas.sh` y `probar-tareas.sh`
+- [x] T019 [US10] Escribir `docs/socios/DATOS_PERSONALES.md` y comprobarlo contra el inventario en `frontend/tests/documentos-area.test.ts`; §5 y §7 de `docs/socios/BASE_COMUN.md`; seguimiento y commit
 
 ---
 

@@ -4,10 +4,12 @@ Con el área apagada, todas las rutas responden 404 (dependencia `area_activa`, 
 """
 
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.api.deps import SIN_SESION, ajustes, comprobar_csrf, requiere_origen
@@ -170,9 +172,17 @@ def reenviar_verificacion(
     _frenar_envios(db, request, correo_n)
     if cuenta is None:
         cuenta = cuentas.buscar_por_correo(db, correo_n)
-    cuentas.reenviar_verificacion(db, s, cuenta)
-    db.commit()
+    _enviar_enlace(db, lambda: cuentas.reenviar_verificacion(db, s, cuenta))
     return {"ok": True, "mensaje": cuentas.MENSAJE_REENVIO}
+
+
+def _enviar_enlace(db: Session, encolar: Callable[[], object]) -> None:
+    """La misma respuesta también si la limpieza acaba de borrar la cuenta (025, research R11)."""
+    try:
+        encolar()
+        db.commit()
+    except IntegrityError:
+        db.rollback()
 
 
 def _frenar_envios(db: Session, request: Request, correo_n: str) -> None:
@@ -199,8 +209,7 @@ def solicitar_restablecimiento(
         raise _invalido(db, error) from None
     _frenar_envios(db, request, correo_n)
     cuenta = cuentas.buscar_por_correo(db, correo_n)
-    cuentas.solicitar_restablecimiento(db, ajustes(request), cuenta)
-    db.commit()
+    _enviar_enlace(db, lambda: cuentas.solicitar_restablecimiento(db, ajustes(request), cuenta))
     return {"ok": True, "mensaje": cuentas.MENSAJE_RECUPERAR}
 
 

@@ -661,12 +661,13 @@ conserva las demás tareas:
 | Tarea | Cuándo | Qué hace |
 |---|---|---|
 | `procesar-avisos` | Cada hora, en el minuto 5 | Crea los avisos que tocan; los envía el `worker` |
+| `limpiar-datos` | Cada día a las 05:20 | Borra los datos que han cumplido su plazo (sección 27) |
 | `conciliar-pagos` | Cada día a las 05:35 | La conciliación de la sección 18. Solo con Stripe configurado |
 
 ```bash
 infra/scripts/tareas.sh ver        # las que hay
 infra/scripts/tareas.sh instalar   # ponerlas o actualizarlas; repetirlo no duplica nada
-infra/scripts/tareas.sh retirar    # quitar solo estas dos
+infra/scripts/tareas.sh retirar    # quitar solo estas
 tail -n 40 /srv/copias-trail/tareas.log          # el registro (COPIAS_DIR), sin datos personales
 dc exec -T api python -m app.cli procesar-avisos  # lanzarla ahora
 ```
@@ -675,20 +676,21 @@ dc exec -T api python -m app.cli procesar-avisos  # lanzarla ahora
   bloqueado.
 - **Tras una parada** no hay que hacer nada: la siguiente vuelta manda a cada socio solo el aviso más
   cercano a su fecha y deja los anteriores como «Omitido».
-- **Sin crontab** en el servidor: `deploy.sh` lo avisa. Hay que lanzar las dos órdenes con el
+- **Sin crontab** en el servidor: `deploy.sh` lo avisa. Hay que lanzar las tres órdenes con el
   programador que haya, con la misma frecuencia.
-- **Apagar el área** o poner `TAREAS_PROGRAMADAS=no` y repetir `deploy.sh` retira las dos tareas.
+- **Apagar el área** o poner `TAREAS_PROGRAMADAS=no` y repetir `deploy.sh` retira las tres tareas.
 
 **La alerta del resumen** (`/admin/area-penasagra`): sale en rojo, arriba, si un proceso lleva más de
 la cuenta sin terminar bien. El plazo son las «Horas para la alerta de los procesos» de Ajustes del área
-(3 al empezar); la conciliación, que es diaria, tiene un día más, y sin Stripe configurado no se vigila.
-`deploy.sh` lanza las dos órdenes una vez al terminar, así que tras desplegar no debería verse.
+(3 al empezar); la conciliación y la limpieza, que son diarias, tienen un día más. Sin Stripe configurado,
+la conciliación no se vigila. `deploy.sh` lanza las tres órdenes una vez al terminar, así que tras desplegar no debería verse.
 
 | Proceso | Qué pasa mientras | Qué hacer |
 |---|---|---|
 | Avisos de la cuota | No se crean avisos nuevos; los que ya están en la cola salen | `tareas.sh ver`; si falta la tarea, `tareas.sh instalar`. Si está, `tail` de `tareas.log` y lanzarla a mano |
 | Envío de correo | Los correos se quedan en la cola y salen al volver | `dc ps worker` y `dc logs --tail 50 worker` (sección 15) |
 | Conciliación con Stripe | Los cobros cuyo aviso no llegó no se recuperan solos | Como los avisos, con `conciliar-pagos` (sección 18) |
+| Limpieza diaria de datos | Se guardan más tiempo del debido datos que ya no hacen falta | Como los avisos, con `limpiar-datos` (sección 27) |
 
 El «Último error» que acompaña a los avisos y a la conciliación dice cuántas operaciones quedaron sin
 completar, sin datos personales. Las demás sí se han hecho, y las que fallan se vuelven a intentar en la
@@ -1011,3 +1013,29 @@ dc up -d worker
 ```
 
 Los demás correos que estuvieran en la cola al hacer la copia, como una confirmación de cuota, también se repiten.
+
+## 27. Área Peñasagra: datos personales y limpieza diaria (feature 025)
+
+Qué se guarda de cada persona, cuánto tiempo y qué pasa con la baja está en
+[`docs/socios/DATOS_PERSONALES.md`](socios/DATOS_PERSONALES.md), escrito para la asociación.
+
+```bash
+dc exec -T api python -m app.cli limpiar-datos --simular   # cuánto borraría, sin borrar nada
+dc exec -T api python -m app.cli limpiar-datos             # lanzarla ahora; repetirla no hace nada más
+```
+
+La lanza el servidor cada día a las 05:20, entre la copia y la conciliación, y dice cuánto ha borrado de
+cada cosa, sin datos de nadie:
+
+- **Sesiones y enlaces** que caducaron, se cerraron o se usaron hace más de 30 días, y contadores de
+  intentos que ya no frenan a nadie.
+- **Cuentas sin confirmar** de más de 30 días sin nada asociado. No borra una invitación, una cuenta
+  suspendida ni una que haya pedido otro enlace hace poco. Queda en la auditoría como «cuenta.eliminada».
+- **Dirección de los correos** cerrados hace más de 13 meses. El registro de cada correo y las cifras de
+  los envíos masivos siguen igual.
+- **Avisos de Stripe** de más de 13 meses, salvo los de una incidencia sin resolver.
+- **Archivos** que alguien subió y no llegó a usar, y clasificaciones sin guardar, al día siguiente.
+
+Nunca toca anualidades, pagos, renovaciones, pedidos ni auditoría. Si una parte falla, las demás se hacen
+igual, el resumen del panel dice cuál falta y se vuelve a intentar al día siguiente. Una cuenta que alguien
+esté usando en ese instante se deja para otro día.

@@ -35,6 +35,7 @@ from app.services import (
     correo,
     cuentas,
     importacion,
+    limpieza,
     lotes,
     pagos,
 )
@@ -188,6 +189,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     # Feature 017 (research R12): la lanza cada hora la tarea del servidor.
     sub.add_parser("procesar-avisos", help="Pone en la cola los avisos de la cuota que tocan ahora")
+    lpd = sub.add_parser(
+        "limpiar-datos",
+        help="Borra los datos que han cumplido su plazo (la lanza cada día la tarea del servidor)",
+    )
+    lpd.add_argument("--simular", action="store_true", help="Dice cuánto borraría, sin borrar nada")
     return p
 
 
@@ -277,6 +283,39 @@ def _procesar_avisos(
         f"{r.errores} con error."
     )
     return ERROR if r.errores else OK
+
+
+def _limpiar_datos(
+    engine: Engine,
+    simular: bool,
+    decir: Callable[[str], None],
+    almacenamiento: Almacenamiento | None = None,
+    ahora: datetime | None = None,
+) -> int:
+    """Feature 025 (FR-034 a FR-036): cuánto ha borrado de cada cosa, sin datos de nadie."""
+    ajustes = get_settings()
+    ahora = ahora or datetime.now(UTC)
+    fabrica = sessionmaker(bind=engine, expire_on_commit=False)
+    try:
+        with lotes.turno(engine, lotes.LIMPIEZA) as libre:
+            if not libre:
+                decir(lotes.OCUPADO)
+                return OK
+            r = limpieza.limpiar(
+                fabrica, ajustes, almacenamiento or crear_almacenamiento(ajustes), ahora, simular
+            )
+            sin_hacer = ", ".join(limpieza.TITULOS[n] for n in r.fallos)
+            if not simular:
+                error = f"Sin terminar: {sin_hacer}" if r.fallos else None
+                with fabrica() as db:
+                    lotes.registrar(db, lotes.LIMPIEZA, ahora, r.borrado, error)
+    except OperationalError:
+        decir("La base de datos no está disponible.")
+        return ERROR
+    decir(f"{'Se borrarían' if simular else 'Borrado'}: {limpieza.en_una_linea(r)}.")
+    if r.fallos:
+        decir(f"Sin terminar: {sin_hacer}. Se volverá a intentar en la próxima limpieza.")
+    return ERROR if r.fallos else OK
 
 
 def _procesar_correos(
@@ -446,6 +485,8 @@ def main(
             return _conciliar_pagos(engine, args.horas, decir)
         if args.orden == "procesar-avisos":
             return _procesar_avisos(engine, decir)
+        if args.orden == "limpiar-datos":
+            return _limpiar_datos(engine, args.simular, decir, almacenamiento)
         with Session(engine) as db:
             if args.orden == "crear-admin":
                 password = _leer_password(args.password_stdin, entrada)

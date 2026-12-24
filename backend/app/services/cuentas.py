@@ -9,7 +9,7 @@ import secrets
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import delete, func, null, select
+from sqlalchemy import delete, func, null, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -27,6 +27,7 @@ from app.models import Cuenta, TokenCuenta
 from app.services import auditoria, correo, sesiones_cuenta
 from app.services.errores import Conflicto, NoEncontrado
 from app.services.fechas import a_iso
+from app.services.inventario import RASTRO
 
 PASSWORD_MIN = 10
 PASSWORD_MAX = 128
@@ -42,7 +43,6 @@ VIGENCIA_TOKEN = {
     # Feature 014 (P22, research R12): la persona invitada puede no mirar el correo a diario.
     "invitacion": timedelta(days=7),
 }
-CONSERVAR_TOKENS = timedelta(days=7)
 
 _PATRON_CORREO = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 _PATRON_TELEFONO = re.compile(r"^[0-9+()\-\s.]{6,25}$")
@@ -179,7 +179,7 @@ def emitir_token(
             TokenCuenta.usado_en.is_(None),
         )
     )
-    db.execute(delete(TokenCuenta).where(TokenCuenta.expira_en < ahora - CONSERVAR_TOKENS))
+    limpiar_enlaces(db, ahora)
     token = nuevo_token()
     expira = ahora + VIGENCIA_TOKEN[proposito]
     db.add(
@@ -193,6 +193,17 @@ def emitir_token(
     )
     db.flush()
     return token, expira
+
+
+def limpiar_enlaces(db: Session, ahora: datetime) -> int:
+    """Borra los enlaces caducados o usados hace más de 30 días (P47). Devuelve cuántos."""
+    limite = ahora - RASTRO
+    borrados = db.execute(
+        delete(TokenCuenta).where(
+            or_(TokenCuenta.expira_en < limite, TokenCuenta.usado_en < limite)
+        )
+    )
+    return borrados.rowcount
 
 
 def usar_token(db: Session, token: str, propositos: tuple[str, ...]) -> tuple[TokenCuenta, Cuenta]:
@@ -377,6 +388,16 @@ def autenticar(db: Session, correo_recibido: str, password: str) -> Cuenta | Non
         verificar_password(HASH_FICTICIO, password)
         return None
     if not verificar_password(cuenta.hash_password, password):
+        return None
+    # Feature 025 (R11): mientras se comprobaba la contraseña, la limpieza ha podido borrarla o la
+    # persona darse de baja. Bloqueada, ya no cambia hasta abrir la sesión.
+    cuenta = db.scalar(
+        select(Cuenta)
+        .where(Cuenta.id == cuenta.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if cuenta is None or cuenta.estado == "baja":
         return None
     if cuenta.estado == "suspendida":
         raise CuentaSuspendida(cuenta.id)

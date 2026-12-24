@@ -139,6 +139,10 @@ enlaces y correos. Una tabla futura cuenta sin tocar nada. Antes se vacían sus 
 **Por qué**: quien confirma a la vez espera el bloqueo o lo tiene. Si llega antes, la segunda consulta ya la ve confirmada; si
 llega después, su enlace no vale y puede registrarse otra vez.
 
+**Sin hacer esperar a nadie**: la limpieza aguarda un bloqueo 0,3 s como mucho; si la persona tiene la cuenta tomada, se deja
+para el día siguiente. Quien entra vuelve a leer la cuenta, ya bloqueada, después de comprobar la contraseña, y quien pide otro
+enlace en ese instante recibe la respuesta de siempre. Una cuenta con un correo todavía en la cola también espera.
+
 ## R12 · Autorización: la matriz
 
 **Decisión**: `test_permisos.py` recorre las rutas de la aplicación y las cruza con una tabla que dice, para cada una, qué responde a

@@ -275,7 +275,7 @@ export function AvisosYProcesos({ avisos, procesos }: { avisos: ResumenAvisos; p
         <h3 id="procesos-titulo">Avisos y procesos</h3>
         <Activity size={20} aria-hidden="true" />
       </div>
-      <p>Los avisos de la cuota salen solos si estos procesos funcionan.</p>
+      <p>Los avisos de la cuota salen solos y los datos antiguos se borran solos si estos procesos funcionan.</p>
       <div className="admin-stat-grid area-admin-avisos-grid">
         <TarjetaCuotas titulo="Avisos en cola" indicador={avisos.en_cola} Icono={BellRing} />
         <TarjetaCuotas titulo="Avisos fallidos" indicador={avisos.fallidos} Icono={MailWarning} />

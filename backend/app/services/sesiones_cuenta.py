@@ -14,9 +14,9 @@ from sqlalchemy.orm import Session
 
 from app.core.seguridad import huella, nuevo_token
 from app.models import Cuenta, SesionCuenta
+from app.services.inventario import RASTRO
 
 ACTUALIZAR_USO_CADA = timedelta(minutes=5)
-CONSERVAR_ANTIGUAS = timedelta(days=7)
 
 
 @dataclass(frozen=True)
@@ -116,11 +116,12 @@ def contar_activas(db: Session, cuenta_id: int) -> int:
     )
 
 
-def limpiar_antiguas(db: Session) -> None:
-    """Borra las sesiones caducadas o revocadas hace más de 7 días."""
-    limite = _ahora() - CONSERVAR_ANTIGUAS
-    db.execute(
+def limpiar_antiguas(db: Session, ahora: datetime | None = None) -> int:
+    """Borra las sesiones caducadas o revocadas hace más de 30 días (P47). Devuelve cuántas."""
+    limite = (ahora or _ahora()) - RASTRO
+    borradas = db.execute(
         delete(SesionCuenta).where(
             or_(SesionCuenta.expira_en < limite, SesionCuenta.revocada_en < limite)
         )
     )
+    return borradas.rowcount

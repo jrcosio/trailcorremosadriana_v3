@@ -35,7 +35,7 @@ def _ejecutado(a, nombre, cuando, error=None):
 
 def test_sin_haberse_ejecutado_nunca_alertan_los_dos(avisador):
     s = _salud(avisador)
-    assert list(s) == ["avisos", "correos", "conciliar-pagos"]
+    assert list(s) == ["avisos", "correos", "conciliar-pagos", "limpieza"]
     for nombre in ("avisos", "correos"):
         assert "Todavía no se ha ejecutado bien ninguna vez." in s[nombre].alerta
         assert "Comprueba en el servidor" in s[nombre].alerta
@@ -127,10 +127,12 @@ def test_los_pagos_fallidos_del_periodo(caso, avisador):
 
 
 def test_el_resumen_dice_como_van_los_procesos(admin, avisador):
-    [avisos, correos, conciliacion] = _resumen(admin)["procesos"]
+    [avisos, correos, conciliacion, limpieza] = _resumen(admin)["procesos"]
     assert avisos["retrasado"] and avisos["titulo"] == "Avisos de la cuota"
     assert correos["titulo"] == "Envío de correo" and not conciliacion["retrasado"]
-    _ejecutado(avisador, "avisos", datetime.now(UTC))
-    _ejecutado(avisador, "correos", datetime.now(UTC))
+    # Feature 025 (FR-036): la limpieza también avisa si nadie la ha programado.
+    assert limpieza["retrasado"] and limpieza["titulo"] == "Limpieza diaria de datos"
+    for nombre in ("avisos", "correos", "limpieza"):
+        _ejecutado(avisador, nombre, datetime.now(UTC))
     for p in _resumen(admin)["procesos"]:
         assert (p["retrasado"], p["alerta"], p["ultimo_error"]) == (False, None, None)
