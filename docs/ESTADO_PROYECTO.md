@@ -97,7 +97,15 @@
       cerrada; en dos vistas del panel, la barra lateral queda 1 px más arriba. Contra Stripe en modo de pruebas: pagos 21,
       artículos 6 y renovación 16, sin repetirse el corte de «Atrás». Cuatro verificadores no recogían cambios de esta feature
       o leían antes de tiempo, y se han ajustado: panel, cuentas, avisos y quedadas.
-    - Siguiente: el cierre (T042–T043).
+    - Siguiente: el cierre (T042–T043), parado el 2026-12-24 a petición del propietario:
+      - T042: `converge` ya no encuentra nada pendiente; vitest 2282, `tsc`, build, ruff y `shellcheck`, limpios. **Falta la
+        suite completa del servidor** sobre el código final, en 8 grupos como mucho: con 16 a la vez, PostgreSQL agota la
+        memoria de bloqueos (`max_locks_per_transaction`) y salen errores que no son del código. La última pasada
+        completa, en 12 grupos, dio 4059 correctas y un error al preparar `test_cancelar_es_definitivo`, que no se
+        repitió en otras ocho del mismo archivo; su causa no está confirmada.
+      - T043: retirar la cuenta temporal `verificacion025` del panel y sus sesiones, el proyecto de Compose
+        `trail-ensayo25` y las bases `trail_test_*` del 2026-12-24; comparar la base local con la foto inicial, terminar el
+        seguimiento y fusionar en `main` con `--no-ff`, sin `push`.
 - **024-comunicaciones ✅** (rama `024-comunicaciones`, fusionada en `main` con `--no-ff` y subida a `origin` el
   2026-12-24): envíos masivos de correo desde el panel. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`63c5200`). Línea base, la de `main` del 2026-12-23: pytest 3153, vitest 2006
