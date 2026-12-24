@@ -12,7 +12,7 @@ from app.api.deps_area import SIN_MEMBRESIA, area_activa, requiere_cuenta, requi
 from app.core.db import get_db
 from app.models import Cuenta
 from app.schemas.area_membresia import carnet_corredor, plan_area
-from app.services import carnets, membresia, planes
+from app.services import carnets, membresia, modulos, planes
 from app.services.sesiones_cuenta import SesionCuentaValida
 
 router = APIRouter(prefix="/api/area", tags=["area-membresia"], dependencies=[Depends(area_activa)])
@@ -28,7 +28,7 @@ def planes_del_area(
 
     `contratable` sigue las reglas de la 015 (research R14); si no, lleva su motivo.
     """
-    s = ajustes(request)
+    s = modulos.ajustes_de_cuota(db, ajustes(request))
     return {"planes": [plan_area(p, s) for p in planes.listar(db, solo_visibles=True)]}
 
 

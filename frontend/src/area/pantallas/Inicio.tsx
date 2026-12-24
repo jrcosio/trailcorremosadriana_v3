@@ -24,17 +24,22 @@
  *
  * Feature 019: avisa si una solicitud del Pasaporte espera respuesta (FR-012), y su destino es un
  * enlace cuando está abierto.
+ *
+ * Feature 025 (US6): cada destino depende de su módulo; con las ventajas cerradas no se anuncian, y
+ * con los artículos cerrados quien tiene pedidos los encuentra aquí.
  */
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { MailWarning, MessageCircleQuestionMark } from 'lucide-react';
 import Carnet from '../componentes/Carnet';
 import Destinos from '../componentes/Destinos';
 import Estado from '../componentes/Estado';
+import { useModulos } from '../componentes/Modulo';
 import AccionesPagoAbierto, { AvisoAnulacion, avisoAnulacion } from '../componentes/PagoAbierto';
 import { CabeceraArea, CuerpoArea, ErrorFormulario } from '../componentes/Pagina';
 import Reenvio from '../componentes/Reenvio';
 import Ventajas from '../componentes/Ventajas';
 import { enviar, pedir, MENSAJE_RED, type Resultado } from '../lib/api';
+import { RUTA_PEDIDOS, TEXTOS_ARTICULOS } from '../lib/articulos';
 import { INICIO_AREA } from '../lib/destino';
 import type { Carnet as DatosCarnet, CuentaYo, Membresia, PlanArea } from '../lib/cuenta';
 import { euros, fechaHoraPeninsular, numeroSocio } from '../lib/formato';
@@ -47,7 +52,8 @@ import type { Directorio } from '../lib/ventajas';
 
 export type { CuentaYo };
 
-export function InicioSinSesion({ pasaporte = false }: { pasaporte?: boolean }) {
+export function InicioSinSesion() {
+  const modulos = useModulos();
   return (
     <>
       <CabeceraArea titulo={TEXTOS.area} descripcion={TEXTOS.presentacion} />
@@ -59,13 +65,15 @@ export function InicioSinSesion({ pasaporte = false }: { pasaporte?: boolean }) 
             <a className="button" href="/area-penasagra/acceso">
               {TEXTOS.acceder}
             </a>
-            <a className="button secondary" href="/area-penasagra/registro">
-              {TEXTOS.crearCuenta}
-            </a>
+            {modulos.registro === 'abierto' && (
+              <a className="button secondary" href="/area-penasagra/registro">
+                {TEXTOS.crearCuenta}
+              </a>
+            )}
           </div>
         </div>
         <h2 className="area-subtitulo">{TEXTOS.queEncontraras}</h2>
-        <Destinos destinos={destinosCon(pasaporte)} />
+        <Destinos destinos={destinosCon(modulos)} />
       </CuerpoArea>
     </>
   );
@@ -105,6 +113,7 @@ export function AvisoPasaporte({ porResponder }: { porResponder: number }) {
 }
 
 function ResumenPerfil({ yo }: { yo: CuentaYo }) {
+  const { articulos } = useModulos();
   const talla = (t: string | null) => t ?? TEXTOS.sinTalla;
   return (
     <section className="area-formulario area-resumen" aria-labelledby="resumen-perfil">
@@ -134,6 +143,12 @@ function ResumenPerfil({ yo }: { yo: CuentaYo }) {
         <a className="text-link" href={RUTA_MIS_PAGOS}>
           {TEXTOS.misPagos}
         </a>
+        {/* Con el catálogo cerrado no hay otra forma de llegar a lo ya pedido (025, FR-024). */}
+        {yo.tiene_pedidos && articulos === 'cerrado' && (
+          <a className="text-link" href={RUTA_PEDIDOS}>
+            {TEXTOS_ARTICULOS.misPedidos}
+          </a>
+        )}
       </div>
     </section>
   );
@@ -340,7 +355,13 @@ export function InvitacionVentajas({ membresia, enCobro = false }: { membresia: 
   );
 }
 
-type PropsCarnet = { carnet: Resultado<DatosCarnet> | null; onReintentar?: () => void; ventajas: Resultado<Directorio> | null; onReintentarVentajas?: () => void };
+type PropsCarnet = {
+  carnet: Resultado<DatosCarnet> | null;
+  onReintentar?: () => void;
+  /** Sin definir: las ventajas están cerradas y no se nombran (feature 025). */
+  ventajas?: Resultado<Directorio> | null;
+  onReintentarVentajas?: () => void;
+};
 
 /** Carnet del socio vigente con sus variantes de carga y error, y debajo, las ventajas. */
 export function CarnetDelSocio({ carnet, onReintentar, ventajas, onReintentarVentajas }: PropsCarnet) {
@@ -348,7 +369,7 @@ export function CarnetDelSocio({ carnet, onReintentar, ventajas, onReintentarVen
   return (
     <div className="area-membresia">
       {variante ?? (carnet?.tipo === 'ok' && <Carnet carnet={carnet.datos} />)}
-      <VentajasDelSocio ventajas={ventajas} onReintentar={onReintentarVentajas} />
+      {ventajas !== undefined && <VentajasDelSocio ventajas={ventajas} onReintentar={onReintentarVentajas} />}
     </div>
   );
 }
@@ -367,8 +388,9 @@ function usePeticion<T>(url: string | null): [Resultado<T> | null, () => void] {
 
 function BloqueActiva() {
   const [carnet, recargar] = usePeticion<DatosCarnet>('/api/area/yo/carnet');
-  const [ventajas, recargarVentajas] = usePeticion<Directorio>('/api/area/yo/ventajas');
-  return <CarnetDelSocio carnet={carnet} onReintentar={recargar} ventajas={ventajas} onReintentarVentajas={recargarVentajas} />;
+  const hay = useModulos().ventajas !== 'cerrado';
+  const [ventajas, recargarVentajas] = usePeticion<Directorio>(hay ? '/api/area/yo/ventajas' : null);
+  return <CarnetDelSocio carnet={carnet} onReintentar={recargar} ventajas={hay ? ventajas : undefined} onReintentarVentajas={recargarVentajas} />;
 }
 
 function BloqueSinMembresia() {
@@ -456,12 +478,13 @@ export function PagoPendiente({ pagoId }: { pagoId: number | null }) {
 
 /** El bloque según `yo.membresia.estado` (research R19; `pendiente`, feature 015 R9). */
 function BloqueSegunEstado({ membresia, enCobro = false }: { membresia: Membresia; enCobro?: boolean }) {
+  const { ventajas } = useModulos();
   if (membresia.estado === 'activa') return <BloqueActiva />;
   if (membresia.estado === 'suspendida') return <AvisoSuspension />;
   return (
     <div className="area-membresia">
       {membresia.estado === 'caducada' ? <Renovar membresia={membresia} enCobro={enCobro} /> : membresia.estado === 'pendiente' ? <PagoPendiente pagoId={membresia.pago_abierto_id} /> : <BloqueSinMembresia />}
-      <InvitacionVentajas membresia={membresia} enCobro={enCobro} />
+      {ventajas !== 'cerrado' && <InvitacionVentajas membresia={membresia} enCobro={enCobro} />}
     </div>
   );
 }
@@ -488,6 +511,7 @@ export function BloqueMembresia({ membresia, renovacion = null }: { membresia: M
 
 /** Marcado del inicio con sesión, sin efectos (se prueba con `renderToStaticMarkup`). */
 export function InicioConSesion({ yo, onCerrar, cerrando = false, error = '' }: { yo: CuentaYo; onCerrar?: () => void; cerrando?: boolean; error?: string }) {
+  const modulos = useModulos();
   return (
     <>
       <CabeceraArea titulo={`Hola, ${yo.nombre}`} descripcion={TEXTOS.presentacion} />
@@ -502,13 +526,14 @@ export function InicioConSesion({ yo, onCerrar, cerrando = false, error = '' }: 
         </div>
         <ErrorFormulario mensaje={error} />
         {!yo.verificada && <AvisoVerificacion />}
-        <AvisoPasaporte porResponder={yo.pasaporte.por_responder} />
+        {/* En pausa no se puede responder: se avisa cuando se pueda. */}
+        <AvisoPasaporte porResponder={modulos.pasaporte === 'abierto' ? yo.pasaporte.por_responder : 0} />
         <div className="area-rejilla">
           <ResumenPerfil yo={yo} />
           <BloqueMembresia membresia={yo.membresia} renovacion={yo.renovacion} />
         </div>
         <h2 className="area-subtitulo">{TEXTOS.seccionesArea}</h2>
-        <Destinos destinos={destinosCon(yo.pasaporte.abierto)} />
+        <Destinos destinos={destinosCon(modulos)} />
       </CuerpoArea>
     </>
   );
@@ -562,6 +587,6 @@ function InicioConCuenta() {
   );
 }
 
-export default function Inicio({ sesion }: { sesion: Pick<EstadoSesion, 'autenticada' | 'pasaporte'> }) {
-  return sesion.autenticada ? <InicioConCuenta /> : <InicioSinSesion pasaporte={sesion.pasaporte} />;
+export default function Inicio({ sesion }: { sesion: Pick<EstadoSesion, 'autenticada'> }) {
+  return sesion.autenticada ? <InicioConCuenta /> : <InicioSinSesion />;
 }

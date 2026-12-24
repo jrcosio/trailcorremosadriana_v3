@@ -4,12 +4,14 @@
  * visual (`activa` y `autenticada`, sin datos personales) para que la cabecera no parpadee en
  * cada recarga. Un 404 significa que el área está apagada.
  */
+import { modulosDesde, TODO_CERRADO, type Modulos } from './modulos';
+
 export const CLAVE_PISTA = 'penasagra_area';
 
 export type Pista = { activa: boolean; autenticada: boolean };
 export type CuentaResumen = { nombre: string; verificada: boolean };
-/** `pasaporte`: si está abierto (feature 019, R18); lo usan los destinos y las clasificaciones. */
-export type EstadoSesion = { activa: boolean; autenticada: boolean; cuenta?: CuentaResumen; condicionesPendientes: boolean; pasaporte?: boolean };
+/** `modulos`: el estado de cada uno (feature 025, R5); lo usan los destinos, las pantallas y las clasificaciones. */
+export type EstadoSesion = { activa: boolean; autenticada: boolean; cuenta?: CuentaResumen; condicionesPendientes: boolean; modulos: Modulos };
 
 type Almacen = Pick<Storage, 'getItem' | 'setItem'>;
 
@@ -72,10 +74,10 @@ export async function estadoDesde(r: Response): Promise<EstadoSesion | null> {
   if (!r.ok) {
     // Se lee el cuerpo para cerrar la petición (Chromium la deja abierta si no se consume).
     await r.text().catch(() => '');
-    return r.status === 404 ? { activa: false, autenticada: false, condicionesPendientes: false } : null;
+    return r.status === 404 ? { activa: false, autenticada: false, condicionesPendientes: false, modulos: TODO_CERRADO } : null;
   }
-  const j = (await r.json()) as { autenticada?: boolean; cuenta?: CuentaResumen; condiciones_pendientes?: boolean; pasaporte?: boolean };
-  return { activa: true, autenticada: Boolean(j.autenticada), cuenta: j.cuenta, condicionesPendientes: Boolean(j.condiciones_pendientes), pasaporte: Boolean(j.pasaporte) };
+  const j = (await r.json()) as { autenticada?: boolean; cuenta?: CuentaResumen; condiciones_pendientes?: boolean; modulos?: unknown };
+  return { activa: true, autenticada: Boolean(j.autenticada), cuenta: j.cuenta, condicionesPendientes: Boolean(j.condiciones_pendientes), modulos: modulosDesde(j.modulos) };
 }
 
 let enCurso: Promise<EstadoSesion | null> | null = null;

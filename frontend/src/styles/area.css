@@ -944,3 +944,15 @@ p.area-enlaces{font-size:.875rem}
 .area-admin-asunto{margin:14px 0;font-size:.9375rem;overflow-wrap:anywhere}
 .area-admin-correo-ejemplo a,.area-admin-asunto a{color:var(--orange-dark);font-weight:700;text-decoration:underline;text-underline-offset:3px}
 .area-admin-informacion .area-admin-alerta-bloque{margin:18px 0 0}
+
+/*
+ * Feature 025 · Cierre (US6): los módulos en los ajustes, su confirmación y el aviso de cada sección.
+ */
+.area-admin-modulo{grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));margin-top:28px}
+.area-admin-modulo input[type=checkbox]{flex:none;width:20px;height:20px;margin:0;accent-color:var(--orange-dark)}
+.area-admin-modulo .area-admin-pausa{grid-column:1/-1}
+.area-admin-modulo label:has(input:disabled){background:var(--paper);cursor:not-allowed}
+.area-admin-retiradas{margin:16px 0 24px;padding-left:20px;font-size:.9375rem;line-height:1.7}
+.area-admin-retiradas li+li{margin-top:10px}
+.area-admin-aviso-modulo{margin-bottom:22px}
+.area-admin-aviso-modulo a{color:var(--orange-dark);font-weight:700;text-decoration:underline;text-underline-offset:3px}

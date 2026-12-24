@@ -4,15 +4,17 @@
  * antes). El horario de envío (decisión P32) y las plantillas de los correos se consultan, pero no se
  * editan. Cambiar los días solo afecta a los avisos que aún no se han creado.
  *
- * Feature 019 (FR-001): quién puede usar el Pasaporte. Nace cerrado y se abre aquí.
+ * Feature 025 · US6 (FR-018 y FR-026): el primer bloque abre, pone en pausa o cierra cada módulo, y
+ * cerrar o pausar se confirma. Incluye quién puede usar el Pasaporte (019, FR-001).
  * Feature 024 (FR-010, P43): la información a los socios. Nace apagada, hasta que la asociación
  * confirme que puede escribirles.
  */
 import { useEffect, useRef, useState, type FormEvent, type Ref } from 'react';
 import { Check, CircleAlert, Clock, LoaderCircle, RotateCw, Save } from 'lucide-react';
 import { Ayuda, descritoPor } from '@/area/componentes/Campo';
-import type { AccesoPasaporte } from '@/area/lib/pasaporte';
 import { pedirPanel, type AjustesPanel, type PlantillaFila } from './lib/api';
+import { estadosDe, retiradas, type EstadosModulos, type Retirada } from './lib/modulos';
+import BloqueModulos, { ConfirmarModulos } from './BloqueModulos';
 import { Cargando, ErrorCarga, useDatosPanel } from './comun';
 
 export const RUTA_AJUSTES = '/admin/area-penasagra/ajustes';
@@ -27,22 +29,15 @@ export const CONFLICTO_AJUSTES =
   'Otra persona ha guardado estos ajustes mientras los editabas. No se ha sobrescrito nada: recárgalos para ver los actuales y vuelve a hacer tus cambios.';
 export const AJUSTES_GUARDADOS = 'Ajustes guardados. Los de los avisos se aplican a los que aún no se han creado.';
 
-/** Quién usa el Pasaporte, y qué supone (feature 019, FR-001 a FR-003). */
-export const ACCESOS_PASAPORTE: readonly [AccesoPasaporte, string, string][] = [
-  ['cerrado', 'Cerrado', 'Nadie lo usa: en el área se anuncia como «Próximamente». Lo ya vinculado se conserva.'],
-  ['cuentas', 'Abierto a todas las cuentas', 'Cualquier corredor con el correo verificado, sea socio o no.'],
-  ['socios', 'Solo para socios', 'Quien ha sido socio consulta su historial y sus diplomas; para pedir más, su membresía tiene que estar activa.'],
-];
-
 /** Qué confirmar antes de encenderla (feature 024, P43). La base legal la decide la asociación. */
 export const ANTES_DE_INFORMAR =
   'Antes de activarla, la asociación tiene que confirmar con quien lleve sus asuntos legales que puede escribir a sus socios sin pedirles permiso, y para qué. Apagada, estos envíos se pueden escribir y probar, pero no salen; los que ya estén saliendo no se paran.';
 
-export type FormularioAjustes = { dias: string; caducidad: boolean; horas: string; pasaporte: AccesoPasaporte; informacion: boolean };
+export type FormularioAjustes = { dias: string; caducidad: boolean; horas: string; modulos: EstadosModulos; informacion: boolean };
 export type ErroresAjustes = { dias?: string; horas?: string };
 
 export function formularioDeAjustes(a: AjustesPanel): FormularioAjustes {
-  return { dias: a.dias_aviso.join(', '), caducidad: a.aviso_caducidad, horas: String(a.horas_alerta), pasaporte: a.pasaporte_acceso, informacion: a.informacion_a_socios };
+  return { dias: a.dias_aviso.join(', '), caducidad: a.aviso_caducidad, horas: String(a.horas_alerta), modulos: estadosDe(a), informacion: a.informacion_a_socios };
 }
 
 /** «30, 7, 1» → [30, 7, 1], de mayor a menor; vacío, ninguno; nulo si algo no vale (FR-033). */
@@ -93,6 +88,7 @@ export function VistaAjustes({ a, f, errores = {}, enviando = false, aviso = nul
   return (
     <form className="admin-editor area-admin-ajustes" noValidate onSubmit={onGuardar}>
       <div className="area-admin-columna">
+        <BloqueModulos estados={f.modulos} onCambio={(modulos) => onCambio({ modulos })} />
         <section className="admin-card">
           <h3>Avisos automáticos</h3>
           <div className="editor-fields">
@@ -144,21 +140,6 @@ export function VistaAjustes({ a, f, errores = {}, enviando = false, aviso = nul
               <Ayuda id="ajustes-horas" ayuda={`De ${HORAS_MIN} a ${HORAS_MAX}. Si los avisos o el correo pasan ese tiempo sin funcionar, el resumen del área lo avisa.`} error={errores.horas} />
             </div>
           </div>
-        </section>
-        <section className="admin-card" aria-labelledby="ajustes-pasaporte">
-          <h3 id="ajustes-pasaporte">Pasaporte</h3>
-          <fieldset className="area-admin-reenviables area-admin-acceso">
-            <legend>Quién puede usarlo</legend>
-            {ACCESOS_PASAPORTE.map(([valor, titulo, texto]) => (
-              <label key={valor}>
-                <input type="radio" name="ajustes-pasaporte" value={valor} checked={f.pasaporte === valor} onChange={() => onCambio({ pasaporte: valor })} />
-                <span>
-                  <strong>{titulo}</strong>
-                  <small>{texto}</small>
-                </span>
-              </label>
-            ))}
-          </fieldset>
         </section>
         <section className="admin-card area-admin-informacion" aria-labelledby="ajustes-informacion">
           <h3 id="ajustes-informacion">Comunicaciones</h3>
@@ -260,6 +241,8 @@ export default function Ajustes({ onSinSesion }: { onSinSesion: () => void }) {
   const [errores, setErrores] = useState<ErroresAjustes>({});
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState<Aviso | null>(null);
+  /** Lo que se va a cerrar o pausar, a la espera de que se confirme. */
+  const [porConfirmar, setPorConfirmar] = useState<Retirada[]>([]);
   const refAviso = useRef<HTMLDivElement>(null);
 
   // Cada lectura de la API rellena el formulario; mientras se escribe, `estado` no cambia.
@@ -276,7 +259,7 @@ export default function Ajustes({ onSinSesion }: { onSinSesion: () => void }) {
   const actuales = estado.datos;
   const formulario = f ?? formularioDeAjustes(actuales);
 
-  async function guardar(e: FormEvent) {
+  function revisar(e: FormEvent) {
     e.preventDefault();
     if (enviando) return;
     const encontrados = validarAjustes(formulario);
@@ -286,13 +269,20 @@ export default function Ajustes({ onSinSesion }: { onSinSesion: () => void }) {
       document.getElementById(encontrados.dias ? 'ajustes-dias' : 'ajustes-horas')?.focus();
       return;
     }
+    const cambios = retiradas(estadosDe(actuales), formulario.modulos);
+    if (cambios.length) setPorConfirmar(cambios);
+    else void guardar();
+  }
+
+  async function guardar() {
     setEnviando(true);
     const r = await pedirPanel<AjustesPanel>('/api/admin/area/ajustes', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ dias_aviso: leerDias(formulario.dias), aviso_caducidad: formulario.caducidad, horas_alerta: leerHoras(formulario.horas), pasaporte_acceso: formulario.pasaporte, informacion_a_socios: formulario.informacion, version: actuales.version }),
+      body: JSON.stringify({ dias_aviso: leerDias(formulario.dias), aviso_caducidad: formulario.caducidad, horas_alerta: leerHoras(formulario.horas), ...formulario.modulos, informacion_a_socios: formulario.informacion, version: actuales.version }),
     });
     setEnviando(false);
+    setPorConfirmar([]);
     if (r.tipo === 'ok') {
       setEstado({ tipo: 'ok', datos: r.datos });
       setAviso({ tipo: 'ok', texto: AJUSTES_GUARDADOS });
@@ -316,13 +306,14 @@ export default function Ajustes({ onSinSesion }: { onSinSesion: () => void }) {
           setF({ ...formulario, ...c });
           if (aviso?.tipo === 'ok') setAviso(null);
         }}
-        onGuardar={(e) => void guardar(e)}
+        onGuardar={revisar}
         onRecargar={() => {
           setAviso(null);
           setErrores({});
           void cargar();
         }}
       />
+      {porConfirmar.length > 0 && <ConfirmarModulos cambios={porConfirmar} enviando={enviando} onConfirmar={() => void guardar()} onCerrar={() => setPorConfirmar([])} />}
       <Plantillas onSinSesion={onSinSesion} />
     </>
   );

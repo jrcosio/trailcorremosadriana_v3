@@ -19,6 +19,16 @@ from tests.conftest import (
     escribir_cuenta,
 )
 
+# Feature 025 (R5): así los deja `base_migrada`; el Pasaporte nace cerrado (019).
+MODULOS = {
+    "registro": "abierto",
+    "cuota": "abierto",
+    "ventajas": "abierto",
+    "pasaporte": "cerrado",
+    "entrenamientos": "abierto",
+    "articulos": "abierto",
+    "asociacion": "abierto",
+}
 INCORRECTAS = {"error": "Correo o contraseña incorrectos."}
 SUSPENDIDA = {
     "error": "Tu cuenta está suspendida. Si crees que es un error, escribe a la organización."
@@ -119,6 +129,7 @@ def test_yo_sigue_el_contrato(cliente_cuenta):
         "renovacion",
         "pasaporte",  # feature 019
         "organizador",  # feature 020
+        "tiene_pedidos",  # feature 025
         "puede",
     }
     assert set(yo["perfil"]) == {
@@ -190,7 +201,7 @@ def test_la_sesion_caduca_a_los_30_dias_aunque_se_use(cliente_cuenta, base_con_c
     assert cliente_cuenta.get("/api/area/sesion").json() == {
         "autenticada": False,
         "condiciones_pendientes": True,
-        "pasaporte": False,
+        "modulos": MODULOS,
     }
 
 
@@ -212,7 +223,7 @@ def test_estado_de_la_sesion_reemite_el_csrf_si_falta(cliente_cuenta):
         "autenticada": True,
         "cuenta": {"nombre": "Ana", "verificada": True},
         "condiciones_pendientes": True,
-        "pasaporte": False,
+        "modulos": MODULOS,
     }
     assert "set-cookie" not in r.headers
     cliente_cuenta.cookies.delete("penasagra_socio_csrf")

@@ -11,6 +11,7 @@ import { enviarRespuesta, ESTADOS_SOLICITUD, RUTA_VINCULAR, siguientePaso, TEXTO
 import { RUTA_MEMBRESIA } from '../lib/renovacion';
 import { TEXTOS } from '../lib/textos';
 import { AreaTexto } from './Campo';
+import { useEnPausa } from './Modulo';
 import { ErrorFormulario } from './Pagina';
 
 const FALTA_RESPUESTA = 'Escribe tu respuesta.';
@@ -87,6 +88,7 @@ type PropsTarjeta = { solicitud: Solicitud; puedeSolicitar: boolean; respondida?
 
 function Tarjeta({ solicitud: s, puedeSolicitar, respondida = false, onEnviada, onRecargar }: PropsTarjeta) {
   const titulo = useRef<HTMLHeadingElement>(null);
+  const enPausa = useEnPausa('pasaporte');
   // El formulario desaparece al responder: el foco va al título de su solicitud.
   useEffect(() => {
     if (respondida) titulo.current?.focus();
@@ -127,6 +129,7 @@ function Tarjeta({ solicitud: s, puedeSolicitar, respondida = false, onEnviada, 
         </p>
       )}
       {espera &&
+        !enPausa &&
         (puedeSolicitar ? (
           <FormularioRespuesta solicitud={s} onEnviada={onEnviada} onRecargar={onRecargar} />
         ) : (
@@ -137,7 +140,7 @@ function Tarjeta({ solicitud: s, puedeSolicitar, respondida = false, onEnviada, 
             </a>
           </p>
         ))}
-      {s.estado === 'rechazada' && puedeSolicitar && (
+      {s.estado === 'rechazada' && puedeSolicitar && !enPausa && (
         <p className="area-enlaces">
           <a className="text-link" href={RUTA_VINCULAR} aria-label={`${TEXTOS_PASAPORTE.volverAPedirla}: ${s.prueba}, ${s.anio}`}>
             {TEXTOS_PASAPORTE.volverAPedirla}

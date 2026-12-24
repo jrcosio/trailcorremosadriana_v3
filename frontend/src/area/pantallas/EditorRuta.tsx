@@ -60,7 +60,7 @@ export function CuerpoEditorRuta({ resultado, id, guardada = null, onGuardada, o
   if (guardada) return <RutaGuardada ruta={guardada} nueva={id === null} />;
   if (resultado === null) return <Estado tipo="carga" titulo={T.cargandoFicha} />;
   if (id !== null && resultado.tipo === 'no_disponible') return <RutaNoExiste />;
-  if (id !== null && resultado.tipo === 'denegado') return <SoloSocios />;
+  if (id !== null && resultado.tipo === 'denegado') return <SoloSocios motivo={resultado.mensaje} />;
   if (resultado.tipo !== 'ok') return <EstadoFallo resultado={resultado} destino={id === null ? RUTA_CREAR_RUTA : rutaEditarRuta(id)} onReintentar={onReintentar} />;
   const { ruta, organizador } = resultado.datos;
   if (!organizador)

@@ -1,6 +1,6 @@
 /**
  * Los cinco destinos estables del área, en su orden (feature 013, FR-028, BASE_COMUN §4). Los que
- * aún no existen dicen «Disponible próximamente» y no son enlaces, para no llevar a una ruta rota.
+ * están cerrados dicen «Disponible próximamente» y no son enlaces (feature 025, FR-020).
  */
 import { ChevronRight } from 'lucide-react';
 import { DESTINOS, TEXTOS, type Destino } from '../lib/textos';

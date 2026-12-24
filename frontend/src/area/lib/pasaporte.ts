@@ -75,7 +75,6 @@ export const TEXTOS_PASAPORTE = {
   pasaporte: 'Pasaporte',
   descripcion: 'Tu historial en el Trail Peñasagra y tus diplomas.',
   cargando: 'Cargando tu Pasaporte…',
-  cerradoTexto: 'Aquí podrás reunir tus participaciones en el Trail Peñasagra y descargar tus diplomas.',
   soloSocios: 'El Pasaporte es para los socios',
   soloSociosTexto: 'Reúne tus participaciones en el Trail Peñasagra y tus diplomas. Para usarlo, hazte socio de la asociación.',
   vincular: 'Vincular una participación',

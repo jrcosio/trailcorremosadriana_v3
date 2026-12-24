@@ -22,7 +22,7 @@ import io
 import logging
 import uuid
 from collections.abc import Callable, Iterable
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -517,6 +517,11 @@ def datos_membresia(
     )
     primer_cargo = e.inicio_siguiente
     motivo_automatica = auto.fuera_de_margen(primer_cargo, ahora)
+    renovacion = auto.estado_renovacion(db, cuenta, e, ahora)
+    if not ajustes.pagos_disponibles:
+        # Volver a activarla es contratar: no se ofrece lo que se va a rechazar (025, FR-022).
+        ofrecidas = tuple(a for a in renovacion.acciones if a != "reanudar")
+        renovacion = replace(renovacion, acciones=ofrecidas)
     return DatosMembresia(
         estado=e,
         planes=modalidades,
@@ -533,7 +538,7 @@ def datos_membresia(
         finalidad=finalidad_de(e),
         inicio_previsto=e.inicio_siguiente,
         cuenta=cuenta,
-        renovacion=auto.estado_renovacion(db, cuenta, e, ahora),
+        renovacion=renovacion,
         automatica=Automatica(
             disponible=motivo_automatica is None,
             motivo=motivo_automatica,

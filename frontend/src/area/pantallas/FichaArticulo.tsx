@@ -11,12 +11,14 @@ import { CircleCheck, CreditCard, Gift } from 'lucide-react';
 import { Casilla, Selector } from '../componentes/Campo';
 import { Datos } from '../componentes/Datos';
 import Estado from '../componentes/Estado';
+import { useEnPausa } from '../componentes/Modulo';
 import { CabeceraArea, CuerpoArea, ErrorFormulario } from '../componentes/Pagina';
 import { falloDeRespuesta } from '../componentes/SolicitudesVinculo';
 import type { Resultado } from '../lib/api';
 import { pedirArticulo, RUTA_ARTICULOS, RUTA_PEDIDOS, rutaArticulo, solicitar, TEXTOS_ARTICULOS as T, textoPrecio, validarPedido, type Articulo, type ErroresPedido } from '../lib/articulos';
 import { esPaginaDePago } from '../lib/pagos';
 import { fechaLarga } from '../lib/quedadas';
+import { esDeModulo } from '../lib/textosModulos';
 import { ArticulosSoloSocios } from './Articulos';
 import { EstadoFallo } from './Pasaporte';
 
@@ -149,6 +151,8 @@ export function Pedirlo({ articulo: a, onReservado, onRecargar, onDenegado, erro
       if (esPaginaDePago(pagina)) return window.location.assign(pagina);
       setFallo(T.paginaNoValida);
     } else if (r.tipo === 'conflicto') return onRecargar?.(r.mensaje);
+    // En pausa desde que se abrió la página: lo elegido sigue aquí (025).
+    else if (r.tipo === 'denegado' && esDeModulo(r.mensaje)) setFallo(r.mensaje);
     else if (r.tipo === 'sin_sesion' || r.tipo === 'denegado' || r.tipo === 'no_disponible') return onDenegado?.(r);
     else setFallo(falloDeRespuesta(r).mensaje);
     setEnviando(false);
@@ -197,11 +201,12 @@ type PropsCuerpo = { resultado: Resultado<Articulo> | null; id: string; motivo?:
 export function CuerpoArticulo({ resultado, id, motivo = '', reservado = false, onReintentar, ...alPedir }: PropsCuerpo) {
   const aviso = useRef<HTMLDivElement>(null);
   const listo = resultado?.tipo === 'ok';
+  const enPausa = useEnPausa('articulos');
   useEffect(() => {
     if (motivo && listo) aviso.current?.focus();
   }, [motivo, listo]);
   if (resultado === null) return <Estado tipo="carga" titulo={T.cargandoFicha} />;
-  if (resultado.tipo === 'denegado') return <ArticulosSoloSocios />;
+  if (resultado.tipo === 'denegado') return <ArticulosSoloSocios motivo={resultado.mensaje} />;
   if (resultado.tipo === 'no_disponible') return <NoSePuedePedir />;
   if (resultado.tipo !== 'ok') return <EstadoFallo resultado={resultado} destino={rutaArticulo(id)} onReintentar={onReintentar} />;
   const a = resultado.datos;
@@ -213,7 +218,7 @@ export function CuerpoArticulo({ resultado, id, motivo = '', reservado = false, 
         </div>
       )}
       <ElArticulo articulo={a} />
-      {reservado ? <PedidoReservado /> : a.pedido && !a.pedido.por_abrir ? <TuPedido pedido={a.pedido} /> : <Pedirlo key={`${a.version}-${a.campana.condiciones_version}`} articulo={a} {...alPedir} />}
+      {reservado ? <PedidoReservado /> : a.pedido && (enPausa || !a.pedido.por_abrir) ? <TuPedido pedido={a.pedido} /> : enPausa ? null : <Pedirlo key={`${a.version}-${a.campana.condiciones_version}`} articulo={a} {...alPedir} />}
       <p className="area-quedada-ancha">
         <a className="text-link" href={RUTA_ARTICULOS}>
           {T.verCatalogo}

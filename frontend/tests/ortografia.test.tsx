@@ -21,7 +21,10 @@ import { concepto, DESTINOS, ESTADOS_PAGO, TEXTOS } from '@/area/lib/textos';
 import { SECCIONES_AREA } from '@/components/admin/area/secciones';
 import { CAUSAS_EN_PAUSA, ESTADOS_SOLICITUD, siguientePaso, TEXTOS_PASAPORTE } from '@/area/lib/pasaporte';
 import { ENLACE_PASAPORTE, PREGUNTA_PASAPORTE } from '@/area/lib/rotulos';
-import { ACCESOS_PASAPORTE, ANTES_DE_INFORMAR } from '@/components/admin/area/Ajustes';
+import { ANTES_DE_INFORMAR } from '@/components/admin/area/Ajustes';
+import { ACCESOS_PASAPORTE } from '@/components/admin/area/BloqueModulos';
+import { MODULOS_PANEL, PAUSA_PASAPORTE } from '@/components/admin/area/lib/modulos';
+import { MODULOS_AREA, TEXTOS_MODULOS } from '@/area/lib/textosModulos';
 import { HECHO as HECHO_ENVIO } from '@/components/admin/area/FichaEnvio';
 import FormularioEnvio from '@/components/admin/area/FormularioEnvio';
 import { AUDIENCIAS as AUDIENCIAS_ENVIO, CATEGORIAS as CATEGORIAS_ENVIO, envioVacio, errorCuando, ESTADOS as ESTADOS_ENVIO, EXPLICA_AUDIENCIA, EXPLICA_CATEGORIA, PUBLICACION_SOLO_SOCIOS, textoMotivo, textoRecuento, textoSalida, validar as validarEnvio } from '@/components/admin/area/lib/envios';
@@ -126,6 +129,11 @@ describe('Área Peñasagra: textos visibles (FR-049)', () => {
     ENLACE_PASAPORTE,
     ...ACCESOS_PASAPORTE.flatMap(([, titulo, texto]) => [titulo, texto]),
     ...Object.values(SITUACIONES),
+    // Feature 025: los módulos, en el área y en el panel.
+    ...Object.values(TEXTOS_MODULOS),
+    ...Object.values(MODULOS_AREA).flatMap((m) => Object.values(m).filter((t) => !t.startsWith('/'))),
+    ...MODULOS_PANEL.flatMap((m) => [m.titulo, m.alCerrar, ...m.opciones.map(([, t]) => t), ...Object.values(m.aviso)]),
+    PAUSA_PASAPORTE,
     ...Object.values(DECISIONES).flatMap((x) => Object.values(x)),
     ...[FALTA_FILA, FALTA_EVIDENCIA, FALTA_TEXTO, NO_BASTA, LO_LEERA, SOLO_ADMINISTRACION, motivoSinClasificacion(null) ?? ''],
     // Feature 020: las quedadas del corredor y del panel.

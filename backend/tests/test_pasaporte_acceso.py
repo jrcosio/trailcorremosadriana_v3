@@ -97,13 +97,13 @@ def test_los_mensajes_dicen_por_que(base_importada):
 def test_sesion_y_yo_dicen_si_esta_abierto(base_importada):
     crear_cuenta(base_importada)
     with crear_cliente(base_importada) as c:
-        assert c.get("/api/area/sesion").json()["pasaporte"] is False
+        assert c.get("/api/area/sesion").json()["modulos"]["pasaporte"] == "cerrado"
         entrar_cuenta(c)
-        assert c.get("/api/area/sesion").json()["pasaporte"] is False
+        assert c.get("/api/area/sesion").json()["modulos"]["pasaporte"] == "cerrado"
         assert c.get("/api/area/yo").json()["pasaporte"] == {"abierto": False, "por_responder": 0}
         for acceso in ("cuentas", "socios"):
             abrir(base_importada, acceso)
-            assert c.get("/api/area/sesion").json()["pasaporte"] is True
+            assert c.get("/api/area/sesion").json()["modulos"]["pasaporte"] == "abierto"
             assert c.get("/api/area/yo").json()["pasaporte"]["abierto"] is True
 
 
@@ -142,7 +142,7 @@ def test_el_ajuste_se_cambia_desde_el_panel(cliente_admin, base_con_admin):
     assert datos == {"cambios": {"pasaporte_acceso": ["cerrado", "cuentas"]}}
     # La consulta siguiente ya lo ve.
     with crear_cliente(base_con_admin) as c:
-        assert c.get("/api/area/sesion").json()["pasaporte"] is True
+        assert c.get("/api/area/sesion").json()["modulos"]["pasaporte"] == "abierto"
 
 
 @pytest.mark.parametrize("valor", ["abierto", "", None, 1, True])

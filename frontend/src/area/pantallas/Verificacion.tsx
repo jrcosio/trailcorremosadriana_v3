@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CircleCheck } from 'lucide-react';
 import Estado from '../componentes/Estado';
+import { useModulos } from '../componentes/Modulo';
 import { CabeceraArea, CuerpoArea } from '../componentes/Pagina';
 import Reenvio from '../componentes/Reenvio';
 import { enviar, MENSAJE_RED, textoEspera } from '../lib/api';
@@ -29,7 +30,9 @@ const RESULTADOS: Record<ResultadoVerificacion, [string, string]> = {
 
 /** Marcado de cada fase, sin efectos (se prueba con `renderToStaticMarkup`). */
 export function PantallaVerificacion({ fase, sesion, onReintentar }: { fase: FaseVerificacion; sesion: Pick<EstadoSesion, 'autenticada' | 'cuenta'>; onReintentar?: () => void }) {
-  const otroCorreo = sesion.autenticada ? '/area-penasagra/perfil#correo' : '/area-penasagra/registro';
+  // Sin sesión, otro correo es otra cuenta: con las cuentas nuevas cerradas no se ofrece (025).
+  const conRegistro = useModulos().registro === 'abierto';
+  const otroCorreo = sesion.autenticada ? '/area-penasagra/perfil#correo' : conRegistro ? '/area-penasagra/registro' : null;
   const yaVerificada = sesion.autenticada && sesion.cuenta?.verificada;
   let contenido;
   if (fase.tipo === 'comprobando') contenido = <Estado tipo="carga" titulo={TEXTOS.comprobandoEnlace} />;
@@ -69,11 +72,13 @@ export function PantallaVerificacion({ fase, sesion, onReintentar }: { fase: Fas
           </p>
         </div>
         <Reenvio conSesion={sesion.autenticada} />
-        <p className="area-enlaces">
-          <a className="text-link" href={otroCorreo}>
-            {TEXTOS.usarOtroCorreo}
-          </a>
-        </p>
+        {otroCorreo && (
+          <p className="area-enlaces">
+            <a className="text-link" href={otroCorreo}>
+              {TEXTOS.usarOtroCorreo}
+            </a>
+          </p>
+        )}
       </>
     );
   return (

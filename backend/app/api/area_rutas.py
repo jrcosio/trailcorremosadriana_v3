@@ -13,6 +13,7 @@ from app.api.area_archivos import SUBIDAS_MAX
 from app.api.deps_area import (
     area_activa,
     contar_uso,
+    modulo,
     requiere_escritura_verificada,
     requiere_organizador,
     requiere_verificada,
@@ -34,7 +35,11 @@ from app.services.auditoria import Actor
 from app.services.membresia import DatoInvalido
 from app.services.sesiones_cuenta import SesionCuentaValida
 
-router = APIRouter(prefix="/api/area", tags=["area-rutas"], dependencies=[Depends(area_activa)])
+router = APIRouter(
+    prefix="/api/area",
+    tags=["area-rutas"],
+    dependencies=[Depends(area_activa), Depends(modulo("entrenamientos"))],
+)
 
 
 def _ficha(db: Session, sesion: SesionCuentaValida, ruta_id: int) -> dict[str, Any]:

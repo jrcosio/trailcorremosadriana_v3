@@ -52,6 +52,13 @@ class Correo(Base):
             "(motivo_omision IS NOT NULL) = (envio_id IS NOT NULL AND estado = 'cancelado')",
             name="omision_completa",
         ),
+        # Feature 025 (R10): pasado su plazo se olvida la dirección, y sin ella no puede salir. Los
+        # de un envío masivo nunca la llevan: se lee de la cuenta al entregarlos (024, R8).
+        CheckConstraint(
+            "destinatario <> '' OR envio_id IS NOT NULL "
+            "OR estado IN ('enviado', 'fallido', 'cancelado')",
+            name="direccion_en_cola",
+        ),
         Index(
             "ix_correos_pendientes",
             "disponible_en",

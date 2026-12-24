@@ -8,6 +8,7 @@ import '@/styles/area.css';
 import Ajustes from './Ajustes';
 import AltaEmpresa from './AltaEmpresa';
 import Auditoria from './Auditoria';
+import AvisoModulo from './AvisoModulo';
 import Avisos from './Avisos';
 import Campanas from './Campanas';
 import Comunicaciones from './Comunicaciones';
@@ -38,7 +39,8 @@ import Resumen from './Resumen';
 import Rutas from './Rutas';
 import Socios from './Socios';
 import Vinculaciones from './Vinculaciones';
-import { CON_FICHA, seccionArea } from './secciones';
+import { CON_FICHA, seccionArea, type SeccionArea } from './secciones';
+import { MODULO_DE_SECCION } from './lib/modulos';
 import { pantallaVentajas, type PantallaVentajas } from './lib/ventajas';
 
 type Props = { path: string; previewOnly: boolean; areaActiva: boolean; onSinSesion: () => void };
@@ -64,6 +66,44 @@ function Ventajas({ pantalla: p, onSinSesion }: { pantalla: PantallaVentajas; on
   return <EditorVentaja key={`${p.empresa}/${ventaja}`} empresa={p.empresa} ventaja={ventaja} onSinSesion={onSinSesion} />;
 }
 
+type PropsSeccion = { ruta: SeccionArea['ruta']; id: string | undefined; ventajas: PantallaVentajas | null; onSinSesion: () => void };
+
+function Seccion({ ruta, id, ventajas, onSinSesion }: PropsSeccion) {
+  if (ruta === 'cuentas') return id ? <FichaCuenta key={id} id={id} onSinSesion={onSinSesion} /> : <Cuentas onSinSesion={onSinSesion} />;
+  if (ruta === 'socios') return id ? <FichaSocio key={id} id={id} onSinSesion={onSinSesion} /> : <Socios onSinSesion={onSinSesion} />;
+  if (ruta === 'pagos') return id ? <FichaPago key={id} id={id} onSinSesion={onSinSesion} /> : <Pagos onSinSesion={onSinSesion} />;
+  if (ruta === 'incidencias') return <Incidencias onSinSesion={onSinSesion} />;
+  if (ruta === 'planes') return id ? <EditorPlan key={id} id={id} onSinSesion={onSinSesion} /> : <Planes onSinSesion={onSinSesion} />;
+  if (ventajas) return <Ventajas pantalla={ventajas} onSinSesion={onSinSesion} />;
+  if (ruta === 'campanas') {
+    if (id === 'nueva') return <NuevaCampana onSinSesion={onSinSesion} />;
+    return id ? <FichaCampana key={id} id={id} onSinSesion={onSinSesion} /> : <Campanas onSinSesion={onSinSesion} />;
+  }
+  if (ruta === 'pedidos') return id ? <FichaPedido key={id} id={id} onSinSesion={onSinSesion} /> : <Pedidos onSinSesion={onSinSesion} />;
+  if (ruta === 'publicaciones') {
+    if (id === 'nueva') return <NuevaPublicacion />;
+    return id ? <FichaPublicacion key={id} id={id} onSinSesion={onSinSesion} /> : <Publicaciones onSinSesion={onSinSesion} />;
+  }
+  if (ruta === 'vinculaciones') return id ? <FichaVinculacion key={id} id={id} onSinSesion={onSinSesion} /> : <Vinculaciones onSinSesion={onSinSesion} />;
+  if (ruta === 'quedadas') {
+    if (id === 'nueva') return <NuevaQuedada onSinSesion={onSinSesion} />;
+    return id ? <FichaQuedada key={id} id={id} onSinSesion={onSinSesion} /> : <Quedadas onSinSesion={onSinSesion} />;
+  }
+  if (ruta === 'rutas') {
+    if (id === 'nueva') return <NuevaRuta onSinSesion={onSinSesion} />;
+    return id ? <FichaRuta key={id} id={id} onSinSesion={onSinSesion} /> : <Rutas onSinSesion={onSinSesion} />;
+  }
+  if (ruta === 'organizadores') return <Organizadores onSinSesion={onSinSesion} />;
+  if (ruta === 'auditoria') return <Auditoria onSinSesion={onSinSesion} />;
+  if (ruta === 'comunicaciones') {
+    if (id === 'nueva') return <NuevoEnvio onSinSesion={onSinSesion} />;
+    return id ? <FichaEnvio key={id} id={id} onSinSesion={onSinSesion} /> : <Comunicaciones onSinSesion={onSinSesion} />;
+  }
+  if (ruta === 'avisos') return <Avisos onSinSesion={onSinSesion} />;
+  if (ruta === 'ajustes') return id ? <Plantilla key={id} nombre={id} onSinSesion={onSinSesion} /> : <Ajustes onSinSesion={onSinSesion} />;
+  return <Resumen onSinSesion={onSinSesion} />;
+}
+
 export default function AreaAdmin({ path, previewOnly, areaActiva, onSinSesion }: Props) {
   const [, , , ruta, id, segundo, ...resto] = path.split('/');
   const seccion = seccionArea(ruta);
@@ -79,37 +119,11 @@ export default function AreaAdmin({ path, previewOnly, areaActiva, onSinSesion }
   const ventajas = seccion?.ruta === 'ventajas' ? pantallaVentajas(id, segundo) : null;
   const sobra = resto.some(Boolean) || Boolean(segundo && !ventajas) || Boolean(id && !(seccion && CON_FICHA.includes(seccion.ruta)));
   if (!seccion || sobra || (seccion.ruta === 'ventajas' && !ventajas)) return <Aviso titulo="Esta sección no existe." texto="Elige Resumen, Socios, Cuentas, Cuotas y pagos, Incidencias, Planes, Empresas y ventajas, Campañas, Pedidos, Publicaciones, Vinculaciones, Quedadas, Rutas, Organizadores, Auditoría, Comunicaciones, Avisos o Ajustes del área en la barra lateral." />;
-  if (seccion.ruta === 'cuentas') return id ? <FichaCuenta key={id} id={id} onSinSesion={onSinSesion} /> : <Cuentas onSinSesion={onSinSesion} />;
-  if (seccion.ruta === 'socios') return id ? <FichaSocio key={id} id={id} onSinSesion={onSinSesion} /> : <Socios onSinSesion={onSinSesion} />;
-  if (seccion.ruta === 'pagos') return id ? <FichaPago key={id} id={id} onSinSesion={onSinSesion} /> : <Pagos onSinSesion={onSinSesion} />;
-  if (seccion.ruta === 'incidencias') return <Incidencias onSinSesion={onSinSesion} />;
-  if (seccion.ruta === 'planes') return id ? <EditorPlan key={id} id={id} onSinSesion={onSinSesion} /> : <Planes onSinSesion={onSinSesion} />;
-  if (ventajas) return <Ventajas pantalla={ventajas} onSinSesion={onSinSesion} />;
-  if (seccion.ruta === 'campanas') {
-    if (id === 'nueva') return <NuevaCampana onSinSesion={onSinSesion} />;
-    return id ? <FichaCampana key={id} id={id} onSinSesion={onSinSesion} /> : <Campanas onSinSesion={onSinSesion} />;
-  }
-  if (seccion.ruta === 'pedidos') return id ? <FichaPedido key={id} id={id} onSinSesion={onSinSesion} /> : <Pedidos onSinSesion={onSinSesion} />;
-  if (seccion.ruta === 'publicaciones') {
-    if (id === 'nueva') return <NuevaPublicacion />;
-    return id ? <FichaPublicacion key={id} id={id} onSinSesion={onSinSesion} /> : <Publicaciones onSinSesion={onSinSesion} />;
-  }
-  if (seccion.ruta === 'vinculaciones') return id ? <FichaVinculacion key={id} id={id} onSinSesion={onSinSesion} /> : <Vinculaciones onSinSesion={onSinSesion} />;
-  if (seccion.ruta === 'quedadas') {
-    if (id === 'nueva') return <NuevaQuedada onSinSesion={onSinSesion} />;
-    return id ? <FichaQuedada key={id} id={id} onSinSesion={onSinSesion} /> : <Quedadas onSinSesion={onSinSesion} />;
-  }
-  if (seccion.ruta === 'rutas') {
-    if (id === 'nueva') return <NuevaRuta onSinSesion={onSinSesion} />;
-    return id ? <FichaRuta key={id} id={id} onSinSesion={onSinSesion} /> : <Rutas onSinSesion={onSinSesion} />;
-  }
-  if (seccion.ruta === 'organizadores') return <Organizadores onSinSesion={onSinSesion} />;
-  if (seccion.ruta === 'auditoria') return <Auditoria onSinSesion={onSinSesion} />;
-  if (seccion.ruta === 'comunicaciones') {
-    if (id === 'nueva') return <NuevoEnvio onSinSesion={onSinSesion} />;
-    return id ? <FichaEnvio key={id} id={id} onSinSesion={onSinSesion} /> : <Comunicaciones onSinSesion={onSinSesion} />;
-  }
-  if (seccion.ruta === 'avisos') return <Avisos onSinSesion={onSinSesion} />;
-  if (seccion.ruta === 'ajustes') return id ? <Plantilla key={id} nombre={id} onSinSesion={onSinSesion} /> : <Ajustes onSinSesion={onSinSesion} />;
-  return <Resumen onSinSesion={onSinSesion} />;
+  const modulo = MODULO_DE_SECCION[seccion.ruta];
+  return (
+    <>
+      {modulo && <AvisoModulo clave={modulo} />}
+      <Seccion ruta={seccion.ruta} id={id} ventajas={ventajas} onSinSesion={onSinSesion} />
+    </>
+  );
 }

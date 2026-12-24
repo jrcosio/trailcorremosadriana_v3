@@ -54,7 +54,8 @@ Cualquier cambio entre dos estados vale en los dos sentidos. Se guarda con la `v
 
 ## `correos`: sin dirección al cumplir el plazo (R10)
 
-`CHECK` `direccion_en_cola`: `destinatario <> '' OR estado IN ('enviado', 'fallido', 'cancelado')`. `downgrade` lo retira; las
+`CHECK` `direccion_en_cola`: `destinatario <> '' OR envio_id IS NOT NULL OR estado IN ('enviado', 'fallido', 'cancelado')`. Los
+correos de un envío masivo nunca llevan dirección: se lee de la cuenta al entregarlos (024, R8). `downgrade` lo retira; las
 filas sin dirección se quedan como están, porque la columna ya admitía el texto vacío.
 
 ## `procesos`: una fila más

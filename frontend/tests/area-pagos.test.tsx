@@ -1020,7 +1020,7 @@ describe('US7.8: bloque «Cuotas del periodo» del resumen (FR-046)', () => {
       avisos: { en_cola: cero, fallidos: cero },
       procesos: [],
       ventajas: { empresas_habilitadas: cero, visibles: cero },
-      pasaporte: { acceso: 'cerrado', pendientes: cero, en_revision: cero },
+      pasaporte: { acceso: 'cerrado', en_pausa: false, pendientes: cero, en_revision: cero },
       quedadas: { proximas: cero, sin_organizador: cero },
       articulos: { cobrados: cero, reembolsado_centimos: 0, neto_centimos: 0, pendientes: cero },
     };

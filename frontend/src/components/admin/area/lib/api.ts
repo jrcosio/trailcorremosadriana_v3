@@ -6,6 +6,7 @@
 import { apiFetch } from '@/lib/api';
 import { interpretar, MENSAJE_RED, type Resultado } from '@/area/lib/api';
 import type { AccesoPasaporte } from '@/area/lib/pasaporte';
+import type { EstadosModulos } from './modulos';
 
 export type { Resultado };
 
@@ -431,12 +432,11 @@ export type AvisoReintentado = { aviso: AvisoPanel; mensaje: string };
 export type Reenviable = { tipo: TipoAviso; texto: string };
 export type AvisosSocio = { ultimos: AvisoPanel[]; total: number; reenviables: Reenviable[] };
 
-export type AjustesPanel = {
+/** Feature 025 (FR-018): además, el estado de cada módulo; el del Pasaporte viene de la 019. */
+export type AjustesPanel = EstadosModulos & {
   dias_aviso: number[];
   aviso_caducidad: boolean;
   horas_alerta: number;
-  /** Feature 019 (FR-001): quién usa el Pasaporte. */
-  pasaporte_acceso: AccesoPasaporte;
   /** Feature 024 (FR-010, P43): si se puede escribir a los socios que no han marcado la casilla. */
   informacion_a_socios: boolean;
   horario: { desde: string; hasta: string };
@@ -458,7 +458,7 @@ export type ResumenAvisos = { en_cola: IndicadorPagos; fallidos: IndicadorPagos 
 /** Quedadas publicadas que aún no han salido y, de ellas, las que solo gestiona el panel. */
 export type ResumenQuedadas = { proximas: IndicadorPagos; sin_organizador: IndicadorPagos };
 
-export type ResumenPasaporte = { acceso: AccesoPasaporte; pendientes: IndicadorPagos; en_revision: IndicadorPagos };
+export type ResumenPasaporte = { acceso: AccesoPasaporte; en_pausa: boolean; pendientes: IndicadorPagos; en_revision: IndicadorPagos };
 
 /** Empresas habilitadas y ventajas que se ven ahora; lo demás, en `lib/ventajas.ts` (feature 018). */
 export type ResumenVentajas = { empresas_habilitadas: IndicadorPagos; visibles: IndicadorPagos };

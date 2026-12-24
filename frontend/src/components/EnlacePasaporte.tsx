@@ -1,7 +1,7 @@
 /**
  * Enlace al Pasaporte en el aviso final de las clasificaciones (feature 019, US9; FR-041).
  *
- * Solo con el área encendida y el Pasaporte abierto: si no, o mientras no se sabe, no se pinta nada
+ * Solo con el área encendida y el Pasaporte abierto (en pausa no se puede vincular, 025): si no, o mientras no se sabe, no se pinta nada
  * y la página queda como siempre. Comparte la consulta de la cabecera (R18). Sin sesión, el área
  * lleva al acceso y vuelve al Pasaporte.
  */
@@ -28,7 +28,7 @@ export default function EnlacePasaporte() {
   useEffect(() => {
     let vivo = true;
     void consultarSesion().then((estado) => {
-      if (vivo) setAbierto(Boolean(estado?.activa && estado.pasaporte));
+      if (vivo) setAbierto(Boolean(estado?.activa && estado.modulos.pasaporte === 'abierto'));
     });
     return () => {
       vivo = false;

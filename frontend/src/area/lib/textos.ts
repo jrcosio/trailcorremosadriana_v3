@@ -3,6 +3,7 @@
  * (docs/socios/Area_Penasagra.md §1 y §2) y de BASE_COMUN §2. Sin precios, cuotas, empresas,
  * ventajas concretas ni textos legales inventados (FR-028, FR-005).
  */
+import type { ClaveModulo, Modulos } from './modulos';
 import { ROTULO_AREA, ROTULO_MI_AREA } from './rotulos';
 
 export const TEXTOS = {
@@ -284,21 +285,21 @@ export const TEXTOS = {
   verResultado: 'Ver el resultado',
 } as const;
 
-export type Destino = { titulo: string; descripcion: string; href?: string };
+/** `modulo`: de qué depende que sea un enlace (feature 025, FR-020). */
+export type Destino = { titulo: string; descripcion: string; href?: string; modulo?: ClaveModulo };
 
 /** Los cinco destinos estables, en este orden (BASE_COMUN §4, FR-028). */
 export const DESTINOS: readonly Destino[] = [
   { titulo: 'Mi perfil y carnet', descripcion: 'Tus datos, tus tallas y tus preferencias.', href: '/area-penasagra/perfil' },
-  { titulo: 'Artículos exclusivos', descripcion: 'Artículos de la asociación para sus socios.', href: '/area-penasagra/articulos-exclusivos' },
-  { titulo: 'Pasaporte', descripcion: 'Tu historial en el Trail Peñasagra y tus diplomas.' },
-  { titulo: 'Quedadas', descripcion: 'Entrenamientos y actividades de la asociación.', href: '/area-penasagra/entrenamientos' },
-  { titulo: 'Asociación', descripcion: 'Impacto, boletín y documentación de la asociación.', href: '/area-penasagra/asociacion' },
+  { titulo: 'Artículos exclusivos', descripcion: 'Artículos de la asociación para sus socios.', href: '/area-penasagra/articulos-exclusivos', modulo: 'articulos' },
+  { titulo: 'Pasaporte', descripcion: 'Tu historial en el Trail Peñasagra y tus diplomas.', href: '/area-penasagra/pasaporte', modulo: 'pasaporte' },
+  { titulo: 'Quedadas', descripcion: 'Entrenamientos y actividades de la asociación.', href: '/area-penasagra/entrenamientos', modulo: 'entrenamientos' },
+  { titulo: 'Asociación', descripcion: 'Impacto, boletín y documentación de la asociación.', href: '/area-penasagra/asociacion', modulo: 'asociacion' },
 ];
 
-/** Con el Pasaporte abierto (feature 019, R18), su destino es un enlace. */
-export function destinosCon(pasaporteAbierto: boolean): readonly Destino[] {
-  if (!pasaporteAbierto) return DESTINOS;
-  return DESTINOS.map((d) => (d.titulo === 'Pasaporte' ? { ...d, href: '/area-penasagra/pasaporte' } : d));
+/** Los de un módulo cerrado se anuncian, sin enlace. */
+export function destinosCon(modulos: Modulos): readonly Destino[] {
+  return DESTINOS.map((d) => (d.modulo && modulos[d.modulo] === 'cerrado' ? { ...d, href: undefined } : d));
 }
 
 // ── Pagos de la cuota (feature 015; data-model «Estado en palabras» y «Valores derivados») ──

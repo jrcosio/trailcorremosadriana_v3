@@ -31,6 +31,8 @@ export type CuentaYo = {
   pasaporte: { abierto: boolean; por_responder: number };
   /** Feature 020: tiene una designación vigente y puede organizar quedadas. */
   organizador: boolean;
+  /** Feature 025 (FR-024): con los artículos cerrados, el inicio enlaza sus pedidos si los tiene. */
+  tiene_pedidos: boolean;
   puede: { editar_perfil: boolean; cambiar_password: boolean };
 };
 

@@ -17,6 +17,7 @@ from app.api.deps_area import (
     NO_ENCONTRADO,
     area_activa,
     contar_uso,
+    exigir_modulo,
     requiere_organizador,
     requiere_verificada,
 )
@@ -25,7 +26,7 @@ from app.core.db import get_db
 from app.models import ArchivoPrivado
 from app.schemas.area_asociacion import documento
 from app.schemas.area_quedadas import ARCHIVO_ID_MAXIMO, track
-from app.services import archivos_privados, publicaciones, quedadas, rutas
+from app.services import archivos_privados, modulos, publicaciones, quedadas, rutas
 from app.services.archivos import ArchivoRechazado
 from app.services.auditoria import Actor
 from app.services.sesiones import SesionValida
@@ -46,6 +47,8 @@ PERMISOS: dict[str, Callable[[Session, ArchivoPrivado, int], bool]] = {
     "ruta": rutas.puede_descargar,
     "publicacion": publicaciones.puede_descargar,
 }
+# De qué módulo es lo que cuelga de cada uno: cerrado, su archivo tampoco se descarga (025, R3).
+MODULO = {"quedada": "entrenamientos", "ruta": "entrenamientos", "publicacion": "asociacion"}
 # Cómo se llama el que se guardó sin nombre. Una foto, siempre (023, R3).
 SIN_NOMBRE = {archivos_privados.PDF: "documento", archivos_privados.JPEG: "foto"}
 
@@ -105,6 +108,7 @@ async def subir(
     sesion: SesionCuentaValida = Depends(requiere_organizador),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
+    await run_in_threadpool(exigir_modulo, db, MODULO[para], escribir=True)
     await run_in_threadpool(contar_uso, db, "archivo", sesion.cuenta_id, SUBIDAS_MAX)
     return await _guardar(request, db, Actor("cuenta", sesion.cuenta_id), para)
 
@@ -121,6 +125,8 @@ def descargar(
     archivo = archivos_privados.obtener(db, archivo_id)
     puede = PERMISOS.get(archivo.recurso_tipo) if archivo and archivo.recurso_id else None
     if archivo is None or puede is None or not puede(db, archivo, sesion.cuenta_id):
+        raise HTTPException(status_code=404, detail=NO_ENCONTRADO)
+    if modulos.impedimento(db, MODULO[archivo.recurso_tipo]) is not None:
         raise HTTPException(status_code=404, detail=NO_ENCONTRADO)
     return _entregar(request, archivo)
 

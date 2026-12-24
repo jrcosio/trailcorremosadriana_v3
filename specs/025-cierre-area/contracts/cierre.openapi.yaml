@@ -4,7 +4,9 @@ info:
   version: 1.0.0
   description: >
     Solo lo que cambia. Con `AREA_ACTIVA` distinta de «si», todo responde 404. Errores: `{"error": "…"}` en español.
-    Un módulo cerrado o en pausa responde 403 con su texto; nunca 409, que en las pantallas significa «recarga».
+    Un módulo cerrado o en pausa responde 403 con su texto; no 409, que en las pantallas significa «recarga». La excepción es la
+    contratación de la cuota cerrada, que responde como la pasarela apagada desde la 015: 409 con «El alta en línea está
+    temporalmente indisponible…».
 components:
   schemas:
     EstadoModulo: { type: string, enum: [abierto, pausa, cerrado] }
@@ -40,6 +42,19 @@ paths:
                   condiciones_pendientes: { type: boolean }
                   cuenta: { type: object }
                   modulos: { $ref: '#/components/schemas/Modulos' }
+  /api/area/yo:
+    get:
+      summary: Como hasta ahora, con `tiene_pedidos`, para ofrecer «Mis pedidos» con el catálogo cerrado (FR-024)
+      responses:
+        '200':
+          description: La cuenta
+          content:
+            application/json:
+              schema: { type: object, required: [tiene_pedidos], properties: { tiene_pedidos: { type: boolean } } }
+  /api/admin/area/resumen:
+    get:
+      summary: Como hasta ahora; el bloque `pasaporte` añade `en_pausa`
+      responses: { '200': { description: Resumen } }
   /api/area/yo/datos:
     get:
       summary: Descarga todo lo que se guarda de quien la pide (FR-028)

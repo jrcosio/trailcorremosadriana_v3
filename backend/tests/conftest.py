@@ -48,9 +48,18 @@ def base_temporal() -> Iterator[str]:
     engine.dispose()
 
 
+# Feature 025 (R6): las pruebas de cada módulo lo dan por abierto. Cómo nacen y qué cambia con cada
+# estado lo comprueban `test_modulos_migracion.py` y `test_modulos.py`.
+ABRIR_MODULOS = (
+    "UPDATE ajustes_area SET entrenamientos_estado = 'abierto', articulos_estado = 'abierto',"
+    " asociacion_estado = 'abierto'"
+)
+
+
 @pytest.fixture
 def base_migrada(base_temporal: str) -> str:
     aplicar_migraciones(base_temporal)
+    consultar(base_temporal, ABRIR_MODULOS)
     return base_temporal
 
 

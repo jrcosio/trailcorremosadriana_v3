@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Download, Plus } from 'lucide-react';
 import Estado from '../componentes/Estado';
+import { useEnPausa } from '../componentes/Modulo';
 import { CabeceraArea, CuerpoArea } from '../componentes/Pagina';
 import SolicitudesVinculo, { falloDeRespuesta } from '../componentes/SolicitudesVinculo';
 import { MENSAJE_RED, type Resultado } from '../lib/api';
@@ -36,6 +37,7 @@ import {
 } from '../lib/pasaporte';
 import { RUTA_MEMBRESIA } from '../lib/renovacion';
 import { TEXTOS } from '../lib/textos';
+import { MODULOS_AREA } from '../lib/textosModulos';
 
 /** Lo que falta: una raya a la vista y «Sin dato» para el lector de pantalla (FR-030). */
 export function Raya() {
@@ -241,6 +243,8 @@ export function Marcas({ marcas }: { marcas: Marca[] }) {
 }
 
 function BotonVincular({ puedeSolicitar }: { puedeSolicitar: boolean }) {
+  // En pausa no se solicita: lo dice el aviso que encabeza la página (025).
+  if (useEnPausa('pasaporte')) return null;
   if (puedeSolicitar)
     return (
       <a className="button" href={RUTA_VINCULAR}>
@@ -260,8 +264,9 @@ function BotonVincular({ puedeSolicitar }: { puedeSolicitar: boolean }) {
 
 /** Aviso con salto a las solicitudes que esperan una respuesta del corredor. */
 function EsperaRespuesta({ solicitudes }: { solicitudes: Solicitud[] }) {
+  const enPausa = useEnPausa('pasaporte');
   const cuantas = solicitudes.filter((s) => s.estado === 'requiere_informacion').length;
-  if (!cuantas) return null;
+  if (!cuantas || enPausa) return null;
   return (
     <div className="info-bar area-aviso">
       <p>
@@ -312,7 +317,7 @@ export function PasaporteAbierto({ historial: h, solicitudes, puedeSolicitar, on
 /** Cerrado o «solo socios»: por qué, y qué puede hacer (FR-001, FR-002). */
 export function PasaporteNoDisponible({ cerrado }: { cerrado: boolean }) {
   return cerrado ? (
-    <Estado tipo="vacio" titulo={TEXTOS.disponibleProximamente} mensaje={T.cerradoTexto}>
+    <Estado tipo="vacio" titulo={TEXTOS.disponibleProximamente} mensaje={MODULOS_AREA.pasaporte.cerrado}>
       <a className="button secondary" href={INICIO_AREA}>
         {TEXTOS.volverAlInicio}
       </a>

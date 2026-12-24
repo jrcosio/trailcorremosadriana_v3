@@ -129,6 +129,7 @@ Estados (texto en minúsculas, con `CHECK` en la tabla):
 | Envío masivo (024) | `borrador`, `programado`, `enviando`, `enviado`, `detenido` (a medias, no se reanuda), `cancelado` (no llegó a empezar) |
 | Tipo de envío (024) | `novedades` (solo con la casilla), `informacion` (a los socios, con o sin ella; P43) |
 | Destinatarios de un envío (024) | `socios`, `modalidad`, `antiguos`, `cuentas` |
+| Módulo del área (025, ajuste) | `abierto`, `pausa`, `cerrado`; sin pausa, los que no admiten nada de las personas: ver `services/modulos.py` |
 | Por qué se omite un correo de un envío (024) | `cuenta_no_activa`, `sin_verificar`, `fuera_de_audiencia`, `sin_consentimiento`, `detenido` |
 
 Textos visibles: el estado se muestra **en palabras** («Activa», «Caducada», «Pendiente de
@@ -253,7 +254,7 @@ Cada feature escribe su contrato en `specs/NNN-*/contracts/*.openapi.yaml`. Regl
   (`0011_area_cuentas` tras la 013; `0012_membresia` tras la 014; `0013_pagos` tras la 015;
   `0014_suscripciones` tras la 016; `0015_avisos` tras la 017; `0016_ventajas` tras la 018;
   `0017_pasaporte` tras la 019; `0018_quedadas` tras la 020; `0019_rutas` tras la 021;
-  `0020_articulos` tras la 022; `0021_asociacion` tras la 023; `0022_envios` tras la 024), con
+  `0020_articulos` tras la 022; `0021_asociacion` tras la 023; `0022_envios` tras la 024; `0023_modulos` tras la 025), con
   `downgrade` completo y nombres con `op.f(...)`. Solo aditivas: ninguna migración del área modifica ni borra datos de las tablas existentes. Se prueban sobre
   una base **poblada**.
 - No se borra historial: perfil, resultados vinculados, pagos, anualidades, pedidos y auditoría
@@ -430,7 +431,9 @@ Una feature del área está terminada cuando, además de lo que pide su ficha:
    la cabecera), con capturas de antes y después donde cambie una pantalla existente.
 6. La regresión de la web pública y del panel sigue en verde (`verificar-rutas`,
    `verificar-accesibilidad`, `verificar-panel-aa`, `verificar-logo`).
-7. `/api/content` y las respuestas públicas no contienen nada privado (prueba explícita).
+7. `/api/content` y las respuestas públicas no contienen nada privado (prueba explícita). Cada
+   escritura nueva del corredor es de un módulo, en su *router*, o figura en `services/modulos.py` como
+   salida o como propia de la cuenta (025): si no, `tests/test_modulos.py` falla.
 8. `docs/socios/ROADMAP.md`, `docs/ROADMAP.md` y el punto de continuidad de
    `docs/ESTADO_PROYECTO.md` están al día, con las pruebas ejecutadas y sus resultados.
 9. Commits `feat(NNN): …` o `fix(NNN): …` en la rama de la feature y merge `--no-ff` a `main`.

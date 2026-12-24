@@ -178,6 +178,7 @@ def resumen(
         # Feature 019 (FR-047).
         "pasaporte": resumen_pasaporte(
             ajustes_area.leer(db).pasaporte_acceso,
+            ajustes_area.leer(db).pasaporte_en_pausa,
             vinculos.contar(db, "pendiente"),
             vinculos.contar(db, "en_revision"),
         ),

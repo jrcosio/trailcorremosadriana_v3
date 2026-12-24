@@ -193,6 +193,14 @@ ETIQUETAS_AREA = {
     "evidencia": "evidencia de la organización",
     "nota_interna": "nota interna",
     "pasaporte_acceso": "acceso al Pasaporte",
+    # Feature 025: el estado de cada módulo.
+    "registro_estado": "cuentas nuevas",
+    "cuota_estado": "contratación de la cuota",
+    "ventajas_estado": "ventajas",
+    "entrenamientos_estado": "entrenamientos",
+    "articulos_estado": "artículos exclusivos",
+    "asociacion_estado": "asociación",
+    "pasaporte_en_pausa": "Pasaporte en pausa",
     # Feature 020: formulario y listados de las quedadas.
     "titulo": "título",
     "inicio": "fecha y hora de salida",

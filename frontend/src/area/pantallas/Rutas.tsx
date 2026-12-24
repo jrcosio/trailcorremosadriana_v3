@@ -10,6 +10,7 @@ import { ChevronLeft, ChevronRight, MapPlus } from 'lucide-react';
 import { Casilla } from '../componentes/Campo';
 import Estado from '../componentes/Estado';
 import FiltrosRutas from '../componentes/FiltrosRutas';
+import { useEnPausa } from '../componentes/Modulo';
 import { CabeceraArea, CuerpoArea } from '../componentes/Pagina';
 import PestanasEntrenamientos from '../componentes/PestanasEntrenamientos';
 import type { Resultado } from '../lib/api';
@@ -17,10 +18,13 @@ import { DIFICULTADES } from '../lib/quedadas';
 import { RUTA_MEMBRESIA } from '../lib/renovacion';
 import { filtrosDeUrl, hayFiltro, pedirBiblioteca, POR_PAGINA_RUTAS, RUTA_CREAR_RUTA, rutaFicha, TEXTOS_RUTAS as T, textoCuantas, textoMedidas, urlBiblioteca, type Biblioteca, type FiltrosRutas as Filtros, type RutaFila } from '../lib/rutas';
 import { TEXTOS } from '../lib/textos';
+import { esDeModulo } from '../lib/textosModulos';
 import { EstadoFallo } from './Pasaporte';
 
 /** Una cuenta sin cuota ni designación: por qué no la ve y cómo verla, sin decir qué hay (FR-002). */
-export function SoloSocios() {
+export function SoloSocios({ motivo }: { motivo?: string }) {
+  // Se ha cerrado con la página abierta: no es por la cuota (025).
+  if (esDeModulo(motivo)) return <Estado tipo="vacio" titulo={TEXTOS.disponibleProximamente} mensaje={motivo} />;
   return (
     <Estado tipo="denegado" titulo={T.soloSocios} mensaje={T.soloSociosTexto}>
       <a className="button" href={RUTA_MEMBRESIA}>
@@ -99,7 +103,8 @@ type PropsCuerpo = {
 };
 
 export function CuerpoBiblioteca({ resultado, filtros, organizador: previo = null, enfocar, onFiltrar, onPagina, onReintentar }: PropsCuerpo) {
-  if (resultado?.tipo === 'denegado') return <SoloSocios />;
+  const enPausa = useEnPausa('entrenamientos');
+  if (resultado?.tipo === 'denegado') return <SoloSocios motivo={resultado.mensaje} />;
   const pagina = resultado?.tipo === 'ok' ? resultado.datos : null;
   const organizador = pagina ? pagina.organizador : previo;
   // Sin ninguna ruta no hay nada que filtrar; quien organiza puede tener retiradas.
@@ -110,7 +115,7 @@ export function CuerpoBiblioteca({ resultado, filtros, organizador: previo = nul
         <>
           <div className="area-agenda-cabecera">
             <PestanasEntrenamientos actual="rutas" rutas />
-            {organizador && (
+            {organizador && !enPausa && (
               <a className="button" href={RUTA_CREAR_RUTA}>
                 <MapPlus size={18} aria-hidden="true" /> {T.crear}
               </a>

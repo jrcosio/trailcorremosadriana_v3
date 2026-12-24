@@ -1219,7 +1219,7 @@ const RESUMEN: ResumenArea = {
   avisos: { en_cola: { total: 0, filtro: { estado: 'pendiente' }, listado: 'avisos' }, fallidos: { total: 0, filtro: { estado: 'fallido' }, listado: 'avisos' } },
   procesos: [],
   ventajas: { empresas_habilitadas: { total: 0, filtro: {} }, visibles: { total: 0, filtro: {} } },
-  pasaporte: { acceso: 'cerrado', pendientes: { total: 0, filtro: {} }, en_revision: { total: 0, filtro: {} } },
+  pasaporte: { acceso: 'cerrado', en_pausa: false, pendientes: { total: 0, filtro: {} }, en_revision: { total: 0, filtro: {} } },
   quedadas: { proximas: { total: 0, filtro: {} }, sin_organizador: { total: 0, filtro: {} } },
   // Feature 022: y el de los artículos (se prueba en area-articulos.test.tsx).
   articulos: { cobrados: { total: 0, importe_centimos: 0, filtro: {}, listado: 'pagos' }, reembolsado_centimos: 0, neto_centimos: 0, pendientes: { total: 0, filtro: {}, listado: 'pagos' } },

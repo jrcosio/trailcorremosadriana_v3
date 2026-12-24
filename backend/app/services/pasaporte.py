@@ -63,10 +63,6 @@ class Acceso:
         return self.valor != "cerrado"
 
 
-def abierto(db: Session) -> bool:
-    return ajustes_area.leer(db).pasaporte_acceso != "cerrado"
-
-
 def acceso(
     db: Session,
     cuenta_id: int,

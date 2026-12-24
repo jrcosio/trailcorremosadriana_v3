@@ -108,3 +108,20 @@ export function limpiezaDeLimites() {
     return nuevas.length;
   };
 }
+
+/**
+ * Feature 025 (P46): al instalar, varios módulos del área nacen cerrados. Abre los que necesita el
+ * verificador y, al terminar el proceso, también si falla, deja cada uno como estaba. Solo toca los que
+ * no están abiertos, y ni la versión ni la fecha de los ajustes. Se llama antes de anotar el estado
+ * previo. Con varios verificadores a la vez hay que abrirlos antes: el primero en acabar los cerraría.
+ */
+export function abrirModulos(...claves) {
+  const columnas = claves.map((c) => `${c}_estado`);
+  const estados = psqlLocal(`SELECT ${columnas.join(', ')} FROM ajustes_area`).split('|');
+  const cerrados = columnas.map((c, i) => [c, estados[i]]).filter(([, estado]) => estado !== 'abierto');
+  if (!cerrados.length) return;
+  const poner = (valor) => psqlLocal(`UPDATE ajustes_area SET ${cerrados.map(([c, estado]) => `${c} = '${valor ?? estado}'`).join(', ')}`);
+  poner('abierto');
+  process.on('exit', () => poner());
+  for (const aviso of ['SIGINT', 'SIGTERM']) process.on(aviso, () => process.exit(1));
+}

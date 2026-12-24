@@ -9,7 +9,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, Path, Query
 from sqlalchemy.orm import Session
 
-from app.api.deps_area import area_activa, requiere_verificada
+from app.api.deps_area import area_activa, modulo, requiere_verificada
 from app.core.db import get_db
 from app.models.publicaciones import EJERCICIO_MAXIMO, EJERCICIO_MINIMO
 from app.schemas.area_asociacion import pagina, publicacion_corredor, seccion_corredor
@@ -18,7 +18,9 @@ from app.services import publicaciones
 from app.services.sesiones_cuenta import SesionCuentaValida
 
 router = APIRouter(
-    prefix="/api/area", tags=["area-asociacion"], dependencies=[Depends(area_activa)]
+    prefix="/api/area",
+    tags=["area-asociacion"],
+    dependencies=[Depends(area_activa), Depends(modulo("asociacion"))],
 )
 
 

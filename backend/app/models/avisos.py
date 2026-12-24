@@ -52,7 +52,21 @@ MOTIVOS_OMISION = (
     "cobro_resuelto",
     "pago_en_revision",
     "atrasado",
+    # Feature 025 (R14): pudo salir después de hacerse la copia que se ha restaurado.
+    "copia_restaurada",
 )
+
+
+# Feature 025 (P46): qué estados admite cada módulo del área (`services/modulos.py`).
+_DOS, _TRES = ("abierto", "cerrado"), ("abierto", "pausa", "cerrado")
+ESTADOS_MODULO = {
+    "registro_estado": _DOS,
+    "cuota_estado": _DOS,
+    "ventajas_estado": _DOS,
+    "entrenamientos_estado": _TRES,
+    "articulos_estado": _TRES,
+    "asociacion_estado": _DOS,
+}
 
 
 def _lista(valores: tuple[str, ...]) -> str:
@@ -128,6 +142,10 @@ class AjustesArea(Base):
         CheckConstraint(
             "pasaporte_acceso IN ('cerrado', 'cuentas', 'socios')", name="pasaporte_acceso_valido"
         ),
+        *(
+            CheckConstraint(f"{columna} IN ({_lista(valores)})", name=f"{columna}_valido")
+            for columna, valores in ESTADOS_MODULO.items()
+        ),
     )
 
     id: Mapped[int] = mapped_column(SmallInteger, primary_key=True, autoincrement=False)
@@ -143,6 +161,28 @@ class AjustesArea(Base):
     # Feature 024 (P43): escribir a los socios sin su consentimiento. Nace apagado hasta que la
     # asociación confirme su base legal.
     informacion_a_socios: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, server_default="false"
+    )
+    # Feature 025 (P46, R1): el estado de cada módulo. Al instalar, lo que hace falta para tener una
+    # cuenta y pagar la cuota; lo demás lo abre la asociación cuando está listo. El del Pasaporte
+    # sale de su acceso y de la pausa.
+    registro_estado: Mapped[str] = mapped_column(
+        String(8), nullable=False, server_default="abierto"
+    )
+    cuota_estado: Mapped[str] = mapped_column(String(8), nullable=False, server_default="abierto")
+    ventajas_estado: Mapped[str] = mapped_column(
+        String(8), nullable=False, server_default="abierto"
+    )
+    entrenamientos_estado: Mapped[str] = mapped_column(
+        String(8), nullable=False, server_default="cerrado"
+    )
+    articulos_estado: Mapped[str] = mapped_column(
+        String(8), nullable=False, server_default="cerrado"
+    )
+    asociacion_estado: Mapped[str] = mapped_column(
+        String(8), nullable=False, server_default="cerrado"
+    )
+    pasaporte_en_pausa: Mapped[bool] = mapped_column(
         Boolean, nullable=False, server_default="false"
     )
     version: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1")

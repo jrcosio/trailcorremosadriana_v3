@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, CircleX, ReceiptText } from 'lucide-react';
 import Dialogo from '../componentes/Dialogo';
 import Estado from '../componentes/Estado';
+import { useModulos } from '../componentes/Modulo';
 import AccionesPagoAbierto, { AvisoAnulacion } from '../componentes/PagoAbierto';
 import { CabeceraArea, CuerpoArea } from '../componentes/Pagina';
 import PestanasArticulos from '../componentes/PestanasArticulos';
@@ -94,11 +95,13 @@ export function AnularRegalo({ pedido: p, onAnulado, onSinSesion, confirmando = 
 
 function Acciones({ pedido: p, onAnulado, onSinSesion }: Pick<PropsAnular, 'pedido' | 'onAnulado' | 'onSinSesion'>) {
   const { pago } = p;
+  // Volver a pagar abre otra página de pago, y eso es pedir: en pausa o cerrado, solo se anula (025).
+  const sePide = useModulos().articulos === 'abierto';
   if (p.estado === 'pendiente_pago' && pago) {
     const alAnularPago = (r: PagoResultado | null) => onAnulado?.(r?.pedido ?? null, r ? `${p.articulo}: ${avisoPagoAnulado(r)}` : '');
     return (
       <>
-        {!pago.checkout_url && p.articulo_id !== null && pago.estado === 'pendiente' && (
+        {sePide && !pago.checkout_url && p.articulo_id !== null && pago.estado === 'pendiente' && (
           <a className="button" href={rutaArticulo(p.articulo_id)}>
             {T.volverAPagar}
           </a>
@@ -197,6 +200,7 @@ export function ListaPedidos({ pagina: { pedidos, total }, desplazamiento, enfoc
 type PropsCuerpo = Omit<PropsLista, 'pagina'> & { resultado: Resultado<PaginaPedidos> | null; aviso?: string; onReintentar?: () => void };
 
 export function CuerpoMisPedidos({ resultado, aviso = '', onReintentar, ...lista }: PropsCuerpo) {
+  const hayCatalogo = useModulos().articulos !== 'cerrado';
   if (resultado?.tipo === 'sin_sesion') return <EstadoFallo resultado={resultado} destino={RUTA_PEDIDOS} />;
   return (
     <>
@@ -211,9 +215,11 @@ export function CuerpoMisPedidos({ resultado, aviso = '', onReintentar, ...lista
         <ListaPedidos pagina={resultado.datos} {...lista} />
       ) : (
         <Estado tipo="vacio" titulo={T.sinPedidos} mensaje={T.sinPedidosTexto}>
-          <a className="button" href={RUTA_ARTICULOS}>
-            {T.verCatalogo}
-          </a>
+          {hayCatalogo && (
+            <a className="button" href={RUTA_ARTICULOS}>
+              {T.verCatalogo}
+            </a>
+          )}
         </Estado>
       )}
     </>

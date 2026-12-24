@@ -278,14 +278,18 @@ def solicitud_panel(f: FichaSolicitud) -> dict[str, Any]:
     }
 
 
-def resumen_pasaporte(acceso: str, pendientes: int, en_revision: int) -> dict[str, Any]:
-    """Bloque del resumen: cada número lleva al listado que lo reproduce (FR-047)."""
+def resumen_pasaporte(
+    acceso: str, en_pausa: bool, pendientes: int, en_revision: int
+) -> dict[str, Any]:
+    """Bloque del resumen: cada número lleva al listado que lo reproduce (FR-047). Feature 025: si
+    está en pausa."""
 
     def indicador(total: int, situacion: str) -> dict[str, Any]:
         return {"total": total, "filtro": {"situacion": situacion}, "listado": "vinculaciones"}
 
     return {
         "acceso": acceso,
+        "en_pausa": en_pausa,
         "pendientes": indicador(pendientes, "pendiente"),
         "en_revision": indicador(en_revision, "en_revision"),
     }

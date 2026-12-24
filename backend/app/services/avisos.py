@@ -81,6 +81,7 @@ MOTIVOS_TEXTO = {
     "cobro_resuelto": "El cobro ya se había resuelto",
     "pago_en_revision": "Tenía un pago en revisión",
     "atrasado": "Atrasado: ya tocaba otro más cercano",
+    "copia_restaurada": "Se restauró una copia: pudo haberse enviado ya",
 }
 
 

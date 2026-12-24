@@ -687,6 +687,12 @@ def mis_pedidos(
     return _vistas(db, consulta.limit(limite).offset(desplazamiento)), total
 
 
+def tiene(db: Session, cuenta_id: int) -> bool:
+    """Si la cuenta ha pedido algo alguna vez. Feature 025 (FR-024): con los artículos cerrados, lo
+    que decide si el inicio sigue ofreciendo «Mis pedidos»."""
+    return bool(db.scalar(select(select(Pedido.id).where(Pedido.cuenta_id == cuenta_id).exists())))
+
+
 def mio(db: Session, cuenta_id: int, pedido_id: int) -> Vista:
     vistas = _vistas(db, _con_todo(Pedido.id == pedido_id, Pedido.cuenta_id == cuenta_id))
     if not vistas:

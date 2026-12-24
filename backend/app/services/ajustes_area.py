@@ -1,7 +1,8 @@
 """Ajustes del área que cambia la asociación (feature 017, US7; research R14).
 
 Feature 019 (R10): quién puede usar el Pasaporte. Feature 024 (P43): si se puede escribir a todos
-los socios, también a quien no ha aceptado las novedades.
+los socios, también a quien no ha aceptado las novedades. Feature 025 (P46): el estado de cada
+módulo (`services/modulos.py`).
 """
 
 from typing import Any
@@ -10,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import AjustesArea
+from app.models.avisos import ESTADOS_MODULO
 from app.services import auditoria
 from app.services.errores import Conflicto
 from app.services.membresia import DatoInvalido, con_bloqueo
@@ -26,7 +28,15 @@ ERRORES = {
     f"{HORAS_MAX}.",
     "pasaporte_acceso": "Revisa el campo «acceso al Pasaporte».",
     "informacion_a_socios": "Revisa el campo «información a los socios».",
+    "registro_estado": "Revisa el campo «cuentas nuevas».",
+    "cuota_estado": "Revisa el campo «contratación de la cuota».",
+    "ventajas_estado": "Revisa el campo «ventajas».",
+    "entrenamientos_estado": "Revisa el campo «entrenamientos».",
+    "articulos_estado": "Revisa el campo «artículos exclusivos».",
+    "asociacion_estado": "Revisa el campo «asociación».",
+    "pasaporte_en_pausa": "Revisa el campo «Pasaporte en pausa».",
 }
+SI_O_NO = ("aviso_caducidad", "informacion_a_socios", "pasaporte_en_pausa")
 
 
 def leer(db: Session) -> AjustesArea:
@@ -39,7 +49,7 @@ def _entero(valor: Any, minimo: int, maximo: int) -> bool:
 
 
 def _validar(campo: str, valor: Any) -> Any:
-    if campo in ("aviso_caducidad", "informacion_a_socios"):
+    if campo in SI_O_NO:
         if isinstance(valor, bool):
             return valor
     elif campo == "horas_alerta":
@@ -47,6 +57,9 @@ def _validar(campo: str, valor: Any) -> Any:
             return valor
     elif campo == "pasaporte_acceso":
         if valor in ACCESOS_PASAPORTE:
+            return valor
+    elif campo in ESTADOS_MODULO:
+        if valor in ESTADOS_MODULO[campo]:
             return valor
     elif (
         isinstance(valor, list)

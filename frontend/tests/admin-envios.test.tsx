@@ -54,6 +54,7 @@ import {
 import { nombreAccion } from '@/components/admin/area/lib/formato';
 import type { PublicacionFila } from '@/components/admin/area/lib/publicaciones';
 import { CON_FICHA, SECCIONES_AREA } from '@/components/admin/area/secciones';
+import { TODO_ABIERTO_PANEL } from './ajustes';
 
 const nada = () => {};
 const nunca = () => new Promise<never>(nada);
@@ -360,7 +361,7 @@ describe('lista y sección (FR-033)', () => {
 });
 
 describe('información a los socios (US10, P43)', () => {
-  const ajustes: AjustesPanel = { dias_aviso: [7], aviso_caducidad: false, horas_alerta: 3, pasaporte_acceso: 'cerrado', informacion_a_socios: false, horario: { desde: '9:00', hasta: '21:00' }, version: 1, actualizado_en: '2026-12-22T10:00:00Z' };
+  const ajustes: AjustesPanel = { ...TODO_ABIERTO_PANEL, dias_aviso: [7], aviso_caducidad: false, horas_alerta: 3, pasaporte_acceso: 'cerrado', informacion_a_socios: false, horario: { desde: '9:00', hasta: '21:00' }, version: 1, actualizado_en: '2026-12-22T10:00:00Z' };
   it('nace apagada y dice qué confirmar antes', () => {
     const html = pintar(<VistaAjustes a={ajustes} f={formularioDeAjustes(ajustes)} />);
     expect(html).toContain(ANTES_DE_INFORMAR);

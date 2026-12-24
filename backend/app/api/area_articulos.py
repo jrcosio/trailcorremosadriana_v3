@@ -15,6 +15,7 @@ from app.api.deps_area import (
     area_activa,
     contar_uso,
     datos_admitidos,
+    modulo,
     requiere_cuenta,
     requiere_escritura_cuenta,
     requiere_escritura_verificada,
@@ -34,7 +35,11 @@ from app.services import campanas, pagos, pedidos
 from app.services.membresia import ahora_utc
 from app.services.sesiones_cuenta import SesionCuentaValida
 
-router = APIRouter(prefix="/api/area", tags=["area-articulos"], dependencies=[Depends(area_activa)])
+router = APIRouter(
+    prefix="/api/area",
+    tags=["area-articulos"],
+    dependencies=[Depends(area_activa), Depends(modulo("articulos"))],
+)
 
 # FR-020: peticiones y anulaciones, juntas.
 PEDIDOS_POR_HORA = 20

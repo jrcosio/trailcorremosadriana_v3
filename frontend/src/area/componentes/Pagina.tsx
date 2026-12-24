@@ -5,6 +5,7 @@
 import type { ReactNode } from 'react';
 import { ChevronRight, Mountain } from 'lucide-react';
 import { TEXTOS } from '../lib/textos';
+import { AvisoPausa } from './Modulo';
 
 export function CabeceraArea({ titulo, descripcion, miga }: { titulo: string; descripcion?: string; miga?: string }) {
   return (
@@ -33,7 +34,12 @@ export function CabeceraArea({ titulo, descripcion, miga }: { titulo: string; de
 }
 
 export function CuerpoArea({ children, estrecho = false }: { children: ReactNode; estrecho?: boolean }) {
-  return <section className={`container section area-cuerpo${estrecho ? ' area-estrecho' : ''}`}>{children}</section>;
+  return (
+    <section className={`container section area-cuerpo${estrecho ? ' area-estrecho' : ''}`}>
+      <AvisoPausa />
+      {children}
+    </section>
+  );
 }
 
 /** Error general de un formulario (no ligado a un campo), anunciado al aparecer. */

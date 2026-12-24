@@ -16,7 +16,8 @@ Formato: **decisión**, por qué y qué se descartó.
 **Decisión**: `modulo("entrenamientos")` se pone en el `APIRouter` de cada módulo:
 
 - lectura (`GET`, `HEAD`): vale si no está cerrado;
-- escritura: vale solo si está abierto, salvo las rutas de `modulos.SALIDAS`, que valen siempre;
+- escritura: vale solo si está abierto, salvo las rutas de `modulos.SALIDAS`, que valen siempre. También con el módulo cerrado,
+  aunque ninguna pantalla lleve a ellas: lo que devuelven es solo lo propio, y quien tenía la página abierta puede salir;
 - sin sesión no decide nada: la ruta responde 401 o 403 como hasta ahora.
 
 Las rutas que no son de ningún módulo figuran en `modulos.SIEMPRE`. Una prueba recorre la aplicación y falla si una escritura del
@@ -119,8 +120,8 @@ queda en `procesos` como `limpieza`. Los plazos están juntos en `inventario.py`
 | `avisos_stripe` | Avisos de Stripe de más de 13 meses, salvo los de una incidencia abierta |
 | `subidas` | Archivos privados que nadie llegó a usar y vistas previas de CSV caducadas |
 
-- `correos.destinatario` pasa a `''`. Un `CHECK` impide que uno sin dirección vuelva a la cola, y «Reintentar los fallidos» los
-  salta.
+- `correos.destinatario` pasa a `''`. Un `CHECK` impide que uno sin dirección vuelva a la cola. Los de un envío masivo nunca la
+  llevan, porque se lee de la cuenta al entregarlos (024, R8): «Reintentar los fallidos» sigue igual.
 - Una incidencia resuelta conserva su texto y suelta el aviso de Stripe que la originó.
 - Se programa a las 05:20, entre la copia (04:00) y la conciliación (05:35), y `deploy.sh` la ejecuta una vez al terminar.
 - Las limpiezas que ya se hacían al entrar pasan de 7 a 30 días, para que el plazo sea uno solo.

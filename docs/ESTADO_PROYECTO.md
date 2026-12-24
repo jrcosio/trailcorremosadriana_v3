@@ -20,7 +20,16 @@
     avisos de Stripe (P47); las cuentas sin confirmar se borran a los 30 días (P48).
   - `plan` ✅ (R1–R19, migración `0023_modulos`), `checklist` ✅ (seguridad y privacidad, 30/30; cinco huecos cerrados en el
     diseño), `tasks` ✅ (43) y `analyze` ✅ (47 requisitos y 11 criterios con tarea).
-  - `implement` ⏳: siguiente, el estado de los módulos (T005–T014).
+  - `implement` ⏳:
+    - **US6, el estado de cada módulo** ✅ (T005–T014): «Ajustes del área» abre, pone en pausa o cierra cada sección, con
+      confirmación, auditoría y efecto en la siguiente petición. Cerrado se anuncia como «Disponible próximamente»; en pausa
+      se consulta y solo admite salidas. Con la cuota cerrada, los pagos ya empezados se confirman igual. Cada escritura
+      nueva tiene que declararse en `services/modulos.py` o las pruebas fallan. Al actualizar, lo que ya tiene contenido
+      sigue abierto.
+      Pruebas: pytest 3508, vitest 2260, `tsc` y ruff (360 archivos). `verificar-area-modulos.mjs`: 11 OK, axe 0 en 64
+      vistas. Cuentas (57), Pasaporte (17), quedadas (16), rutas (11), artículos (19), asociación (16), comunicaciones (15)
+      y avisos (5), sin fallos. Fallo encontrado y corregido: la nueva regla de `correos` rechazaba los de un envío masivo.
+    - Siguiente: US10, inventario y limpieza diaria (T015–T019).
 - **024-comunicaciones ✅** (rama `024-comunicaciones`, fusionada en `main` con `--no-ff` y subida a `origin` el
   2026-12-24): envíos masivos de correo desde el panel. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`63c5200`). Línea base, la de `main` del 2026-12-23: pytest 3153, vitest 2006

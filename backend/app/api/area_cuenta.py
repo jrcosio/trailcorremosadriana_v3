@@ -19,6 +19,7 @@ from app.api.deps_area import (
     borrar_cookies,
     clave_limite,
     cuenta_actual,
+    exigir_modulo,
     frenar_si_bloqueado,
     ip_cliente,
     poner_cookie_csrf,
@@ -55,8 +56,10 @@ from app.services import (
     designaciones,
     limites,
     membresia,
+    modulos,
     pagos,
     pasaporte,
+    pedidos,
     renovacion,
     sesiones_cuenta,
     vinculos,
@@ -80,6 +83,7 @@ def _invalido(db: Session, error: cuentas.DatoInvalido) -> HTTPException:
 @router.post("/cuentas", status_code=201, dependencies=[Depends(requiere_origen)])
 def crear_cuenta(datos: RegistroEntrada, request: Request, db: Session = Depends(get_db)) -> dict:
     """US1 (R4): la misma respuesta exista o no el correo; el límite cuenta todos los intentos."""
+    exigir_modulo(db, "registro")  # 025, FR-023
     s = ajustes(request)
     clave = clave_limite("registro", ip_cliente(request))
     frenar_si_bloqueado(db, clave, s.area_registro_max, VENTANA_HORA)
@@ -102,10 +106,10 @@ def estado_sesion(
 ) -> dict:
     """Estado de la sesión de corredor; reemite la cookie CSRF si falta o no corresponde (R1)."""
     s = ajustes(request)
-    # Feature 019 (R18): el enlace de las clasificaciones y el destino «Pasaporte» lo necesitan.
+    # Feature 025 (R5): los destinos, cada pantalla y el enlace de las clasificaciones.
     comun = {
         "condiciones_pendientes": not s.condiciones_version,
-        "pasaporte": pasaporte.abierto(db),
+        "modulos": modulos.estados(db),
     }
     if sesion is None:
         return {"autenticada": False, **comun}
@@ -323,7 +327,8 @@ def yo(
 def _yo(db: Session, cuenta: Cuenta) -> dict:
     """`cuenta_yo` con la membresía calculada ahora (feature 014, US2), el pago abierto (015) y la
     renovación, si hay algo que mostrar (016). Feature 019 (R17): las solicitudes del Pasaporte que
-    esperan una respuesta que puede dar. Feature 020 (FR-003): si puede organizar quedadas."""
+    esperan una respuesta que puede dar. Feature 020 (FR-003): si puede organizar quedadas. Feature
+    025 (FR-024): si tiene algún pedido."""
     e = membresia.estado(db, cuenta.id)
     r = renovacion.estado_renovacion(db, cuenta, e)
     acceso = pasaporte.acceso(db, cuenta.id, membresia.ahora_utc(), e)
@@ -337,6 +342,7 @@ def _yo(db: Session, cuenta: Cuenta) -> dict:
             "por_responder": vinculos.por_responder(db, cuenta.id) if puede else 0,
         },
         designaciones.vigente(db, cuenta.id),
+        pedidos.tiene(db, cuenta.id),
     )
 
 

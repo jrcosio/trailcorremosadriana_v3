@@ -327,7 +327,8 @@ export function Pasaporte({ p }: { p: ResumenPasaporte }) {
         <BookUser size={20} aria-hidden="true" />
       </div>
       <p>
-        {ACCESO_PASAPORTE[p.acceso]} <a href={RUTA_AJUSTES}>Cambiarlo en los ajustes</a>
+        {ACCESO_PASAPORTE[p.acceso]} {p.en_pausa && p.acceso !== 'cerrado' && 'Ahora está en pausa: no llegan solicitudes nuevas. '}
+        <a href={RUTA_AJUSTES}>Cambiarlo en los ajustes</a>
       </p>
       <div className="admin-stat-grid area-admin-avisos-grid">
         <TarjetaCuotas titulo="Solicitudes pendientes" indicador={p.pendientes} Icono={BookUser} />
