@@ -351,6 +351,7 @@ async function crea(olga, ana) {
   for (const t of [TITULO, 'Plaza inventada', '12,5 km', '640 m', 'Dificultad media', '0 de 3 plazas ocupadas', 'Abierta']) c.que(fila.includes(t), `la agenda no dice «${t}»: ${fila}`);
   await suya.click(`a[href="${AGENDA}/${id}"]`);
   await suya.waitForSelector('#titulo-recorrido');
+  await suya.waitForSelector('text=Todavía no se ha apuntado nadie'); // la lista llega en otra petición
   const ficha = await textoDe(suya, 'main');
   for (const t of [`Olga ${APELLIDOS}`, 'junto a la fuente', 'hayedo inventado', 'Tranquilo, con paradas', 'frontal', 'Segunda línea', 'Límite para apuntarse', 'vuelta-ficticia.gpx', 'Todavía no se ha apuntado nadie']) c.que(ficha.includes(t), `la ficha no dice «${t}»`);
   await revisar(suya, 'ficha abierta');

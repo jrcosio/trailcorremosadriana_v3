@@ -91,7 +91,13 @@
     - **Revisión del código de toda la rama** ✅: siete hallazgos, todos corregidos (`research.md` R12 y R14). Los más
       serios, al restaurar una copia: recuperaban el acceso las personas suspendidas después y salían envíos ya
       cancelados. `ensayo-area.sh`, 73 de 73.
-    - Siguiente: la regresión (T041) y el cierre (T042–T043).
+    - **Regresión** ✅ (T041): las 44 capturas de la web pública, idénticas a las de antes, y todos los `verificar-*.mjs`,
+      sin fallos (20 de la web y el panel, 15 del área y los cinco recorridos). En el área y en su panel solo cambia lo que
+      pide esta feature: la copia de los datos propios, los módulos, la alerta de la limpieza y la página de una sección
+      cerrada; en dos vistas del panel, la barra lateral queda 1 px más arriba. Contra Stripe en modo de pruebas: pagos 21,
+      artículos 6 y renovación 16, sin repetirse el corte de «Atrás». Cuatro verificadores no recogían cambios de esta feature
+      o leían antes de tiempo, y se han ajustado: panel, cuentas, avisos y quedadas.
+    - Siguiente: el cierre (T042–T043).
 - **024-comunicaciones ✅** (rama `024-comunicaciones`, fusionada en `main` con `--no-ff` y subida a `origin` el
   2026-12-24): envíos masivos de correo desde el panel. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`63c5200`). Línea base, la de `main` del 2026-12-23: pytest 3153, vitest 2006

@@ -162,7 +162,7 @@ comprueba el conjunto (US3, US1, US2, US9), para comprobarlo ya con todo dentro.
 
 - [x] T039 Escribir `docs/socios/TRAZABILIDAD.md` y comprobarla en `frontend/tests/documentos-area.test.ts` (FR-007, SC-011)
 - [x] T040 [P] Documentación: `docs/arquitectura.md`, `docs/operacion.md`, `docs/desarrollo.md`, `docs/referencia/03_MAPA_PANTALLAS.md`, `.env.example`, `README.md` y `CLAUDE.md` (FR-047)
-- [ ] T041 Regresión: 44 capturas públicas idénticas, medidas de cabecera y pie, capturas del área y del panel frente a `antes-025`, y todos los `verificar-*.mjs` (FR-005, SC-010)
+- [x] T041 Regresión: 44 capturas públicas idénticas, medidas de cabecera y pie, capturas del área y del panel frente a `antes-025`, y todos los `verificar-*.mjs` (FR-005, SC-010)
 - [ ] T042 `converge` y suite final: pytest, ruff, vitest, typecheck, build y `shellcheck`
 - [ ] T043 Cierre: retirar `verificacion025`, comparar la base con la foto inicial, seguimiento final y merge `--no-ff` a `main`, sin `push`
 

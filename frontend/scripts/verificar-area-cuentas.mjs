@@ -168,7 +168,8 @@ async function us1() {
   else if (!enlaceDe(verificacion, 'verificacion')) fallo('US1 el correo no lleva el enlace de verificación');
   else if (!cuenta || cuenta.verificada) fallo(`US1 cuenta inesperada: ${JSON.stringify(cuenta)}`);
   else ok(`US1 alta: «Revisa tu correo», cuenta sin verificar y correo con enlace en ${segundos.toFixed(1)} s`);
-  if (!verificacion?.HTML?.includes('Lucía') || !verificacion?.Text?.includes('Hola, Lucía:')) fallo('US1 el correo no saluda por el nombre');
+  // Feature 025 (research R12): hasta confirmar la dirección no se sabe de quién es, y el nombre lo escribe quien se registra.
+  if (!verificacion?.Text?.includes('Hola:') || /Lucía/.test(`${verificacion?.HTML}${verificacion?.Text}`)) fallo('US1 el correo a una dirección sin confirmar lleva el nombre escrito en el registro');
 
   // Alta repetida: la misma respuesta, ninguna cuenta nueva y aviso «Ya tienes una cuenta».
   await rellenarRegistro({ correo: correo.toUpperCase(), nombre: 'Otra', password: 'otra frase distinta y larga' });
