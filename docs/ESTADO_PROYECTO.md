@@ -11,7 +11,13 @@
   `016-renovacion-automatica`, `017-avisos-vencimiento`, `018-ventajas-colaboradores` y `019-pasaporte`, el 2026-12-22;
   `main`, `020-quedadas`, `016-avisos-simultaneos`, `012-fallos-anotados`, `021-rutas`,
   `022-articulos-exclusivos` y `023-asociacion`, el 2026-12-23; `main` y `024-comunicaciones`, el 2026-12-24.
-- **Feature activa**: ninguna. La siguiente del Área Peñasagra es la 025, el cierre, cuando el propietario la pida.
+- **Feature activa**: `025-cierre-area` 🔄 (rama `025-cierre-area`): el cierre del Área Peñasagra. No despliega ni activa cobros.
+  - Preparación ✅: rama desde `main` limpio (`70f8479`). Línea base, la de `main` del 2026-12-24: pytest 3441, vitest 2120
+    y ruff (355 archivos). Referencias previas en `frontend/capturas/`: `antes-025` (44), `antes-025-area` (128),
+    `logo-antes-025.json` y `panel-antes-025.json`; axe del panel, 0 en 150 vistas.
+  - `specify` ✅ (US1–US10, FR-001–FR-047, SC-001–SC-011) y `clarify` ✅ con tres decisiones del propietario: al instalar solo
+    se abren cuenta, cuota, carnet y ventajas (P46); 30 días para sesiones y enlaces, y 13 meses para direcciones de correo y
+    avisos de Stripe (P47); las cuentas sin confirmar se borran a los 30 días (P48).
 - **024-comunicaciones ✅** (rama `024-comunicaciones`, fusionada en `main` con `--no-ff` y subida a `origin` el
   2026-12-24): envíos masivos de correo desde el panel. Ciclo SDD completo:
   - Preparación ✅: rama desde `main` limpio (`63c5200`). Línea base, la de `main` del 2026-12-23: pytest 3153, vitest 2006
